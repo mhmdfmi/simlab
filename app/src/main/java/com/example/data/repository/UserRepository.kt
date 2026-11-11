@@ -51,6 +51,74 @@ class UserRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    suspend fun createUser(
+        email: String,
+        name: String,
+        role: String,
+        assignedLabIds: List<String>,
+        phone: String = "",
+        position: String = ""
+    ): Result<Unit> {
+        return try {
+            val trimmedEmail = email.trim().lowercase()
+            val existing = usersCollection.whereEqualTo("email", trimmedEmail).limit(1).get().await()
+            if (!existing.isEmpty) {
+                return Result.failure(Exception("Pengguna dengan email $trimmedEmail sudah terdaftar."))
+            }
+
+            val isCreator = role == "creator_web"
+            val newUser = hashMapOf(
+                "email" to trimmedEmail,
+                "name" to name.trim(),
+                "role" to role,
+                "assignedLabIds" to assignedLabIds,
+                "phone" to phone.trim(),
+                "position" to position.trim(),
+                "banned" to false,
+                "isSystemOwner" to isCreator,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            usersCollection.add(newUser).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e("UserRepo", "Gagal menambah pengguna baru", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteUser(userId: String): Result<Unit> {
+        return try {
+            usersCollection.document(userId).delete().await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e("UserRepo", "Gagal menghapus pengguna", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateUserDetails(
+        userId: String,
+        name: String,
+        phone: String,
+        position: String
+    ): Result<Unit> {
+        return try {
+            usersCollection.document(userId).update(
+                mapOf(
+                    "name" to name.trim(),
+                    "phone" to phone.trim(),
+                    "position" to position.trim(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e("UserRepo", "Gagal memperbarui rincian pengguna", e)
+            Result.failure(e)
+        }
+    }
+
     suspend fun toggleUserBan(userId: String, banned: Boolean): Result<Unit> {
         return try {
             usersCollection.document(userId).update(

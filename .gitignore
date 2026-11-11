@@ -9,7 +9,6 @@
 /.idea/navEditor.xml
 /.idea/assetWizardSettings.xml
 .DS_Store
-/build
 /captures
 .externalNativeBuild
 .cxx
@@ -19,7 +18,5 @@ debug.keystore
 *.jks
 *.keystore
 *.key
-*.apk
-*.aab
 *-debug.log
 .aistudio/

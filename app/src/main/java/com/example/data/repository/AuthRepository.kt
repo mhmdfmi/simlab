@@ -79,17 +79,34 @@ class AuthRepository(private val db: FirebaseFirestore) {
                     )
                 }
             } else {
-                // Akun baru: Jika email adalah salah satu Creator Web sistem, tetapkan hak penuh super admin
-                val initialRole = if (isCreatorEmail) UserRole.CREATOR_WEB.code else UserRole.STAF_LAB.code
-                val initialAssignedLabs = if (isCreatorEmail) listOf("TKJ1", "TKJ2", "TKJ3", "TIK", "SRV") else listOf("TKJ1")
+                // Periksa apakah akun email ini sudah didaftarkan terlebih dahulu oleh Creator Web
+                val preQuery = usersCollection.whereEqualTo("email", user.email).limit(1).get().await()
+                val preDoc = if (!preQuery.isEmpty) preQuery.documents.first() else null
+                val preProfile = preDoc?.toObject(UserProfile::class.java)
+
+                val initialRole = when {
+                    isCreatorEmail -> UserRole.CREATOR_WEB.code
+                    preProfile != null -> preProfile.role
+                    else -> UserRole.STAF_LAB.code
+                }
+                val initialAssignedLabs = when {
+                    isCreatorEmail -> listOf("TKJ1", "TKJ2", "TKJ3", "TIK", "SRV")
+                    preProfile != null && preProfile.assignedLabIds.isNotEmpty() -> preProfile.assignedLabIds
+                    else -> listOf("TKJ1")
+                }
+                val initialName = user.displayName?.ifBlank { preProfile?.name }
+                    ?: (preProfile?.name ?: (if (isCreatorEmail) "Creator Web" else "Pengelola Lab"))
 
                 profile = UserProfile(
                     id = user.uid,
                     email = user.email ?: "",
-                    name = user.displayName ?: (if (isCreatorEmail) "Creator Web" else "Pengelola Lab"),
+                    name = initialName,
                     role = initialRole,
                     assignedLabIds = initialAssignedLabs,
-                    isSystemOwner = isCreatorEmail
+                    phone = preProfile?.phone ?: "",
+                    position = preProfile?.position ?: "",
+                    banned = preProfile?.banned ?: false,
+                    isSystemOwner = isCreatorEmail || preProfile?.isSystemOwner == true
                 )
 
                 val payload = mapOf(
@@ -97,12 +114,23 @@ class AuthRepository(private val db: FirebaseFirestore) {
                     "name" to profile.name,
                     "role" to profile.role,
                     "assignedLabIds" to profile.assignedLabIds,
-                    "banned" to false,
+                    "phone" to profile.phone,
+                    "position" to profile.position,
+                    "banned" to profile.banned,
                     "isSystemOwner" to profile.isSystemOwner,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 docRef.set(payload).await()
+
+                // Hapus document temporary jika memiliki ID berbeda
+                if (preDoc != null && preDoc.id != user.uid) {
+                    try {
+                        preDoc.reference.delete().await()
+                    } catch (e: Exception) {
+                        Log.w("AuthRepo", "Gagal membersihkan pre-registered doc: ${e.message}")
+                    }
+                }
             }
             _currentUserProfile.value = profile
             profile
@@ -111,6 +139,33 @@ class AuthRepository(private val db: FirebaseFirestore) {
         } catch (e: Exception) {
             Log.e("AuthRepo", "Gagal sinkronisasi user profile", e)
             null
+        }
+    }
+
+    suspend fun updateUserProfile(
+        userId: String,
+        name: String,
+        phone: String,
+        position: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            usersCollection.document(userId).update(
+                mapOf(
+                    "name" to name.trim(),
+                    "phone" to phone.trim(),
+                    "position" to position.trim(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            _currentUserProfile.value = _currentUserProfile.value?.copy(
+                name = name.trim(),
+                phone = phone.trim(),
+                position = position.trim()
+            )
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e("AuthRepo", "Gagal memperbarui profil pengguna", e)
+            Result.failure(e)
         }
     }
 

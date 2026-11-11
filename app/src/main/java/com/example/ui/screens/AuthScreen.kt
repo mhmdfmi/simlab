@@ -212,9 +212,11 @@ fun AuthScreen(
                                         onError = { err ->
                                             isLoading = false
                                             errorMessage = err
+                                            android.widget.Toast.makeText(context, "Gagal login: $err", android.widget.Toast.LENGTH_LONG).show()
                                         },
                                         onCancelled = {
                                             isLoading = false
+                                            android.widget.Toast.makeText(context, "Pemilihan akun dibatalkan", android.widget.Toast.LENGTH_SHORT).show()
                                         },
                                         scope = coroutineScope
                                     )

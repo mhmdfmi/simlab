@@ -5,11 +5,11 @@ import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
 
-enum class UserRole(val code: String, val displayName: String) {
-    CREATOR_WEB("creator_web", "Creator Web (Super Admin)"),
-    KAPROG("kaprog", "Kaprog (Kepala Program TKJ)"),
-    KEPALA_LAB_TIK("kepala_lab_tik", "Kepala Lab TIK & TKJ 2"),
-    STAF_LAB("staf_lab", "Staf Laboratorium");
+enum class UserRole(val code: String, val displayName: String, val shortName: String) {
+    CREATOR_WEB("creator_web", "Creator Web (Super Admin)", "Creator Web"),
+    KAPROG("kaprog", "Kaprog (Kepala Program TKJ)", "Kaprog"),
+    KEPALA_LAB_TIK("kepala_lab_tik", "Kepala Lab TIK & TKJ 2", "Kepala Lab"),
+    STAF_LAB("staf_lab", "Staf Laboratorium", "Staf Lab");
 
     companion object {
         fun fromCode(code: String?): UserRole {

@@ -277,7 +277,7 @@ fun MainFeatureContainer(
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             SimlabStatusBadge(
-                                text = userProfile?.userRole?.displayName ?: "Staf Lab",
+                                text = userProfile?.userRole?.shortName ?: "Staf Lab",
                                 variant = BadgeVariant.PURPLE
                             )
                         }

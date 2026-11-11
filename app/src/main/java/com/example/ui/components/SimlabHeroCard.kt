@@ -102,9 +102,9 @@ fun SimlabHeroCard(
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
-                        text = userProfile?.userRole?.displayName ?: "Pengelola Lab",
+                        text = userProfile?.userRole?.shortName ?: "Pengelola Lab",
                         color = TealLight,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
