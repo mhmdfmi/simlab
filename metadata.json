@@ -1,0 +1,6 @@
+{
+  "name": "SIMLAB TKJ",
+  "description": "Sistem Informasi Manajemen Laboratorium TKJ SMK Muhammadiyah 2 Cileungsi",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

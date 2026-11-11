@@ -1,0 +1,68 @@
+package com.example.data.model
+
+import com.google.firebase.Timestamp
+import com.google.firebase.firestore.DocumentId
+import com.google.firebase.firestore.IgnoreExtraProperties
+import com.google.firebase.firestore.ServerTimestamp
+
+enum class DamageSeverity(val code: String, val displayName: String) {
+    LOW("LOW", "Ringan"),
+    MEDIUM("MEDIUM", "Sedang"),
+    HIGH("HIGH", "Berat"),
+    CRITICAL("CRITICAL", "Kritis / Bahaya");
+
+    companion object {
+        fun fromCode(code: String?): DamageSeverity =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: MEDIUM
+    }
+}
+
+enum class DamageReportStatus(val code: String, val displayName: String) {
+    PENDING("PENDING", "Menunggu"),
+    VERIFIED("VERIFIED", "Diverifikasi"),
+    IN_REPAIR("IN_REPAIR", "Dalam Perbaikan"),
+    RESOLVED("RESOLVED", "Selesai"),
+    REJECTED("REJECTED", "Ditolak");
+
+    companion object {
+        fun fromCode(code: String?): DamageReportStatus =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: PENDING
+    }
+}
+
+@IgnoreExtraProperties
+data class DamageReport(
+    @DocumentId val id: String = "",
+    val labId: String = "",
+    val labName: String = "",
+    val assetId: String = "",
+    val assetName: String = "",
+    val reporterName: String = "",
+    val description: String = "",
+    val severity: String = DamageSeverity.MEDIUM.code,
+    val status: String = DamageReportStatus.PENDING.code,
+    val reportedBy: String = "",
+    val actionTaken: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    val damageSeverity: DamageSeverity
+        get() = DamageSeverity.fromCode(severity)
+
+    val reportStatus: DamageReportStatus
+        get() = DamageReportStatus.fromCode(status)
+}
+
+@IgnoreExtraProperties
+data class AuditLog(
+    @DocumentId val id: String = "",
+    val actorId: String = "",
+    val actorName: String = "",
+    val actorRole: String = "",
+    val action: String = "",
+    val entityType: String = "",
+    val entityId: String = "",
+    val labId: String = "",
+    val details: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
