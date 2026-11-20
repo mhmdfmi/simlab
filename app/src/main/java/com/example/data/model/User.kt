@@ -64,14 +64,6 @@ data class UserProfile(
     fun hasLabScope(lab: Lab): Boolean {
         if (banned) return false
         if (isPermanentCreatorWeb) return true
-        if (userRole == UserRole.KAPROG) {
-            return if (assignedMajorId.isNotBlank()) {
-                lab.isSharedRoom || lab.majorId == assignedMajorId ||
-                    (assignedMajorCode.isNotBlank() && lab.majorCode.equals(assignedMajorCode, ignoreCase = true))
-            } else {
-                assignedLabIds.any { it.equals(lab.code, ignoreCase = true) }
-            }
-        }
         val assigned = assignedLabIds.any { it.equals(lab.code, ignoreCase = true) }
         if (!assigned) return false
         return assignedMajorId.isBlank() ||
@@ -83,15 +75,8 @@ data class UserProfile(
     fun canAdminLab(lab: Lab): Boolean {
         if (banned) return false
         if (isPermanentCreatorWeb) return true
-        if (userRole == UserRole.KAPROG) {
-            return hasLabScope(lab) && (
-                assignedMajorId.isBlank() ||
-                    lab.majorId == assignedMajorId ||
-                    lab.isSharedRoom ||
-                    (assignedMajorCode.isNotBlank() && lab.majorCode.equals(assignedMajorCode, ignoreCase = true))
-                )
-        }
-        return (isCreatorWeb || userRole == UserRole.KEPALA_LAB_TIK) && hasLabScope(lab)
+        return (isCreatorWeb || userRole == UserRole.KAPROG || userRole == UserRole.KEPALA_LAB_TIK) &&
+            hasLabScope(lab)
     }
 
     fun hasLabScope(labId: String): Boolean {
@@ -103,9 +88,6 @@ data class UserProfile(
     fun canAdminLab(labId: String): Boolean {
         if (banned) return false
         if (hasGlobalLabAccess) return true
-        if (userRole == UserRole.KAPROG && assignedMajorId.isBlank()) {
-            return assignedLabIds.any { it.equals(labId, ignoreCase = true) }
-        }
         return (isCreatorWeb || userRole == UserRole.KEPALA_LAB_TIK || userRole == UserRole.KAPROG) &&
             assignedLabIds.any { it.equals(labId, ignoreCase = true) }
     }

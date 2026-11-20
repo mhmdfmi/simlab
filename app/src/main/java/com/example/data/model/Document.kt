@@ -26,6 +26,7 @@ data class LabDocument(
     val majorId: String = "",
     val majorCode: String = "",
     val scopeType: String = LabBooking.SCOPE_LAB,
+    val labScopeKey: String = "",
     val folderId: String = "",
     val folderName: String = "",
     val title: String = "",
@@ -52,15 +53,31 @@ data class LabDocument(
     val fileExtension: String
         get() = DocumentUploadPolicy.extractExtension(fileName)
 
+    fun effectiveLabScopeKey(): String =
+        labScopeKey.ifBlank { computeLabScopeKey(labId, majorId, scopeType) }
+
     fun canUserModify(user: UserProfile?, labs: List<Lab> = emptyList()): Boolean {
         if (user == null || user.banned) return false
         if (user.isPermanentCreatorWeb) return true
         if (uploadedBy.isBlank() || uploadedBy != user.id) return false
-        if (labId == "ALL") {
-            return majorId.isNotBlank() && majorId == user.assignedMajorId
-        }
+        if (labId == "ALL") return false
         val matchedLab = labs.firstOrNull { it.code.equals(labId, ignoreCase = true) }
         return if (matchedLab != null) user.hasLabScope(matchedLab) else user.hasLabScope(labId)
+    }
+
+    companion object {
+        fun computeLabScopeKey(labId: String, majorId: String = "", scopeType: String = ""): String {
+            val cleanLab = labId.trim().uppercase()
+            if (cleanLab.isBlank() || cleanLab == "ALL") {
+                val cleanMajor = majorId.trim()
+                val isGlobal = scopeType == LabBooking.SCOPE_SHARED_GLOBAL ||
+                    cleanMajor.isBlank() ||
+                    cleanMajor.equals(Lab.SHARED_MAJOR_ID, ignoreCase = true) ||
+                    cleanMajor.equals("ALL", ignoreCase = true)
+                return if (isGlobal) "ALL__SHARED_GLOBAL" else "ALL__$cleanMajor"
+            }
+            return cleanLab
+        }
     }
 }
 
@@ -111,8 +128,8 @@ data class DocumentFolder(
         val labMatches = if (labId.isBlank() || labId == "ALL") {
             when (effectiveScopeType()) {
                 LabBooking.SCOPE_SHARED_GLOBAL -> true
-                LabBooking.SCOPE_MAJOR_ALL -> user.assignedMajorId.isBlank() || majorId == user.assignedMajorId
-                else -> majorId.isBlank() || user.assignedMajorId.isBlank() || majorId == user.assignedMajorId
+                LabBooking.SCOPE_MAJOR_ALL -> user.assignedMajorId.isNotBlank() && majorId == user.assignedMajorId
+                else -> majorId.isBlank() || majorId == Lab.SHARED_MAJOR_ID || (user.assignedMajorId.isNotBlank() && majorId == user.assignedMajorId)
             }
         } else {
             val matchedLab = labs.firstOrNull { it.code.equals(labId, ignoreCase = true) }
@@ -176,39 +193,31 @@ data class DocumentFolder(
                     LabBooking.SCOPE_LAB
                 }
             }
+            val scopeSuffix = when {
+                cleanLab != "ALL" -> cleanLab
+                resolvedScope == LabBooking.SCOPE_MAJOR_ALL && cleanMajor.isNotBlank() && cleanMajor != Lab.SHARED_MAJOR_ID ->
+                    "MAJOR:$cleanMajor"
+                else -> "ALL"
+            }
             val keys = mutableSetOf<String>()
             val roles = (allowedRoles.map { it.trim().lowercase() }.filter { it.isNotBlank() } + "creator_web").distinct()
             for (role in roles) {
-                if (cleanLab == "ALL") {
-                    if (resolvedScope == LabBooking.SCOPE_MAJOR_ALL && cleanMajor.isNotBlank()) {
-                        keys.add("MAJOR:$cleanMajor:$role")
-                    } else {
-                        keys.add("ROLE:$role:ALL")
-                    }
+                if (scopeSuffix.startsWith("MAJOR:")) {
+                    keys.add("MAJOR:$cleanMajor:$role")
                 } else {
-                    keys.add("ROLE:$role:$cleanLab")
-                }
-                if (role == "kaprog" && cleanLab != "ALL") {
-                    if (cleanMajor.isNotBlank()) {
-                        keys.add("MAJOR:$cleanMajor:kaprog")
-                    } else {
-                        keys.add("ROLE:kaprog:ANY")
-                    }
+                    keys.add("ROLE:$role:$scopeSuffix")
                 }
             }
             for (uidOrEmail in allowedUserIds) {
                 val trimmed = uidOrEmail.trim()
                 if (trimmed.isNotBlank()) {
-                    if (trimmed.contains("@")) {
-                        keys.add("USER:${trimmed.lowercase()}")
-                    } else {
-                        keys.add("USER:$trimmed")
-                    }
+                    val normalized = if (trimmed.contains("@")) trimmed.lowercase() else trimmed
+                    keys.add("USER:$normalized:$scopeSuffix")
                 }
             }
             val cleanCreator = createdBy.trim()
             if (cleanCreator.isNotBlank() && cleanCreator != "system-seed") {
-                keys.add("USER:$cleanCreator")
+                keys.add("USER:$cleanCreator:$scopeSuffix")
             }
             return keys.toList()
         }
@@ -219,25 +228,40 @@ data class DocumentFolder(
         ): List<String> {
             val keys = mutableListOf<String>()
             val role = user.role.trim().lowercase()
+            val cleanMajor = user.assignedMajorId.trim()
+            val cleanEmail = user.email.trim().lowercase()
+
             keys.add("ROLE:$role:ALL")
-            if (user.assignedMajorId.isNotBlank()) {
-                keys.add("MAJOR:${user.assignedMajorId}:$role")
-                keys.add("MAJOR:${Lab.SHARED_MAJOR_ID}:$role")
-            } else if (role == "kaprog") {
-                keys.add("ROLE:kaprog:ANY")
+            keys.add("MAJOR:${Lab.SHARED_MAJOR_ID}:$role")
+            if (user.id.isNotBlank()) {
+                keys.add("USER:${user.id}:ALL")
             }
+            if (cleanEmail.isNotBlank()) {
+                keys.add("USER:$cleanEmail:ALL")
+            }
+
+            if (cleanMajor.isNotBlank() && !cleanMajor.equals("ALL", ignoreCase = true)) {
+                keys.add("MAJOR:$cleanMajor:$role")
+                if (user.id.isNotBlank()) {
+                    keys.add("USER:${user.id}:MAJOR:$cleanMajor")
+                }
+                if (cleanEmail.isNotBlank()) {
+                    keys.add("USER:$cleanEmail:MAJOR:$cleanMajor")
+                }
+            }
+
             val effectiveLabs = (user.assignedLabIds + scopedLabCodes)
                 .map { it.trim().uppercase() }
                 .filter { it.isNotBlank() && it != "ALL" }
                 .distinct()
             effectiveLabs.forEach { labCode ->
                 keys.add("ROLE:$role:$labCode")
-            }
-            if (user.id.isNotBlank()) {
-                keys.add("USER:${user.id}")
-            }
-            if (user.email.isNotBlank()) {
-                keys.add("USER:${user.email.trim().lowercase()}")
+                if (user.id.isNotBlank()) {
+                    keys.add("USER:${user.id}:$labCode")
+                }
+                if (cleanEmail.isNotBlank()) {
+                    keys.add("USER:$cleanEmail:$labCode")
+                }
             }
             return keys.distinct()
         }

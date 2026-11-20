@@ -58,6 +58,20 @@ object MultiMajorScopePolicy {
         }
     }
 
+    fun defaultLabCodesForRole(
+        role: String,
+        majorId: String,
+        allLabs: List<Lab>
+    ): List<String> {
+        val cleanMajor = majorId.trim()
+        if (cleanMajor.isBlank()) return emptyList()
+        if (!role.equals(UserRole.KAPROG.code, ignoreCase = true)) return emptyList()
+        return assignableLabsForMajor(allLabs, cleanMajor)
+            .map { it.code.trim().uppercase() }
+            .filter { it.isNotBlank() && it != "ALL" }
+            .distinct()
+    }
+
     fun filterOutOfMajorLabCodes(
         selectedLabCodes: List<String>,
         allLabs: List<Lab>,
@@ -126,8 +140,8 @@ object MultiMajorScopePolicy {
             if (cleanLab == "ALL") {
                 when (booking.effectiveScopeType()) {
                     LabBooking.SCOPE_SHARED_GLOBAL -> true
-                    LabBooking.SCOPE_MAJOR_ALL -> user.assignedMajorId.isBlank() || booking.majorId == user.assignedMajorId
-                    else -> booking.majorId.isBlank() || user.assignedMajorId.isBlank() || booking.majorId == user.assignedMajorId
+                    LabBooking.SCOPE_MAJOR_ALL -> user.assignedMajorId.isNotBlank() && booking.majorId == user.assignedMajorId
+                    else -> booking.majorId.isBlank() || (user.assignedMajorId.isNotBlank() && booking.majorId == user.assignedMajorId)
                 }
             } else {
                 val labObj = labMap[cleanLab]
@@ -252,6 +266,6 @@ object MultiMajorScopePolicy {
         if (user == null || user.banned) return false
         if (user.isPermanentCreatorWeb) return true
         if (lab != null) return user.canAdminLab(lab)
-        return user.userRole == UserRole.KAPROG || user.isCreatorWeb || user.userRole == UserRole.KEPALA_LAB_TIK
+        return false
     }
 }
