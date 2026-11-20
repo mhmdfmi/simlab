@@ -1,0 +1,655 @@
+package com.example.ui.screens
+
+import android.os.Looper
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import com.example.base.FirestoreEmulatorTestBase
+import com.example.data.model.DocumentCategory
+import com.example.data.model.DocumentFolder
+import com.example.data.model.Lab
+import com.example.data.model.LabDocument
+import com.example.data.model.PersonnelType
+import com.example.data.model.SchoolMajor
+import com.example.data.model.SchoolPersonnel
+import com.example.data.model.SchoolSubject
+import com.example.data.model.SchoolSubjectCode
+import com.example.data.model.UserProfile
+import com.example.data.model.UserRole
+import com.example.data.repository.AuditRepository
+import com.example.data.repository.DocumentPolicyRepository
+import com.example.data.repository.DocumentRepository
+import com.example.data.repository.SchoolAcademicRepository
+import com.example.data.repository.SchoolPersonnelRepository
+import com.example.data.repository.UserRepository
+import com.example.domain.AnalyticsPeriod
+import com.example.domain.AnalyticsSummary
+import com.example.domain.AssetConditionSummary
+import com.example.domain.LabUtilizationStat
+import com.example.domain.MajorComparisonStat
+import com.example.domain.WeekdayActivityPoint
+import com.example.ui.components.AccessibleFolderCard
+import com.example.ui.components.DocumentItemCard
+import com.example.ui.components.SubjectCodeItemCard
+import com.example.ui.components.SubjectItemCard
+import com.example.ui.theme.SimlabTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.robolectric.Shadows
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.LooperMode
+
+@Config(sdk = [34], qualifiers = "w800dp-h960dp")
+@LooperMode(LooperMode.Mode.PAUSED)
+class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun creatorProfile(uid: String = "uid-creator") = UserProfile(
+        id = uid,
+        email = "muhamadfahmi3240@gmail.com",
+        name = "M. Fahmi",
+        role = UserRole.CREATOR_WEB.code,
+        assignedLabIds = listOf("ALL"),
+        isSystemOwner = true
+    )
+
+    private val defaultLabs = listOf(
+        Lab(id = "TKJ1", code = "TKJ1", name = "Lab TKJ 1", location = "Lt. 2", capacity = 36, isActive = true),
+        Lab(id = "TKJ2", code = "TKJ2", name = "Lab TKJ 2", location = "Lt. 2", capacity = 36, isActive = true)
+    )
+
+    @Test
+    fun accessibleFolderCard_and_DocumentItemCard_insideIntrinsicMinGrid_renderAcrossPhoneAndTablet() {
+        val profile = creatorProfile()
+        val folders = listOf(
+            DocumentFolder(
+                id = "fld-1",
+                name = "Arsip Pengadministrasian Lab",
+                description = "Dokumen administrasi berita acara & panduan untuk seluruh lab.",
+                labId = "ALL",
+                category = DocumentFolder.CATEGORY_ALL,
+                createdBy = profile.id
+            ),
+            DocumentFolder(
+                id = "fld-2",
+                name = "Dokumen Sensitif",
+                description = "Folder khusus arsip sensitif yang hanya dapat dibuka pemilik akses.",
+                labId = "ALL",
+                category = DocumentFolder.CATEGORY_ALL,
+                createdBy = "other-user"
+            ),
+            DocumentFolder(
+                id = "fld-3",
+                name = "SOP Praktikum",
+                description = "",
+                labId = "TKJ1",
+                category = DocumentCategory.SOP.code,
+                parentFolderId = "fld-1",
+                createdBy = profile.id
+            )
+        )
+        val docs = listOf(
+            LabDocument(
+                id = "doc-1",
+                labId = "TKJ1",
+                folderId = "fld-1",
+                folderName = "Arsip Pengadministrasian Lab",
+                title = "SOP Penggunaan Lab Komputer",
+                category = DocumentCategory.SOP.code,
+                description = "Panduan keselamatan dan tata tertib praktik.",
+                fileName = "sop_lab.pdf",
+                fileSize = "120 KB",
+                uploadedBy = profile.id,
+                uploadedByName = "M. Fahmi"
+            )
+        )
+
+        var widthDp by mutableStateOf(320)
+        composeRule.setContent {
+            SimlabTheme {
+                Box(modifier = Modifier.width(widthDp.dp).height(780.dp)) {
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val useTwoColFolders = maxWidth >= 600.dp
+                        val cardWidth = if (useTwoColFolders) (maxWidth - 10.dp) / 2 else maxWidth
+                        val isCompactCard = cardWidth < 330.dp
+                        val folderRows = remember(folders, useTwoColFolders) {
+                            if (useTwoColFolders) folders.chunked(2) else folders.map { listOf(it) }
+                        }
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            itemsIndexed(
+                                items = folderRows,
+                                key = { rowIdx, row ->
+                                    "fld_row_${rowIdx}_" + row.joinToString("_") { it.id.ifBlank { it.name } }
+                                }
+                            ) { _, rowFolders ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(IntrinsicSize.Min),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    rowFolders.forEach { folder ->
+                                        AccessibleFolderCard(
+                                            folder = folder,
+                                            childFolderCount = if (folder.id == "fld-1") 1 else 0,
+                                            docCount = if (folder.id == "fld-1") 1 else 0,
+                                            canModify = folder.canUserModify(profile),
+                                            isCreatorWeb = true,
+                                            onOpen = {},
+                                            onEdit = {},
+                                            onDelete = {},
+                                            isCompact = isCompactCard,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
+                                        )
+                                    }
+                                    if (useTwoColFolders && rowFolders.size == 1) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                            itemsIndexed(
+                                items = docs,
+                                key = { idx, doc -> "doc_${idx}_${doc.id}" }
+                            ) { _, doc ->
+                                DocumentItemCard(
+                                    doc = doc,
+                                    canManage = true,
+                                    onClick = {},
+                                    onDownload = {},
+                                    onEdit = {},
+                                    onDelete = {}
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("folder_card_Arsip Pengadministrasian Lab").assertIsDisplayed()
+        composeRule.onNodeWithText("1 subfolder • 1 dokumen").assertIsDisplayed()
+        composeRule.onNodeWithText("SOP Penggunaan Lab Komputer").assertIsDisplayed()
+
+        // Test 390dp standard phone & 720dp tablet 2-column equal-height Row(IntrinsicSize.Min)
+        widthDp = 390
+        composeRule.waitForIdle()
+        widthDp = 720
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("folder_card_Dokumen Sensitif").assertIsDisplayed()
+        composeRule.onNodeWithTag("folder_card_SOP Praktikum").assertIsDisplayed()
+    }
+
+    @Test
+    fun subjectCards_and_codeCards_insideIntrinsicMinGrid_renderAcrossPhoneAndTablet() {
+        val subjects = listOf(
+            SchoolSubject(
+                id = "subj-1",
+                subjectCodeId = "code-1",
+                code = "PROD-TKJ",
+                name = "X Produktif TKJ 1",
+                description = "Mapel Produktif TKJ 1 Kelas X",
+                isGeneralSubject = false,
+                targetClassIds = listOf("c1", "c2", "c3"),
+                targetClassNames = listOf("X TKJ A", "X TKJ B", "X TKJ C")
+            ),
+            SchoolSubject(
+                id = "subj-2",
+                subjectCodeId = "code-2",
+                code = "AXIOO",
+                name = "Axioo Hardware & Networking Program Industri",
+                description = "",
+                isGeneralSubject = false,
+                targetClassIds = listOf("c1", "c2", "c3", "c4"),
+                targetClassNames = listOf("X TKJ A", "X TKJ B", "X TKJ C", "X TKJ D")
+            ),
+            SchoolSubject(
+                id = "subj-3",
+                subjectCodeId = "code-1",
+                code = "PROD-TKJ",
+                name = "Informatika Umum",
+                description = "Materi dasar komputasi",
+                isGeneralSubject = true,
+                targetGradeLevels = listOf("X", "XI", "XII")
+            )
+        )
+        val codes = listOf(
+            SchoolSubjectCode(id = "code-1", code = "PROD-TKJ", description = "Kelompok mapel produktif TKJ"),
+            SchoolSubjectCode(id = "code-2", code = "AXIOO", description = "Kelas industri Axioo")
+        )
+        val teachers = listOf(
+            SchoolPersonnel(
+                id = "guru-1",
+                name = "Nunuy Yunangsih, S.T",
+                type = PersonnelType.GURU.code,
+                subjectIds = listOf("subj-1", "subj-2"),
+                subjectNames = listOf("X Produktif TKJ 1", "Axioo Hardware & Networking Program Industri")
+            )
+        )
+
+        var widthDp by mutableStateOf(320)
+        composeRule.setContent {
+            SimlabTheme {
+                Box(modifier = Modifier.width(widthDp.dp).height(780.dp)) {
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val useTwoColumns = maxWidth >= 600.dp
+                        val cardWidth = if (useTwoColumns) (maxWidth - 10.dp) / 2 else maxWidth
+                        val isCompactCard = cardWidth < 330.dp
+                        val subjectRows = remember(subjects, useTwoColumns) {
+                            if (useTwoColumns) subjects.chunked(2) else subjects.map { listOf(it) }
+                        }
+                        val codeRows = remember(codes, useTwoColumns) {
+                            if (useTwoColumns) codes.chunked(2) else codes.map { listOf(it) }
+                        }
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            itemsIndexed(
+                                items = subjectRows,
+                                key = { rowIdx, row -> "s_row_${rowIdx}_" + row.joinToString("_") { it.id } }
+                            ) { _, rowSubjects ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(IntrinsicSize.Min),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    rowSubjects.forEach { subject ->
+                                        val linked = teachers.filter { subject.id in it.subjectIds }
+                                        SubjectItemCard(
+                                            subject = subject,
+                                            teachers = linked,
+                                            onEdit = {},
+                                            onDelete = {},
+                                            isCompact = isCompactCard,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
+                                        )
+                                    }
+                                    if (useTwoColumns && rowSubjects.size == 1) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                            itemsIndexed(
+                                items = codeRows,
+                                key = { rowIdx, row -> "c_row_${rowIdx}_" + row.joinToString("_") { it.id } }
+                            ) { _, rowCodes ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(IntrinsicSize.Min),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    rowCodes.forEach { codeItem ->
+                                        SubjectCodeItemCard(
+                                            subjectCode = codeItem,
+                                            linkedSubjectCount = subjects.count { it.subjectCodeId == codeItem.id },
+                                            onEdit = {},
+                                            onDelete = {},
+                                            isCompact = isCompactCard,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
+                                        )
+                                    }
+                                    if (useTwoColumns && rowCodes.size == 1) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("X Produktif TKJ 1").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Pengampu: Nunuy Yunangsih, S.T")[0].assertIsDisplayed()
+
+        // Switch across 390dp phone and 720dp 2-column tablet layouts
+        widthDp = 390
+        composeRule.waitForIdle()
+        widthDp = 720
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Informatika Umum").assertIsDisplayed()
+        composeRule.onNodeWithText("Dipakai 2 Mapel").assertIsDisplayed()
+    }
+
+    @Test
+    fun fullScreens_documents_subjects_and_documentManagement_composeCleanly() {
+        val profile = creatorProfile()
+        val docRepo = DocumentRepository(firestore)
+        val policyRepo = DocumentPolicyRepository(firestore)
+        val academicRepo = SchoolAcademicRepository(firestore)
+        val personnelRepo = SchoolPersonnelRepository(firestore)
+        val userRepo = UserRepository(firestore)
+        val auditRepo = AuditRepository(firestore)
+
+        var activeScreen by mutableStateOf(0)
+        composeRule.setContent {
+            SimlabTheme {
+                Box(modifier = Modifier.width(360.dp).height(780.dp)) {
+                    when (activeScreen) {
+                        0 -> DocumentsScreen(
+                            userProfile = profile,
+                            labs = defaultLabs,
+                            selectedLabId = "ALL",
+                            documentRepository = docRepo,
+                            documentPolicyRepository = policyRepo,
+                            auditRepository = auditRepo
+                        )
+                        1 -> SchoolSubjectsManagementScreen(
+                            currentUserProfile = profile,
+                            academicRepository = academicRepo,
+                            personnelRepository = personnelRepo,
+                            auditRepository = auditRepo
+                        )
+                        else -> DocumentManagementScreen(
+                            currentUserProfile = profile,
+                            labs = defaultLabs,
+                            documentRepository = docRepo,
+                            documentPolicyRepository = policyRepo,
+                            userRepository = userRepo,
+                            auditRepository = auditRepo
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Dokumen & SOP Laboratorium").assertIsDisplayed()
+
+        activeScreen = 1
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Management Mata Pelajaran").assertIsDisplayed()
+        composeRule.onNodeWithTag("tab_subject_codes").performClick()
+        composeRule.waitForIdle()
+
+        activeScreen = 2
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Manajemen File & Folder Dokumen").assertIsDisplayed()
+    }
+
+    @Test
+    fun analyticsScreen_rendersKpiCardsAndCharts_cleanly() {
+        val profile = creatorProfile()
+        val majors = listOf(
+            SchoolMajor(id = "major_tkj", code = "TKJ", name = "Teknik Komputer & Jaringan"),
+            SchoolMajor(id = "major_tkr", code = "TKR", name = "Teknik Kendaraan Ringan")
+        )
+        val summary = AnalyticsSummary(
+            activeMajorFilterCode = "Semua Jurusan",
+            period = AnalyticsPeriod.MONTH_30D,
+            totalBookings = 8,
+            totalUtilizationHours = 14.5f,
+            activeLoansCount = 2,
+            overdueLoansCount = 1,
+            labUtilizations = listOf(
+                LabUtilizationStat(
+                    labCode = "TKJ1",
+                    labName = "Lab TKJ 1",
+                    majorCode = "TKJ",
+                    isSharedRoom = false,
+                    bookingCount = 5,
+                    kbmSessionCount = 3,
+                    totalMinutes = 600
+                ),
+                LabUtilizationStat(
+                    labCode = "TIK",
+                    labName = "Lab TIK Bersama",
+                    majorCode = "UMUM",
+                    isSharedRoom = true,
+                    bookingCount = 3,
+                    kbmSessionCount = 1,
+                    totalMinutes = 270
+                )
+            ),
+            assetHealth = AssetConditionSummary(
+                goodUnits = 24,
+                minorDamageUnits = 2,
+                heavyDamageUnits = 1,
+                lostUnits = 0,
+                borrowedUnits = 3
+            ),
+            majorComparisons = listOf(
+                MajorComparisonStat("major_tkj", "TKJ", 5, 2, 27, 3)
+            ),
+            weekdayTrend = listOf(
+                WeekdayActivityPoint("Sen", 3),
+                WeekdayActivityPoint("Sel", 2),
+                WeekdayActivityPoint("Rab", 3),
+                WeekdayActivityPoint("Kam", 0),
+                WeekdayActivityPoint("Jum", 0),
+                WeekdayActivityPoint("Sab", 0)
+            )
+        )
+
+        composeRule.setContent {
+            SimlabTheme {
+                Box(modifier = Modifier.width(380.dp).height(780.dp)) {
+                    AnalyticsScreen(
+                        userProfile = profile,
+                        majors = majors,
+                        analyticsSummary = summary,
+                        selectedPeriod = AnalyticsPeriod.MONTH_30D,
+                        selectedMajorId = "ALL",
+                        onPeriodSelected = {},
+                        onMajorSelected = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("analytics_screen").assertIsDisplayed()
+        composeRule.onNodeWithText("Analitik Utilisasi & Aset").assertIsDisplayed()
+        composeRule.onNodeWithText("Total Jam Pakai Lab").assertIsDisplayed()
+        composeRule.onNodeWithText("14.5 j").assertIsDisplayed()
+    }
+
+    @Test
+    fun schoolPersonnelManagementScreen_statCardsHaveEqualHeightAndUnclippedNonGuruLabel() {
+        val profile = creatorProfile()
+        val personnelRepo = SchoolPersonnelRepository(firestore)
+        val academicRepo = SchoolAcademicRepository(firestore)
+        val auditRepo = AuditRepository(firestore)
+
+        var widthDp by mutableStateOf(320)
+        composeRule.setContent {
+            SimlabTheme {
+                Box(modifier = Modifier.width(widthDp.dp).height(780.dp)) {
+                    SchoolPersonnelManagementScreen(
+                        currentUserProfile = profile,
+                        personnelRepository = personnelRepo,
+                        academicRepository = academicRepo,
+                        auditRepository = auditRepo
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("stat_card_personnel_total").assertIsDisplayed()
+        composeRule.onNodeWithTag("stat_card_personnel_guru").assertIsDisplayed()
+        composeRule.onNodeWithTag("stat_card_personnel_staff").assertIsDisplayed()
+        composeRule.onNodeWithText("Non-Guru").assertIsDisplayed()
+
+        val totalBounds320 = composeRule.onNodeWithTag("stat_card_personnel_total").getBoundsInRoot()
+        val guruBounds320 = composeRule.onNodeWithTag("stat_card_personnel_guru").getBoundsInRoot()
+        val staffBounds320 = composeRule.onNodeWithTag("stat_card_personnel_staff").getBoundsInRoot()
+        assertEquals(totalBounds320.height.value, guruBounds320.height.value, 0.5f)
+        assertEquals(guruBounds320.height.value, staffBounds320.height.value, 0.5f)
+
+        widthDp = 720
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Non-Guru").assertIsDisplayed()
+        val totalBounds720 = composeRule.onNodeWithTag("stat_card_personnel_total").getBoundsInRoot()
+        val staffBounds720 = composeRule.onNodeWithTag("stat_card_personnel_staff").getBoundsInRoot()
+        assertEquals(totalBounds720.height.value, staffBounds720.height.value, 0.5f)
+    }
+
+    @Test
+    fun nonPermanentCreatorWeb_canTapAndStayInsideFolderInDocumentsScreen() {
+        val suffix = java.util.UUID.randomUUID().toString().take(5).lowercase()
+        val labCode = "DOC$suffix".uppercase()
+        val nonPermEmail = "docnp_$suffix@school.sch.id"
+        val docRepo = DocumentRepository(firestore)
+        val policyRepo = DocumentPolicyRepository(firestore)
+        val auditRepo = AuditRepository(firestore)
+        val authRepo = com.example.data.repository.AuthRepository(firestore)
+        val userRepo = UserRepository(firestore)
+        val labRepo = com.example.data.repository.LabRepository(firestore)
+
+        val folderName = "Arsip Masuk $suffix"
+        val docTitle = "Berkas Dalam Folder $suffix"
+        val majorId = "major_doc_$suffix"
+        val majorCode = "DC$suffix".uppercase()
+        val labObj = Lab(
+            id = labCode,
+            code = labCode,
+            name = "Lab $labCode",
+            majorId = majorId,
+            majorCode = majorCode,
+            capacity = 30,
+            isActive = true
+        )
+        val nonPermProfile = runWithMainLooperPumped {
+            val permUid = signInTestUser("muhamadfahmi3240@gmail.com")
+            val permProfile = withTimeout(10_000L) { authRepo.syncUserProfile() }!!
+            withTimeout(10_000L) {
+                labRepo.addLab(labObj).getOrThrow()
+                userRepo.createUser(
+                    email = nonPermEmail,
+                    name = "Admin NP",
+                    role = UserRole.CREATOR_WEB.code,
+                    assignedLabIds = listOf(labCode),
+                    operatorUserId = permUid,
+                    assignedMajorId = majorId,
+                    assignedMajorCode = majorCode
+                ).getOrThrow()
+            }
+            val fId = withTimeout(10_000L) {
+                policyRepo.addFolder(
+                    name = folderName,
+                    description = "Folder uji klik masuk non-permanen",
+                    labId = labCode,
+                    allowedRoles = listOf("creator_web", "kaprog", "staf_lab"),
+                    allowedUserIds = emptyList(),
+                    actorId = permUid,
+                    actorName = permProfile.name,
+                    actorProfile = permProfile,
+                    majorId = majorId,
+                    majorCode = majorCode
+                ).getOrThrow()
+            }
+            withTimeout(10_000L) {
+                docRepo.addDocumentFromFile(
+                    LabDocument(
+                        labId = labCode,
+                        majorId = majorId,
+                        majorCode = majorCode,
+                        folderId = fId,
+                        folderName = folderName,
+                        title = docTitle,
+                        category = DocumentCategory.SOP.code,
+                        fileName = "uji_$suffix.txt",
+                        fileSize = "1 KB",
+                        mimeType = "text/plain",
+                        uploadedBy = permUid,
+                        uploadedByName = permProfile.name
+                    ),
+                    null
+                ).getOrThrow()
+            }
+            signInTestUser(nonPermEmail)
+            withTimeout(10_000L) { authRepo.syncUserProfile() }!!
+        }
+
+        val labs = listOf(labObj)
+        composeRule.setContent {
+            SimlabTheme {
+                Box(modifier = Modifier.width(380.dp).height(780.dp)) {
+                    DocumentsScreen(
+                        userProfile = nonPermProfile,
+                        labs = labs,
+                        selectedLabId = labCode,
+                        documentRepository = docRepo,
+                        documentPolicyRepository = policyRepo,
+                        auditRepository = auditRepo
+                    )
+                }
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 8_000L) {
+            composeRule.onAllNodesWithText(folderName).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("folder_card_$folderName").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.waitUntil(timeoutMillis = 8_000L) {
+            composeRule.onAllNodesWithText("Dokumen di '$folderName' (1)").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Dokumen di '$folderName' (1)").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText(docTitle).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    private fun <T> runWithMainLooperPumped(
+        timeoutMs: Long = 20_000L,
+        block: suspend () -> T
+    ): T {
+        val deferred = CoroutineScope(Dispatchers.IO).async {
+            withTimeout(timeoutMs) { block() }
+        }
+        val deadline = System.currentTimeMillis() + timeoutMs + 1_000L
+        while (!deferred.isCompleted && System.currentTimeMillis() < deadline) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(15)
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        return runBlocking { deferred.await() }
+    }
+}

@@ -3,6 +3,7 @@ package com.example.data.model
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
+import com.google.firebase.firestore.PropertyName
 import com.google.firebase.firestore.ServerTimestamp
 
 enum class LoanStatus(val code: String, val displayName: String) {
@@ -30,6 +31,8 @@ data class EquipmentLoan(
     @DocumentId val id: String = "",
     val labId: String = "",
     val labName: String = "",
+    val majorId: String = "",
+    val majorCode: String = "",
     val borrowerType: String = BorrowerType.STUDENT.code,
     val borrowerName: String = "",
     val borrowerClass: String = "",
@@ -39,10 +42,14 @@ data class EquipmentLoan(
     val status: String = LoanStatus.BORROWED.code,
     val items: List<LoanItem> = emptyList(),
     val notes: String = "",
+    @get:PropertyName("isDummyData") @field:PropertyName("isDummyData")
+    val isDummyData: Boolean = false,
     val createdBy: String = "",
     val createdByName: String = "",
     val approvedBy: String = "",
     val approvedByName: String = "",
+    val proofPhotoBase64: String = "",
+    val proofPhotoCapturedAt: String = "",
     val archivedAt: Timestamp? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null

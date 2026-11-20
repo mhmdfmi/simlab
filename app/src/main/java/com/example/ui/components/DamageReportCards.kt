@@ -1,0 +1,478 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Construction
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.model.DamageReport
+import com.example.data.model.DamageReportStatus
+import com.example.data.model.DamageSeverity
+import com.example.data.model.Lab
+import com.example.data.model.UserProfile
+import com.example.ui.theme.TealDark
+import com.example.ui.theme.TealLight
+import java.text.SimpleDateFormat
+import java.util.Locale
+
+@Composable
+fun ReportStatMiniCard(
+    title: String,
+    value: String,
+    icon: ImageVector,
+    tint: Color,
+    bgTint: Color,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(bgTint),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+            }
+            Column {
+                Text(text = title, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Text(text = value, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+fun ReportDataTable(
+    reports: List<DamageReport>,
+    labs: List<Lab> = emptyList(),
+    userProfile: UserProfile?,
+    modifier: Modifier = Modifier,
+    onViewDetail: (DamageReport) -> Unit,
+    onUpdateStatus: (DamageReport, DamageReportStatus, String) -> Unit
+) {
+    val horizontalScrollState = rememberScrollState()
+    val dateFormat = remember { SimpleDateFormat("dd/MM/yy HH:mm", Locale("id", "ID")) }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .horizontalScroll(horizontalScrollState)
+        ) {
+            Row(
+                modifier = Modifier
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TableHeaderCell(text = "NO / ID", width = 110.dp)
+                TableHeaderCell(text = "RUANG LAB", width = 85.dp)
+                TableHeaderCell(text = "KOMPONEN / ALAT", width = 190.dp)
+                TableHeaderCell(text = "URGENSI", width = 110.dp)
+                TableHeaderCell(text = "STATUS", width = 140.dp)
+                TableHeaderCell(text = "PELAPOR & TANGGAL", width = 180.dp)
+                TableHeaderCell(text = "TINDAK LANJUT / SOLUSI", width = 200.dp)
+                TableHeaderCell(text = "AKSI", width = 180.dp)
+            }
+
+            LazyColumn(modifier = Modifier.fillMaxSize()) {
+                itemsIndexed(reports, key = { _, item -> item.id }) { index, report ->
+                    val rowBg = if (index % 2 == 0) {
+                        MaterialTheme.colorScheme.surface
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)
+                    }
+                    val matchedLab = labs.firstOrNull { it.code.equals(report.labId, ignoreCase = true) }
+                    val canAct = if (matchedLab != null) {
+                        userProfile?.hasLabScope(matchedLab) == true
+                    } else {
+                        userProfile?.hasLabScope(report.labId) == true
+                    }
+
+                    val severityVariant = when (report.damageSeverity) {
+                        DamageSeverity.LOW -> BadgeVariant.INFO
+                        DamageSeverity.MEDIUM -> BadgeVariant.WARNING
+                        DamageSeverity.HIGH, DamageSeverity.CRITICAL -> BadgeVariant.DANGER
+                    }
+                    val statusVariant = when (report.reportStatus) {
+                        DamageReportStatus.PENDING -> BadgeVariant.WARNING
+                        DamageReportStatus.VERIFIED -> BadgeVariant.INFO
+                        DamageReportStatus.IN_REPAIR -> BadgeVariant.PURPLE
+                        DamageReportStatus.RESOLVED -> BadgeVariant.SUCCESS
+                        DamageReportStatus.REJECTED -> BadgeVariant.DANGER
+                    }
+                    val dateStr = report.createdAt?.toDate()?.let { dateFormat.format(it) } ?: "-"
+
+                    Row(
+                        modifier = Modifier
+                            .background(rowBg)
+                            .border(width = 0.5.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(modifier = Modifier.width(110.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(0x20DC2626))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = report.id.takeLast(8).uppercase(),
+                                    color = Color(0xFFEF4444),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        }
+
+                        Box(modifier = Modifier.width(85.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(0x2014B8A6))
+                                    .padding(horizontal = 6.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = report.labName.ifBlank { report.labId },
+                                    color = TealLight,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Column(modifier = Modifier.width(190.dp).padding(end = 10.dp)) {
+                            Text(
+                                text = report.assetName.ifBlank { "Sarana Lab" },
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = report.description,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Box(modifier = Modifier.width(110.dp)) {
+                            SimlabStatusBadge(text = report.damageSeverity.displayName, variant = severityVariant)
+                        }
+                        Box(modifier = Modifier.width(140.dp)) {
+                            SimlabStatusBadge(text = report.reportStatus.displayName, variant = statusVariant)
+                        }
+
+                        Column(modifier = Modifier.width(180.dp).padding(end = 8.dp)) {
+                            Text(text = report.reporterName, color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(text = dateStr, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 1)
+                        }
+
+                        Box(modifier = Modifier.width(200.dp).padding(end = 10.dp)) {
+                            Text(
+                                text = report.actionTaken.ifBlank { "Menunggu penanganan" },
+                                color = if (report.actionTaken.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 11.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.width(180.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (canAct && report.reportStatus != DamageReportStatus.RESOLVED) {
+                                when (report.reportStatus) {
+                                    DamageReportStatus.PENDING -> {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(Color(0x2014B8A6))
+                                                .clickable { onUpdateStatus(report, DamageReportStatus.VERIFIED, "Sudah diverifikasi pengelola") }
+                                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                Icon(Icons.Default.Check, contentDescription = "Verifikasi", tint = TealLight, modifier = Modifier.size(13.dp))
+                                                Text("Verifikasi", color = TealLight, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+                                    DamageReportStatus.VERIFIED -> {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(Color(0x20F59E0B))
+                                                .clickable { onUpdateStatus(report, DamageReportStatus.IN_REPAIR, "Sedang diperbaiki teknisi") }
+                                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                Icon(Icons.Default.Construction, contentDescription = "Perbaiki", tint = Color(0xFFF59E0B), modifier = Modifier.size(13.dp))
+                                                Text("Mulai Servis", color = Color(0xFFF59E0B), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+                                    DamageReportStatus.IN_REPAIR -> {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(Color(0x2010B981))
+                                                .clickable { onUpdateStatus(report, DamageReportStatus.RESOLVED, "Perbaikan selesai, alat berfungsi normal") }
+                                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                Icon(Icons.Default.DoneAll, contentDescription = "Selesai", tint = Color(0xFF10B981), modifier = Modifier.size(13.dp))
+                                                Text("Selesai", color = Color(0xFF10B981), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+                                    else -> Unit
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                    .clickable { onViewDetail(report) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Info, contentDescription = "Detail", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+
+                item { Spacer(modifier = Modifier.height(84.dp)) }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun DamageReportItemCard(
+    report: DamageReport,
+    canAct: Boolean,
+    isCompact: Boolean = false,
+    onViewDetail: () -> Unit,
+    onUpdateStatus: (DamageReportStatus, String) -> Unit
+) {
+    val dateFormat = remember { SimpleDateFormat("dd MMM yyyy • HH:mm", Locale("id", "ID")) }
+    val dateStr = report.createdAt?.toDate()?.let { dateFormat.format(it) } ?: "Waktu lapor"
+
+    val statusVariant = when (report.reportStatus) {
+        DamageReportStatus.PENDING -> BadgeVariant.WARNING
+        DamageReportStatus.VERIFIED -> BadgeVariant.INFO
+        DamageReportStatus.IN_REPAIR -> BadgeVariant.PURPLE
+        DamageReportStatus.RESOLVED -> BadgeVariant.SUCCESS
+        DamageReportStatus.REJECTED -> BadgeVariant.DANGER
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+            .padding(if (isCompact) 12.dp else 14.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .background(Color(0x20DC2626), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = "${report.labName.ifBlank { report.labId }} • ${report.damageSeverity.displayName}",
+                            color = Color(0xFFEF4444),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                    SimlabStatusBadge(text = report.reportStatus.displayName, variant = statusVariant)
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = "Komponen / Alat: ${report.assetName.ifBlank { "Sarana Lab" }}",
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Text(
+                    text = report.description,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Text(
+                    text = "Dicatat oleh: ${report.reporterName} • $dateStr",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                if (report.actionTaken.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Tindak lanjut: ${report.actionTaken}",
+                        color = MaterialTheme.colorScheme.primary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = onViewDetail,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.height(36.dp)
+                ) {
+                    Text("Detail", fontSize = 11.sp)
+                }
+
+                if (canAct && report.reportStatus != DamageReportStatus.RESOLVED) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    when (report.reportStatus) {
+                        DamageReportStatus.PENDING -> {
+                            Button(
+                                onClick = { onUpdateStatus(DamageReportStatus.VERIFIED, "Sudah dicek fisik oleh pengelola") },
+                                colors = ButtonDefaults.buttonColors(containerColor = TealDark),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.height(36.dp)
+                            ) {
+                                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(13.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Verifikasi", fontSize = 11.sp)
+                            }
+                        }
+                        DamageReportStatus.VERIFIED -> {
+                            Button(
+                                onClick = { onUpdateStatus(DamageReportStatus.IN_REPAIR, "Sedang diperbaiki teknisi") },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B)),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.height(36.dp)
+                            ) {
+                                Icon(Icons.Default.Construction, contentDescription = null, modifier = Modifier.size(13.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Mulai Servis", fontSize = 11.sp)
+                            }
+                        }
+                        DamageReportStatus.IN_REPAIR -> {
+                            Button(
+                                onClick = { onUpdateStatus(DamageReportStatus.RESOLVED, "Perbaikan selesai, alat kembali berfungsi normal") },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.height(36.dp)
+                            ) {
+                                Icon(Icons.Default.DoneAll, contentDescription = null, modifier = Modifier.size(13.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Tandai Selesai", fontSize = 11.sp)
+                            }
+                        }
+                        else -> Unit
+                    }
+                }
+            }
+        }
+    }
+}

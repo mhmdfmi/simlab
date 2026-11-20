@@ -2,9 +2,16 @@ package com.example.data.repository
 
 import android.content.Context
 import android.util.Log
+import com.example.data.model.BookingStatus
+import com.example.data.model.DamageReport
+import com.example.data.model.DamageReportStatus
+import com.example.data.model.EquipmentLoan
 import com.example.data.model.Lab
+import com.example.data.model.LabBooking
+import com.example.data.model.LoanStatus
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -14,6 +21,10 @@ class LabRepository(private val db: FirebaseFirestore) {
     constructor(context: Context) : this(FirestoreProvider.getFirestore(context))
 
     private val labsCollection = db.collection("labs")
+    private val assetsCollection = db.collection("assets")
+    private val bookingsCollection = db.collection("lab_bookings")
+    private val loansCollection = db.collection("equipment_loans")
+    private val reportsCollection = db.collection("damage_reports")
 
     fun observeLabs(): Flow<List<Lab>> {
         return labsCollection
@@ -38,16 +49,30 @@ class LabRepository(private val db: FirebaseFirestore) {
         capacity: Int,
         location: String,
         picName: String,
-        isActive: Boolean
+        isActive: Boolean,
+        majorId: String = Lab.SHARED_MAJOR_ID,
+        majorCode: String = Lab.SHARED_MAJOR_CODE,
+        isSharedRoom: Boolean = false
     ): Result<Unit> {
         return try {
+            require(code.isNotBlank()) { "Kode laboratorium tidak valid." }
+            require(name.trim().isNotBlank()) { "Nama laboratorium wajib diisi." }
+            require(capacity > 0) { "Kapasitas laboratorium harus lebih dari 0." }
+
+            val resolvedShared = isSharedRoom || majorId == Lab.SHARED_MAJOR_ID || majorId.isBlank()
+            val resolvedMajorId = if (resolvedShared) Lab.SHARED_MAJOR_ID else majorId.trim()
+            val resolvedMajorCode = if (resolvedShared) Lab.SHARED_MAJOR_CODE else majorCode.trim().uppercase().ifBlank { "UMUM" }
+
             labsCollection.document(code).update(
                 mapOf(
-                    "name" to name,
+                    "name" to name.trim(),
                     "capacity" to capacity,
-                    "location" to location,
-                    "picName" to picName,
+                    "location" to location.trim(),
+                    "picName" to picName.trim(),
                     "isActive" to isActive,
+                    "majorId" to resolvedMajorId,
+                    "majorCode" to resolvedMajorCode,
+                    "isSharedRoom" to resolvedShared,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
@@ -60,14 +85,31 @@ class LabRepository(private val db: FirebaseFirestore) {
 
     suspend fun addLab(lab: Lab): Result<Unit> {
         return try {
-            labsCollection.document(lab.code).set(
+            val normalizedCode = lab.code.trim().uppercase()
+            require(normalizedCode.isNotBlank()) { "Kode laboratorium wajib diisi." }
+            require(lab.name.trim().isNotBlank()) { "Nama laboratorium wajib diisi." }
+            require(lab.capacity > 0) { "Kapasitas laboratorium harus lebih dari 0." }
+
+            val existing = labsCollection.document(normalizedCode).get().await()
+            if (existing.exists()) {
+                return Result.failure(IllegalStateException("Kode laboratorium '$normalizedCode' sudah terdaftar."))
+            }
+
+            val resolvedShared = lab.isSharedRoom || lab.majorId == Lab.SHARED_MAJOR_ID || lab.majorId.isBlank()
+            val resolvedMajorId = if (resolvedShared) Lab.SHARED_MAJOR_ID else lab.majorId.trim()
+            val resolvedMajorCode = if (resolvedShared) Lab.SHARED_MAJOR_CODE else lab.majorCode.trim().uppercase().ifBlank { "UMUM" }
+
+            labsCollection.document(normalizedCode).set(
                 mapOf(
-                    "code" to lab.code,
-                    "name" to lab.name,
+                    "code" to normalizedCode,
+                    "name" to lab.name.trim(),
                     "capacity" to lab.capacity,
-                    "location" to lab.location,
+                    "location" to lab.location.trim(),
                     "isActive" to lab.isActive,
-                    "picName" to lab.picName,
+                    "picName" to lab.picName.trim(),
+                    "majorId" to resolvedMajorId,
+                    "majorCode" to resolvedMajorCode,
+                    "isSharedRoom" to resolvedShared,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -75,6 +117,57 @@ class LabRepository(private val db: FirebaseFirestore) {
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("LabRepo", "Gagal menambah lab baru", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteLab(code: String): Result<Unit> {
+        return try {
+            require(code.isNotBlank()) { "Kode laboratorium tidak valid." }
+
+            val linkedAssets = assetsCollection.whereEqualTo("labId", code).limit(1).get().await()
+            if (!linkedAssets.isEmpty) {
+                return Result.failure(
+                    IllegalStateException("Laboratorium '$code' tidak dapat dihapus karena masih memiliki aset inventaris terdaftar.")
+                )
+            }
+
+            val activeBookings = bookingsCollection.whereEqualTo("labId", code).get().await()
+                .toObjects(LabBooking::class.java)
+                .filter { it.status == BookingStatus.PENDING.code || it.status == BookingStatus.APPROVED.code }
+            if (activeBookings.isNotEmpty()) {
+                return Result.failure(
+                    IllegalStateException("Laboratorium '$code' tidak dapat dihapus karena masih memiliki ${activeBookings.size} jadwal/peminjaman ruang aktif.")
+                )
+            }
+
+            val activeLoans = loansCollection.whereEqualTo("labId", code).get().await()
+                .toObjects(EquipmentLoan::class.java)
+                .filter { it.status != LoanStatus.RETURNED.code }
+            if (activeLoans.isNotEmpty()) {
+                return Result.failure(
+                    IllegalStateException("Laboratorium '$code' tidak dapat dihapus karena masih memiliki ${activeLoans.size} peminjaman alat aktif.")
+                )
+            }
+
+            val openReportStatuses = setOf(
+                DamageReportStatus.PENDING.code,
+                DamageReportStatus.VERIFIED.code,
+                DamageReportStatus.IN_REPAIR.code
+            )
+            val openReports = reportsCollection.whereEqualTo("labId", code).get().await()
+                .toObjects(DamageReport::class.java)
+                .filter { it.status in openReportStatuses }
+            if (openReports.isNotEmpty()) {
+                return Result.failure(
+                    IllegalStateException("Laboratorium '$code' tidak dapat dihapus karena masih memiliki ${openReports.size} laporan kerusakan belum selesai.")
+                )
+            }
+
+            labsCollection.document(code).delete().await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e("LabRepo", "Gagal menghapus laboratorium", e)
             Result.failure(e)
         }
     }
@@ -91,14 +184,18 @@ class LabRepository(private val db: FirebaseFirestore) {
 
     suspend fun seedInitialLabsIfEmpty() {
         try {
-            val snapshot = labsCollection.limit(1).get().await()
+            val snapshot = try {
+                labsCollection.limit(1).get(Source.SERVER).await()
+            } catch (_: Exception) {
+                return
+            }
             if (snapshot.isEmpty) {
                 val initialLabs = listOf(
-                    Lab(code = "TKJ1", name = "Lab TKJ 1", capacity = 36, location = "Gedung A Lt. 2", isActive = true, picName = "Staf 1"),
-                    Lab(code = "TKJ2", name = "Lab TKJ 2", capacity = 36, location = "Gedung A Lt. 2", isActive = true, picName = "Kepala Lab TIK"),
-                    Lab(code = "TKJ3", name = "Lab TKJ 3", capacity = 36, location = "Gedung A Lt. 2", isActive = true, picName = "Staf 2"),
-                    Lab(code = "TIK", name = "Lab TIK Umum", capacity = 40, location = "Gedung B Lt. 1", isActive = true, picName = "Kepala Lab TIK"),
-                    Lab(code = "SRV", name = "Lab Server/Kaprog", capacity = 15, location = "Gedung A Lt. 2", isActive = true, picName = "Kaprog")
+                    Lab(code = "TKJ1", name = "Lab TKJ 1", capacity = 36, location = "Gedung A Lt. 2", isActive = true, picName = "Staf 1", majorId = "major_tkj", majorCode = "TKJ", isSharedRoom = false),
+                    Lab(code = "TKJ2", name = "Lab TKJ 2", capacity = 36, location = "Gedung A Lt. 2", isActive = true, picName = "Kepala Lab", majorId = "major_tkj", majorCode = "TKJ", isSharedRoom = false),
+                    Lab(code = "TKJ3", name = "Lab TKJ 3", capacity = 36, location = "Gedung A Lt. 2", isActive = true, picName = "Staf 2", majorId = "major_tkj", majorCode = "TKJ", isSharedRoom = false),
+                    Lab(code = "TIK", name = "Lab TIK Bersama", capacity = 40, location = "Gedung B Lt. 1", isActive = true, picName = "Kepala Lab", majorId = Lab.SHARED_MAJOR_ID, majorCode = Lab.SHARED_MAJOR_CODE, isSharedRoom = true),
+                    Lab(code = "SRV", name = "Lab Server/Kaprog TKJ", capacity = 15, location = "Gedung A Lt. 2", isActive = true, picName = "Kaprog TKJ", majorId = "major_tkj", majorCode = "TKJ", isSharedRoom = false)
                 )
                 val batch = db.batch()
                 for (lab in initialLabs) {
@@ -110,6 +207,9 @@ class LabRepository(private val db: FirebaseFirestore) {
                         "location" to lab.location,
                         "isActive" to lab.isActive,
                         "picName" to lab.picName,
+                        "majorId" to lab.majorId,
+                        "majorCode" to lab.majorCode,
+                        "isSharedRoom" to lab.isSharedRoom,
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     ))

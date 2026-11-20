@@ -1,143 +1,117 @@
 package com.example.util
 
 import android.content.Context
-import android.content.Intent
 import android.util.Log
-import androidx.core.content.FileProvider
 import com.example.data.model.Asset
+import com.example.data.model.AuditLog
 import com.example.data.model.DamageReport
 import com.example.data.model.EquipmentLoan
 import com.example.data.model.LabBooking
+import com.example.util.ExcelExportFormatters.buildExcelFilename
+import com.example.util.ExcelExportFormatters.buildHeaderRows
+import com.example.util.ExcelExportFormatters.buildScheduleRow
+import com.example.util.ExcelExportFormatters.dateOnlyFormat
+import com.example.util.ExcelExportFormatters.humanDateFormat
+import com.example.util.ExcelExportFormatters.shareFile
+import com.example.util.ExcelExportFormatters.shortDateFormat
+import com.example.util.ExcelExportFormatters.textCells
+import com.example.util.ExcelExportFormatters.writeXlsxFile
 import java.io.File
-import java.io.FileOutputStream
-import java.io.OutputStreamWriter
-import java.nio.charset.StandardCharsets
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 object ExcelExportHelper {
 
-    private val fileDateFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale("id", "ID"))
-    private val humanDateFormat = SimpleDateFormat("EEEE, dd MMMM yyyy • HH:mm 'WIB'", Locale("id", "ID"))
-    private val shortDateFormat = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("id", "ID"))
-    private val dateOnlyFormat = SimpleDateFormat("dd/MM/yyyy", Locale("id", "ID"))
-
-    private fun escapeCsv(value: Any?): String {
-        if (value == null) return "\"\""
-        val str = value.toString().replace("\"", "\"\"")
-        return "\"$str\""
-    }
-
-    private fun getHeaderBlock(
-        reportTitle: String,
-        labFilter: String,
-        actorName: String
-    ): String {
-        val now = humanDateFormat.format(Date())
-        val labStr = if (labFilter.isBlank() || labFilter == "ALL") "Seluruh Laboratorium TKJ & TIK" else "Laboratorium $labFilter"
-        return buildString {
-            append(escapeCsv("SISTEM INFORMASI MANAJEMEN LABORATORIUM TKJ (SIMLAB TKJ)")).append("\n")
-            append(escapeCsv("SMK MUHAMMADIYAH 2 CILEUNGSI")).append("\n")
-            append(escapeCsv("DOKUMEN RESMI LAPORAN: $reportTitle")).append("\n")
-            append(escapeCsv("Cakupan Lab: $labStr")).append("\n")
-            append(escapeCsv("Waktu Ekspor: $now")).append("\n")
-            append(escapeCsv("Dicetak Oleh: $actorName")).append("\n")
-            append("\n") // Blank row before table
-        }
-    }
-
-    private fun shareFile(context: Context, file: File, subject: String) {
-        try {
-            val authority = "${context.packageName}.fileprovider"
-            val uri = FileProvider.getUriForFile(context, authority, file)
-
-            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/csv"
-                putExtra(Intent.EXTRA_SUBJECT, subject)
-                putExtra(Intent.EXTRA_TEXT, "$subject - SIMLAB TKJ SMK Muhammadiyah 2 Cileungsi")
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-
-            val chooser = Intent.createChooser(shareIntent, "Buka / Ekspor Laporan Excel ($subject)").apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(chooser)
-        } catch (e: Exception) {
-            Log.e("ExcelExport", "Gagal membagikan berkas laporan", e)
-        }
-    }
-
-    private fun writeCsvFile(context: Context, filename: String, content: String): File {
-        val dir = File(context.cacheDir, "reports").apply { if (!exists()) mkdirs() }
-        val file = File(dir, filename)
-
-        FileOutputStream(file).use { fos ->
-            // Write UTF-8 BOM so Microsoft Excel renders correctly without text-to-columns
-            fos.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
-            OutputStreamWriter(fos, StandardCharsets.UTF_8).use { writer ->
-                writer.write(content)
-                writer.flush()
-            }
-        }
-        return file
-    }
-
-    /**
-     * Export Inventory Assets to CSV/Excel
-     */
     fun exportInventory(
         context: Context,
         assets: List<Asset>,
         labFilter: String = "ALL",
-        actorName: String = "Pengelola Lab"
+        actorName: String = "Pengelola Lab",
+        categoryLabel: String? = null,
+        activeLoans: List<EquipmentLoan> = emptyList()
     ): Result<File> {
         return try {
-            val filename = "SIMLAB_Inventaris_${fileDateFormat.format(Date())}.csv"
-            val csv = buildString {
-                append(getHeaderBlock("LAPORAN INVENTARIS & SARANA LABORATORIUM", labFilter, actorName))
+            val filename = buildExcelFilename("SIMLAB_Inventaris", categoryLabel)
+            val totalGood = assets.sumOf { it.effectiveGoodCount() }
+            val totalMinor = assets.sumOf { it.effectiveMinorDamageCount() }
+            val totalHeavy = assets.sumOf { it.effectiveHeavyDamageCount() }
+            val totalLost = assets.sumOf { it.effectiveLostCount() }
+            val totalBorrowed = assets.sumOf { it.borrowedCount(activeLoans) }
+            val totalAvailable = assets.sumOf { it.availableStock }
+            val totalStock = assets.sumOf { it.totalStock }
 
-                // Table Header
-                append(
-                    listOf(
-                        "No",
-                        "Kode Aset",
-                        "Nama Barang",
-                        "Merk",
-                        "Model / Tipe",
-                        "Lab Lokasi",
-                        "Kategori",
-                        "Kondisi Fisik",
-                        "Status Operasional",
-                        "Total Stok",
-                        "Stok Tersedia",
-                        "Catatan Pemeliharaan"
-                    ).joinToString(",") { escapeCsv(it) }
-                ).append("\n")
+            val rows = mutableListOf<XlsxExportWriter.SheetRow>()
+            rows.addAll(
+                buildHeaderRows(
+                    reportTitle = "LAPORAN INVENTARIS & RINCIAN KONDISI SARANA LABORATORIUM",
+                    labFilter = labFilter,
+                    actorName = actorName,
+                    totalRowsLabel = "Ringkasan Total: ${assets.size} Item | Total Unit: $totalStock | Baik: $totalGood | Rusak Ringan: $totalMinor | Rusak Berat: $totalHeavy | Hilang: $totalLost",
+                    categoryLabel = categoryLabel
+                )
+            )
+            rows.add(
+                XlsxExportWriter.SheetRow(
+                    cells = textCells(
+                        "No", "Kode Aset", "Nama Barang", "Merk", "Model / Tipe",
+                        "Lab Lokasi", "Kategori", "Kondisi Utama", "Status Operasional",
+                        "Kondisi Baik (Unit)", "Rusak Ringan (Unit)", "Rusak Berat (Unit)",
+                        "Hilang (Unit)", "Sedang Dipinjam", "Stok Tersedia", "Total Stok", "Catatan Pemeliharaan"
+                    ),
+                    style = XlsxExportWriter.RowStyle.HEADER
+                )
+            )
 
-                // Table Rows
-                assets.forEachIndexed { index, a ->
-                    append(
-                        listOf(
-                            (index + 1).toString(),
-                            a.code,
-                            a.name,
-                            a.brand,
-                            a.model,
-                            a.labId,
-                            a.categoryName.ifBlank { "Alat Lab" },
-                            a.assetCondition.displayName,
-                            a.assetStatus.displayName,
-                            a.totalStock.toString(),
-                            a.availableStock.toString(),
-                            a.notes
-                        ).joinToString(",") { escapeCsv(it) }
-                    ).append("\n")
-                }
+            assets.forEachIndexed { index, a ->
+                val rowStyle = if (index % 2 == 1) XlsxExportWriter.RowStyle.BODY_ALT else XlsxExportWriter.RowStyle.BODY
+                rows.add(
+                    XlsxExportWriter.SheetRow(
+                        cells = listOf(
+                            XlsxExportWriter.CellValue.Number(index + 1),
+                            XlsxExportWriter.CellValue.Text(a.code),
+                            XlsxExportWriter.CellValue.Text(a.name),
+                            XlsxExportWriter.CellValue.Text(a.brand.ifBlank { "-" }),
+                            XlsxExportWriter.CellValue.Text(a.model.ifBlank { "-" }),
+                            XlsxExportWriter.CellValue.Text(a.labId),
+                            XlsxExportWriter.CellValue.Text(a.categoryName.ifBlank { "Alat Lab" }),
+                            XlsxExportWriter.CellValue.Text(a.assetCondition.displayName),
+                            XlsxExportWriter.CellValue.Text(a.assetStatus.displayName),
+                            XlsxExportWriter.CellValue.Number(a.effectiveGoodCount()),
+                            XlsxExportWriter.CellValue.Number(a.effectiveMinorDamageCount()),
+                            XlsxExportWriter.CellValue.Number(a.effectiveHeavyDamageCount()),
+                            XlsxExportWriter.CellValue.Number(a.effectiveLostCount()),
+                            XlsxExportWriter.CellValue.Number(a.borrowedCount(activeLoans)),
+                            XlsxExportWriter.CellValue.Number(a.availableStock),
+                            XlsxExportWriter.CellValue.Number(a.totalStock),
+                            XlsxExportWriter.CellValue.Text(a.notes.ifBlank { "-" })
+                        ),
+                        style = rowStyle
+                    )
+                )
             }
 
-            val file = writeCsvFile(context, filename, csv)
+            rows.add(
+                XlsxExportWriter.SheetRow(
+                    cells = listOf(
+                        XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Text("TOTAL KESELURUHAN"),
+                        XlsxExportWriter.CellValue.Text("${assets.size} Jenis Aset"),
+                        XlsxExportWriter.CellValue.Text(""), XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Text(""), XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Text(""), XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Number(totalGood),
+                        XlsxExportWriter.CellValue.Number(totalMinor),
+                        XlsxExportWriter.CellValue.Number(totalHeavy),
+                        XlsxExportWriter.CellValue.Number(totalLost),
+                        XlsxExportWriter.CellValue.Number(totalBorrowed),
+                        XlsxExportWriter.CellValue.Number(totalAvailable),
+                        XlsxExportWriter.CellValue.Number(totalStock),
+                        XlsxExportWriter.CellValue.Text("Kondisi rusak/hilang total: ${totalMinor + totalHeavy + totalLost} unit")
+                    ),
+                    style = XlsxExportWriter.RowStyle.SUMMARY
+                )
+            )
+
+            val widths = listOf(6.0, 16.0, 28.0, 14.0, 16.0, 12.0, 14.0, 15.0, 16.0, 14.0, 14.0, 14.0, 12.0, 14.0, 14.0, 12.0, 30.0)
+            val file = writeXlsxFile(context, filename, "Inventaris Lab", widths, rows)
             shareFile(context, file, "Laporan Inventaris Aset Lab")
             Result.success(file)
         } catch (e: Exception) {
@@ -146,64 +120,81 @@ object ExcelExportHelper {
         }
     }
 
-    /**
-     * Export Lab Bookings to CSV/Excel
-     */
     fun exportLabBookings(
         context: Context,
         bookings: List<LabBooking>,
         labFilter: String = "ALL",
-        actorName: String = "Pengelola Lab"
+        actorName: String = "Pengelola Lab",
+        categoryLabel: String? = null
     ): Result<File> {
         return try {
-            val filename = "SIMLAB_PeminjamanLab_${fileDateFormat.format(Date())}.csv"
-            val csv = buildString {
-                append(getHeaderBlock("LAPORAN PEMAKAIAN & PEMINJAMAN RUANGAN LAB", labFilter, actorName))
+            val filename = buildExcelFilename("SIMLAB_PeminjamanLab", categoryLabel)
+            val rows = mutableListOf<XlsxExportWriter.SheetRow>()
+            val images = mutableListOf<XlsxExportWriter.EmbeddedImage>()
 
-                // Table Header
-                append(
-                    listOf(
-                        "No",
-                        "Kode Booking",
-                        "Ruang Lab",
-                        "Tanggal & Jam Mulai",
-                        "Jam Selesai",
-                        "Status Pengajuan",
-                        "Tipe Peminjam",
-                        "Nama Peminjam",
-                        "Kelas / Jurusan",
-                        "Tujuan / Keperluan",
-                        "Disetujui Oleh",
-                        "Dicatat Oleh",
-                        "Catatan Penolakan / Alasan"
-                    ).joinToString(",") { escapeCsv(it) }
-                ).append("\n")
+            val withPhotoCount = bookings.count { it.proofPhotoBase64.isNotBlank() }
+            rows.addAll(
+                buildHeaderRows(
+                    reportTitle = "LAPORAN PEMAKAIAN & PEMINJAMAN RUANGAN LAB",
+                    labFilter = labFilter,
+                    actorName = actorName,
+                    totalRowsLabel = "Total Peminjaman Lab: ${bookings.size} | Dilengkapi Foto Bukti: $withPhotoCount",
+                    categoryLabel = categoryLabel
+                )
+            )
+            rows.add(
+                XlsxExportWriter.SheetRow(
+                    cells = textCells(
+                        "No", "Kode Booking", "Ruang Lab", "Tipe Jadwal", "Tanggal / Hari",
+                        "Waktu Mulai / Jam", "Jam Selesai", "Status Pengajuan", "Tipe Peminjam",
+                        "Nama Peminjam", "Kelas / Jurusan", "Tujuan / Keperluan",
+                        "Disetujui Oleh", "Dicatat Oleh", "Catatan Penolakan / Alasan",
+                        "Waktu Unggah Bukti", "Foto Bukti Peminjam"
+                    ),
+                    style = XlsxExportWriter.RowStyle.HEADER
+                )
+            )
 
-                // Table Rows
-                bookings.forEachIndexed { index, b ->
-                    val startStr = b.startTime?.toDate()?.let { shortDateFormat.format(it) } ?: "-"
-                    val endStr = b.endTime?.toDate()?.let { shortDateFormat.format(it) } ?: "-"
-                    append(
-                        listOf(
-                            (index + 1).toString(),
-                            b.id,
-                            b.labName.ifBlank { b.labId },
-                            startStr,
-                            endStr,
-                            b.bookingStatus.displayName,
-                            b.borrowerTypeEnum.displayName,
-                            b.borrowerName,
-                            b.borrowerClass,
-                            b.purpose,
-                            b.decidedByName.ifBlank { "-" },
-                            b.createdByName.ifBlank { "-" },
-                            b.rejectionReason.ifBlank { "-" }
-                        ).joinToString(",") { escapeCsv(it) }
-                    ).append("\n")
+            val photoColIndex = 16
+            bookings.forEachIndexed { index, b ->
+                val rowIdx = rows.size
+                val startStr = b.startTime?.toDate()?.let { shortDateFormat.format(it) } ?: b.lessonHour.ifBlank { "-" }
+                val endStr = b.endTime?.toDate()?.let { shortDateFormat.format(it) } ?: "-"
+                val dateOrDay = listOf(b.dayOfWeek, b.dateString).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { "-" }
+                val photoBytes = ProofPhotoUtils.decodeBase64ToBytes(b.proofPhotoBase64)
+                if (photoBytes != null && photoBytes.isNotEmpty()) {
+                    images.add(XlsxExportWriter.EmbeddedImage(colIndex = photoColIndex, rowIndex = rowIdx, jpegBytes = photoBytes))
                 }
+
+                val rowStyle = if (index % 2 == 1) XlsxExportWriter.RowStyle.BODY_ALT else XlsxExportWriter.RowStyle.BODY
+                rows.add(
+                    XlsxExportWriter.SheetRow(
+                        cells = listOf(
+                            XlsxExportWriter.CellValue.Number(index + 1),
+                            XlsxExportWriter.CellValue.Text(b.id),
+                            XlsxExportWriter.CellValue.Text(b.labName.ifBlank { b.labId }),
+                            XlsxExportWriter.CellValue.Text(if (b.isKbmSchedule()) "KBM Tetap" else "Peminjaman / Kegiatan"),
+                            XlsxExportWriter.CellValue.Text(dateOrDay),
+                            XlsxExportWriter.CellValue.Text(startStr),
+                            XlsxExportWriter.CellValue.Text(endStr),
+                            XlsxExportWriter.CellValue.Text(b.bookingStatus.displayName),
+                            XlsxExportWriter.CellValue.Text(b.borrowerTypeEnum.displayName),
+                            XlsxExportWriter.CellValue.Text(b.borrowerName),
+                            XlsxExportWriter.CellValue.Text(b.borrowerClass.ifBlank { "-" }),
+                            XlsxExportWriter.CellValue.Text(b.purpose.ifBlank { b.subjectName }),
+                            XlsxExportWriter.CellValue.Text(b.decidedByName.ifBlank { "-" }),
+                            XlsxExportWriter.CellValue.Text(b.createdByName.ifBlank { "-" }),
+                            XlsxExportWriter.CellValue.Text(b.rejectionReason.ifBlank { "-" }),
+                            XlsxExportWriter.CellValue.Text(b.proofPhotoCapturedAt.ifBlank { "-" }),
+                            XlsxExportWriter.CellValue.Text(if (photoBytes != null) "" else "Tidak ada foto bukti")
+                        ),
+                        style = rowStyle
+                    )
+                )
             }
 
-            val file = writeCsvFile(context, filename, csv)
+            val widths = listOf(6.0, 20.0, 16.0, 16.0, 18.0, 18.0, 18.0, 16.0, 12.0, 22.0, 16.0, 28.0, 18.0, 18.0, 24.0, 20.0, 24.0)
+            val file = writeXlsxFile(context, filename, "Peminjaman Lab", widths, rows, images)
             shareFile(context, file, "Laporan Peminjaman Ruang Lab")
             Result.success(file)
         } catch (e: Exception) {
@@ -212,74 +203,98 @@ object ExcelExportHelper {
         }
     }
 
-    /**
-     * Export Equipment Loans to CSV/Excel
-     */
     fun exportEquipmentLoans(
         context: Context,
         loans: List<EquipmentLoan>,
         labFilter: String = "ALL",
-        actorName: String = "Pengelola Lab"
+        actorName: String = "Pengelola Lab",
+        categoryLabel: String? = null
     ): Result<File> {
         return try {
-            val filename = "SIMLAB_PeminjamanAlat_${fileDateFormat.format(Date())}.csv"
-            val csv = buildString {
-                append(getHeaderBlock("LAPORAN PEMINJAMAN & SIRKULASI ALAT LAB", labFilter, actorName))
+            val filename = buildExcelFilename("SIMLAB_PeminjamanAlat", categoryLabel)
+            val rows = mutableListOf<XlsxExportWriter.SheetRow>()
+            val images = mutableListOf<XlsxExportWriter.EmbeddedImage>()
+            val withPhotoCount = loans.count { it.proofPhotoBase64.isNotBlank() }
+            val totalUnitsLoaned = loans.sumOf { loan -> loan.items.sumOf { it.quantity } }
 
-                // Table Header
-                append(
-                    listOf(
-                        "No",
-                        "ID Peminjaman",
-                        "Ruang Lab",
-                        "Tanggal Pinjam",
-                        "Tenggat Pengembalian",
-                        "Tanggal Dikembalikan",
-                        "Status Peminjaman",
-                        "Nama Peminjam",
-                        "Tipe Peminjam",
-                        "Kelas",
-                        "Rincian Alat & Unit",
-                        "Kondisi Saat Keluar",
-                        "Kondisi Saat Kembali",
-                        "Petugas Pengesah",
-                        "Catatan"
-                    ).joinToString(",") { escapeCsv(it) }
-                ).append("\n")
+            rows.addAll(
+                buildHeaderRows(
+                    reportTitle = "LAPORAN PEMINJAMAN & SIRKULASI ALAT LAB",
+                    labFilter = labFilter,
+                    actorName = actorName,
+                    totalRowsLabel = "Total Sesi Pinjam: ${loans.size} | Total Unit Dipinjam: $totalUnitsLoaned | Dilengkapi Foto Bukti: $withPhotoCount",
+                    categoryLabel = categoryLabel
+                )
+            )
+            rows.add(
+                XlsxExportWriter.SheetRow(
+                    cells = textCells(
+                        "No", "ID Peminjaman", "Ruang Lab", "Tanggal Pinjam", "Tenggat Pengembalian",
+                        "Tanggal Dikembalikan", "Status Peminjaman", "Nama Peminjam", "Tipe Peminjam",
+                        "Kelas", "Rincian Alat & Unit", "Total Unit", "Kondisi Saat Keluar",
+                        "Kondisi Saat Kembali", "Petugas Pengesah", "Catatan", "Waktu Unggah Bukti", "Foto Bukti Peminjam"
+                    ),
+                    style = XlsxExportWriter.RowStyle.HEADER
+                )
+            )
 
-                // Table Rows
-                loans.forEachIndexed { index, l ->
-                    val loanDateStr = l.loanDate?.toDate()?.let { dateOnlyFormat.format(it) } ?: "-"
-                    val dueDateStr = l.dueDate?.toDate()?.let { dateOnlyFormat.format(it) } ?: "-"
-                    val returnedStr = l.returnedAt?.toDate()?.let { dateOnlyFormat.format(it) } ?: "-"
-
-                    val itemsDetail = l.items.joinToString("; ") { "${it.assetName} (${it.quantity}x)" }
-                    val conditionOutDetail = l.items.joinToString("; ") { "${it.assetName}: ${it.conditionOut}" }
-                    val conditionInDetail = l.items.joinToString("; ") { "${it.assetName}: ${it.conditionIn}" }
-
-                    append(
-                        listOf(
-                            (index + 1).toString(),
-                            l.id,
-                            l.labName.ifBlank { l.labId },
-                            loanDateStr,
-                            dueDateStr,
-                            returnedStr,
-                            l.loanStatus.displayName,
-                            l.borrowerName,
-                            l.borrowerTypeEnum.displayName,
-                            l.borrowerClass,
-                            itemsDetail,
-                            conditionOutDetail,
-                            conditionInDetail,
-                            l.approvedByName.ifBlank { "-" },
-                            l.notes
-                        ).joinToString(",") { escapeCsv(it) }
-                    ).append("\n")
+            val photoColIndex = 17
+            loans.forEachIndexed { index, l ->
+                val rowIdx = rows.size
+                val photoBytes = ProofPhotoUtils.decodeBase64ToBytes(l.proofPhotoBase64)
+                if (photoBytes != null && photoBytes.isNotEmpty()) {
+                    images.add(XlsxExportWriter.EmbeddedImage(colIndex = photoColIndex, rowIndex = rowIdx, jpegBytes = photoBytes))
                 }
+                val rowStyle = if (index % 2 == 1) XlsxExportWriter.RowStyle.BODY_ALT else XlsxExportWriter.RowStyle.BODY
+                rows.add(
+                    XlsxExportWriter.SheetRow(
+                        cells = listOf(
+                            XlsxExportWriter.CellValue.Number(index + 1),
+                            XlsxExportWriter.CellValue.Text(l.id),
+                            XlsxExportWriter.CellValue.Text(l.labName.ifBlank { l.labId }),
+                            XlsxExportWriter.CellValue.Text(l.loanDate?.toDate()?.let { dateOnlyFormat.format(it) } ?: "-"),
+                            XlsxExportWriter.CellValue.Text(l.dueDate?.toDate()?.let { dateOnlyFormat.format(it) } ?: "-"),
+                            XlsxExportWriter.CellValue.Text(l.returnedAt?.toDate()?.let { dateOnlyFormat.format(it) } ?: "-"),
+                            XlsxExportWriter.CellValue.Text(l.loanStatus.displayName),
+                            XlsxExportWriter.CellValue.Text(l.borrowerName),
+                            XlsxExportWriter.CellValue.Text(l.borrowerTypeEnum.displayName),
+                            XlsxExportWriter.CellValue.Text(l.borrowerClass.ifBlank { "-" }),
+                            XlsxExportWriter.CellValue.Text(l.items.joinToString("\n") { "• ${it.assetName} (${it.quantity} unit)" }.ifBlank { "-" }),
+                            XlsxExportWriter.CellValue.Number(l.items.sumOf { it.quantity }),
+                            XlsxExportWriter.CellValue.Text(l.items.joinToString("\n") { "${it.assetName}: ${it.conditionOut}" }.ifBlank { "-" }),
+                            XlsxExportWriter.CellValue.Text(l.items.joinToString("\n") { "${it.assetName}: ${it.conditionIn}" }.ifBlank { "-" }),
+                            XlsxExportWriter.CellValue.Text(l.approvedByName.ifBlank { l.createdByName.ifBlank { "-" } }),
+                            XlsxExportWriter.CellValue.Text(l.notes.ifBlank { "-" }),
+                            XlsxExportWriter.CellValue.Text(l.proofPhotoCapturedAt.ifBlank { "-" }),
+                            XlsxExportWriter.CellValue.Text(if (photoBytes != null) "" else "Tidak ada foto bukti")
+                        ),
+                        style = rowStyle
+                    )
+                )
             }
 
-            val file = writeCsvFile(context, filename, csv)
+            rows.add(
+                XlsxExportWriter.SheetRow(
+                    cells = listOf(
+                        XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Text("TOTAL KESELURUHAN"),
+                        XlsxExportWriter.CellValue.Text("${loans.size} Transaksi"),
+                        XlsxExportWriter.CellValue.Text(""), XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Text(""), XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Text(""), XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Text(""), XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Number(totalUnitsLoaned),
+                        XlsxExportWriter.CellValue.Text(""), XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Text(""), XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Text("$withPhotoCount foto terlampir")
+                    ),
+                    style = XlsxExportWriter.RowStyle.SUMMARY
+                )
+            )
+
+            val widths = listOf(6.0, 20.0, 16.0, 14.0, 16.0, 16.0, 16.0, 22.0, 14.0, 14.0, 30.0, 11.0, 22.0, 22.0, 18.0, 24.0, 20.0, 24.0)
+            val file = writeXlsxFile(context, filename, "Peminjaman Alat", widths, rows, images)
             shareFile(context, file, "Laporan Peminjaman Alat Lab")
             Result.success(file)
         } catch (e: Exception) {
@@ -288,57 +303,60 @@ object ExcelExportHelper {
         }
     }
 
-    /**
-     * Export Damage Reports to CSV/Excel
-     */
     fun exportDamageReports(
         context: Context,
         reports: List<DamageReport>,
         labFilter: String = "ALL",
-        actorName: String = "Pengelola Lab"
+        actorName: String = "Pengelola Lab",
+        categoryLabel: String? = null
     ): Result<File> {
         return try {
-            val filename = "SIMLAB_LaporanKerusakan_${fileDateFormat.format(Date())}.csv"
-            val csv = buildString {
-                append(getHeaderBlock("LAPORAN KERUSAKAN & INVESTIGASI SARANA LAB", labFilter, actorName))
+            val filename = buildExcelFilename("SIMLAB_LaporanKerusakan", categoryLabel)
+            val rows = mutableListOf<XlsxExportWriter.SheetRow>()
+            rows.addAll(
+                buildHeaderRows(
+                    reportTitle = "LAPORAN KERUSAKAN & INVESTIGASI SARANA LAB",
+                    labFilter = labFilter,
+                    actorName = actorName,
+                    totalRowsLabel = "Total Laporan: ${reports.size}",
+                    categoryLabel = categoryLabel
+                )
+            )
+            rows.add(
+                XlsxExportWriter.SheetRow(
+                    cells = textCells(
+                        "No", "ID Laporan", "Ruang Lab", "Komponen / Sarana Bermasalah",
+                        "Tingkat Urgensi (Severity)", "Status Penanganan", "Nama Pelapor",
+                        "Tanggal Pelaporan", "Tindak Lanjut / Solusi", "Deskripsi Kerusakan"
+                    ),
+                    style = XlsxExportWriter.RowStyle.HEADER
+                )
+            )
 
-                // Table Header
-                append(
-                    listOf(
-                        "No",
-                        "ID Laporan",
-                        "Ruang Lab",
-                        "Komponen / Sarana Bermasalah",
-                        "Tingkat Urgensi (Severity)",
-                        "Status Penanganan",
-                        "Nama Pelapor",
-                        "Tanggal Pelaporan",
-                        "Tindak Lanjut / Solusi",
-                        "Deskripsi Kerusakan"
-                    ).joinToString(",") { escapeCsv(it) }
-                ).append("\n")
-
-                // Table Rows
-                reports.forEachIndexed { index, r ->
-                    val dateStr = r.createdAt?.toDate()?.let { shortDateFormat.format(it) } ?: "-"
-                    append(
-                        listOf(
-                            (index + 1).toString(),
-                            r.id,
-                            r.labName.ifBlank { r.labId },
-                            r.assetName.ifBlank { "Sarana Lab" },
-                            r.damageSeverity.displayName,
-                            r.reportStatus.displayName,
-                            r.reporterName,
-                            dateStr,
-                            r.actionTaken.ifBlank { "Belum ada tindakan" },
-                            r.description
-                        ).joinToString(",") { escapeCsv(it) }
-                    ).append("\n")
-                }
+            reports.forEachIndexed { index, r ->
+                val dateStr = r.createdAt?.toDate()?.let { shortDateFormat.format(it) } ?: "-"
+                val rowStyle = if (index % 2 == 1) XlsxExportWriter.RowStyle.BODY_ALT else XlsxExportWriter.RowStyle.BODY
+                rows.add(
+                    XlsxExportWriter.SheetRow(
+                        cells = listOf(
+                            XlsxExportWriter.CellValue.Number(index + 1),
+                            XlsxExportWriter.CellValue.Text(r.id),
+                            XlsxExportWriter.CellValue.Text(r.labName.ifBlank { r.labId }),
+                            XlsxExportWriter.CellValue.Text(r.assetName.ifBlank { "Sarana Lab" }),
+                            XlsxExportWriter.CellValue.Text(r.damageSeverity.displayName),
+                            XlsxExportWriter.CellValue.Text(r.reportStatus.displayName),
+                            XlsxExportWriter.CellValue.Text(r.reporterName),
+                            XlsxExportWriter.CellValue.Text(dateStr),
+                            XlsxExportWriter.CellValue.Text(r.actionTaken.ifBlank { "Belum ada tindakan" }),
+                            XlsxExportWriter.CellValue.Text(r.description)
+                        ),
+                        style = rowStyle
+                    )
+                )
             }
 
-            val file = writeCsvFile(context, filename, csv)
+            val widths = listOf(6.0, 20.0, 16.0, 26.0, 18.0, 16.0, 20.0, 18.0, 28.0, 34.0)
+            val file = writeXlsxFile(context, filename, "Laporan Kerusakan", widths, rows)
             shareFile(context, file, "Laporan Kerusakan Lab")
             Result.success(file)
         } catch (e: Exception) {
@@ -347,120 +365,106 @@ object ExcelExportHelper {
         }
     }
 
-    /**
-     * Export Schedule to CSV/Excel
-     */
-    fun exportScheduleToExcel(
-        context: Context,
-        bookings: List<LabBooking>,
-        dateLabel: String = "",
-        labFilter: String = "ALL",
-        actorName: String = "Pengelola Lab"
-    ): Result<File> {
-        return try {
-            val filename = "SIMLAB_JadwalLab_${fileDateFormat.format(Date())}.csv"
-            val csv = buildString {
-                append(getHeaderBlock("JADWAL PEMAKAIAN & PRAKTIKUM LABORATORIUM (${dateLabel.ifBlank { "Semua Jadwal Aktif" }})", labFilter, actorName))
-
-                // Table Header
-                append(
-                    listOf(
-                        "No",
-                        "Kode Booking",
-                        "Ruang Lab",
-                        "Jam Mulai",
-                        "Jam Selesai",
-                        "Materi / Keperluan",
-                        "Guru / Penanggung Jawab",
-                        "Kelas",
-                        "Status Pemakaian",
-                        "Disetujui Oleh"
-                    ).joinToString(",") { escapeCsv(it) }
-                ).append("\n")
-
-                // Table Rows
-                bookings.forEachIndexed { index, b ->
-                    val startStr = b.startTime?.toDate()?.let { shortDateFormat.format(it) } ?: "-"
-                    val endStr = b.endTime?.toDate()?.let { shortDateFormat.format(it) } ?: "-"
-                    append(
-                        listOf(
-                            (index + 1).toString(),
-                            b.id,
-                            b.labName.ifBlank { b.labId },
-                            startStr,
-                            endStr,
-                            b.purpose,
-                            b.borrowerName,
-                            b.borrowerClass,
-                            b.bookingStatus.displayName,
-                            b.decidedByName.ifBlank { "-" }
-                        ).joinToString(",") { escapeCsv(it) }
-                    ).append("\n")
-                }
-            }
-
-            val file = writeCsvFile(context, filename, csv)
-            shareFile(context, file, "Jadwal Pemakaian Laboratorium")
-            Result.success(file)
-        } catch (e: Exception) {
-            Log.e("ExcelExport", "Gagal ekspor jadwal lab", e)
-            Result.failure(e)
-        }
-    }
-
-    /**
-     * Export Audit Trail Logs to CSV/Excel
-     */
     fun exportAuditLogsToExcel(
         context: Context,
-        logs: List<com.example.data.model.AuditLog>,
+        logs: List<AuditLog>,
         labFilter: String = "ALL",
-        actorName: String = "Pengelola Lab"
+        actorName: String = "Pengelola Lab",
+        categoryLabel: String? = null
     ): Result<File> {
         return try {
-            val filename = "SIMLAB_AuditTrail_${fileDateFormat.format(Date())}.csv"
-            val csv = buildString {
-                append(getHeaderBlock("REKAM JEJAK AKTIVITAS & AUDIT TRAIL LABORATORIUM", labFilter, actorName))
+            val filename = buildExcelFilename("SIMLAB_AuditTrail", categoryLabel)
+            val rows = mutableListOf<XlsxExportWriter.SheetRow>()
+            rows.addAll(
+                buildHeaderRows(
+                    reportTitle = "REKAM JEJAK AKTIVITAS & AUDIT TRAIL LABORATORIUM",
+                    labFilter = labFilter,
+                    actorName = actorName,
+                    totalRowsLabel = "Total Log Aktivitas: ${logs.size}",
+                    categoryLabel = categoryLabel
+                )
+            )
+            rows.add(
+                XlsxExportWriter.SheetRow(
+                    cells = textCells(
+                        "No", "Waktu Kejadian", "Nama Aktor", "Peran (Role)",
+                        "Aksi", "Tipe Entitas", "ID Entitas", "Lab Lokasi", "Rincian Perubahan"
+                    ),
+                    style = XlsxExportWriter.RowStyle.HEADER
+                )
+            )
 
-                // Table Header
-                append(
-                    listOf(
-                        "No",
-                        "Waktu Kejadian",
-                        "Nama Aktor",
-                        "Peran (Role)",
-                        "Aksi",
-                        "Tipe Entitas",
-                        "ID Entitas",
-                        "Lab Lokasi",
-                        "Rincian Perubahan"
-                    ).joinToString(",") { escapeCsv(it) }
-                ).append("\n")
-
-                // Table Rows
-                logs.forEachIndexed { index, log ->
-                    val dateStr = log.createdAt?.toDate()?.let { humanDateFormat.format(it) } ?: "-"
-                    append(
-                        listOf(
-                            (index + 1).toString(),
-                            dateStr,
-                            log.actorName,
-                            log.actorRole,
-                            log.action,
-                            log.entityType,
-                            log.entityId,
-                            log.labId.ifBlank { "Semua Lab" },
-                            log.details
-                        ).joinToString(",") { escapeCsv(it) }
-                    ).append("\n")
-                }
+            logs.forEachIndexed { index, log ->
+                val dateStr = log.createdAt?.toDate()?.let { humanDateFormat.format(it) } ?: "-"
+                val rowStyle = if (index % 2 == 1) XlsxExportWriter.RowStyle.BODY_ALT else XlsxExportWriter.RowStyle.BODY
+                rows.add(
+                    XlsxExportWriter.SheetRow(
+                        cells = listOf(
+                            XlsxExportWriter.CellValue.Number(index + 1),
+                            XlsxExportWriter.CellValue.Text(dateStr),
+                            XlsxExportWriter.CellValue.Text(log.actorName),
+                            XlsxExportWriter.CellValue.Text(log.actorRole),
+                            XlsxExportWriter.CellValue.Text(log.action),
+                            XlsxExportWriter.CellValue.Text(log.entityType),
+                            XlsxExportWriter.CellValue.Text(log.entityId),
+                            XlsxExportWriter.CellValue.Text(log.labId.ifBlank { "Semua Lab" }),
+                            XlsxExportWriter.CellValue.Text(log.details)
+                        ),
+                        style = rowStyle
+                    )
+                )
             }
 
-            val file = writeCsvFile(context, filename, csv)
+            val widths = listOf(6.0, 28.0, 20.0, 14.0, 20.0, 16.0, 20.0, 14.0, 42.0)
+            val file = writeXlsxFile(context, filename, "Audit Trail", widths, rows)
             shareFile(context, file, "Audit Trail Log SIMLAB")
             Result.success(file)
         } catch (e: Exception) {
             Log.e("ExcelExport", "Gagal ekspor audit trail", e)
+            Result.failure(e)
+        }
+    }
+
+    fun exportSchedule(
+        context: Context,
+        bookings: List<LabBooking>,
+        labFilter: String = "ALL",
+        dayFilter: String = "Semua Hari",
+        actorName: String = "Pengelola Lab",
+        categoryLabel: String? = null
+    ): Result<File> {
+        return try {
+            val filename = buildExcelFilename("SIMLAB_JadwalLab", categoryLabel)
+            val rows = mutableListOf<XlsxExportWriter.SheetRow>()
+            rows.addAll(
+                buildHeaderRows(
+                    reportTitle = "JADWAL PEMAKAIAN LABORATORIUM ($dayFilter)",
+                    labFilter = labFilter,
+                    actorName = actorName,
+                    totalRowsLabel = "Total Jadwal: ${bookings.size}",
+                    categoryLabel = categoryLabel
+                )
+            )
+            rows.add(
+                XlsxExportWriter.SheetRow(
+                    cells = textCells(
+                        "No", "Tanggal", "Hari", "Jam Ke", "Waktu Jam",
+                        "Ruang Lab", "Mata Pelajaran / Agenda", "Guru / Peminjam", "Kelas", "Tipe Jadwal", "Status"
+                    ),
+                    style = XlsxExportWriter.RowStyle.HEADER
+                )
+            )
+
+            bookings.forEachIndexed { index, b ->
+                rows.add(buildScheduleRow(index, b))
+            }
+
+            val widths = listOf(6.0, 14.0, 12.0, 20.0, 26.0, 16.0, 30.0, 22.0, 16.0, 18.0, 16.0)
+            val file = writeXlsxFile(context, filename, "Jadwal Lab", widths, rows)
+            shareFile(context, file, "Jadwal Pemakaian Laboratorium ($dayFilter)")
+            Result.success(file)
+        } catch (e: Exception) {
+            Log.e("ExcelExport", "Gagal ekspor jadwal", e)
             Result.failure(e)
         }
     }

@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "SIMLAB TKJ"
+rootProject.name = "SIMLAB"
 
 include(":app")

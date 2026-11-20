@@ -47,6 +47,7 @@ fun SimlabHeroCard(
     labs: List<Lab>,
     selectedLabId: String,
     onLabSelected: (String) -> Unit,
+    schoolLogoBase64: String = "",
     modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -59,10 +60,20 @@ fun SimlabHeroCard(
         )
     )
 
-    val selectedLabName = if (selectedLabId == "ALL" || selectedLabId.isBlank()) {
-        "Semua Laboratorium (Global)"
-    } else {
-        labs.firstOrNull { it.code == selectedLabId }?.name ?: selectedLabId
+    val hasGlobalAccess = userProfile?.hasGlobalLabAccess == true
+    val scopedLabs = remember(labs, userProfile) {
+        if (hasGlobalAccess) labs else labs.filter { userProfile?.hasLabScope(it) == true }
+    }
+
+    val selectedLabName = when {
+        !hasGlobalAccess && scopedLabs.isEmpty() -> "Belum ada lab ditugaskan"
+        selectedLabId == "ALL" || selectedLabId.isBlank() -> {
+            if (hasGlobalAccess) "Semua Laboratorium (Global)"
+            else scopedLabs.firstOrNull()?.let { "${it.name} (${it.code})" } ?: "Belum ada lab ditugaskan"
+        }
+        else -> scopedLabs.firstOrNull { it.code == selectedLabId }?.name
+            ?: labs.firstOrNull { it.code == selectedLabId }?.name
+            ?: selectedLabId
     }
 
     Box(
@@ -79,7 +90,10 @@ fun SimlabHeroCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     Box(
                         modifier = Modifier
                             .size(8.dp)
@@ -94,37 +108,74 @@ fun SimlabHeroCard(
                     )
                 }
 
-                // Role badge
-                Box(
-                    modifier = Modifier
-                        .background(Color(0x33000000), shape = RoundedCornerShape(99.dp))
-                        .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(99.dp))
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                ) {
-                    Text(
-                        text = userProfile?.userRole?.shortName ?: "Pengelola Lab",
-                        color = TealLight,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .background(Color(0x33000000), shape = RoundedCornerShape(99.dp))
+                            .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(99.dp))
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = userProfile?.effectiveMajorLabel() ?: "Jurusan",
+                            color = Color(0xFFA7F3D0),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .background(Color(0x33000000), shape = RoundedCornerShape(99.dp))
+                            .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(99.dp))
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = userProfile?.userRole?.shortName ?: "Pengelola Lab",
+                            color = TealLight,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            Text(
-                text = "SIMLAB TKJ",
-                color = Color.White,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.5.sp
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0x26FFFFFF))
+                        .border(1.dp, Color(0x44FFFFFF), RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    SchoolLogoImage(
+                        logoBase64 = schoolLogoBase64,
+                        contentDescription = "Logo Sekolah",
+                        modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp))
+                    )
+                }
+                Column {
+                    Text(
+                        text = "SIMLAB Terpadu",
+                        color = Color.White,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.4.sp
+                    )
 
-            Text(
-                text = "Panel Pengelolaan Inventaris & Peminjaman Lab",
-                color = Color(0xFFCCFBF1),
-                fontSize = 12.sp
-            )
+                    Text(
+                        text = "Manajemen Laboratorium Multi-Jurusan & Aset",
+                        color = Color(0xFFCCFBF1),
+                        fontSize = 12.sp
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.height(14.dp))
 
@@ -140,7 +191,7 @@ fun SimlabHeroCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                         Icon(
                             imageVector = Icons.Default.Science,
                             contentDescription = "Pilih Lab",
@@ -167,30 +218,44 @@ fun SimlabHeroCard(
                     onDismissRequest = { expanded = false },
                     modifier = Modifier.background(MaterialTheme.colorScheme.surface)
                 ) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                "Semua Laboratorium (Global)",
-                                color = if (selectedLabId == "ALL") Color(0xFF0F766E) else MaterialTheme.colorScheme.onSurface,
-                                fontWeight = if (selectedLabId == "ALL") FontWeight.Bold else FontWeight.Normal
-                            )
-                        },
-                        onClick = {
-                            onLabSelected("ALL")
-                            expanded = false
-                        }
-                    )
-                    labs.forEach { lab ->
+                    if (hasGlobalAccess) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    "Semua Laboratorium (Global)",
+                                    color = if (selectedLabId == "ALL") Color(0xFF0F766E) else MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = if (selectedLabId == "ALL") FontWeight.Bold else FontWeight.Normal
+                                )
+                            },
+                            onClick = {
+                                onLabSelected("ALL")
+                                expanded = false
+                            }
+                        )
+                    }
+                    if (scopedLabs.isEmpty()) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    "Belum ada lab yang ditugaskan",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 12.sp
+                                )
+                            },
+                            onClick = { expanded = false }
+                        )
+                    }
+                    scopedLabs.forEach { lab ->
                         DropdownMenuItem(
                             text = {
                                 Column {
                                     Text(
-                                        "${lab.name} (${lab.code})",
+                                        "${lab.name} (${lab.code}) • ${lab.effectiveMajorCode()}",
                                         color = if (selectedLabId == lab.code) Color(0xFF0F766E) else MaterialTheme.colorScheme.onSurface,
                                         fontWeight = if (selectedLabId == lab.code) FontWeight.Bold else FontWeight.Normal
                                     )
                                     Text(
-                                        "Kapasitas: ${lab.capacity} siswa • ${lab.picName}",
+                                        "Kapasitas: ${lab.capacity} siswa • ${lab.picName.ifBlank { "Tanpa PIC" }}",
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

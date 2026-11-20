@@ -17,15 +17,45 @@ class UserRepository(private val db: FirebaseFirestore) {
 
     fun observeAllUsers(): Flow<List<UserProfile>> {
         return usersCollection.snapshots().map { snapshot ->
-            snapshot.toObjects(UserProfile::class.java).sortedBy { it.name }
+            snapshot.toObjects(UserProfile::class.java).sortedWith(
+                compareByDescending<UserProfile> { it.isPermanentCreatorWeb }
+                    .thenByDescending { it.isSystemOwner }
+                    .thenBy { it.name }
+            )
         }
     }
 
-    suspend fun updateUserRole(userId: String, newRole: String): Result<Unit> {
+    private suspend fun verifyPermanentCreatorOperator(operatorUserId: String, actionLabel: String): Result<UserProfile> {
+        if (operatorUserId.isBlank()) {
+            return Result.failure(IllegalStateException("Sesi operator tidak valid."))
+        }
+        val opSnap = usersCollection.document(operatorUserId).get().await().toObject(UserProfile::class.java)
+        if (opSnap == null || !opSnap.canManageUsers) {
+            return Result.failure(IllegalStateException("Hanya Creator Web Permanen aktif yang dapat $actionLabel."))
+        }
+        return Result.success(opSnap)
+    }
+
+    suspend fun updateUserRole(
+        operatorUserId: String,
+        targetUser: UserProfile,
+        newRole: String
+    ): Result<Unit> {
         return try {
-            usersCollection.document(userId).update(
+            if (targetUser.isPermanentCreatorWeb) {
+                return Result.failure(IllegalStateException("Akun Creator Web Permanen terlindungi dan tidak dapat diubah rolenya."))
+            }
+            if (operatorUserId == targetUser.id) {
+                return Result.failure(IllegalStateException("Anda tidak dapat mengubah role akun Anda sendiri."))
+            }
+
+            verifyPermanentCreatorOperator(operatorUserId, "mengubah role pengguna")
+                .onFailure { return Result.failure(it) }
+
+            usersCollection.document(targetUser.id).update(
                 mapOf(
                     "role" to newRole,
+                    "isSystemOwner" to (newRole == "creator_web"),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
@@ -36,11 +66,29 @@ class UserRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun updateUserAssignedLabs(userId: String, assignedLabs: List<String>): Result<Unit> {
+    suspend fun updateUserAssignedLabs(
+        operatorUserId: String,
+        targetUser: UserProfile,
+        assignedLabs: List<String>
+    ): Result<Unit> {
         return try {
-            usersCollection.document(userId).update(
+            if (targetUser.isPermanentCreatorWeb) {
+                return Result.failure(IllegalStateException("Akun Creator Web Permanen terlindungi dan tidak dapat diubah penugasannya."))
+            }
+            if (operatorUserId.isBlank()) {
+                return Result.failure(IllegalStateException("Sesi operator tidak valid."))
+            }
+            if (operatorUserId == targetUser.id) {
+                return Result.failure(IllegalStateException("Anda tidak dapat mengubah penugasan lab akun Anda sendiri."))
+            }
+
+            verifyPermanentCreatorOperator(operatorUserId, "mengubah penugasan lab pengguna lain")
+                .onFailure { return Result.failure(it) }
+
+            val cleanLabs = assignedLabs.map { it.trim().uppercase() }.filter { it.isNotBlank() }.distinct()
+            usersCollection.document(targetUser.id).update(
                 mapOf(
-                    "assignedLabIds" to assignedLabs,
+                    "assignedLabIds" to cleanLabs,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
@@ -51,35 +99,101 @@ class UserRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    suspend fun updateUserMajorAndLabs(
+        operatorUserId: String,
+        targetUser: UserProfile,
+        assignedMajorId: String,
+        assignedMajorCode: String,
+        assignedLabs: List<String>
+    ): Result<Unit> {
+        return try {
+            if (targetUser.isPermanentCreatorWeb) {
+                return Result.failure(IllegalStateException("Akun Creator Web Permanen terlindungi dan tidak dapat diubah jurusannya."))
+            }
+            if (operatorUserId.isBlank()) {
+                return Result.failure(IllegalStateException("Sesi operator tidak valid."))
+            }
+            if (operatorUserId == targetUser.id) {
+                return Result.failure(IllegalStateException("Anda tidak dapat mengubah jurusan akun Anda sendiri."))
+            }
+            verifyPermanentCreatorOperator(operatorUserId, "mengubah jurusan & lab pengguna lain")
+                .onFailure { return Result.failure(it) }
+
+            val cleanMajorId = assignedMajorId.trim()
+            val cleanMajorCode = assignedMajorCode.trim().uppercase()
+            require(cleanMajorId.isNotBlank() && cleanMajorCode.isNotBlank()) {
+                "Jurusan utama wajib dipilih untuk pengguna non-permanen."
+            }
+            val cleanLabs = assignedLabs.map { it.trim().uppercase() }.filter { it.isNotBlank() && it != "ALL" }.distinct()
+            usersCollection.document(targetUser.id).update(
+                mapOf(
+                    "assignedMajorId" to cleanMajorId,
+                    "assignedMajorCode" to cleanMajorCode,
+                    "assignedLabIds" to cleanLabs,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e("UserRepo", "Gagal memperbarui jurusan & penugasan lab pengguna", e)
+            Result.failure(e)
+        }
+    }
+
     suspend fun createUser(
         email: String,
         name: String,
         role: String,
         assignedLabIds: List<String>,
         phone: String = "",
-        position: String = ""
+        position: String = "",
+        nipNim: String = "",
+        username: String = "",
+        address: String = "",
+        operatorUserId: String = "",
+        assignedMajorId: String = "",
+        assignedMajorCode: String = ""
     ): Result<Unit> {
         return try {
             val trimmedEmail = email.trim().lowercase()
+            require(trimmedEmail.isNotBlank() && trimmedEmail.contains("@")) { "Format email tidak valid." }
+            require(name.trim().isNotBlank()) { "Nama pengguna wajib diisi." }
+            if (trimmedEmail == "muhamadfahmi3240@gmail.com" || trimmedEmail == "who.am.i1636@gmail.com") {
+                return Result.failure(IllegalStateException("Email Creator Web Permanen sudah terdaftar dan terlindungi."))
+            }
+            if (operatorUserId.isNotBlank()) {
+                verifyPermanentCreatorOperator(operatorUserId, "menambah akun pengguna baru")
+                    .onFailure { return Result.failure(it) }
+            }
+
+            val preRegDocId = trimmedEmail.replace("/", "_")
+            val existingById = usersCollection.document(preRegDocId).get().await()
             val existing = usersCollection.whereEqualTo("email", trimmedEmail).limit(1).get().await()
-            if (!existing.isEmpty) {
+            if (existingById.exists() || !existing.isEmpty) {
                 return Result.failure(Exception("Pengguna dengan email $trimmedEmail sudah terdaftar."))
             }
 
             val isCreator = role == "creator_web"
+            val cleanLabs = assignedLabIds.map { it.trim().uppercase() }.filter { it.isNotBlank() && it != "ALL" }.distinct()
             val newUser = hashMapOf(
                 "email" to trimmedEmail,
                 "name" to name.trim(),
                 "role" to role,
-                "assignedLabIds" to assignedLabIds,
+                "assignedMajorId" to assignedMajorId.trim(),
+                "assignedMajorCode" to assignedMajorCode.trim().uppercase(),
+                "assignedLabIds" to cleanLabs,
                 "phone" to phone.trim(),
                 "position" to position.trim(),
+                "nipNim" to nipNim.trim(),
+                "username" to username.trim(),
+                "address" to address.trim(),
+                "avatarBase64" to "",
                 "banned" to false,
                 "isSystemOwner" to isCreator,
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            usersCollection.add(newUser).await()
+            usersCollection.document(preRegDocId).set(newUser).await()
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("UserRepo", "Gagal menambah pengguna baru", e)
@@ -87,9 +201,17 @@ class UserRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun deleteUser(userId: String): Result<Unit> {
+    suspend fun deleteUser(operatorUserId: String, targetUser: UserProfile): Result<Unit> {
         return try {
-            usersCollection.document(userId).delete().await()
+            if (targetUser.isPermanentCreatorWeb) {
+                return Result.failure(IllegalStateException("Akun Creator Web Permanen terlindungi dan tidak dapat dihapus."))
+            }
+            if (operatorUserId == targetUser.id) {
+                return Result.failure(IllegalStateException("Anda tidak dapat menghapus akun Anda sendiri."))
+            }
+            verifyPermanentCreatorOperator(operatorUserId, "menghapus akun pengguna")
+                .onFailure { return Result.failure(it) }
+            usersCollection.document(targetUser.id).delete().await()
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("UserRepo", "Gagal menghapus pengguna", e)
@@ -98,17 +220,31 @@ class UserRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun updateUserDetails(
-        userId: String,
+        operatorUserId: String,
+        targetUser: UserProfile,
         name: String,
         phone: String,
-        position: String
+        position: String,
+        nipNim: String = "",
+        username: String = "",
+        address: String = ""
     ): Result<Unit> {
         return try {
-            usersCollection.document(userId).update(
+            if (targetUser.isPermanentCreatorWeb && operatorUserId != targetUser.id) {
+                return Result.failure(IllegalStateException("Informasi akun Creator Web Permanen terlindungi dan tidak dapat diubah oleh pihak lain."))
+            }
+            if (operatorUserId != targetUser.id) {
+                verifyPermanentCreatorOperator(operatorUserId, "mengubah profil pengguna lain")
+                    .onFailure { return Result.failure(it) }
+            }
+            usersCollection.document(targetUser.id).update(
                 mapOf(
                     "name" to name.trim(),
                     "phone" to phone.trim(),
                     "position" to position.trim(),
+                    "nipNim" to nipNim.trim(),
+                    "username" to username.trim(),
+                    "address" to address.trim(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
@@ -119,9 +255,17 @@ class UserRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun toggleUserBan(userId: String, banned: Boolean): Result<Unit> {
+    suspend fun toggleUserBan(operatorUserId: String, targetUser: UserProfile, banned: Boolean): Result<Unit> {
         return try {
-            usersCollection.document(userId).update(
+            if (targetUser.isPermanentCreatorWeb) {
+                return Result.failure(IllegalStateException("Akun Creator Web Permanen tidak dapat dinonaktifkan."))
+            }
+            if (operatorUserId == targetUser.id) {
+                return Result.failure(IllegalStateException("Anda tidak dapat menonaktifkan akun Anda sendiri."))
+            }
+            verifyPermanentCreatorOperator(operatorUserId, "mengaktifkan/menonaktifkan pengguna lain")
+                .onFailure { return Result.failure(it) }
+            usersCollection.document(targetUser.id).update(
                 mapOf(
                     "banned" to banned,
                     "updatedAt" to FieldValue.serverTimestamp()

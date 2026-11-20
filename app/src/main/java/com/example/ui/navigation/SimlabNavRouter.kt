@@ -1,0 +1,274 @@
+package com.example.ui.navigation
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import com.example.application.SimlabAppUiState
+import com.example.application.SimlabAppViewModel
+import com.example.data.model.UserProfile
+import com.example.data.repository.SimlabRepositories
+import com.example.ui.screens.AnalyticsScreen
+import com.example.ui.screens.AuditTrailScreen
+import com.example.ui.screens.CategoriesManagementScreen
+import com.example.ui.screens.DamageReportScreen
+import com.example.ui.screens.DashboardScreen
+import com.example.ui.screens.DocumentManagementScreen
+import com.example.ui.screens.DocumentsScreen
+import com.example.ui.screens.EquipmentLoanScreen
+import com.example.ui.screens.InventoryScreen
+import com.example.ui.screens.LabBookingScreen
+import com.example.ui.screens.ProfileScreen
+import com.example.ui.screens.RoomsManagementScreen
+import com.example.ui.screens.ScheduleScreen
+import com.example.ui.screens.SchoolClassesMajorsManagementScreen
+import com.example.ui.screens.SchoolPersonnelManagementScreen
+import com.example.ui.screens.SchoolSubjectsManagementScreen
+import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.SystemSettingsScreen
+import com.example.ui.screens.UserManagementScreen
+
+@Composable
+fun SimlabNavRouter(
+    currentDestination: SimlabNavDestination,
+    subScreenReturnTarget: SimlabNavDestination,
+    selectedLabId: String,
+    userProfile: UserProfile?,
+    uiState: SimlabAppUiState,
+    appViewModel: SimlabAppViewModel,
+    repositories: SimlabRepositories,
+    onSelectLab: (String) -> Unit,
+    onNavigate: (SimlabNavDestination) -> Unit,
+    onNavigateWithReturn: (destination: SimlabNavDestination, returnTarget: SimlabNavDestination) -> Unit,
+    onSignOutComplete: () -> Unit
+) {
+    when (currentDestination) {
+        SimlabNavDestination.DASHBOARD -> DashboardScreen(
+            userProfile = userProfile,
+            labs = uiState.allLabs,
+            selectedLabId = selectedLabId,
+            onLabSelected = onSelectLab,
+            inventoryRepository = repositories.inventoryRepository,
+            bookingRepository = repositories.bookingRepository,
+            loanRepository = repositories.loanRepository,
+            damageReportRepository = repositories.damageReportRepository,
+            documentRepository = repositories.documentRepository,
+            auditRepository = repositories.auditRepository,
+            systemConfigRepository = repositories.systemConfigRepository,
+            onNavigate = onNavigate,
+            reminderSummary = uiState.reminderSummary
+        )
+        SimlabNavDestination.ANALYTICS -> AnalyticsScreen(
+            userProfile = userProfile,
+            majors = uiState.majors,
+            analyticsSummary = uiState.analyticsSummary,
+            selectedPeriod = uiState.analyticsPeriod,
+            selectedMajorId = uiState.analyticsMajorFilterId,
+            onPeriodSelected = { appViewModel.setAnalyticsPeriod(it) },
+            onMajorSelected = { appViewModel.setAnalyticsMajorFilter(it) }
+        )
+        SimlabNavDestination.INVENTORY -> InventoryScreen(
+            userProfile = userProfile,
+            labs = uiState.allLabs,
+            selectedLabId = selectedLabId,
+            inventoryRepository = repositories.inventoryRepository,
+            categoryRepository = repositories.categoryRepository,
+            auditRepository = repositories.auditRepository,
+            loanRepository = repositories.loanRepository,
+            onNavigateToCategories = {
+                onNavigateWithReturn(SimlabNavDestination.CATEGORIES, SimlabNavDestination.INVENTORY)
+            }
+        )
+        SimlabNavDestination.BOOKING -> LabBookingScreen(
+            userProfile = userProfile,
+            labs = uiState.allLabs,
+            selectedLabId = selectedLabId,
+            bookingRepository = repositories.bookingRepository,
+            systemConfigRepository = repositories.systemConfigRepository,
+            auditRepository = repositories.auditRepository,
+            schoolPersonnel = uiState.personnel,
+            schoolClasses = uiState.classes,
+            schoolMajors = uiState.majors
+        )
+        SimlabNavDestination.SCHEDULE -> ScheduleScreen(
+            userProfile = userProfile,
+            labs = uiState.allLabs,
+            selectedLabId = selectedLabId,
+            bookingRepository = repositories.bookingRepository,
+            systemConfigRepository = repositories.systemConfigRepository,
+            auditRepository = repositories.auditRepository,
+            schoolPersonnel = uiState.personnel,
+            schoolClasses = uiState.classes,
+            schoolSubjects = uiState.subjects
+        )
+        SimlabNavDestination.LOAN -> EquipmentLoanScreen(
+            userProfile = userProfile,
+            labs = uiState.allLabs,
+            selectedLabId = selectedLabId,
+            loanRepository = repositories.loanRepository,
+            inventoryRepository = repositories.inventoryRepository,
+            auditRepository = repositories.auditRepository,
+            schoolPersonnel = uiState.personnel,
+            schoolClasses = uiState.classes,
+            schoolMajors = uiState.majors
+        )
+        SimlabNavDestination.DOCUMENTS -> DocumentsScreen(
+            userProfile = userProfile,
+            labs = uiState.allLabs,
+            selectedLabId = selectedLabId,
+            documentRepository = repositories.documentRepository,
+            documentPolicyRepository = repositories.documentPolicyRepository,
+            auditRepository = repositories.auditRepository,
+            onNavigateToDocumentManagement = {
+                onNavigateWithReturn(SimlabNavDestination.DOCUMENT_MANAGEMENT, SimlabNavDestination.DOCUMENTS)
+            },
+            majors = uiState.majors
+        )
+        SimlabNavDestination.REPORTS -> DamageReportScreen(
+            userProfile = userProfile,
+            labs = uiState.allLabs,
+            selectedLabId = selectedLabId,
+            damageReportRepository = repositories.damageReportRepository,
+            auditRepository = repositories.auditRepository
+        )
+        SimlabNavDestination.AUDIT -> AuditTrailScreen(
+            selectedLabId = selectedLabId,
+            auditRepository = repositories.auditRepository,
+            userProfile = userProfile
+        )
+        SimlabNavDestination.SETTINGS -> SettingsScreen(
+            userProfile = userProfile,
+            authRepository = repositories.authRepository,
+            auditRepository = repositories.auditRepository,
+            onOpenProfile = { onNavigate(SimlabNavDestination.PROFILE) },
+            onOpenSystemSettings = { onNavigate(SimlabNavDestination.SYSTEM_SETTINGS) },
+            onSignOutComplete = onSignOutComplete,
+            reminderPreferences = uiState.reminderPreferences,
+            onToggleReminders = { appViewModel.updateReminderEnabled(it) },
+            onToggleLoanReminder = { appViewModel.updateLoanReminderEnabled(it) },
+            onToggleKbmReminder = { appViewModel.updateKbmReminderEnabled(it) },
+            onChangeKbmLeadMinutes = { appViewModel.updateKbmLeadMinutes(it) }
+        )
+        SimlabNavDestination.SYSTEM_SETTINGS -> {
+            if (userProfile?.canManageSystemSettings == true) {
+                SystemSettingsScreen(
+                    currentUserProfile = userProfile,
+                    systemConfigRepository = repositories.systemConfigRepository,
+                    auditRepository = repositories.auditRepository,
+                    onNavigateToRooms = {
+                        onNavigateWithReturn(SimlabNavDestination.ROOMS, SimlabNavDestination.SYSTEM_SETTINGS)
+                    },
+                    onNavigateToCategories = {
+                        onNavigateWithReturn(SimlabNavDestination.CATEGORIES, SimlabNavDestination.SYSTEM_SETTINGS)
+                    },
+                    onNavigateToDocumentManagement = {
+                        onNavigateWithReturn(SimlabNavDestination.DOCUMENT_MANAGEMENT, SimlabNavDestination.SYSTEM_SETTINGS)
+                    },
+                    onNavigateToPersonnel = {
+                        onNavigateWithReturn(SimlabNavDestination.SCHOOL_PERSONNEL, SimlabNavDestination.SYSTEM_SETTINGS)
+                    },
+                    onNavigateToClassesMajors = {
+                        onNavigateWithReturn(SimlabNavDestination.SCHOOL_CLASSES_MAJORS, SimlabNavDestination.SYSTEM_SETTINGS)
+                    },
+                    onNavigateToSubjects = {
+                        onNavigateWithReturn(SimlabNavDestination.SCHOOL_SUBJECTS, SimlabNavDestination.SYSTEM_SETTINGS)
+                    }
+                )
+            } else {
+                LaunchedEffect(Unit) { onNavigate(SimlabNavDestination.DASHBOARD) }
+            }
+        }
+        SimlabNavDestination.ROOMS -> {
+            if (userProfile?.canManageRooms == true) {
+                RoomsManagementScreen(
+                    currentUserProfile = userProfile,
+                    labs = uiState.allLabs,
+                    labRepository = repositories.labRepository,
+                    auditRepository = repositories.auditRepository,
+                    majors = uiState.majors
+                )
+            } else {
+                LaunchedEffect(Unit) { onNavigate(SimlabNavDestination.DASHBOARD) }
+            }
+        }
+        SimlabNavDestination.CATEGORIES -> {
+            if (userProfile?.canManageCategories == true) {
+                CategoriesManagementScreen(
+                    currentUserProfile = userProfile,
+                    categoryRepository = repositories.categoryRepository,
+                    auditRepository = repositories.auditRepository
+                )
+            } else {
+                LaunchedEffect(Unit) { onNavigate(SimlabNavDestination.DASHBOARD) }
+            }
+        }
+        SimlabNavDestination.DOCUMENT_MANAGEMENT -> {
+            if (userProfile?.canManageDocumentSettings == true) {
+                DocumentManagementScreen(
+                    currentUserProfile = userProfile,
+                    labs = uiState.allLabs,
+                    majors = uiState.majors,
+                    documentRepository = repositories.documentRepository,
+                    documentPolicyRepository = repositories.documentPolicyRepository,
+                    userRepository = repositories.userRepository,
+                    auditRepository = repositories.auditRepository
+                )
+            } else {
+                LaunchedEffect(Unit) { onNavigate(SimlabNavDestination.DASHBOARD) }
+            }
+        }
+        SimlabNavDestination.SCHOOL_PERSONNEL -> {
+            if (userProfile?.canManageAcademicMaster == true) {
+                SchoolPersonnelManagementScreen(
+                    currentUserProfile = userProfile,
+                    personnelRepository = repositories.schoolPersonnelRepository,
+                    academicRepository = repositories.schoolAcademicRepository,
+                    auditRepository = repositories.auditRepository
+                )
+            } else {
+                LaunchedEffect(Unit) { onNavigate(SimlabNavDestination.DASHBOARD) }
+            }
+        }
+        SimlabNavDestination.SCHOOL_CLASSES_MAJORS -> {
+            if (userProfile?.canManageAcademicMaster == true) {
+                SchoolClassesMajorsManagementScreen(
+                    currentUserProfile = userProfile,
+                    academicRepository = repositories.schoolAcademicRepository,
+                    personnelRepository = repositories.schoolPersonnelRepository,
+                    auditRepository = repositories.auditRepository
+                )
+            } else {
+                LaunchedEffect(Unit) { onNavigate(SimlabNavDestination.DASHBOARD) }
+            }
+        }
+        SimlabNavDestination.SCHOOL_SUBJECTS -> {
+            if (userProfile?.canManageAcademicMaster == true) {
+                SchoolSubjectsManagementScreen(
+                    currentUserProfile = userProfile,
+                    academicRepository = repositories.schoolAcademicRepository,
+                    personnelRepository = repositories.schoolPersonnelRepository,
+                    auditRepository = repositories.auditRepository
+                )
+            } else {
+                LaunchedEffect(Unit) { onNavigate(SimlabNavDestination.DASHBOARD) }
+            }
+        }
+        SimlabNavDestination.USERS -> {
+            if (userProfile?.canManageUsers == true) {
+                UserManagementScreen(
+                    currentUserProfile = userProfile,
+                    labs = uiState.allLabs,
+                    userRepository = repositories.userRepository,
+                    auditRepository = repositories.auditRepository,
+                    majors = uiState.majors
+                )
+            } else {
+                LaunchedEffect(Unit) { onNavigate(SimlabNavDestination.DASHBOARD) }
+            }
+        }
+        SimlabNavDestination.PROFILE -> ProfileScreen(
+            userProfile = userProfile,
+            authRepository = repositories.authRepository,
+            auditRepository = repositories.auditRepository,
+            onSignOutComplete = onSignOutComplete
+        )
+    }
+}

@@ -3,6 +3,7 @@ package com.example.data.model
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
+import com.google.firebase.firestore.PropertyName
 import com.google.firebase.firestore.ServerTimestamp
 
 enum class DamageSeverity(val code: String, val displayName: String) {
@@ -35,6 +36,8 @@ data class DamageReport(
     @DocumentId val id: String = "",
     val labId: String = "",
     val labName: String = "",
+    val majorId: String = "",
+    val majorCode: String = "",
     val assetId: String = "",
     val assetName: String = "",
     val reporterName: String = "",
@@ -43,6 +46,8 @@ data class DamageReport(
     val status: String = DamageReportStatus.PENDING.code,
     val reportedBy: String = "",
     val actionTaken: String = "",
+    @get:PropertyName("isDummyData") @field:PropertyName("isDummyData")
+    val isDummyData: Boolean = false,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -63,6 +68,8 @@ data class AuditLog(
     val entityType: String = "",
     val entityId: String = "",
     val labId: String = "",
+    val majorId: String = "",
+    val majorCode: String = "",
     val details: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null
 )

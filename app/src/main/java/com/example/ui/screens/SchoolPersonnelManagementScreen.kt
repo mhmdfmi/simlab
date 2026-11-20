@@ -1,0 +1,328 @@
+package com.example.ui.screens
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.model.PersonnelType
+import com.example.data.model.SchoolClass
+import com.example.data.model.SchoolPersonnel
+import com.example.data.model.SchoolSubject
+import com.example.data.model.UserProfile
+import com.example.data.repository.AuditRepository
+import com.example.data.repository.SchoolAcademicRepository
+import com.example.data.repository.SchoolPersonnelRepository
+import com.example.ui.components.AccessRestrictedCreatorBox
+import com.example.ui.components.AddEditPersonnelDialog
+import com.example.ui.components.BadgeVariant
+import com.example.ui.components.ConditionFilterChip
+import com.example.ui.components.SimlabAdaptiveCardGrid
+import com.example.ui.components.SimlabConfirmDialog
+import com.example.ui.components.SimlabEqualHeightRow
+import com.example.ui.components.SimlabSearchFilterBar
+import com.example.ui.components.SimlabStatMiniCard
+import com.example.ui.components.SimlabStatusBadge
+import com.example.ui.theme.TealDark
+import com.example.ui.theme.TealLight
+import kotlinx.coroutines.launch
+
+@Composable
+fun SchoolPersonnelManagementScreen(
+    currentUserProfile: UserProfile?,
+    personnelRepository: SchoolPersonnelRepository,
+    academicRepository: SchoolAcademicRepository,
+    auditRepository: AuditRepository
+) {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val personnelList by personnelRepository.observePersonnel().collectAsState(initial = emptyList())
+    val subjects by academicRepository.observeSubjects().collectAsState(initial = emptyList())
+    val classes by academicRepository.observeClasses().collectAsState(initial = emptyList())
+    val isCreator = currentUserProfile?.canManageAcademicMaster == true
+
+    var searchQuery by remember { mutableStateOf("") }
+    var typeFilter by remember { mutableStateOf("ALL") }
+    var showAddDialog by remember { mutableStateOf(false) }
+    var personnelToEdit by remember { mutableStateOf<SchoolPersonnel?>(null) }
+    var personnelToDelete by remember { mutableStateOf<SchoolPersonnel?>(null) }
+
+    if (!isCreator) {
+        AccessRestrictedCreatorBox("Menu Management Guru & Staff hanya dapat diakses oleh Creator Web Permanen.")
+        return
+    }
+
+    val guruCount = remember(personnelList) { personnelList.count { it.isTeacher } }
+    val staffCount = remember(personnelList) { personnelList.count { it.isStaff } }
+
+    val filteredPersonnel = remember(personnelList, searchQuery, typeFilter) {
+        personnelList.filter { p ->
+            val matchesType = when (typeFilter) {
+                PersonnelType.GURU.code -> p.isTeacher
+                PersonnelType.STAFF.code -> p.isStaff
+                else -> true
+            }
+            val matchesQuery = searchQuery.isBlank() ||
+                p.name.contains(searchQuery, ignoreCase = true) ||
+                p.nip.contains(searchQuery, ignoreCase = true) ||
+                p.homeroomClassName.contains(searchQuery, ignoreCase = true) ||
+                p.subjectNames.any { it.contains(searchQuery, ignoreCase = true) }
+            matchesType && matchesQuery
+        }
+    }
+
+    Scaffold(
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { showAddDialog = true },
+                containerColor = TealDark,
+                contentColor = Color.White,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.testTag("fab_add_personnel")
+            ) {
+                Icon(Icons.Default.Add, contentDescription = "Tambah Guru atau Staff")
+            }
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(innerPadding).padding(horizontal = 16.dp)
+        ) {
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Group, contentDescription = null, tint = TealDark, modifier = Modifier.size(24.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Column {
+                    Text("Management Guru & Staff", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Guru mengampu >= 1 Mapel & opsional Wali Kelas; Staff tanpa Mapel & Wali Kelas", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val isCompactStats = maxWidth < 400.dp
+                val spacing = if (isCompactStats) 6.dp else 10.dp
+                SimlabEqualHeightRow(horizontalSpacing = spacing) {
+                    SimlabStatMiniCard(
+                        title = "TOTAL",
+                        value = "${personnelList.size}",
+                        subtitle = "Personil",
+                        icon = Icons.Default.Group,
+                        accentColor = TealDark,
+                        isCompact = isCompactStats,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("stat_card_personnel_total")
+                    )
+                    SimlabStatMiniCard(
+                        title = "GURU",
+                        value = "$guruCount",
+                        subtitle = "Pengajar",
+                        icon = Icons.Default.School,
+                        accentColor = Color(0xFF0284C7),
+                        isCompact = isCompactStats,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("stat_card_personnel_guru")
+                    )
+                    SimlabStatMiniCard(
+                        title = "STAFF",
+                        value = "$staffCount",
+                        subtitle = "Non-Guru",
+                        icon = Icons.Default.Badge,
+                        accentColor = Color(0xFF7C3AED),
+                        isCompact = isCompactStats,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("stat_card_personnel_staff")
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            SimlabSearchFilterBar(query = searchQuery, onQueryChanged = { searchQuery = it }, placeholder = "Cari nama, NIP, mapel, atau wali kelas...")
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ConditionFilterChip(label = "Semua", count = personnelList.size, isSelected = typeFilter == "ALL", onClick = { typeFilter = "ALL" })
+                ConditionFilterChip(label = "Guru", count = guruCount, isSelected = typeFilter == PersonnelType.GURU.code, onClick = { typeFilter = PersonnelType.GURU.code })
+                ConditionFilterChip(label = "Staff", count = staffCount, isSelected = typeFilter == PersonnelType.STAFF.code, onClick = { typeFilter = PersonnelType.STAFF.code })
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+
+            if (filteredPersonnel.isEmpty()) {
+                Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Default.Group, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.size(48.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(if (personnelList.isEmpty()) "Belum ada data Guru / Staff." else "Tidak ada data yang cocok.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            } else {
+                SimlabAdaptiveCardGrid(
+                    items = filteredPersonnel,
+                    key = { it.id.ifBlank { it.name } },
+                    modifier = Modifier.weight(1f),
+                    bottomPadding = 84.dp
+                ) { person, compact ->
+                    PersonnelItemCard(
+                        person = person,
+                        subjects = subjects,
+                        classes = classes,
+                        isCompact = compact,
+                        onEdit = { personnelToEdit = person },
+                        onDelete = { personnelToDelete = person },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+        }
+    }
+
+    if (showAddDialog) {
+        AddEditPersonnelDialog(null, subjects, classes, personnelList, { showAddDialog = false }) { type, name, nip, sIds, hId ->
+            coroutineScope.launch {
+                val res = personnelRepository.addPersonnel(type, name, nip, sIds, hId)
+                Toast.makeText(context, if (res.isSuccess) "${type.displayName} ditambahkan" else (res.exceptionOrNull()?.message ?: "Gagal"), Toast.LENGTH_LONG).show()
+                if (res.isSuccess) {
+                    auditRepository.logActivity(currentUserProfile?.id.orEmpty(), currentUserProfile?.name ?: "Creator Web", currentUserProfile?.role ?: "creator_web", "CREATE_PERSONNEL", "SCHOOL_PERSONNEL", res.getOrDefault(""), "GLOBAL", "Menambahkan ${type.displayName}: $name")
+                    showAddDialog = false
+                }
+            }
+        }
+    }
+
+    personnelToEdit?.let { editing ->
+        AddEditPersonnelDialog(editing, subjects, classes, personnelList, { personnelToEdit = null }) { type, name, nip, sIds, hId ->
+            coroutineScope.launch {
+                val res = personnelRepository.updatePersonnel(editing.id, type, name, nip, sIds, hId)
+                Toast.makeText(context, if (res.isSuccess) "Data diperbarui" else (res.exceptionOrNull()?.message ?: "Gagal"), Toast.LENGTH_LONG).show()
+                if (res.isSuccess) {
+                    auditRepository.logActivity(currentUserProfile?.id.orEmpty(), currentUserProfile?.name ?: "Creator Web", currentUserProfile?.role ?: "creator_web", "UPDATE_PERSONNEL", "SCHOOL_PERSONNEL", editing.id, "GLOBAL", "Memperbarui ${type.displayName}: $name")
+                    personnelToEdit = null
+                }
+            }
+        }
+    }
+
+    personnelToDelete?.let { deleting ->
+        SimlabConfirmDialog(
+            title = "Hapus Data ${deleting.personnelType.displayName}?",
+            message = "Apakah Anda yakin ingin menghapus '${deleting.name}' dari master Guru & Staff?",
+            confirmText = "Ya, Hapus",
+            icon = Icons.Default.Delete,
+            accentColor = Color(0xFFEF4444),
+            confirmButtonTag = "btn_confirm_delete_personnel",
+            onDismiss = { personnelToDelete = null },
+            onConfirm = {
+                coroutineScope.launch {
+                    val res = personnelRepository.deletePersonnel(deleting.id)
+                    Toast.makeText(context, if (res.isSuccess) "Data personil dihapus" else (res.exceptionOrNull()?.message ?: "Gagal"), Toast.LENGTH_LONG).show()
+                    if (res.isSuccess) auditRepository.logActivity(currentUserProfile?.id.orEmpty(), currentUserProfile?.name ?: "Creator Web", currentUserProfile?.role ?: "creator_web", "DELETE_PERSONNEL", "SCHOOL_PERSONNEL", deleting.id, "GLOBAL", "Menghapus ${deleting.name}")
+                    personnelToDelete = null
+                }
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PersonnelItemCard(
+    person: SchoolPersonnel,
+    subjects: List<SchoolSubject>,
+    classes: List<SchoolClass>,
+    isCompact: Boolean = false,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val resolvedSubjectNames = remember(person.subjectIds, person.subjectNames, subjects) {
+        if (person.subjectIds.isNotEmpty()) {
+            person.subjectIds.mapNotNull { sid -> subjects.firstOrNull { it.id == sid }?.let { s -> "${s.name} (${s.classScopeLabel()})" } }.ifEmpty { person.subjectNames }
+        } else person.subjectNames
+    }
+    val resolvedHomeroomName = remember(person.homeroomClassId, person.homeroomClassName, classes) {
+        if (person.homeroomClassId.isBlank()) "" else classes.firstOrNull { it.id == person.homeroomClassId }?.name ?: person.homeroomClassName
+    }
+
+    Box(
+        modifier = modifier.fillMaxWidth().heightIn(min = 122.dp).clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface).border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp)).padding(if (isCompact) 12.dp else 14.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(person.name, fontSize = if (isCompact) 14.sp else 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        IconButton(onClick = onEdit, modifier = Modifier.size(48.dp).testTag("btn_edit_personnel_${person.id}")) {
+                            Icon(Icons.Default.Edit, contentDescription = "Ubah Personil", tint = TealLight)
+                        }
+                        IconButton(onClick = onDelete, modifier = Modifier.size(48.dp).testTag("btn_delete_personnel_${person.id}")) {
+                            Icon(Icons.Default.Delete, contentDescription = "Hapus Personil", tint = Color(0xFFEF4444))
+                        }
+                    }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SimlabStatusBadge(text = person.personnelType.displayName, variant = if (person.isTeacher) BadgeVariant.INFO else BadgeVariant.PURPLE)
+                    if (person.nip.isNotBlank()) SimlabStatusBadge(text = "NIP ${person.nip}", variant = BadgeVariant.NEUTRAL)
+                    if (person.isTeacher && resolvedHomeroomName.isNotBlank()) SimlabStatusBadge(text = "Wali: $resolvedHomeroomName", variant = BadgeVariant.SUCCESS)
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            if (person.isTeacher) {
+                Text(
+                    text = if (resolvedSubjectNames.isNotEmpty()) "Mapel (${resolvedSubjectNames.size}): ${resolvedSubjectNames.joinToString(", ")}" else "Mapel: -",
+                    fontSize = 11.sp, color = TealDark, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis
+                )
+            } else {
+                Text("Staff (Data Wali Kelas & Mata Pelajaran dikosongkan)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}

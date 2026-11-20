@@ -5,46 +5,205 @@ import android.util.Log
 import com.example.data.model.Asset
 import com.example.data.model.AssetCondition
 import com.example.data.model.AssetStatus
+import com.example.data.model.DamageReport
+import com.example.data.model.DamageReportStatus
+import com.example.data.model.EquipmentLoan
+import com.example.data.model.Lab
+import com.example.data.model.LoanStatus
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
 class InventoryRepository(private val db: FirebaseFirestore) {
     constructor(context: Context) : this(FirestoreProvider.getFirestore(context))
 
-    private val assetsCollection = db.collection("assets")
+    companion object {
+        val SEED_ASSET_CODES = listOf(
+            "AST-TKJ1-001", "AST-TKJ1-002", "AST-TKJ1-003",
+            "AST-TKJ2-001", "AST-TKJ2-002", "AST-TKJ3-001",
+            "AST-TIK-001", "AST-SRV-001"
+        )
 
-    fun observeAssets(labIdFilter: String? = null): Flow<List<Asset>> {
-        val query = if (labIdFilter.isNullOrBlank() || labIdFilter == "ALL") {
+        fun computeNextAssetCode(labId: String, existingCodes: Iterable<String>): String =
+            InventoryCodeHelper.computeNextAssetCode(labId, existingCodes)
+    }
+
+    private val assetsCollection = db.collection("assets")
+    private val labsCollection = db.collection("labs")
+    private val loansCollection = db.collection("equipment_loans")
+    private val reportsCollection = db.collection("damage_reports")
+
+    fun observeAssets(labIdFilter: String? = null, allowedLabIds: List<String>? = null): Flow<List<Asset>> {
+        if (allowedLabIds != null) {
+            val cleanAllowed = allowedLabIds.filter { it.isNotBlank() && it != "ALL" }.distinct()
+            if (cleanAllowed.isEmpty()) return flowOf(emptyList())
+            val targetLabs = if (!labIdFilter.isNullOrBlank() && labIdFilter != "ALL") {
+                if (labIdFilter !in cleanAllowed) return flowOf(emptyList())
+                listOf(labIdFilter)
+            } else {
+                cleanAllowed
+            }
+            return FirestoreQueryUtils.observeChunkedLabField(
+                collection = assetsCollection,
+                labCodes = targetLabs,
+                mapper = { snap -> snap.toObjects(Asset::class.java) },
+                logTag = "InventoryRepo"
+            ).map { list ->
+                com.example.domain.HistoryDeduplicator.deduplicateAndSortAssets(list)
+            }
+        }
+
+        val query: Query = if (labIdFilter.isNullOrBlank() || labIdFilter == "ALL") {
             assetsCollection
         } else {
             assetsCollection.whereEqualTo("labId", labIdFilter)
         }
 
         return query.snapshots().map { snapshot ->
-            snapshot.toObjects(Asset::class.java).sortedBy { it.name }
+            snapshot.toObjects(Asset::class.java).distinctBy { it.id }.sortedBy { it.name }
+        }
+    }
+
+    suspend fun getNextAssetCode(labId: String): String {
+        val cleanLab = labId.trim().uppercase().ifBlank { "LAB" }
+        return try {
+            val snapshot = try {
+                assetsCollection.whereEqualTo("labId", cleanLab).get(Source.SERVER).await()
+            } catch (_: Exception) {
+                assetsCollection.whereEqualTo("labId", cleanLab).get().await()
+            }
+            val codes = snapshot.documents.mapNotNull { it.getString("code") }
+            computeNextAssetCode(cleanLab, codes)
+        } catch (e: Exception) {
+            Log.w("InventoryRepo", "Gagal membaca kode aset lab $cleanLab: ${e.message}")
+            "AST-$cleanLab-001"
+        }
+    }
+
+    private data class NormalizedConditionCounts(
+        val good: Int,
+        val minorDamage: Int,
+        val heavyDamage: Int,
+        val lost: Int,
+        val summaryCondition: String
+    )
+
+    private fun normalizeConditionCounts(asset: Asset): NormalizedConditionCounts {
+        val rawSum = asset.goodCount + asset.minorDamageCount + asset.heavyDamageCount + asset.lostCount
+        val (good, minor, heavy, lost) = if (rawSum > 0) {
+            require(
+                asset.goodCount >= 0 &&
+                    asset.minorDamageCount >= 0 &&
+                    asset.heavyDamageCount >= 0 &&
+                    asset.lostCount >= 0
+            ) {
+                "Rincian jumlah kondisi aset tidak boleh negatif."
+            }
+            require(rawSum == asset.totalStock) {
+                "Total rincian kondisi ($rawSum unit) harus sama dengan Total Stok (${asset.totalStock} unit)."
+            }
+            listOf(asset.goodCount, asset.minorDamageCount, asset.heavyDamageCount, asset.lostCount)
+        } else {
+            when (AssetCondition.fromCode(asset.condition)) {
+                AssetCondition.GOOD -> listOf(asset.totalStock, 0, 0, 0)
+                AssetCondition.MINOR_DAMAGE -> listOf(0, asset.totalStock, 0, 0)
+                AssetCondition.HEAVY_DAMAGE -> listOf(0, 0, asset.totalStock, 0)
+                AssetCondition.LOST -> listOf(0, 0, 0, asset.totalStock)
+            }
+        }
+        val summaryCondition = when {
+            good > 0 && minor == 0 && heavy == 0 && lost == 0 -> AssetCondition.GOOD.code
+            heavy > 0 && good == 0 -> AssetCondition.HEAVY_DAMAGE.code
+            lost > 0 && good == 0 -> AssetCondition.LOST.code
+            minor > 0 && good == 0 -> AssetCondition.MINOR_DAMAGE.code
+            good > 0 -> AssetCondition.GOOD.code
+            else -> AssetCondition.fromCode(asset.condition).code
+        }
+        return NormalizedConditionCounts(good, minor, heavy, lost, summaryCondition)
+    }
+
+    private suspend fun getActiveLoansForAsset(assetId: String, assetName: String = "", assetLabId: String = ""): List<EquipmentLoan> {
+        val activeStatuses = setOf(
+            LoanStatus.BORROWED.code,
+            LoanStatus.OVERDUE.code,
+            LoanStatus.PARTIALLY_RETURNED.code
+        )
+        val loansQuery = if (assetLabId.isNotBlank()) {
+            loansCollection.whereEqualTo("labId", assetLabId)
+        } else {
+            loansCollection
+        }
+        val loans = loansQuery.get().await().toObjects(EquipmentLoan::class.java)
+            .filter { it.status in activeStatuses }
+        return loans.filter { loan ->
+            loan.items.any { item ->
+                if (item.assetId.isNotBlank()) {
+                    item.assetId == assetId
+                } else {
+                    assetName.isNotBlank() &&
+                        loan.labId == assetLabId &&
+                        item.assetName.equals(assetName, ignoreCase = true)
+                }
+            }
+        }
+    }
+
+    private fun countLoanedQuantity(loans: List<EquipmentLoan>, assetId: String, assetName: String): Int {
+        return loans.sumOf { loan ->
+            loan.items.filter { item ->
+                if (item.assetId.isNotBlank()) item.assetId == assetId
+                else assetName.isNotBlank() && item.assetName.equals(assetName, ignoreCase = true)
+            }.sumOf { it.quantity }
         }
     }
 
     suspend fun addAsset(asset: Asset, actorName: String): Result<String> {
         return try {
+            val scopeMeta = FirestoreQueryUtils.resolveLabScopeMeta(db, asset.labId)
+            val normalizedCode = asset.code.trim()
+            val normalizedName = asset.name.trim()
+            require(normalizedCode.isNotBlank()) { "Kode aset wajib diisi." }
+            require(normalizedName.isNotBlank()) { "Nama aset wajib diisi." }
+            require(asset.totalStock >= 0) { "Total stok tidak boleh negatif." }
+            require(asset.availableStock in 0..asset.totalStock) {
+                "Stok tersedia harus berada di antara 0 dan total stok (${asset.totalStock})."
+            }
+
+            val normalizedCounts = normalizeConditionCounts(asset)
+            val existingWithCode = assetsCollection.whereEqualTo("labId", asset.labId).get().await()
+                .documents.any { it.getString("code").equals(normalizedCode, ignoreCase = true) }
+            if (existingWithCode) {
+                return Result.failure(IllegalStateException("Kode aset '$normalizedCode' sudah terdaftar di ${asset.labId}."))
+            }
+
             val docRef = assetsCollection.document()
             val payload = mapOf(
                 "labId" to asset.labId,
+                "majorId" to asset.majorId.ifBlank { scopeMeta.majorId },
+                "majorCode" to asset.majorCode.ifBlank { scopeMeta.majorCode },
                 "categoryId" to asset.categoryId,
-                "categoryName" to asset.categoryName,
-                "code" to asset.code,
-                "name" to asset.name,
-                "brand" to asset.brand,
-                "model" to asset.model,
-                "condition" to asset.condition,
+                "categoryName" to asset.categoryName.trim(),
+                "code" to normalizedCode,
+                "name" to normalizedName,
+                "brand" to asset.brand.trim(),
+                "model" to asset.model.trim(),
+                "condition" to normalizedCounts.summaryCondition,
                 "status" to asset.status,
                 "totalStock" to asset.totalStock,
                 "availableStock" to asset.availableStock,
-                "notes" to asset.notes,
+                "goodCount" to normalizedCounts.good,
+                "minorDamageCount" to normalizedCounts.minorDamage,
+                "heavyDamageCount" to normalizedCounts.heavyDamage,
+                "lostCount" to normalizedCounts.lost,
+                "notes" to asset.notes.trim(),
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -59,23 +218,65 @@ class InventoryRepository(private val db: FirebaseFirestore) {
     suspend fun updateAsset(asset: Asset): Result<Unit> {
         return try {
             require(asset.id.isNotBlank()) { "Asset ID tidak boleh kosong" }
+            val scopeMeta = FirestoreQueryUtils.resolveLabScopeMeta(db, asset.labId)
+            val normalizedCode = asset.code.trim()
+            val normalizedName = asset.name.trim()
+            require(normalizedCode.isNotBlank()) { "Kode aset wajib diisi." }
+            require(normalizedName.isNotBlank()) { "Nama aset wajib diisi." }
+            require(asset.totalStock >= 0) { "Total stok tidak boleh negatif." }
+
             val docRef = assetsCollection.document(asset.id)
+            val currentAsset = docRef.get().await().toObject(Asset::class.java)
+                ?: return Result.failure(IllegalStateException("Data aset tidak ditemukan."))
+
+            val codeConflicts = assetsCollection.whereEqualTo("labId", asset.labId).get().await()
+                .documents.any { it.id != asset.id && it.getString("code").equals(normalizedCode, ignoreCase = true) }
+            if (codeConflicts) {
+                return Result.failure(IllegalStateException("Kode aset '$normalizedCode' sudah digunakan oleh aset lain di ${asset.labId}."))
+            }
+
+            val activeLoans = getActiveLoansForAsset(asset.id, currentAsset.name, currentAsset.labId)
+            val loanedQty = countLoanedQuantity(activeLoans, asset.id, currentAsset.name)
+            if (loanedQty > 0) {
+                if (asset.labId != currentAsset.labId) {
+                    return Result.failure(IllegalStateException("Aset yang sedang dipinjam ($loanedQty unit) tidak dapat dipindahkan ke lab lain."))
+                }
+                if (asset.totalStock < loanedQty) {
+                    return Result.failure(IllegalStateException("Total stok tidak boleh kurang dari jumlah yang sedang dipinjam ($loanedQty unit)."))
+                }
+            }
+
+            val maxAvailable = (asset.totalStock - loanedQty).coerceAtLeast(0)
+            require(asset.availableStock in 0..maxAvailable) {
+                "Stok tersedia tidak valid (maksimal $maxAvailable unit karena $loanedQty unit sedang dipinjam)."
+            }
+            val normalizedCounts = normalizeConditionCounts(asset)
+
             val payload = mapOf(
                 "labId" to asset.labId,
+                "majorId" to asset.majorId.ifBlank { scopeMeta.majorId },
+                "majorCode" to asset.majorCode.ifBlank { scopeMeta.majorCode },
                 "categoryId" to asset.categoryId,
-                "categoryName" to asset.categoryName,
-                "code" to asset.code,
-                "name" to asset.name,
-                "brand" to asset.brand,
-                "model" to asset.model,
-                "condition" to asset.condition,
+                "categoryName" to asset.categoryName.trim(),
+                "code" to normalizedCode,
+                "name" to normalizedName,
+                "brand" to asset.brand.trim(),
+                "model" to asset.model.trim(),
+                "condition" to normalizedCounts.summaryCondition,
                 "status" to asset.status,
                 "totalStock" to asset.totalStock,
                 "availableStock" to asset.availableStock,
-                "notes" to asset.notes,
+                "goodCount" to normalizedCounts.good,
+                "minorDamageCount" to normalizedCounts.minorDamage,
+                "heavyDamageCount" to normalizedCounts.heavyDamage,
+                "lostCount" to normalizedCounts.lost,
+                "notes" to asset.notes.trim(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            docRef.set(payload, com.google.firebase.firestore.SetOptions.merge()).await()
+            docRef.set(payload, SetOptions.merge()).await()
+            if (!currentAsset.labId.equals(asset.labId, ignoreCase = true)) {
+                InventoryCodeHelper.reindexLabAssetCodes(db, assetsCollection, currentAsset.labId)
+            }
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("InventoryRepo", "Gagal memperbarui aset", e)
@@ -86,7 +287,38 @@ class InventoryRepository(private val db: FirebaseFirestore) {
     suspend fun deleteAsset(assetId: String): Result<Unit> {
         return try {
             require(assetId.isNotBlank()) { "Asset ID tidak boleh kosong" }
+            val assetSnap = assetsCollection.document(assetId).get().await()
+            val asset = assetSnap.toObject(Asset::class.java)
+                ?: return Result.failure(IllegalStateException("Data aset tidak ditemukan."))
+
+            val activeLoans = getActiveLoansForAsset(assetId, asset.name, asset.labId)
+            if (activeLoans.isNotEmpty()) {
+                val borrowerNames = activeLoans.joinToString(", ") { it.borrowerName }.take(80)
+                return Result.failure(
+                    IllegalStateException(
+                        "Aset '${asset.name}' tidak dapat dihapus karena masih memiliki ${activeLoans.size} sesi peminjaman aktif ($borrowerNames)."
+                    )
+                )
+            }
+
+            val openReportStatuses = setOf(
+                DamageReportStatus.PENDING.code,
+                DamageReportStatus.VERIFIED.code,
+                DamageReportStatus.IN_REPAIR.code
+            )
+            val unresolvedReports = reportsCollection.whereEqualTo("labId", asset.labId).get().await()
+                .toObjects(DamageReport::class.java)
+                .filter { it.assetId == assetId && it.status in openReportStatuses }
+            if (unresolvedReports.isNotEmpty()) {
+                return Result.failure(
+                    IllegalStateException(
+                        "Aset '${asset.name}' tidak dapat dihapus karena masih memiliki ${unresolvedReports.size} laporan kerusakan aktif."
+                    )
+                )
+            }
+
             assetsCollection.document(assetId).delete().await()
+            InventoryCodeHelper.reindexLabAssetCodes(db, assetsCollection, asset.labId)
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("InventoryRepo", "Gagal menghapus aset", e)
@@ -103,18 +335,25 @@ class InventoryRepository(private val db: FirebaseFirestore) {
     ): Result<Unit> {
         return try {
             require(assetId.isNotBlank()) { "Asset ID tidak boleh kosong" }
+            val assetSnap = assetsCollection.document(assetId).get().await()
+            val asset = assetSnap.toObject(Asset::class.java)
+                ?: return Result.failure(IllegalStateException("Data aset tidak ditemukan."))
+
             val updates = mutableMapOf<String, Any>(
                 "condition" to condition,
                 "status" to status,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             if (availableStockAdjustment != null) {
+                require(availableStockAdjustment in 0..asset.totalStock) {
+                    "Stok tersedia harus berada di antara 0 dan total stok (${asset.totalStock})."
+                }
                 updates["availableStock"] = availableStockAdjustment
             }
             if (!notes.isNullOrBlank()) {
                 updates["notes"] = notes
             }
-            assetsCollection.document(assetId).set(updates, com.google.firebase.firestore.SetOptions.merge()).await()
+            assetsCollection.document(assetId).set(updates, SetOptions.merge()).await()
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("InventoryRepo", "Gagal memperbarui status/kondisi aset", e)
@@ -122,19 +361,61 @@ class InventoryRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    suspend fun clearDummyData(): Result<Int> {
+        return try {
+            val refs = mutableSetOf<DocumentReference>()
+            val snap1 = try {
+                assetsCollection.whereEqualTo("isDummyData", true).get(Source.SERVER).await()
+            } catch (_: Exception) {
+                assetsCollection.whereEqualTo("isDummyData", true).get().await()
+            }
+            snap1.documents.forEach { refs.add(it.reference) }
+
+            val snap2 = try {
+                assetsCollection.whereEqualTo("createdBy", "system-seed").get(Source.SERVER).await()
+            } catch (_: Exception) {
+                assetsCollection.whereEqualTo("createdBy", "system-seed").get().await()
+            }
+            snap2.documents.forEach { refs.add(it.reference) }
+
+            // Legacy seed assets created before isDummyData flag existed
+            val snap3 = try {
+                assetsCollection.whereIn("code", SEED_ASSET_CODES).get(Source.SERVER).await()
+            } catch (_: Exception) {
+                assetsCollection.whereIn("code", SEED_ASSET_CODES).get().await()
+            }
+            snap3.documents.forEach { refs.add(it.reference) }
+
+            val list = refs.toList()
+            for (chunk in list.chunked(400)) {
+                val batch = db.batch()
+                chunk.forEach { batch.delete(it) }
+                batch.commit().await()
+            }
+            Result.success(list.size)
+        } catch (e: Exception) {
+            Log.e("InventoryRepo", "Gagal membersihkan aset dummy", e)
+            Result.failure(e)
+        }
+    }
+
     suspend fun seedInitialAssetsIfEmpty() {
         try {
-            val snapshot = assetsCollection.limit(1).get().await()
+            val snapshot = try {
+                assetsCollection.limit(1).get(Source.SERVER).await()
+            } catch (_: Exception) {
+                return
+            }
             if (snapshot.isEmpty) {
                 val seedData = listOf(
-                    Asset(labId = "TKJ1", categoryName = "Jaringan", code = "AST-TKJ1-001", name = "MikroTik RouterBoard RB750Gr3", brand = "MikroTik", model = "Hex r3", condition = AssetCondition.GOOD.code, status = AssetStatus.AVAILABLE.code, totalStock = 12, availableStock = 10, notes = "Untuk praktikum routing statis & dinamis"),
-                    Asset(labId = "TKJ1", categoryName = "Jaringan", code = "AST-TKJ1-002", name = "Cisco Catalyst Switch 2960", brand = "Cisco", model = "WS-C2960-24TT-L", condition = AssetCondition.GOOD.code, status = AssetStatus.AVAILABLE.code, totalStock = 6, availableStock = 6, notes = "Switch manageable 24-Port"),
-                    Asset(labId = "TKJ1", categoryName = "Tools", code = "AST-TKJ1-003", name = "Crimping Tool RJ45 / RJ11", brand = "Toya", model = "HT-568R", condition = AssetCondition.GOOD.code, status = AssetStatus.AVAILABLE.code, totalStock = 20, availableStock = 18, notes = "Tang crimping kabel UTP"),
-                    Asset(labId = "TKJ2", categoryName = "Tools", code = "AST-TKJ2-001", name = "LAN Network Cable Tester", brand = "Konnwei", model = "NS-468", condition = AssetCondition.GOOD.code, status = AssetStatus.AVAILABLE.code, totalStock = 15, availableStock = 14, notes = "Penguji koneksi pin kabel RJ45"),
-                    Asset(labId = "TKJ2", categoryName = "Fiber Optic", code = "AST-TKJ2-002", name = "Fusion Splicer Fiber Optic", brand = "Ilsintech", model = "Swift KF4", condition = AssetCondition.GOOD.code, status = AssetStatus.AVAILABLE.code, totalStock = 2, availableStock = 2, notes = "Penyambung serat optik presisi"),
-                    Asset(labId = "TKJ3", categoryName = "Komputer", code = "AST-TKJ3-001", name = "PC Client Praktikum TKJ", brand = "Lenovo", model = "ThinkCentre M720q", condition = AssetCondition.GOOD.code, status = AssetStatus.AVAILABLE.code, totalStock = 36, availableStock = 35, notes = "Core i5 Gen 9, RAM 16GB, SSD 256GB"),
-                    Asset(labId = "TIK", categoryName = "Audio Visual", code = "AST-TIK-001", name = "Proyektor LCD HDMI", brand = "Epson", model = "EB-X400", condition = AssetCondition.GOOD.code, status = AssetStatus.AVAILABLE.code, totalStock = 2, availableStock = 2, notes = "3300 Lumens XGA"),
-                    Asset(labId = "SRV", categoryName = "Server", code = "AST-SRV-001", name = "Rackmount Server ProLiant", brand = "HPE", model = "DL380 Gen10", condition = AssetCondition.GOOD.code, status = AssetStatus.IN_USE.code, totalStock = 2, availableStock = 0, notes = "Server Utama Ujian & Cloud Lab")
+                    Asset(labId = "TKJ1", categoryId = "cat_jaringan", categoryName = "JARINGAN", code = "AST-TKJ1-001", name = "MikroTik RouterBoard RB750Gr3", brand = "MikroTik", model = "Hex r3", condition = AssetCondition.GOOD.code, status = AssetStatus.AVAILABLE.code, totalStock = 12, availableStock = 10, notes = "Untuk praktikum routing statis & dinamis"),
+                    Asset(labId = "TKJ1", categoryId = "cat_jaringan", categoryName = "JARINGAN", code = "AST-TKJ1-002", name = "Cisco Catalyst Switch 2960", brand = "Cisco", model = "WS-C2960-24TT-L", condition = AssetCondition.GOOD.code, status = AssetStatus.AVAILABLE.code, totalStock = 6, availableStock = 6, notes = "Switch manageable 24-Port"),
+                    Asset(labId = "TKJ1", categoryId = "cat_tools", categoryName = "TOOLS", code = "AST-TKJ1-003", name = "Crimping Tool RJ45 / RJ11", brand = "Toya", model = "HT-568R", condition = AssetCondition.GOOD.code, status = AssetStatus.AVAILABLE.code, totalStock = 20, availableStock = 18, notes = "Tang crimping kabel UTP"),
+                    Asset(labId = "TKJ2", categoryId = "cat_tools", categoryName = "TOOLS", code = "AST-TKJ2-001", name = "LAN Network Cable Tester", brand = "Konnwei", model = "NS-468", condition = AssetCondition.GOOD.code, status = AssetStatus.AVAILABLE.code, totalStock = 15, availableStock = 14, notes = "Penguji koneksi pin kabel RJ45"),
+                    Asset(labId = "TKJ2", categoryId = "cat_lainnya", categoryName = "LAINNYA", code = "AST-TKJ2-002", name = "Fusion Splicer Fiber Optic", brand = "Ilsintech", model = "Swift KF4", condition = AssetCondition.GOOD.code, status = AssetStatus.AVAILABLE.code, totalStock = 2, availableStock = 2, notes = "Penyambung serat optik presisi"),
+                    Asset(labId = "TKJ3", categoryId = "cat_komputer", categoryName = "KOMPUTER", code = "AST-TKJ3-001", name = "PC Client Praktikum TKJ", brand = "Lenovo", model = "ThinkCentre M720q", condition = AssetCondition.GOOD.code, status = AssetStatus.AVAILABLE.code, totalStock = 36, availableStock = 35, notes = "Core i5 Gen 9, RAM 16GB, SSD 256GB"),
+                    Asset(labId = "TIK", categoryId = "cat_lainnya", categoryName = "LAINNYA", code = "AST-TIK-001", name = "Proyektor LCD HDMI", brand = "Epson", model = "EB-X400", condition = AssetCondition.GOOD.code, status = AssetStatus.AVAILABLE.code, totalStock = 2, availableStock = 2, notes = "3300 Lumens XGA"),
+                    Asset(labId = "SRV", categoryId = "cat_lainnya", categoryName = "LAINNYA", code = "AST-SRV-001", name = "Rackmount Server ProLiant", brand = "HPE", model = "DL380 Gen10", condition = AssetCondition.GOOD.code, status = AssetStatus.IN_USE.code, totalStock = 2, availableStock = 0, notes = "Server Utama Ujian & Cloud Lab")
                 )
                 val batch = db.batch()
                 for (item in seedData) {
@@ -151,7 +432,13 @@ class InventoryRepository(private val db: FirebaseFirestore) {
                         "status" to item.status,
                         "totalStock" to item.totalStock,
                         "availableStock" to item.availableStock,
+                        "goodCount" to item.totalStock,
+                        "minorDamageCount" to 0,
+                        "heavyDamageCount" to 0,
+                        "lostCount" to 0,
                         "notes" to item.notes,
+                        "isDummyData" to true,
+                        "createdBy" to "system-seed",
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     ))

@@ -1,0 +1,333 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.model.Asset
+import com.example.data.model.AssetCondition
+import com.example.data.model.AssetStatus
+import com.example.data.model.EquipmentLoan
+import com.example.data.model.Lab
+import com.example.data.model.UserProfile
+import com.example.domain.MultiMajorScopePolicy
+import com.example.ui.theme.TealLight
+
+@Composable
+fun InventoryStatMiniCard(
+    title: String,
+    value: String,
+    icon: ImageVector,
+    tint: Color,
+    bgTint: Color,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(bgTint),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+            }
+            Column {
+                Text(text = title, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(text = value, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+fun InventoryDataTable(
+    assets: List<Asset>,
+    activeLoans: List<EquipmentLoan> = emptyList(),
+    labs: List<Lab> = emptyList(),
+    userProfile: UserProfile?,
+    modifier: Modifier = Modifier,
+    onEditAsset: (Asset) -> Unit,
+    onViewDetail: (Asset) -> Unit,
+    onDeleteAsset: (Asset) -> Unit
+) {
+    val horizontalScrollState = rememberScrollState()
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .horizontalScroll(horizontalScrollState)
+        ) {
+            Row(
+                modifier = Modifier
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TableHeaderCell(text = "KODE", width = 120.dp)
+                TableHeaderCell(text = "NAMA & SPESIFIKASI", width = 230.dp)
+                TableHeaderCell(text = "LAB", width = 75.dp)
+                TableHeaderCell(text = "KATEGORI", width = 110.dp)
+                TableHeaderCell(text = "KONDISI", width = 130.dp)
+                TableHeaderCell(text = "RINCIAN KONDISI (UNIT)", width = 205.dp)
+                TableHeaderCell(text = "STATUS", width = 150.dp)
+                TableHeaderCell(text = "STOK (TERSEDIA)", width = 145.dp)
+                TableHeaderCell(text = "AKSI", width = 170.dp)
+            }
+
+            LazyColumn(modifier = Modifier.fillMaxSize()) {
+                itemsIndexed(assets, key = { _, item -> item.id.ifBlank { item.code } }) { index, asset ->
+                    val rowBg = if (index % 2 == 0) {
+                        MaterialTheme.colorScheme.surface
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)
+                    }
+                    val matchedLab = labs.firstOrNull { it.code.equals(asset.labId, ignoreCase = true) }
+                    val canEditRow = if (matchedLab != null) {
+                        userProfile?.hasLabScope(matchedLab) == true
+                    } else {
+                        userProfile?.hasLabScope(asset.labId) == true
+                    }
+                    val canDeleteRow = if (matchedLab != null) {
+                        MultiMajorScopePolicy.canUserApproveInLab(userProfile, matchedLab)
+                    } else {
+                        userProfile?.canAdminLab(asset.labId) == true
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .background(rowBg)
+                            .border(width = 0.5.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(modifier = Modifier.width(120.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(0x200284C7))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = asset.code,
+                                    color = Color(0xFF0284C7),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        Column(modifier = Modifier.width(230.dp).padding(end = 12.dp)) {
+                            Text(
+                                text = asset.name,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val spec = "${asset.brand} ${asset.model}".trim()
+                            if (spec.isNotBlank()) {
+                                Text(
+                                    text = spec,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Box(modifier = Modifier.width(75.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(0x2014B8A6))
+                                    .padding(horizontal = 6.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = asset.labId,
+                                    color = TealLight,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        Box(modifier = Modifier.width(110.dp).padding(end = 8.dp)) {
+                            Text(
+                                text = asset.categoryName.ifBlank { "Alat Lab" },
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Box(modifier = Modifier.width(130.dp)) {
+                            val conditionVariant = when (asset.assetCondition) {
+                                AssetCondition.GOOD -> BadgeVariant.SUCCESS
+                                AssetCondition.MINOR_DAMAGE -> BadgeVariant.WARNING
+                                AssetCondition.HEAVY_DAMAGE -> BadgeVariant.DANGER
+                                AssetCondition.LOST -> BadgeVariant.DANGER
+                            }
+                            SimlabStatusBadge(text = asset.assetCondition.displayName, variant = conditionVariant)
+                        }
+
+                        Column(modifier = Modifier.width(205.dp).padding(end = 8.dp)) {
+                            Text(
+                                text = "Baik: ${asset.effectiveGoodCount()} • R.Ringan: ${asset.effectiveMinorDamageCount()}",
+                                color = Color(0xFF059669),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "R.Berat: ${asset.effectiveHeavyDamageCount()} • Hilang: ${asset.effectiveLostCount()}",
+                                color = if (asset.effectiveHeavyDamageCount() + asset.effectiveLostCount() > 0) Color(0xFFDC2626) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Box(modifier = Modifier.width(150.dp)) {
+                            val statusVariant = when (asset.assetStatus) {
+                                AssetStatus.AVAILABLE -> BadgeVariant.SUCCESS
+                                AssetStatus.IN_USE -> BadgeVariant.INFO
+                                AssetStatus.UNDER_REPAIR -> BadgeVariant.WARNING
+                                AssetStatus.DISPOSED -> BadgeVariant.NEUTRAL
+                            }
+                            SimlabStatusBadge(text = asset.assetStatus.displayName, variant = statusVariant)
+                        }
+
+                        Column(modifier = Modifier.width(145.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "${asset.availableStock}",
+                                    color = if (asset.availableStock > 0) Color(0xFF10B981) else Color(0xFFEF4444),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = " / ${asset.totalStock} unit",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            val borrowedUnits = asset.borrowedCount(activeLoans)
+                            if (borrowedUnits > 0) {
+                                Text(
+                                    text = "Dipinjam: $borrowedUnits unit",
+                                    color = Color(0xFF0284C7),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.width(170.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (canEditRow) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color(0x2514B8A6))
+                                        .clickable { onEditAsset(asset) }
+                                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Icon(Icons.Default.Edit, contentDescription = "Edit Aset", tint = TealLight, modifier = Modifier.size(14.dp))
+                                        Text(text = "Ubah", color = TealLight, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                    .clickable { onViewDetail(asset) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Info, contentDescription = "Detail", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                            }
+                            if (canDeleteRow) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color(0x15EF4444))
+                                        .clickable { onDeleteAsset(asset) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.DeleteOutline, contentDescription = "Hapus Aset", tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item { Spacer(modifier = Modifier.height(84.dp)) }
+            }
+        }
+    }
+}

@@ -7,9 +7,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -44,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AuditLog
@@ -52,10 +55,17 @@ import com.example.data.repository.AuditRepository
 import com.example.ui.components.BadgeVariant
 import com.example.ui.components.ConditionFilterChip
 import com.example.ui.components.DetailRow
+import com.example.ui.components.ExcelCategoryExportDialog
+import com.example.ui.components.ExcelExportCategoryOption
+import com.example.ui.components.SimlabEqualHeightRow
+import com.example.ui.components.SimlabSortToggleChip
 import com.example.ui.components.SimlabStatusBadge
+import com.example.ui.components.computeAdaptiveColumns
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.TealLight
 import com.example.util.ExcelExportHelper
+import com.example.util.RecordSortOrder
+import com.example.util.RecordSortUtils
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -67,13 +77,26 @@ fun AuditTrailScreen(
 ) {
     val context = LocalContext.current
     var selectedActionFilter by remember { mutableStateOf<String?>(null) }
+    var sortOrder by remember { mutableStateOf(RecordSortOrder.NEWEST) }
     var selectedLogForDetail by remember { mutableStateOf<AuditLog?>(null) }
+    var showExportCategoryDialog by remember { mutableStateOf(false) }
 
-    val auditLogs by auditRepository.observeAuditLogs(selectedLabId).collectAsState(initial = emptyList())
+    val actorIdFilter = remember(userProfile) {
+        when {
+            userProfile == null -> "__NONE__"
+            userProfile.isPermanentCreatorWeb -> null
+            else -> userProfile.id.ifBlank { "__NONE__" }
+        }
+    }
+    val auditLogs by auditRepository.observeAuditLogs(selectedLabId, actorIdFilter).collectAsState(initial = emptyList())
     val dateFormat = remember { SimpleDateFormat("dd MMM yyyy • HH:mm:ss", Locale("id", "ID")) }
 
-    val filteredLogs = auditLogs.filter { log ->
-        selectedActionFilter == null || log.action.contains(selectedActionFilter!!, ignoreCase = true)
+    val filteredLogs = remember(auditLogs, selectedActionFilter, sortOrder) {
+        val distinctLogs = auditLogs.distinctBy { it.id }
+        val filtered = distinctLogs.filter { log ->
+            selectedActionFilter == null || log.action.contains(selectedActionFilter!!, ignoreCase = true)
+        }
+        RecordSortUtils.sortByTimestamp(filtered, sortOrder) { it.createdAt?.seconds ?: 0L }
     }
 
     Column(
@@ -84,7 +107,6 @@ fun AuditTrailScreen(
     ) {
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Title and Export Button
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -98,24 +120,18 @@ fun AuditTrailScreen(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "Rekam jejak setiap aksi penting pengelola laboratorium secara transparan (PRD F08)",
+                    text = if (userProfile?.isPermanentCreatorWeb == true) {
+                        "Rekam jejak seluruh aktivitas pengelola laboratorium secara global (Creator Web Permanen)"
+                    } else {
+                        "Rekam jejak aktivitas pribadi akun ${userProfile?.name ?: "Pengelola Lab"}"
+                    },
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
             OutlinedButton(
-                onClick = {
-                    val result = ExcelExportHelper.exportAuditLogsToExcel(
-                        context = context,
-                        logs = filteredLogs,
-                        labFilter = selectedLabId,
-                        actorName = userProfile?.name ?: "Pengelola Lab"
-                    )
-                    if (result.isSuccess) {
-                        Toast.makeText(context, "Mengekspor riwayat audit ke Excel...", Toast.LENGTH_SHORT).show()
-                    }
-                },
+                onClick = { showExportCategoryDialog = true },
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF10B981)),
                 modifier = Modifier.testTag("btn_export_audit_excel")
@@ -128,7 +144,6 @@ fun AuditTrailScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Filter Action Chips
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -141,7 +156,7 @@ fun AuditTrailScreen(
                 isSelected = selectedActionFilter == null,
                 onClick = { selectedActionFilter = null }
             )
-            listOf("CREATE", "UPDATE", "DELETE", "APPROVE", "REJECT", "SEED").forEach { action ->
+            listOf("LOGIN", "LOGOUT", "CREATE", "UPDATE", "DELETE", "APPROVE", "REJECT", "RETURN", "CLEAR").forEach { action ->
                 val count = auditLogs.count { it.action.contains(action, ignoreCase = true) }
                 ConditionFilterChip(
                     label = action,
@@ -152,7 +167,27 @@ fun AuditTrailScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Menampilkan ${filteredLogs.size} Log Aktivitas",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            SimlabSortToggleChip(
+                sortOrder = sortOrder,
+                onToggle = { sortOrder = sortOrder.toggled() },
+                testTag = "btn_sort_audit"
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
 
         if (filteredLogs.isEmpty()) {
             Box(
@@ -177,28 +212,24 @@ fun AuditTrailScreen(
                 }
             }
         } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                item {
-                    Text(
-                        text = "Menampilkan ${filteredLogs.size} Log Aktivitas",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-
-                items(filteredLogs, key = { it.id }) { log ->
-                    AuditItemCard(
-                        log = log,
-                        dateFormat = dateFormat,
-                        onClick = { selectedLogForDetail = log }
-                    )
-                }
-                item {
-                    Spacer(modifier = Modifier.height(60.dp))
+            BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                val isCompact = maxWidth < 380.dp
+                val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 3)
+                val rows = remember(filteredLogs, columns) { filteredLogs.chunked(columns) }
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(rows, key = { row -> row.joinToString("|") { it.id } }) { rowLogs ->
+                        SimlabEqualHeightRow(rowItems = rowLogs, columns = columns, isCompact = isCompact) { log, _ ->
+                            AuditItemCard(
+                                log = log,
+                                dateFormat = dateFormat,
+                                onClick = { selectedLogForDetail = log }
+                            )
+                        }
+                    }
+                    item { Spacer(modifier = Modifier.height(60.dp)) }
                 }
             }
         }
@@ -222,11 +253,86 @@ fun AuditTrailScreen(
                 }
             },
             confirmButton = {
-                Button(
-                    onClick = { selectedLogForDetail = null },
-                    colors = ButtonDefaults.buttonColors(containerColor = TealDark)
-                ) {
+                Button(onClick = { selectedLogForDetail = null }, colors = ButtonDefaults.buttonColors(containerColor = TealDark)) {
                     Text("Tutup")
+                }
+            }
+        )
+    }
+
+    if (showExportCategoryDialog) {
+        val exportOptions = remember(filteredLogs) {
+            listOf(
+                ExcelExportCategoryOption("ALL", "Semua Log Tampil", "Seluruh catatan audit sesuai filter aktif", filteredLogs.size),
+                ExcelExportCategoryOption(
+                    "CREATE",
+                    "Aktivitas Pembuatan (CREATE)",
+                    "Penambahan aset, jadwal, dokumen, & master data",
+                    filteredLogs.count { it.action.contains("CREATE", ignoreCase = true) }
+                ),
+                ExcelExportCategoryOption(
+                    "UPDATE",
+                    "Aktivitas Perubahan (UPDATE / SWAP)",
+                    "Pembaruan data & pergantian kelas/jadwal",
+                    filteredLogs.count { it.action.contains("UPDATE", ignoreCase = true) || it.action.contains("SWAP", ignoreCase = true) }
+                ),
+                ExcelExportCategoryOption(
+                    "DELETE",
+                    "Aktivitas Penghapusan (DELETE / CLEAR)",
+                    "Penghapusan data atau pembersihan sistem",
+                    filteredLogs.count { it.action.contains("DELETE", ignoreCase = true) || it.action.contains("CLEAR", ignoreCase = true) }
+                ),
+                ExcelExportCategoryOption(
+                    "WORKFLOW",
+                    "Persetujuan, Pengembalian & Perbaikan",
+                    "Approve, Reject, Complete, Return, & Status Laporan",
+                    filteredLogs.count {
+                        it.action.contains("APPROVE", ignoreCase = true) ||
+                            it.action.contains("REJECT", ignoreCase = true) ||
+                            it.action.contains("COMPLETE", ignoreCase = true) ||
+                            it.action.contains("RETURN", ignoreCase = true) ||
+                            it.action.contains("REPORT", ignoreCase = true)
+                    }
+                ),
+                ExcelExportCategoryOption(
+                    "AUTH",
+                    "Autentikasi (LOGIN / LOGOUT)",
+                    "Riwayat masuk & keluar sesi pengguna",
+                    filteredLogs.count { it.action.contains("LOGIN", ignoreCase = true) || it.action.contains("LOGOUT", ignoreCase = true) }
+                )
+            )
+        }
+        ExcelCategoryExportDialog(
+            title = "Ekspor Excel Log Audit",
+            options = exportOptions,
+            onDismiss = { showExportCategoryDialog = false },
+            onExport = { chosen ->
+                val exportRows = when (chosen.key) {
+                    "CREATE" -> filteredLogs.filter { it.action.contains("CREATE", ignoreCase = true) }
+                    "UPDATE" -> filteredLogs.filter { it.action.contains("UPDATE", ignoreCase = true) || it.action.contains("SWAP", ignoreCase = true) }
+                    "DELETE" -> filteredLogs.filter { it.action.contains("DELETE", ignoreCase = true) || it.action.contains("CLEAR", ignoreCase = true) }
+                    "WORKFLOW" -> filteredLogs.filter {
+                        it.action.contains("APPROVE", ignoreCase = true) ||
+                            it.action.contains("REJECT", ignoreCase = true) ||
+                            it.action.contains("COMPLETE", ignoreCase = true) ||
+                            it.action.contains("RETURN", ignoreCase = true) ||
+                            it.action.contains("REPORT", ignoreCase = true)
+                    }
+                    "AUTH" -> filteredLogs.filter { it.action.contains("LOGIN", ignoreCase = true) || it.action.contains("LOGOUT", ignoreCase = true) }
+                    else -> filteredLogs
+                }
+                showExportCategoryDialog = false
+                val result = ExcelExportHelper.exportAuditLogsToExcel(
+                    context = context,
+                    logs = exportRows,
+                    labFilter = selectedLabId,
+                    actorName = userProfile?.name ?: "Pengelola Lab",
+                    categoryLabel = if (chosen.key == "ALL") null else chosen.label
+                )
+                if (result.isSuccess) {
+                    Toast.makeText(context, "Berkas Excel Audit (${chosen.label}) berhasil dibuat!", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, "Gagal ekspor: ${result.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
                 }
             }
         )
@@ -244,81 +350,89 @@ fun AuditItemCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .fillMaxHeight()
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surface)
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
             .clickable { onClick() }
             .padding(14.dp)
     ) {
-        Column {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.Person,
-                        contentDescription = null,
-                        tint = TealDark,
-                        modifier = Modifier.size(16.dp)
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.Person, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = log.actorName,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        SimlabStatusBadge(text = log.actorRole, variant = BadgeVariant.PURPLE)
+                    }
+
+                    if (log.labId.isNotBlank()) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .background(Color(0x200F766E), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(text = log.labId, color = TealLight, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = log.details,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Column {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Aksi: ${log.action}",
+                        color = MaterialTheme.colorScheme.primary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = log.actorName,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    SimlabStatusBadge(
-                        text = log.actorRole,
-                        variant = BadgeVariant.PURPLE
+                        text = dateStr,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 10.sp,
+                        maxLines = 1
                     )
                 }
-
-                if (log.labId.isNotBlank()) {
-                    Box(
-                        modifier = Modifier
-                            .background(Color(0x200F766E), RoundedCornerShape(6.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = log.labId,
-                            color = TealLight,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = log.details,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 13.sp,
-                lineHeight = 18.sp
-            )
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "Aksi: ${log.action}",
-                    color = MaterialTheme.colorScheme.primary,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = dateStr,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 10.sp
-                )
             }
         }
     }

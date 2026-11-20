@@ -2,15 +2,22 @@ package com.example.data.repository
 
 import android.content.Context
 import android.util.Log
+import com.example.data.model.Asset
+import com.example.data.model.AssetStatus
 import com.example.data.model.BorrowerType
 import com.example.data.model.EquipmentLoan
+import com.example.data.model.Lab
 import com.example.data.model.LoanItem
 import com.example.data.model.LoanStatus
 import com.google.firebase.Timestamp
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import java.util.Calendar
@@ -20,80 +27,137 @@ class LoanRepository(private val db: FirebaseFirestore) {
 
     private val loansCollection = db.collection("equipment_loans")
     private val assetsCollection = db.collection("assets")
+    private val labsCollection = db.collection("labs")
 
-    fun observeActiveLoans(labIdFilter: String? = null): Flow<List<EquipmentLoan>> {
-        val query = if (labIdFilter.isNullOrBlank() || labIdFilter == "ALL") {
+    private fun scopedLoansFlow(labIdFilter: String?, allowedLabIds: List<String>?): Flow<List<EquipmentLoan>> {
+        if (allowedLabIds != null) {
+            val cleanAllowed = allowedLabIds.filter { it.isNotBlank() && it != "ALL" }.distinct()
+            if (cleanAllowed.isEmpty()) return flowOf(emptyList())
+            val targetLabs = if (!labIdFilter.isNullOrBlank() && labIdFilter != "ALL") {
+                if (labIdFilter !in cleanAllowed) return flowOf(emptyList())
+                listOf(labIdFilter)
+            } else {
+                cleanAllowed
+            }
+            return FirestoreQueryUtils.observeChunkedLabField(
+                collection = loansCollection,
+                labCodes = targetLabs,
+                mapper = { snap -> snap.toObjects(EquipmentLoan::class.java) },
+                logTag = "LoanRepo"
+            ).map { list -> com.example.domain.HistoryDeduplicator.deduplicateAndSortLoans(list) }
+        }
+        val query: Query = if (labIdFilter.isNullOrBlank() || labIdFilter == "ALL") {
             loansCollection
         } else {
             loansCollection.whereEqualTo("labId", labIdFilter)
         }
-
         return query.snapshots().map { snapshot ->
-            snapshot.toObjects(EquipmentLoan::class.java)
-                .filter { it.status == LoanStatus.BORROWED.code || it.status == LoanStatus.OVERDUE.code || it.status == LoanStatus.PARTIALLY_RETURNED.code }
+            com.example.domain.HistoryDeduplicator.deduplicateAndSortLoans(snapshot.toObjects(EquipmentLoan::class.java))
+        }
+    }
+
+    fun observeActiveLoans(labIdFilter: String? = null, allowedLabIds: List<String>? = null): Flow<List<EquipmentLoan>> {
+        return scopedLoansFlow(labIdFilter, allowedLabIds).map { list ->
+            list.filter { it.status == LoanStatus.BORROWED.code || it.status == LoanStatus.OVERDUE.code || it.status == LoanStatus.PARTIALLY_RETURNED.code }
                 .sortedByDescending { it.loanDate?.seconds ?: 0L }
         }
     }
 
-    fun observeArchivedLoans(labIdFilter: String? = null): Flow<List<EquipmentLoan>> {
-        val query = if (labIdFilter.isNullOrBlank() || labIdFilter == "ALL") {
-            loansCollection
-        } else {
-            loansCollection.whereEqualTo("labId", labIdFilter)
+    fun observeAllLoans(labIdFilter: String? = null, allowedLabIds: List<String>? = null): Flow<List<EquipmentLoan>> {
+        return scopedLoansFlow(labIdFilter, allowedLabIds).map { list ->
+            list.sortedByDescending { it.loanDate?.seconds ?: 0L }
         }
+    }
 
-        return query.snapshots().map { snapshot ->
-            snapshot.toObjects(EquipmentLoan::class.java)
-                .filter { it.status == LoanStatus.RETURNED.code }
-                .sortedByDescending { it.returnedAt?.seconds ?: 0L }
+    fun observeArchivedLoans(labIdFilter: String? = null, allowedLabIds: List<String>? = null): Flow<List<EquipmentLoan>> {
+        return scopedLoansFlow(labIdFilter, allowedLabIds).map { list ->
+            list.filter { it.status == LoanStatus.RETURNED.code }
+                .sortedByDescending { it.returnedAt?.seconds ?: it.archivedAt?.seconds ?: 0L }
         }
     }
 
     suspend fun createLoan(loan: EquipmentLoan): Result<String> {
         return try {
             require(loan.items.isNotEmpty()) { "Daftar alat yang dipinjam tidak boleh kosong." }
+            require(loan.borrowerName.isNotBlank()) { "Nama peminjam wajib diisi." }
+            require(loan.items.all { it.quantity > 0 }) { "Jumlah alat yang dipinjam harus minimal 1." }
+            val scopeMeta = FirestoreQueryUtils.resolveLabScopeMeta(db, loan.labId)
 
-            val batch = db.batch()
             val docRef = loansCollection.document()
+            val qtyByAssetId = loan.items
+                .filter { it.assetId.isNotBlank() }
+                .groupBy { it.assetId }
+                .mapValues { (_, list) -> list.sumOf { it.quantity } }
 
-            // Buat dokumen loan
-            val payload = mapOf(
-                "labId" to loan.labId,
-                "labName" to loan.labName,
-                "borrowerType" to loan.borrowerType,
-                "borrowerName" to loan.borrowerName,
-                "borrowerClass" to loan.borrowerClass,
-                "loanDate" to (loan.loanDate ?: FieldValue.serverTimestamp()),
-                "dueDate" to loan.dueDate,
-                "status" to LoanStatus.BORROWED.code,
-                "items" to loan.items.map {
-                    mapOf(
-                        "assetId" to it.assetId,
-                        "assetName" to it.assetName,
-                        "quantity" to it.quantity,
-                        "conditionOut" to it.conditionOut,
-                        "conditionIn" to it.conditionIn
-                    )
-                },
-                "notes" to loan.notes,
-                "createdBy" to loan.createdBy,
-                "createdByName" to loan.createdByName,
-                "approvedBy" to loan.approvedBy,
-                "approvedByName" to loan.approvedByName,
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            batch.set(docRef, payload)
-
-            // Kurangi stok tersedia (availableStock) pada aset bersangkutan
-            for (item in loan.items) {
-                if (item.assetId.isNotBlank()) {
-                    val assetRef = assetsCollection.document(item.assetId)
-                    batch.update(assetRef, "availableStock", FieldValue.increment(-item.quantity.toLong()))
+            db.runTransaction { tx ->
+                // All reads MUST precede all writes in a Firestore transaction
+                val loadedAssets = qtyByAssetId.keys.associateWith { assetId ->
+                    val snap = tx.get(assetsCollection.document(assetId))
+                    snap.toObject(Asset::class.java)
+                        ?: throw IllegalStateException("Aset inventaris tidak ditemukan ($assetId).")
                 }
-            }
 
-            batch.commit().await()
+                for ((assetId, requestedQty) in qtyByAssetId) {
+                    val asset = loadedAssets[assetId]!!
+                    if (asset.labId != loan.labId) {
+                        throw IllegalStateException("Aset '${asset.name}' berada di ${asset.labId}, bukan di ${loan.labId}.")
+                    }
+                    if (asset.status == AssetStatus.DISPOSED.code) {
+                        throw IllegalStateException("Aset '${asset.name}' berstatus Afkir/Dihapus dan tidak dapat dipinjam.")
+                    }
+                    if (asset.availableStock < requestedQty) {
+                        throw IllegalStateException(
+                            "Stok tersedia '${asset.name}' tidak mencukupi (tersedia: ${asset.availableStock}, diminta: $requestedQty)."
+                        )
+                    }
+                }
+
+                for ((assetId, requestedQty) in qtyByAssetId) {
+                    val asset = loadedAssets[assetId]!!
+                    tx.update(
+                        assetsCollection.document(assetId),
+                        mapOf(
+                            "availableStock" to (asset.availableStock - requestedQty),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+
+                val payload = mapOf(
+                    "labId" to loan.labId,
+                    "labName" to loan.labName,
+                    "majorId" to loan.majorId.ifBlank { scopeMeta.majorId },
+                    "majorCode" to loan.majorCode.ifBlank { scopeMeta.majorCode },
+                    "borrowerType" to loan.borrowerType,
+                    "borrowerName" to loan.borrowerName.trim(),
+                    "borrowerClass" to loan.borrowerClass.trim(),
+                    "loanDate" to (loan.loanDate ?: FieldValue.serverTimestamp()),
+                    "dueDate" to loan.dueDate,
+                    "status" to LoanStatus.BORROWED.code,
+                    "items" to loan.items.map {
+                        mapOf(
+                            "assetId" to it.assetId,
+                            "assetName" to it.assetName,
+                            "quantity" to it.quantity,
+                            "conditionOut" to it.conditionOut,
+                            "conditionIn" to it.conditionIn
+                        )
+                    },
+                    "notes" to loan.notes.trim(),
+                    "isDummyData" to loan.isDummyData,
+                    "createdBy" to loan.createdBy,
+                    "createdByName" to loan.createdByName,
+                    "approvedBy" to loan.approvedBy,
+                    "approvedByName" to loan.approvedByName,
+                    "proofPhotoBase64" to loan.proofPhotoBase64,
+                    "proofPhotoCapturedAt" to loan.proofPhotoCapturedAt,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                tx.set(docRef, payload)
+                null
+            }.await()
+
             Result.success(docRef.id)
         } catch (e: Exception) {
             Log.e("LoanRepo", "Gagal mencatat peminjaman alat", e)
@@ -101,30 +165,180 @@ class LoanRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun returnLoan(loanId: String, items: List<LoanItem>): Result<Unit> {
+    suspend fun updateLoan(loan: EquipmentLoan): Result<Unit> {
         return try {
-            val batch = db.batch()
-            val loanRef = loansCollection.document(loanId)
+            require(loan.id.isNotBlank()) { "ID peminjaman tidak valid." }
+            require(loan.items.isNotEmpty()) { "Daftar alat tidak boleh kosong." }
+            require(loan.items.all { it.quantity > 0 }) { "Jumlah alat harus minimal 1." }
+            val scopeMeta = FirestoreQueryUtils.resolveLabScopeMeta(db, loan.labId)
 
-            batch.update(
-                loanRef,
-                mapOf(
-                    "status" to LoanStatus.RETURNED.code,
-                    "returnedAt" to FieldValue.serverTimestamp(),
-                    "archivedAt" to FieldValue.serverTimestamp(),
+            val loanRef = loansCollection.document(loan.id)
+            db.runTransaction { tx ->
+                val existingSnap = tx.get(loanRef)
+                val existing = existingSnap.toObject(EquipmentLoan::class.java)
+                    ?: throw IllegalStateException("Data peminjaman tidak ditemukan.")
+
+                val wasActive = existing.status != LoanStatus.RETURNED.code
+                val willBeActive = loan.status != LoanStatus.RETURNED.code
+
+                val oldMap = if (wasActive) {
+                    existing.items.filter { it.assetId.isNotBlank() }
+                        .groupBy { it.assetId }
+                        .mapValues { (_, l) -> l.sumOf { it.quantity } }
+                } else emptyMap()
+
+                val newMap = if (willBeActive) {
+                    loan.items.filter { it.assetId.isNotBlank() }
+                        .groupBy { it.assetId }
+                        .mapValues { (_, l) -> l.sumOf { it.quantity } }
+                } else emptyMap()
+
+                val allAssetIds = (oldMap.keys + newMap.keys).distinct()
+                val loadedAssets = allAssetIds.associateWith { assetId ->
+                    tx.get(assetsCollection.document(assetId)).toObject(Asset::class.java)
+                }
+
+                for (assetId in allAssetIds) {
+                    val asset = loadedAssets[assetId] ?: continue
+                    val oldQty = oldMap[assetId] ?: 0
+                    val newQty = newMap[assetId] ?: 0
+                    val delta = oldQty - newQty
+                    val updatedAvail = (asset.availableStock + delta).coerceAtMost(asset.totalStock)
+                    if (updatedAvail < 0) {
+                        throw IllegalStateException("Stok tersedia '${asset.name}' tidak mencukupi.")
+                    }
+                }
+
+                for (assetId in allAssetIds) {
+                    val asset = loadedAssets[assetId] ?: continue
+                    val oldQty = oldMap[assetId] ?: 0
+                    val newQty = newMap[assetId] ?: 0
+                    if (oldQty != newQty) {
+                        val delta = oldQty - newQty
+                        val updatedAvail = (asset.availableStock + delta).coerceIn(0, asset.totalStock)
+                        tx.update(
+                            assetsCollection.document(assetId),
+                            mapOf(
+                                "availableStock" to updatedAvail,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        )
+                    }
+                }
+
+                val loanUpdates = mutableMapOf<String, Any?>(
+                    "labId" to loan.labId,
+                    "labName" to loan.labName,
+                    "majorId" to loan.majorId.ifBlank { scopeMeta.majorId },
+                    "majorCode" to loan.majorCode.ifBlank { scopeMeta.majorCode },
+                    "borrowerType" to loan.borrowerType,
+                    "borrowerName" to loan.borrowerName.trim(),
+                    "borrowerClass" to loan.borrowerClass.trim(),
+                    "dueDate" to loan.dueDate,
+                    "notes" to loan.notes.trim(),
+                    "status" to loan.status,
+                    "items" to loan.items.map {
+                        mapOf(
+                            "assetId" to it.assetId,
+                            "assetName" to it.assetName,
+                            "quantity" to it.quantity,
+                            "conditionOut" to it.conditionOut,
+                            "conditionIn" to it.conditionIn
+                        )
+                    },
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            )
-
-            // Kembalikan stok tersedia (availableStock) pada aset
-            for (item in items) {
-                if (item.assetId.isNotBlank()) {
-                    val assetRef = assetsCollection.document(item.assetId)
-                    batch.update(assetRef, "availableStock", FieldValue.increment(item.quantity.toLong()))
+                // Pertahankan foto bukti peminjam selamanya kecuali record dihapus; perbarui hanya jika ada foto baru
+                if (loan.proofPhotoBase64.isNotBlank()) {
+                    loanUpdates["proofPhotoBase64"] = loan.proofPhotoBase64
+                    if (loan.proofPhotoCapturedAt.isNotBlank()) {
+                        loanUpdates["proofPhotoCapturedAt"] = loan.proofPhotoCapturedAt
+                    }
                 }
-            }
+                tx.update(loanRef, loanUpdates)
+                null
+            }.await()
 
-            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e("LoanRepo", "Gagal memperbarui peminjaman alat", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteLoan(loanId: String, itemsToRestore: List<LoanItem> = emptyList(), restoreStock: Boolean = false): Result<Unit> {
+        return try {
+            require(loanId.isNotBlank()) { "ID peminjaman tidak valid." }
+            val loanRef = loansCollection.document(loanId)
+
+            db.runTransaction { tx ->
+                val snap = tx.get(loanRef)
+                val existing = snap.toObject(EquipmentLoan::class.java)
+                    ?: throw IllegalStateException("Data peminjaman tidak ditemukan.")
+
+                if (existing.status != LoanStatus.RETURNED.code) {
+                    throw IllegalStateException("Sesi peminjaman aktif tidak dapat dihapus sebelum alat dikembalikan terlebih dahulu.")
+                }
+
+                tx.delete(loanRef)
+                null
+            }.await()
+
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e("LoanRepo", "Gagal menghapus peminjaman alat", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun returnLoan(loanId: String, items: List<LoanItem>): Result<Unit> {
+        return try {
+            require(loanId.isNotBlank()) { "ID peminjaman tidak valid." }
+            val loanRef = loansCollection.document(loanId)
+
+            db.runTransaction { tx ->
+                val snap = tx.get(loanRef)
+                val existing = snap.toObject(EquipmentLoan::class.java)
+                    ?: throw IllegalStateException("Data peminjaman tidak ditemukan.")
+
+                if (existing.status == LoanStatus.RETURNED.code) {
+                    throw IllegalStateException("Peminjaman ini sudah berstatus dikembalikan.")
+                }
+
+                val authoritativeItems = existing.items.ifEmpty { items }
+                val qtyByAssetId = authoritativeItems
+                    .filter { it.assetId.isNotBlank() }
+                    .groupBy { it.assetId }
+                    .mapValues { (_, list) -> list.sumOf { it.quantity } }
+
+                val loadedAssets = qtyByAssetId.keys.associateWith { assetId ->
+                    tx.get(assetsCollection.document(assetId)).toObject(Asset::class.java)
+                }
+
+                for ((assetId, returnedQty) in qtyByAssetId) {
+                    val asset = loadedAssets[assetId] ?: continue
+                    val restored = (asset.availableStock + returnedQty).coerceIn(0, asset.totalStock)
+                    tx.update(
+                        assetsCollection.document(assetId),
+                        mapOf(
+                            "availableStock" to restored,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+
+                tx.update(
+                    loanRef,
+                    mapOf(
+                        "status" to LoanStatus.RETURNED.code,
+                        "returnedAt" to FieldValue.serverTimestamp(),
+                        "archivedAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                null
+            }.await()
+
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("LoanRepo", "Gagal memproses pengembalian alat", e)
@@ -132,9 +346,42 @@ class LoanRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    suspend fun clearDummyData(): Result<Int> {
+        return try {
+            val refs = mutableSetOf<DocumentReference>()
+            val snap1 = try {
+                loansCollection.whereEqualTo("isDummyData", true).get(Source.SERVER).await()
+            } catch (_: Exception) {
+                loansCollection.whereEqualTo("isDummyData", true).get().await()
+            }
+            snap1.documents.forEach { refs.add(it.reference) }
+            val snap2 = try {
+                loansCollection.whereEqualTo("createdBy", "system-seed").get(Source.SERVER).await()
+            } catch (_: Exception) {
+                loansCollection.whereEqualTo("createdBy", "system-seed").get().await()
+            }
+            snap2.documents.forEach { refs.add(it.reference) }
+
+            val list = refs.toList()
+            for (chunk in list.chunked(400)) {
+                val batch = db.batch()
+                chunk.forEach { batch.delete(it) }
+                batch.commit().await()
+            }
+            Result.success(list.size)
+        } catch (e: Exception) {
+            Log.e("LoanRepo", "Gagal membersihkan data dummy loan", e)
+            Result.failure(e)
+        }
+    }
+
     suspend fun seedInitialLoansIfEmpty() {
         try {
-            val snapshot = loansCollection.limit(1).get().await()
+            val snapshot = try {
+                loansCollection.limit(1).get(Source.SERVER).await()
+            } catch (_: Exception) {
+                return
+            }
             if (snapshot.isEmpty) {
                 val cal = Calendar.getInstance()
                 val loanDate = Timestamp(cal.time)
@@ -155,8 +402,9 @@ class LoanRepository(private val db: FirebaseFirestore) {
                         LoanItem(assetName = "LAN Network Cable Tester", quantity = 1, conditionOut = "GOOD")
                     ),
                     notes = "Praktikum mandiri instalasi kabel jaringan sekolah",
-                    createdByName = "Staf 1",
-                    approvedByName = "Staf 1"
+                    isDummyData = true,
+                    createdByName = "Staf Lab",
+                    approvedByName = "Staf Lab"
                 )
 
                 val ref = loansCollection.document()
@@ -179,6 +427,7 @@ class LoanRepository(private val db: FirebaseFirestore) {
                         )
                     },
                     "notes" to sampleLoan.notes,
+                    "isDummyData" to true,
                     "createdBy" to "system-seed",
                     "createdByName" to sampleLoan.createdByName,
                     "approvedBy" to "system-seed",

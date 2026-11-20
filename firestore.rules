@@ -2,64 +2,899 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function isAuthenticated() {
+    function isSignedIn() {
       return request.auth != null;
+    }
+
+    function callerEmail() {
+      return request.auth != null && request.auth.token.email != null
+        ? request.auth.token.email.lower()
+        : '';
+    }
+
+    function isPermanentCreatorEmail() {
+      let em = callerEmail();
+      return em == 'muhamadfahmi3240@gmail.com' || em == 'who.am.i1636@gmail.com';
+    }
+
+    function isTargetPermanentCreator(docData) {
+      return docData != null &&
+        docData.email is string && (
+          docData.email.lower() == 'muhamadfahmi3240@gmail.com' ||
+          docData.email.lower() == 'who.am.i1636@gmail.com'
+        );
+    }
+
+    function userExists() {
+      return request.auth != null &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function callerUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isNotBanned() {
+      return isPermanentCreatorEmail() || (
+        userExists() &&
+        callerUserData().banned != true
+      );
+    }
+
+    function isUserKaprog(u) {
+      return u.get('banned', false) != true && u.get('role', '') == 'kaprog';
+    }
+
+    function isStafLab() {
+      return userExists() && isUserStaf(callerUserData());
+    }
+
+    function isUserStaf(u) {
+      return u.get('banned', false) != true && u.get('role', '') == 'staf_lab';
+    }
+
+    function labExists(labId) {
+      return labId is string &&
+        labId != '' &&
+        labId != 'ALL' &&
+        exists(/databases/$(database)/documents/labs/$(labId));
+    }
+
+    function labData(labId) {
+      return get(/databases/$(database)/documents/labs/$(labId)).data;
+    }
+
+    function labMajorId(labId) {
+      return labExists(labId) ? labData(labId).get('majorId', '') : '';
+    }
+
+    function labIsShared(labId) {
+      return labExists(labId) && (
+        labData(labId).get('isSharedRoom', false) == true ||
+        labData(labId).get('majorId', '') == 'UMUM'
+      );
+    }
+
+    function hasLabScope(labId) {
+      return isPermanentCreatorEmail() || (
+        userExists() &&
+        userHasLabScope(callerUserData(), labId)
+      );
+    }
+
+    function userHasLabScope(u, labId) {
+      let labs = u.get('assignedLabIds', []);
+      let role = u.get('role', '');
+      let userMajor = u.get('assignedMajorId', '');
+      return u.get('banned', false) != true && (
+        (
+          role == 'kaprog' && (
+            (userMajor != '' && (
+              labIsShared(labId) ||
+              (labMajorId(labId) != '' && labMajorId(labId) == userMajor)
+            )) ||
+            (userMajor == '' && labs is list && labId in labs)
+          )
+        ) || (
+          role != 'kaprog' &&
+          labs is list &&
+          labId in labs && (
+            userMajor == '' ||
+            labIsShared(labId) ||
+            labMajorId(labId) == '' ||
+            labMajorId(labId) == userMajor
+          )
+        )
+      );
+    }
+
+    function canAdminLab(labId) {
+      return isPermanentCreatorEmail() || (
+        userExists() &&
+        userCanAdminLab(callerUserData(), labId)
+      );
+    }
+
+    function userCanAdminLab(u, labId) {
+      let role = u.get('role', '');
+      return u.get('banned', false) != true &&
+        userHasLabScope(u, labId) && (
+          role == 'kaprog' ||
+          role == 'creator_web' ||
+          u.get('isSystemOwner', false) == true ||
+          role == 'kepala_lab_tik'
+        );
+    }
+
+    function canAccessAllLabScope(u, data) {
+      let sc = data.get('scopeType', '');
+      let docMajor = data.get('majorId', '');
+      let userMajor = u.get('assignedMajorId', '');
+      return u.get('banned', false) != true && (
+        sc == 'SHARED_GLOBAL' ||
+        (sc == '' && (docMajor == '' || docMajor == 'UMUM')) ||
+        (docMajor != '' && userMajor != '' && docMajor == userMajor) ||
+        (userMajor == '' && docMajor == '')
+      );
+    }
+
+    function canWriteAllLabBooking(u, data) {
+      let userMajor = u.get('assignedMajorId', '');
+      return u.get('banned', false) != true &&
+        u.get('role', '') == 'kaprog' && (
+          (userMajor != '' && data.get('scopeType', '') == 'MAJOR_ALL' && data.get('majorId', '') == userMajor) ||
+          userMajor == ''
+        );
     }
 
     // --- USERS ---
     match /users/{userId} {
-      allow read: if isAuthenticated();
-      allow create, update: if isAuthenticated();
-      allow delete: if isAuthenticated();
+      allow get: if isSignedIn() && (
+        request.auth.uid == userId ||
+        (callerEmail() != '' && userId == callerEmail()) ||
+        isNotBanned() ||
+        (resource != null && resource.data.email is string && resource.data.email.lower() == callerEmail())
+      );
+
+      allow list: if isSignedIn() && (
+        isNotBanned() ||
+        (resource.data.email is string && resource.data.email == callerEmail())
+      );
+
+      allow create: if (
+        isPermanentCreatorEmail() &&
+        !isTargetPermanentCreator(request.resource.data)
+      ) || (
+        isSignedIn() &&
+        request.auth.uid == userId &&
+        request.resource.data.email is string &&
+        request.resource.data.email.lower() == callerEmail() && (
+          (
+            isPermanentCreatorEmail() &&
+            request.resource.data.role == 'creator_web' &&
+            request.resource.data.isSystemOwner == true &&
+            request.resource.data.banned == false
+          ) || (
+            callerEmail() != '' &&
+            exists(/databases/$(database)/documents/users/$(callerEmail())) &&
+            request.resource.data.role == get(/databases/$(database)/documents/users/$(callerEmail())).data.role &&
+            request.resource.data.isSystemOwner == get(/databases/$(database)/documents/users/$(callerEmail())).data.isSystemOwner &&
+            request.resource.data.banned == get(/databases/$(database)/documents/users/$(callerEmail())).data.banned &&
+            request.resource.data.get('assignedMajorId', '') == get(/databases/$(database)/documents/users/$(callerEmail())).data.get('assignedMajorId', '') &&
+            request.resource.data.get('assignedLabIds', []) == get(/databases/$(database)/documents/users/$(callerEmail())).data.get('assignedLabIds', [])
+          ) || (
+            (callerEmail() == '' || !exists(/databases/$(database)/documents/users/$(callerEmail()))) &&
+            request.resource.data.role == 'staf_lab' &&
+            request.resource.data.isSystemOwner == false &&
+            request.resource.data.banned == false &&
+            request.resource.data.get('assignedLabIds', []).size() == 0
+          )
+        )
+      );
+
+      allow update: if (
+        isTargetPermanentCreator(resource.data) &&
+        request.auth.uid == userId &&
+        isPermanentCreatorEmail() &&
+        request.resource.data.email == resource.data.email &&
+        request.resource.data.role == 'creator_web' &&
+        request.resource.data.isSystemOwner == true &&
+        request.resource.data.banned == false
+      ) || (
+        !isTargetPermanentCreator(resource.data) &&
+        isNotBanned() &&
+        request.auth.uid == userId &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'phone', 'position', 'nipNim', 'username', 'address', 'avatarBase64', 'updatedAt'
+        ])
+      ) || (
+        !isTargetPermanentCreator(resource.data) &&
+        !isTargetPermanentCreator(request.resource.data) &&
+        isPermanentCreatorEmail() &&
+        request.auth.uid != userId &&
+        request.resource.data.email == resource.data.email
+      );
+
+      allow delete: if !isTargetPermanentCreator(resource.data) &&
+        request.auth.uid != userId && (
+          isPermanentCreatorEmail() || (
+            isSignedIn() &&
+            resource.data.email is string &&
+            resource.data.email.lower() == callerEmail()
+          )
+        );
     }
 
-    // --- LABS ---
+    // --- SYSTEM CONFIG (Hanya Creator Web Permanen yang boleh mengubah) ---
+    match /system_config/{configId} {
+      allow get: if configId == 'branding' || isNotBanned();
+      allow list: if isNotBanned();
+      allow create, update: if isPermanentCreatorEmail() && (
+        configId != 'document_policy' || (
+          request.resource.data.maxFileSizeMb is number &&
+          request.resource.data.maxFileSizeMb > 0 &&
+          request.resource.data.maxFileSizeMb <= 8.0 &&
+          request.resource.data.allowedExtensions is list &&
+          request.resource.data.allowedExtensions.size() >= 1 &&
+          request.resource.data.allowedExtensions.size() <= 50
+        )
+      ) && (
+        configId != 'branding' || (
+          request.resource.data.schoolLogoBase64 is string &&
+          request.resource.data.schoolLogoBase64.size() <= 750000
+        )
+      );
+      allow delete: if isPermanentCreatorEmail();
+    }
+
+    // --- LABS (Hanya Creator Web Permanen yang boleh menambah/mengubah/menghapus ruangan) ---
+    function isValidLab(data) {
+      return data.code is string &&
+        data.code.size() >= 1 &&
+        data.code.size() <= 30 &&
+        data.name is string &&
+        data.name.size() >= 1 &&
+        data.name.size() <= 100 &&
+        data.capacity is int &&
+        data.capacity > 0 &&
+        (!('majorId' in data) || (data.majorId is string && data.majorId.size() <= 128)) &&
+        (!('majorCode' in data) || (data.majorCode is string && data.majorCode.size() <= 20)) &&
+        (!('isSharedRoom' in data) || data.isSharedRoom is bool);
+    }
+
     match /labs/{labId} {
-      allow read: if isAuthenticated();
-      allow create, update, delete: if isAuthenticated();
+      allow read: if isNotBanned();
+      allow create, update: if isPermanentCreatorEmail() && isValidLab(request.resource.data);
+      allow delete: if isPermanentCreatorEmail();
     }
 
     // --- ASSET CATEGORIES ---
     match /asset_categories/{categoryId} {
-      allow read: if isAuthenticated();
-      allow create, update, delete: if isAuthenticated();
+      allow read: if isNotBanned();
+      allow create, update: if isPermanentCreatorEmail() &&
+        request.resource.data.name is string &&
+        request.resource.data.name.size() >= 1 &&
+        request.resource.data.name.size() <= 60;
+      allow delete: if isPermanentCreatorEmail();
+    }
+
+    // --- SCHOOL MAJORS (JURUSAN) ---
+    function isValidSchoolMajor(data) {
+      return data.code is string &&
+        data.code.size() >= 1 &&
+        data.code.size() <= 20 &&
+        data.name is string &&
+        data.name.size() >= 1 &&
+        data.name.size() <= 100 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 300));
+    }
+
+    match /school_majors/{majorId} {
+      allow read: if isNotBanned();
+      allow create, update: if isPermanentCreatorEmail() && isValidSchoolMajor(request.resource.data);
+      allow delete: if isPermanentCreatorEmail();
+    }
+
+    // --- SCHOOL CLASS LETTERS ---
+    function isValidSchoolClassLetter(data, letterId) {
+      return letterId.matches('^[A-Z0-9]{1,5}$') &&
+        data.letter is string &&
+        data.letter == letterId &&
+        data.order is int &&
+        data.order >= 1 &&
+        data.order <= 999 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 200));
+    }
+
+    match /school_class_letters/{letterId} {
+      allow read: if isNotBanned();
+      allow create, update: if isPermanentCreatorEmail() && isValidSchoolClassLetter(request.resource.data, letterId);
+      allow delete: if isPermanentCreatorEmail();
+    }
+
+    // --- SCHOOL CLASSES ---
+    function isValidSchoolClass(data) {
+      return data.name is string &&
+        data.name.size() >= 3 &&
+        data.name.size() <= 40 &&
+        data.gradeLevel in ['X', 'XI', 'XII'] &&
+        data.majorId is string &&
+        data.majorId.size() >= 1 &&
+        data.majorId.size() <= 128 &&
+        data.majorCode is string &&
+        data.majorCode.size() >= 1 &&
+        data.majorCode.size() <= 20 &&
+        data.section is string &&
+        data.section.matches('^[A-Z0-9]{1,5}$') &&
+        (
+          data.section in ['A', 'B', 'C'] ||
+          exists(/databases/$(database)/documents/school_class_letters/$(data.section))
+        );
+    }
+
+    match /school_classes/{classId} {
+      allow read: if isNotBanned();
+      allow create, update: if isPermanentCreatorEmail() &&
+        isValidSchoolClass(request.resource.data) &&
+        exists(/databases/$(database)/documents/school_majors/$(request.resource.data.majorId));
+      allow delete: if isPermanentCreatorEmail();
+    }
+
+    // --- SCHOOL SUBJECT CODES ---
+    function isValidSchoolSubjectCode(data) {
+      return data.code is string &&
+        data.code.size() >= 1 &&
+        data.code.size() <= 30 &&
+        (!('name' in data) || (data.name is string && data.name.size() <= 100)) &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 300));
+    }
+
+    match /school_subject_codes/{codeId} {
+      allow read: if isNotBanned();
+      allow create, update: if isPermanentCreatorEmail() && isValidSchoolSubjectCode(request.resource.data);
+      allow delete: if isPermanentCreatorEmail();
+    }
+
+    // --- SCHOOL SUBJECTS ---
+    function isValidSchoolSubject(data) {
+      let codeId = data.get('subjectCodeId', '');
+      return data.name is string &&
+        data.name.size() >= 1 &&
+        data.name.size() <= 100 &&
+        data.code is string &&
+        data.code.size() <= 30 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 300)) &&
+        codeId is string &&
+        codeId.size() <= 128 &&
+        (codeId == '' || exists(/databases/$(database)/documents/school_subject_codes/$(codeId))) &&
+        (!('isGeneralSubject' in data) || data.isGeneralSubject is bool) &&
+        (!('targetGradeLevels' in data) || (data.targetGradeLevels is list && data.targetGradeLevels.size() <= 10)) &&
+        (!('targetClassIds' in data) || (data.targetClassIds is list && data.targetClassIds.size() <= 200)) &&
+        (!('targetClassNames' in data) || (data.targetClassNames is list && data.targetClassNames.size() <= 200)) &&
+        (
+          codeId == '' ||
+          (
+            data.get('isGeneralSubject', false) == true &&
+            data.get('targetGradeLevels', []).size() >= 1
+          ) ||
+          (
+            data.get('isGeneralSubject', false) == false &&
+            data.get('targetClassIds', []).size() >= 1
+          )
+        );
+    }
+
+    match /school_subjects/{subjectId} {
+      allow read: if isNotBanned();
+      allow create, update: if isPermanentCreatorEmail() && isValidSchoolSubject(request.resource.data);
+      allow delete: if isPermanentCreatorEmail();
+    }
+
+    // --- SCHOOL PERSONNEL ---
+    function isValidSchoolPersonnel(data) {
+      return data.type in ['GURU', 'STAFF'] &&
+        data.name is string &&
+        data.name.size() >= 1 &&
+        data.name.size() <= 100 &&
+        (!('nip' in data) || (data.nip is string && data.nip.size() <= 40)) &&
+        data.subjectIds is list &&
+        data.subjectIds.size() <= 30 &&
+        data.subjectNames is list &&
+        data.subjectNames.size() <= 30 &&
+        data.homeroomClassId is string &&
+        data.homeroomClassId.size() <= 128 &&
+        data.homeroomClassName is string &&
+        data.homeroomClassName.size() <= 40 &&
+        (
+          (
+            data.type == 'STAFF' &&
+            data.subjectIds.size() == 0 &&
+            data.subjectNames.size() == 0 &&
+            data.homeroomClassId == '' &&
+            data.homeroomClassName == ''
+          ) || (
+            data.type == 'GURU' &&
+            data.subjectIds.size() >= 1 &&
+            data.subjectNames.size() >= 1 &&
+            (data.homeroomClassId == '' || exists(/databases/$(database)/documents/school_classes/$(data.homeroomClassId)))
+          )
+        );
+    }
+
+    match /school_personnel/{personnelId} {
+      allow read: if isNotBanned();
+      allow create, update: if isPermanentCreatorEmail() && isValidSchoolPersonnel(request.resource.data);
+      allow delete: if isPermanentCreatorEmail();
     }
 
     // --- ASSETS ---
     match /assets/{assetId} {
-      allow read: if isAuthenticated();
-      allow create, update, delete: if isAuthenticated();
+      allow read: if hasLabScope(resource.data.labId);
+      allow create: if hasLabScope(request.resource.data.labId) &&
+        request.resource.data.totalStock is int &&
+        request.resource.data.totalStock >= 0 &&
+        request.resource.data.availableStock is int &&
+        request.resource.data.availableStock >= 0 &&
+        request.resource.data.availableStock <= request.resource.data.totalStock;
+      allow update: if hasLabScope(resource.data.labId) &&
+        hasLabScope(request.resource.data.labId) &&
+        request.resource.data.totalStock is int &&
+        request.resource.data.totalStock >= 0 &&
+        request.resource.data.availableStock is int &&
+        request.resource.data.availableStock >= 0 &&
+        request.resource.data.availableStock <= request.resource.data.totalStock;
+      allow delete: if (isPermanentCreatorEmail() && (resource.data.isDummyData == true || resource.data.createdBy == 'system-seed')) ||
+        canAdminLab(resource.data.labId);
     }
 
-    // --- LAB BOOKINGS ---
+    // --- LAB BOOKINGS & SCHEDULES ---
+    function canReadBooking(data) {
+      return isPermanentCreatorEmail() || (
+        userExists() && (
+          hasLabScope(data.labId) ||
+          (data.labId == 'ALL' && canAccessAllLabScope(callerUserData(), data))
+        )
+      );
+    }
+
     match /lab_bookings/{bookingId} {
-      allow read: if isAuthenticated();
-      allow create, update, delete: if isAuthenticated();
+      allow read: if canReadBooking(resource.data);
+      allow create: if (
+        isPermanentCreatorEmail() || (
+          userExists() && (
+            hasLabScope(request.resource.data.labId) ||
+            (request.resource.data.labId == 'ALL' && canWriteAllLabBooking(callerUserData(), request.resource.data))
+          ) &&
+          (
+            canAdminLab(request.resource.data.labId) ||
+            request.resource.data.labId == 'ALL' ||
+            request.resource.data.bookingType != 'KBM_TETAP'
+          )
+        )
+      ) && (
+        request.resource.data.createdBy == request.auth.uid ||
+        (isPermanentCreatorEmail() && request.resource.data.createdBy == 'system-seed')
+      );
+      allow update: if isPermanentCreatorEmail() || (
+        userExists() &&
+        (
+          (hasLabScope(resource.data.labId) && hasLabScope(request.resource.data.labId)) ||
+          (resource.data.labId == 'ALL' && request.resource.data.labId == 'ALL' && canWriteAllLabBooking(callerUserData(), request.resource.data))
+        ) && (
+          canAdminLab(request.resource.data.labId) ||
+          (resource.data.labId == 'ALL' && canWriteAllLabBooking(callerUserData(), request.resource.data)) || (
+            resource.data.bookingType != 'KBM_TETAP' &&
+            request.resource.data.bookingType != 'KBM_TETAP'
+          ) || (
+            isStafLab() &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['borrowerClass', 'updatedAt'])
+          )
+        )
+      );
+      allow delete: if (isPermanentCreatorEmail() && (resource.data.isDummyData == true || resource.data.createdBy == 'system-seed')) ||
+        canAdminLab(resource.data.labId) || (
+          resource.data.labId == 'ALL' &&
+          userExists() &&
+          canWriteAllLabBooking(callerUserData(), resource.data)
+        ) || (
+          isStafLab() &&
+          hasLabScope(resource.data.labId) &&
+          resource.data.bookingType != 'KBM_TETAP' &&
+          resource.data.createdBy == request.auth.uid
+        );
     }
 
     // --- EQUIPMENT LOANS ---
     match /equipment_loans/{loanId} {
-      allow read: if isAuthenticated();
-      allow create, update, delete: if isAuthenticated();
+      allow read: if hasLabScope(resource.data.labId);
+      allow create: if hasLabScope(request.resource.data.labId) &&
+        request.resource.data.items is list &&
+        request.resource.data.items.size() > 0 &&
+        (
+          request.resource.data.createdBy == request.auth.uid ||
+          (isPermanentCreatorEmail() && request.resource.data.createdBy == 'system-seed')
+        );
+      allow update: if hasLabScope(resource.data.labId) &&
+        hasLabScope(request.resource.data.labId);
+      allow delete: if (isPermanentCreatorEmail() && (resource.data.isDummyData == true || resource.data.createdBy == 'system-seed')) ||
+        (canAdminLab(resource.data.labId) && resource.data.status == 'RETURNED');
     }
 
     // --- DAMAGE REPORTS ---
     match /damage_reports/{reportId} {
-      allow read: if isAuthenticated();
-      allow create, update, delete: if isAuthenticated();
+      allow read: if hasLabScope(resource.data.labId);
+      allow create: if hasLabScope(request.resource.data.labId) &&
+        (
+          request.resource.data.reportedBy == request.auth.uid ||
+          (isPermanentCreatorEmail() && request.resource.data.reportedBy == 'system-seed')
+        );
+      allow update: if hasLabScope(resource.data.labId);
+      allow delete: if (isPermanentCreatorEmail() && (resource.data.isDummyData == true || resource.data.reportedBy == 'system-seed')) ||
+        canAdminLab(resource.data.labId) || (
+          isStafLab() &&
+          hasLabScope(resource.data.labId) &&
+          resource.data.reportedBy == request.auth.uid
+        );
+    }
+
+    // --- DOCUMENT FOLDERS (ISOLATED MULTI-JURUSAN + ACL + OWNER-ONLY UPDATE/DELETE) ---
+    function isValidFolder(data) {
+      let folderCat = data.get('category', 'ALL');
+      return data.name is string &&
+        data.name.size() >= 1 &&
+        data.name.size() <= 80 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 500)) &&
+        data.labId is string &&
+        data.labId.size() >= 1 &&
+        data.labId.size() <= 30 &&
+        folderCat is string &&
+        folderCat in ['ALL', 'SOP', 'BERITA_ACARA', 'PANDUAN', 'TATA_TERTIB'] &&
+        (!('majorId' in data) || (data.majorId is string && data.majorId.size() <= 128)) &&
+        (!('majorCode' in data) || (data.majorCode is string && data.majorCode.size() <= 20)) &&
+        (!('scopeType' in data) || data.scopeType in ['LAB', 'MAJOR_ALL', 'SHARED_GLOBAL']) &&
+        (!('parentFolderId' in data) || (data.parentFolderId is string && data.parentFolderId.size() <= 128)) &&
+        (!('parentFolderName' in data) || (data.parentFolderName is string && data.parentFolderName.size() <= 100)) &&
+        data.allowedRoles is list &&
+        data.allowedRoles.size() <= 20 &&
+        (!('allowedUserIds' in data) || (data.allowedUserIds is list && data.allowedUserIds.size() <= 150)) &&
+        data.accessKeys is list &&
+        data.accessKeys.size() <= 200;
+    }
+
+    function canUserReadFolder(folderData, u) {
+      let em = callerEmail();
+      let role = u.get('role', '');
+      let folderLab = folderData.get('labId', 'ALL');
+      let keys = folderData.get('accessKeys', []);
+      let roles = folderData.get('allowedRoles', []);
+      return u.get('banned', false) != true && (
+        (folderLab == 'ALL' && canAccessAllLabScope(u, folderData)) ||
+        (folderLab != 'ALL' && userHasLabScope(u, folderLab))
+      ) && (
+        folderData.get('createdBy', '') == request.auth.uid ||
+        (keys is list && (
+          ('USER:' + request.auth.uid) in keys ||
+          (em != '' && ('USER:' + em) in keys)
+        )) ||
+        (roles is list && role in roles)
+      );
+    }
+
+    function canUserListFolder(folderData, u) {
+      let labs = u.get('assignedLabIds', []);
+      let em = callerEmail();
+      let role = u.get('role', '');
+      let userMajor = u.get('assignedMajorId', '');
+      let folderLab = folderData.get('labId', 'ALL');
+      return u.get('banned', false) != true && (
+        (folderLab == 'ALL' && canAccessAllLabScope(u, folderData)) ||
+        (folderLab != 'ALL' && userHasLabScope(u, folderLab))
+      ) && (
+        folderData.get('createdBy', '') == request.auth.uid ||
+        folderData.accessKeys.hasAny([
+          'ROLE:' + role + ':ALL',
+          (role == 'kaprog' && userMajor == '') ? 'ROLE:kaprog:ANY' : '__NONE__',
+          userMajor != '' ? 'MAJOR:' + userMajor + ':' + role : '__NONE__',
+          'MAJOR:UMUM:' + role,
+          'USER:' + request.auth.uid,
+          em != '' ? 'USER:' + em : '__NONE__',
+          labs is list && labs.size() > 0 ? 'ROLE:' + role + ':' + labs[0] : '__NONE__',
+          labs is list && labs.size() > 1 ? 'ROLE:' + role + ':' + labs[1] : '__NONE__',
+          labs is list && labs.size() > 2 ? 'ROLE:' + role + ':' + labs[2] : '__NONE__',
+          labs is list && labs.size() > 3 ? 'ROLE:' + role + ':' + labs[3] : '__NONE__'
+        ]) ||
+        folderData.accessKeys.hasAny([
+          labs is list && labs.size() > 4 ? 'ROLE:' + role + ':' + labs[4] : '__NONE__',
+          labs is list && labs.size() > 5 ? 'ROLE:' + role + ':' + labs[5] : '__NONE__',
+          labs is list && labs.size() > 6 ? 'ROLE:' + role + ':' + labs[6] : '__NONE__',
+          labs is list && labs.size() > 7 ? 'ROLE:' + role + ':' + labs[7] : '__NONE__',
+          labs is list && labs.size() > 8 ? 'ROLE:' + role + ':' + labs[8] : '__NONE__',
+          labs is list && labs.size() > 9 ? 'ROLE:' + role + ':' + labs[9] : '__NONE__',
+          labs is list && labs.size() > 10 ? 'ROLE:' + role + ':' + labs[10] : '__NONE__',
+          labs is list && labs.size() > 11 ? 'ROLE:' + role + ':' + labs[11] : '__NONE__'
+        ])
+      );
+    }
+
+    function canReadFolderData(folderData) {
+      return isPermanentCreatorEmail() || (
+        userExists() &&
+        canUserReadFolder(folderData, callerUserData())
+      );
+    }
+
+    function canListFolderData(folderData) {
+      return isPermanentCreatorEmail() || (
+        userExists() &&
+        canUserListFolder(folderData, callerUserData())
+      );
+    }
+
+    function isParentFolderCompatible(parentFolderId, newLabId, newCategory) {
+      return parentFolderId == null || parentFolderId == '' || (
+        exists(/databases/$(database)/documents/document_folders/$(parentFolderId)) &&
+        (
+          get(/databases/$(database)/documents/document_folders/$(parentFolderId)).data.labId == 'ALL' ||
+          get(/databases/$(database)/documents/document_folders/$(parentFolderId)).data.labId == newLabId
+        ) &&
+        (
+          get(/databases/$(database)/documents/document_folders/$(parentFolderId)).data.get('category', 'ALL') == 'ALL' ||
+          get(/databases/$(database)/documents/document_folders/$(parentFolderId)).data.get('category', 'ALL') == newCategory
+        )
+      );
+    }
+
+    function canUserCreateChildInParent(u, parentFolderId, newLabId, newCategory) {
+      return parentFolderId == null || parentFolderId == '' || (
+        isParentFolderCompatible(parentFolderId, newLabId, newCategory) &&
+        canUserReadFolder(get(/databases/$(database)/documents/document_folders/$(parentFolderId)).data, u)
+      );
+    }
+
+    match /document_folders/{folderId} {
+      allow get: if resource != null && canReadFolderData(resource.data);
+      allow list: if canListFolderData(resource.data);
+
+      allow create: if isValidFolder(request.resource.data) &&
+        isParentFolderCompatible(
+          request.resource.data.get('parentFolderId', ''),
+          request.resource.data.labId,
+          request.resource.data.get('category', 'ALL')
+        ) && (
+          isPermanentCreatorEmail() || (
+            isNotBanned() &&
+            userExists() && (
+              (request.resource.data.labId != 'ALL' && userHasLabScope(callerUserData(), request.resource.data.labId)) ||
+              (request.resource.data.labId == 'ALL' && callerUserData().role == 'kaprog' && canWriteAllLabBooking(callerUserData(), request.resource.data))
+            ) &&
+            request.resource.data.get('createdBy', '') == request.auth.uid &&
+            request.resource.data.get('isSystemDefault', false) != true &&
+            ('USER:' + request.auth.uid) in request.resource.data.accessKeys &&
+            canUserCreateChildInParent(
+              callerUserData(),
+              request.resource.data.get('parentFolderId', ''),
+              request.resource.data.labId,
+              request.resource.data.get('category', 'ALL')
+            )
+          )
+        );
+
+      allow update: if isValidFolder(request.resource.data) &&
+        isParentFolderCompatible(
+          request.resource.data.get('parentFolderId', ''),
+          request.resource.data.labId,
+          request.resource.data.get('category', 'ALL')
+        ) && (
+          isPermanentCreatorEmail() || (
+            isNotBanned() &&
+            userExists() &&
+            resource.data.get('createdBy', '') == request.auth.uid &&
+            request.resource.data.get('createdBy', '') == resource.data.get('createdBy', '') &&
+            resource.data.get('isSystemDefault', false) != true &&
+            request.resource.data.get('isSystemDefault', false) != true && (
+              (resource.data.labId != 'ALL' && userHasLabScope(callerUserData(), resource.data.labId)) ||
+              (resource.data.labId == 'ALL' && canAccessAllLabScope(callerUserData(), resource.data))
+            ) && (
+              (request.resource.data.labId != 'ALL' && userHasLabScope(callerUserData(), request.resource.data.labId)) ||
+              (request.resource.data.labId == 'ALL' && callerUserData().role == 'kaprog' && canWriteAllLabBooking(callerUserData(), request.resource.data))
+            ) &&
+            request.resource.data.get('parentFolderId', '') != folderId &&
+            ('USER:' + request.auth.uid) in request.resource.data.accessKeys &&
+            canUserCreateChildInParent(
+              callerUserData(),
+              request.resource.data.get('parentFolderId', ''),
+              request.resource.data.labId,
+              request.resource.data.get('category', 'ALL')
+            )
+          )
+        );
+
+      allow delete: if isPermanentCreatorEmail() || (
+        isNotBanned() &&
+        userExists() &&
+        resource.data.get('createdBy', '') == request.auth.uid &&
+        resource.data.get('isSystemDefault', false) != true && (
+          (resource.data.labId != 'ALL' && userHasLabScope(callerUserData(), resource.data.labId)) ||
+          (resource.data.labId == 'ALL' && canAccessAllLabScope(callerUserData(), resource.data))
+        )
+      );
     }
 
     // --- DOCUMENTS ---
+    function canUserAccessFolderId(folderId, u) {
+      return folderId == null || folderId == '' || (
+        exists(/databases/$(database)/documents/document_folders/$(folderId)) &&
+        canUserReadFolder(get(/databases/$(database)/documents/document_folders/$(folderId)).data, u)
+      );
+    }
+
+    function isFolderLabCompatible(folderId, docLabId) {
+      return folderId == null || folderId == '' || (
+        exists(/databases/$(database)/documents/document_folders/$(folderId)) && (
+          get(/databases/$(database)/documents/document_folders/$(folderId)).data.labId == 'ALL' ||
+          get(/databases/$(database)/documents/document_folders/$(folderId)).data.labId == docLabId
+        )
+      );
+    }
+
+    function isFolderCategoryCompatible(folderId, docCategory) {
+      return folderId == null || folderId == '' || (
+        exists(/databases/$(database)/documents/document_folders/$(folderId)) && (
+          get(/databases/$(database)/documents/document_folders/$(folderId)).data.get('category', 'ALL') == 'ALL' ||
+          get(/databases/$(database)/documents/document_folders/$(folderId)).data.get('category', 'ALL') == docCategory
+        )
+      );
+    }
+
+    function canUserReadDocData(u, docData) {
+      let labId = docData.labId;
+      let folderId = docData.get('folderId', '');
+      return u.get('banned', false) != true && (
+        (labId == 'ALL' && canAccessAllLabScope(u, docData)) ||
+        (labId != 'ALL' && userHasLabScope(u, labId))
+      ) && canUserAccessFolderId(folderId, u);
+    }
+
+    function canCallerReadDocData(docData) {
+      return isPermanentCreatorEmail() || (
+        userExists() &&
+        canUserReadDocData(callerUserData(), docData)
+      );
+    }
+
+    function canUserCreateDoc(u, labId, folderId, uploadedBy, isDummy) {
+      return u.get('banned', false) != true &&
+        labId != 'ALL' &&
+        userHasLabScope(u, labId) &&
+        uploadedBy == request.auth.uid &&
+        isDummy != true &&
+        canUserAccessFolderId(folderId, u);
+    }
+
+    function canCallerCreateDoc(labId, folderId, uploadedBy, isDummy, docCategory) {
+      return isFolderLabCompatible(folderId, labId) &&
+        isFolderCategoryCompatible(folderId, docCategory) && (
+          isPermanentCreatorEmail() || (
+            userExists() &&
+            canUserCreateDoc(callerUserData(), labId, folderId, uploadedBy, isDummy)
+          )
+        );
+    }
+
+    function canUserUpdateDoc(u, oldLab, newLab, oldFolderId, newFolderId, oldUploadedBy, newUploadedBy) {
+      return u.get('banned', false) != true &&
+        oldUploadedBy == request.auth.uid &&
+        newUploadedBy == oldUploadedBy &&
+        newLab != 'ALL' &&
+        userHasLabScope(u, oldLab) &&
+        userHasLabScope(u, newLab) &&
+        canUserAccessFolderId(oldFolderId, u) &&
+        (newFolderId == oldFolderId || canUserAccessFolderId(newFolderId, u));
+    }
+
+    function canCallerUpdateDoc(oldLab, newLab, oldFolderId, newFolderId, oldUploadedBy, newUploadedBy, docCategory) {
+      return isFolderLabCompatible(newFolderId, newLab) &&
+        isFolderCategoryCompatible(newFolderId, docCategory) && (
+          isPermanentCreatorEmail() || (
+            userExists() &&
+            canUserUpdateDoc(callerUserData(), oldLab, newLab, oldFolderId, newFolderId, oldUploadedBy, newUploadedBy)
+          )
+        );
+    }
+
+    function canUserDeleteDoc(u, labId, folderId, uploadedBy) {
+      return u.get('banned', false) != true &&
+        uploadedBy == request.auth.uid &&
+        userHasLabScope(u, labId) &&
+        canUserAccessFolderId(folderId, u);
+    }
+
+    function canCallerDeleteDoc(labId, folderId, uploadedBy) {
+      return isPermanentCreatorEmail() || (
+        userExists() &&
+        canUserDeleteDoc(callerUserData(), labId, folderId, uploadedBy)
+      );
+    }
+
+    function validDocSize() {
+      return !('fileSizeBytes' in request.resource.data) || (
+        request.resource.data.fileSizeBytes is int &&
+        request.resource.data.fileSizeBytes >= 0 &&
+        request.resource.data.fileSizeBytes <= 8388608
+      );
+    }
+
+    function validDocMeta() {
+      return request.resource.data.title is string &&
+        request.resource.data.title.size() >= 1 &&
+        request.resource.data.title.size() <= 200 &&
+        request.resource.data.labId is string &&
+        request.resource.data.labId.size() >= 1 &&
+        request.resource.data.labId.size() <= 30 &&
+        (!('folderId' in request.resource.data) || (request.resource.data.folderId is string && request.resource.data.folderId.size() <= 128));
+    }
+
     match /documents/{docId} {
-      allow read: if isAuthenticated();
-      allow create, update, delete: if isAuthenticated();
+      allow read: if canCallerReadDocData(resource.data);
+      allow create: if validDocMeta() &&
+        validDocSize() &&
+        canCallerCreateDoc(
+          request.resource.data.labId,
+          request.resource.data.get('folderId', ''),
+          request.resource.data.get('uploadedBy', ''),
+          request.resource.data.get('isDummyData', false),
+          request.resource.data.get('category', 'SOP')
+        );
+      allow update: if validDocMeta() &&
+        validDocSize() &&
+        canCallerUpdateDoc(
+          resource.data.labId,
+          request.resource.data.labId,
+          resource.data.get('folderId', ''),
+          request.resource.data.get('folderId', ''),
+          resource.data.get('uploadedBy', ''),
+          request.resource.data.get('uploadedBy', ''),
+          request.resource.data.get('category', 'SOP')
+        );
+      allow delete: if (isPermanentCreatorEmail() && (resource.data.isDummyData == true || resource.data.uploadedBy == 'system-seed')) ||
+        canCallerDeleteDoc(
+          resource.data.labId,
+          resource.data.get('folderId', ''),
+          resource.data.get('uploadedBy', '')
+        );
+
+      match /chunks/{chunkId} {
+        allow read: if exists(/databases/$(database)/documents/documents/$(docId)) &&
+          canCallerReadDocData(get(/databases/$(database)/documents/documents/$(docId)).data);
+        allow create, update: if exists(/databases/$(database)/documents/documents/$(docId)) &&
+          canCallerUpdateDoc(
+            get(/databases/$(database)/documents/documents/$(docId)).data.labId,
+            request.resource.data.labId,
+            get(/databases/$(database)/documents/documents/$(docId)).data.get('folderId', ''),
+            get(/databases/$(database)/documents/documents/$(docId)).data.get('folderId', ''),
+            get(/databases/$(database)/documents/documents/$(docId)).data.get('uploadedBy', ''),
+            get(/databases/$(database)/documents/documents/$(docId)).data.get('uploadedBy', ''),
+            get(/databases/$(database)/documents/documents/$(docId)).data.get('category', 'SOP')
+          );
+        allow delete: if exists(/databases/$(database)/documents/documents/$(docId)) &&
+          canCallerDeleteDoc(
+            get(/databases/$(database)/documents/documents/$(docId)).data.labId,
+            get(/databases/$(database)/documents/documents/$(docId)).data.get('folderId', ''),
+            get(/databases/$(database)/documents/documents/$(docId)).data.get('uploadedBy', '')
+          );
+      }
     }
 
     // --- AUDIT LOGS ---
     match /audit_logs/{logId} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthenticated();
-      allow update, delete: if false;
+      allow read: if isPermanentCreatorEmail() ||
+        (isNotBanned() && resource.data.actorId == request.auth.uid);
+      allow create: if isNotBanned() && (
+        request.resource.data.actorId == request.auth.uid ||
+        (isPermanentCreatorEmail() && request.resource.data.actorId == 'system-seed')
+      );
+      allow update: if false;
+      allow delete: if isPermanentCreatorEmail() && resource.data.actorId == 'system-seed';
     }
   }
 }

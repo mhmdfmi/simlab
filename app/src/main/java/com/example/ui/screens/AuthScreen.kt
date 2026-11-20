@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,20 +44,22 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
-import com.example.R
 import com.example.data.repository.AuthRepository
+import com.example.data.repository.SystemConfigRepository
+import com.example.ui.components.SchoolLogoImage
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.TealLight
+import kotlinx.coroutines.flow.flowOf
 
 @Composable
 fun AuthScreen(
     authRepository: AuthRepository,
+    systemConfigRepository: SystemConfigRepository? = null,
     onAuthSuccess: () -> Unit
 ) {
     val context = LocalContext.current
@@ -62,6 +67,13 @@ fun AuthScreen(
     val credentialManager = remember { CredentialManager.create(context) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    val cachedLogo = remember(systemConfigRepository) {
+        systemConfigRepository?.getCachedSchoolLogoBase64(context).orEmpty()
+    }
+    val schoolLogoBase64 by remember(systemConfigRepository) {
+        systemConfigRepository?.observeSchoolLogoBase64(context) ?: flowOf(cachedLogo)
+    }.collectAsState(initial = cachedLogo)
 
     val backgroundGradient = Brush.verticalGradient(
         colors = listOf(
@@ -99,17 +111,19 @@ fun AuthScreen(
                         .border(2.dp, Color(0x332DD4BF), RoundedCornerShape(24.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.simlab_icon_1794245945925),
-                        contentDescription = "SIMLAB TKJ Logo",
-                        modifier = Modifier.size(80.dp)
+                    SchoolLogoImage(
+                        logoBase64 = schoolLogoBase64,
+                        contentDescription = "SIMLAB Logo",
+                        modifier = Modifier
+                            .size(80.dp)
+                            .clip(RoundedCornerShape(18.dp))
                     )
                 }
 
                 Spacer(modifier = Modifier.height(20.dp))
 
                 Text(
-                    text = "SIMLAB TKJ",
+                    text = "SIMLAB",
                     color = Color.White,
                     fontSize = 28.sp,
                     fontWeight = FontWeight.Bold,
@@ -126,7 +140,7 @@ fun AuthScreen(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = "Panel Administrator & Pengelolaan Laboratorium Komputer Jaringan",
+                    text = "Panel Administrator & Pengelolaan Laboratorium Multi-Jurusan Terpadu",
                     color = Color(0xFF94A3B8),
                     fontSize = 12.sp,
                     textAlign = TextAlign.Center,
@@ -199,28 +213,39 @@ fun AuthScreen(
 
                         Button(
                             onClick = {
+                                val activity = context.findActivity()
+                                if (activity == null) {
+                                    isLoading = false
+                                    errorMessage = "Konteks layar tidak siap untuk membuka popup Google Sign-In."
+                                    return@Button
+                                }
                                 isLoading = true
                                 errorMessage = null
-                                (context as? Activity)?.let { activity ->
-                                    authRepository.signInWithGoogle(
-                                        activity = activity,
-                                        credentialManager = credentialManager,
-                                        onSuccess = {
-                                            isLoading = false
-                                            onAuthSuccess()
-                                        },
-                                        onError = { err ->
-                                            isLoading = false
-                                            errorMessage = err
-                                            android.widget.Toast.makeText(context, "Gagal login: $err", android.widget.Toast.LENGTH_LONG).show()
-                                        },
-                                        onCancelled = {
-                                            isLoading = false
-                                            android.widget.Toast.makeText(context, "Pemilihan akun dibatalkan", android.widget.Toast.LENGTH_SHORT).show()
-                                        },
-                                        scope = coroutineScope
-                                    )
-                                }
+                                authRepository.signInWithGoogle(
+                                    activity = activity,
+                                    credentialManager = credentialManager,
+                                    onSuccess = {
+                                        isLoading = false
+                                        onAuthSuccess()
+                                    },
+                                    onError = { err ->
+                                        isLoading = false
+                                        errorMessage = err
+                                        android.widget.Toast.makeText(context, "Gagal login: $err", android.widget.Toast.LENGTH_LONG).show()
+                                    },
+                                    onCancelled = { detail ->
+                                        isLoading = false
+                                        if (!detail.isNullOrBlank()) {
+                                            errorMessage = "Login Google dibatalkan sistem: $detail"
+                                        }
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            if (detail.isNullOrBlank()) "Pemilihan akun dibatalkan" else "Login dibatalkan: $detail",
+                                            android.widget.Toast.LENGTH_LONG
+                                        ).show()
+                                    },
+                                    scope = coroutineScope
+                                )
                             },
                             enabled = !isLoading,
                             colors = ButtonDefaults.buttonColors(
@@ -261,7 +286,7 @@ fun AuthScreen(
                 Spacer(modifier = Modifier.height(28.dp))
 
                 Text(
-                    text = "© 2026 Jurusan Teknik Komputer & Jaringan • SMK Muhammadiyah 2 Cileungsi",
+                    text = "© 2026 SIMLAB Terpadu • SMK Muhammadiyah 2 Cileungsi",
                     color = Color(0xFF64748B),
                     fontSize = 11.sp,
                     textAlign = TextAlign.Center
@@ -269,4 +294,10 @@ fun AuthScreen(
             }
         }
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

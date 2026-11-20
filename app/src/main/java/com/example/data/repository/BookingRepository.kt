@@ -3,92 +3,192 @@ package com.example.data.repository
 import android.content.Context
 import android.util.Log
 import com.example.data.model.BookingStatus
-import com.example.data.model.BorrowerType
+import com.example.data.model.Lab
 import com.example.data.model.LabBooking
-import com.google.firebase.Timestamp
+import com.example.domain.BookingConflictValidator
+import com.example.domain.HistoryDeduplicator
+import com.example.util.ScheduleTimeUtils
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
-import java.util.Calendar
 
 class BookingRepository(private val db: FirebaseFirestore) {
     constructor(context: Context) : this(FirestoreProvider.getFirestore(context))
 
     private val bookingsCollection = db.collection("lab_bookings")
+    private val systemConfigRepository = SystemConfigRepository(db)
 
-    fun observeActiveBookings(labIdFilter: String? = null): Flow<List<LabBooking>> {
+    private fun scopedBookingsFlow(
+        labIdFilter: String? = null,
+        allowedLabIds: List<String>? = null
+    ): Flow<List<LabBooking>> {
+        if (allowedLabIds != null) {
+            val cleanAllowed = allowedLabIds.filter { it.isNotBlank() && it != "ALL" }.distinct()
+            val targetLabs = if (!labIdFilter.isNullOrBlank() && labIdFilter != "ALL") {
+                if (labIdFilter !in cleanAllowed) return flowOf(emptyList())
+                listOf(labIdFilter, "ALL").distinct()
+            } else {
+                (cleanAllowed + "ALL").distinct()
+            }
+            return FirestoreQueryUtils.observeChunkedLabField(
+                collection = bookingsCollection,
+                labCodes = targetLabs,
+                mapper = { snap -> snap.toObjects(LabBooking::class.java) },
+                logTag = "BookingRepo"
+            ).map { list -> HistoryDeduplicator.deduplicateAndSortBookings(list) }
+        }
+
         val query = if (labIdFilter.isNullOrBlank() || labIdFilter == "ALL") {
             bookingsCollection
         } else {
-            bookingsCollection.whereEqualTo("labId", labIdFilter)
+            bookingsCollection.whereIn("labId", listOf(labIdFilter, "ALL"))
         }
-
         return query.snapshots().map { snapshot ->
-            snapshot.toObjects(LabBooking::class.java)
-                .filter { it.status == BookingStatus.PENDING.code || it.status == BookingStatus.APPROVED.code }
-                .sortedByDescending { it.startTime?.seconds ?: 0L }
+            HistoryDeduplicator.deduplicateAndSortBookings(snapshot.toObjects(LabBooking::class.java))
         }
     }
 
-    fun observeArchivedBookings(labIdFilter: String? = null): Flow<List<LabBooking>> {
-        val query = if (labIdFilter.isNullOrBlank() || labIdFilter == "ALL") {
+    fun observeActiveBookings(labIdFilter: String? = null, allowedLabIds: List<String>? = null): Flow<List<LabBooking>> {
+        return scopedBookingsFlow(labIdFilter, allowedLabIds).map { list ->
+            list.filter { it.status == BookingStatus.PENDING.code || it.status == BookingStatus.APPROVED.code }
+                .sortedByDescending { it.startTime?.seconds ?: it.createdAt?.seconds ?: 0L }
+        }
+    }
+
+    fun observeAllBookings(labIdFilter: String? = null, allowedLabIds: List<String>? = null): Flow<List<LabBooking>> {
+        return scopedBookingsFlow(labIdFilter, allowedLabIds).map { list ->
+            list.sortedByDescending { it.startTime?.seconds ?: it.createdAt?.seconds ?: 0L }
+        }
+    }
+
+    fun observeFixedKbmSchedules(labIdFilter: String? = null, allowedLabIds: List<String>? = null): Flow<List<LabBooking>> {
+        return observeAllBookings(labIdFilter, allowedLabIds).map { list ->
+            val dayOrder = mapOf(
+                "Senin" to 1, "Selasa" to 2, "Rabu" to 3,
+                "Kamis" to 4, "Jumat" to 5, "Sabtu" to 6
+            )
+            list.filter { it.isKbmSchedule() }
+                .sortedWith(
+                    compareBy<LabBooking>(
+                        { dayOrder[it.dayOfWeek] ?: 99 },
+                        { ScheduleTimeUtils.parseTimeRange(it.lessonHour)?.startMinutes ?: 0 },
+                        { it.labId }
+                    )
+                )
+        }
+    }
+
+    fun observeArchivedBookings(labIdFilter: String? = null, allowedLabIds: List<String>? = null): Flow<List<LabBooking>> {
+        return scopedBookingsFlow(labIdFilter, allowedLabIds).map { list ->
+            list.filter {
+                it.status == BookingStatus.COMPLETED.code ||
+                    it.status == BookingStatus.REJECTED.code ||
+                    it.status == BookingStatus.CANCELLED.code
+            }.sortedByDescending { it.archivedAt?.seconds ?: it.updatedAt?.seconds ?: 0L }
+        }
+    }
+
+    private suspend fun findConflictFromDb(
+        candidate: LabBooking,
+        excludeId: String? = null,
+        onlyApproved: Boolean = false
+    ): LabBooking? {
+        val schoolHours = systemConfigRepository.getSchoolOperationalHoursOnce()
+        val scopedQuery = if (candidate.labId == "ALL" || candidate.applyToAllLabs || candidate.labId.isBlank()) {
             bookingsCollection
         } else {
-            bookingsCollection.whereEqualTo("labId", labIdFilter)
+            bookingsCollection.whereIn("labId", listOf(candidate.labId, "ALL"))
         }
+        val existing = scopedQuery.get().await().toObjects(LabBooking::class.java)
+        return BookingConflictValidator.findConflict(
+            candidate = candidate,
+            existingBookings = existing,
+            schoolHours = schoolHours,
+            excludeId = excludeId,
+            onlyApproved = onlyApproved
+        )
+    }
 
-        return query.snapshots().map { snapshot ->
-            snapshot.toObjects(LabBooking::class.java)
-                .filter { it.status == BookingStatus.COMPLETED.code || it.status == BookingStatus.REJECTED.code || it.status == BookingStatus.CANCELLED.code }
-                .sortedByDescending { it.archivedAt?.seconds ?: it.updatedAt?.seconds ?: 0L }
+    private suspend fun resolveBookingScopeFields(booking: LabBooking): Triple<String, String, String> {
+        val cleanLab = booking.labId.trim().uppercase()
+        if (cleanLab == "ALL" || booking.applyToAllLabs) {
+            val resolvedScope = booking.scopeType.ifBlank {
+                if (booking.majorId.isBlank() || booking.majorId == Lab.SHARED_MAJOR_ID || booking.majorId == "ALL") {
+                    LabBooking.SCOPE_SHARED_GLOBAL
+                } else {
+                    LabBooking.SCOPE_MAJOR_ALL
+                }
+            }
+            val resolvedMajorId = if (resolvedScope == LabBooking.SCOPE_SHARED_GLOBAL) Lab.SHARED_MAJOR_ID else booking.majorId
+            val resolvedMajorCode = if (resolvedScope == LabBooking.SCOPE_SHARED_GLOBAL) Lab.SHARED_MAJOR_CODE else booking.majorCode.ifBlank { Lab.SHARED_MAJOR_CODE }
+            return Triple(resolvedMajorId, resolvedMajorCode, resolvedScope)
         }
+        val labMeta = FirestoreQueryUtils.resolveLabScopeMeta(db, cleanLab)
+        return Triple(
+            booking.majorId.ifBlank { labMeta.majorId },
+            booking.majorCode.ifBlank { labMeta.majorCode },
+            LabBooking.SCOPE_LAB
+        )
     }
 
     suspend fun createBooking(booking: LabBooking): Result<String> {
         return try {
-            val startSec = booking.startTime?.seconds ?: 0L
-            val endSec = booking.endTime?.seconds ?: 0L
+            val (resolvedMajorId, resolvedMajorCode, resolvedScope) = resolveBookingScopeFields(booking)
+            val normalizedBooking = booking.copy(
+                majorId = resolvedMajorId,
+                majorCode = resolvedMajorCode,
+                scopeType = resolvedScope
+            )
+            BookingConflictValidator.validateBookingFields(normalizedBooking)
 
-            require(endSec > startSec) { "Waktu selesai harus lebih besar daripada waktu mulai." }
-
-            // Deteksi bentrok jadwal pada lab yang sama
-            val existing = bookingsCollection
-                .whereEqualTo("labId", booking.labId)
-                .get()
-                .await()
-                .toObjects(LabBooking::class.java)
-                .filter { it.status == BookingStatus.APPROVED.code || it.status == BookingStatus.PENDING.code }
-
-            val isConflict = existing.any { item ->
-                val itStart = item.startTime?.seconds ?: 0L
-                val itEnd = item.endTime?.seconds ?: 0L
-                // Overlap condition: startA < endB && endA > startB
-                startSec < itEnd && endSec > itStart
+            val conflict = findConflictFromDb(normalizedBooking, excludeId = null, onlyApproved = false)
+            if (conflict != null) {
+                return Result.failure(
+                    IllegalStateException(
+                        "Jadwal bentrok pada ${booking.labName.ifBlank { booking.labId }} dengan '${conflict.purpose.ifBlank { conflict.subjectName }}' (${conflict.lessonHour.ifBlank { conflict.borrowerName }})."
+                    )
+                )
             }
 
-            if (isConflict) {
-                return Result.failure(IllegalStateException("Jadwal bentrok dengan peminjaman lain pada laboratorium ini."))
-            }
-
+            val isKbm = normalizedBooking.isKbmSchedule()
+            val normalizedBookingType = if (isKbm) "KBM_TETAP" else normalizedBooking.bookingType.ifBlank { "REGULAR" }
             val docRef = bookingsCollection.document()
             val payload = mapOf(
-                "labId" to booking.labId,
-                "labName" to booking.labName,
-                "borrowerType" to booking.borrowerType,
-                "borrowerName" to booking.borrowerName,
-                "borrowerClass" to booking.borrowerClass,
-                "purpose" to booking.purpose,
-                "startTime" to booking.startTime,
-                "endTime" to booking.endTime,
-                "status" to booking.status,
-                "createdBy" to booking.createdBy,
-                "createdByName" to booking.createdByName,
-                "decidedBy" to booking.decidedBy,
-                "decidedByName" to booking.decidedByName,
+                "labId" to normalizedBooking.labId,
+                "labName" to normalizedBooking.labName,
+                "majorId" to resolvedMajorId,
+                "majorCode" to resolvedMajorCode,
+                "scopeType" to resolvedScope,
+                "borrowerType" to normalizedBooking.borrowerType,
+                "borrowerName" to normalizedBooking.borrowerName,
+                "borrowerClass" to normalizedBooking.borrowerClass,
+                "purpose" to normalizedBooking.purpose,
+                "bookingType" to normalizedBookingType,
+                "dayOfWeek" to normalizedBooking.dayOfWeek,
+                "dateString" to if (isKbm) "" else normalizedBooking.dateString,
+                "lessonHour" to normalizedBooking.lessonHour,
+                "subjectName" to normalizedBooking.subjectName,
+                "teacherName" to normalizedBooking.teacherName,
+                "isRecurringKBM" to isKbm,
+                "isFullDay" to normalizedBooking.isFullDay,
+                "overrideKbm" to (normalizedBooking.overrideKbm || normalizedBooking.isFullDay),
+                "transitionMinutes" to normalizedBooking.transitionMinutes.coerceAtLeast(0),
+                "applyToAllLabs" to (normalizedBooking.applyToAllLabs || normalizedBooking.labId == "ALL"),
+                "isDummyData" to normalizedBooking.isDummyData,
+                "startTime" to normalizedBooking.startTime,
+                "endTime" to normalizedBooking.endTime,
+                "status" to normalizedBooking.status,
+                "createdBy" to normalizedBooking.createdBy,
+                "createdByName" to normalizedBooking.createdByName,
+                "decidedBy" to normalizedBooking.decidedBy,
+                "decidedByName" to normalizedBooking.decidedByName,
                 "rejectionReason" to "",
+                "proofPhotoBase64" to normalizedBooking.proofPhotoBase64,
+                "proofPhotoCapturedAt" to normalizedBooking.proofPhotoCapturedAt,
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -100,16 +200,129 @@ class BookingRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    suspend fun updateBooking(booking: LabBooking): Result<Unit> {
+        return try {
+            require(booking.id.isNotBlank()) { "ID jadwal tidak valid." }
+            val (resolvedMajorId, resolvedMajorCode, resolvedScope) = resolveBookingScopeFields(booking)
+            val normalizedBooking = booking.copy(
+                majorId = resolvedMajorId,
+                majorCode = resolvedMajorCode,
+                scopeType = resolvedScope
+            )
+            BookingConflictValidator.validateBookingFields(normalizedBooking)
+
+            val isActiveStatus = normalizedBooking.status == BookingStatus.PENDING.code || normalizedBooking.status == BookingStatus.APPROVED.code
+            if (isActiveStatus) {
+                val conflict = findConflictFromDb(normalizedBooking, excludeId = normalizedBooking.id, onlyApproved = false)
+                if (conflict != null) {
+                    return Result.failure(
+                        IllegalStateException(
+                            "Pembaruan gagal: Jadwal bentrok pada ${normalizedBooking.labName.ifBlank { normalizedBooking.labId }} dengan '${conflict.purpose.ifBlank { conflict.subjectName }}'."
+                        )
+                    )
+                }
+            }
+
+            val isKbm = normalizedBooking.isKbmSchedule()
+            val normalizedBookingType = if (isKbm) "KBM_TETAP" else normalizedBooking.bookingType.ifBlank { "REGULAR" }
+            val updates = mutableMapOf<String, Any?>(
+                "labId" to normalizedBooking.labId,
+                "labName" to normalizedBooking.labName,
+                "majorId" to resolvedMajorId,
+                "majorCode" to resolvedMajorCode,
+                "scopeType" to resolvedScope,
+                "borrowerType" to normalizedBooking.borrowerType,
+                "borrowerName" to normalizedBooking.borrowerName,
+                "borrowerClass" to normalizedBooking.borrowerClass,
+                "purpose" to normalizedBooking.purpose,
+                "bookingType" to normalizedBookingType,
+                "dayOfWeek" to normalizedBooking.dayOfWeek,
+                "dateString" to if (isKbm) "" else normalizedBooking.dateString,
+                "lessonHour" to normalizedBooking.lessonHour,
+                "subjectName" to normalizedBooking.subjectName,
+                "teacherName" to normalizedBooking.teacherName,
+                "isRecurringKBM" to isKbm,
+                "isFullDay" to normalizedBooking.isFullDay,
+                "overrideKbm" to (normalizedBooking.overrideKbm || normalizedBooking.isFullDay),
+                "transitionMinutes" to normalizedBooking.transitionMinutes.coerceAtLeast(0),
+                "applyToAllLabs" to (normalizedBooking.applyToAllLabs || normalizedBooking.labId == "ALL"),
+                "startTime" to normalizedBooking.startTime,
+                "endTime" to normalizedBooking.endTime,
+                "status" to normalizedBooking.status,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (normalizedBooking.proofPhotoBase64.isNotBlank()) {
+                updates["proofPhotoBase64"] = normalizedBooking.proofPhotoBase64
+                if (normalizedBooking.proofPhotoCapturedAt.isNotBlank()) {
+                    updates["proofPhotoCapturedAt"] = normalizedBooking.proofPhotoCapturedAt
+                }
+            }
+            bookingsCollection.document(normalizedBooking.id).update(updates).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e("BookingRepo", "Gagal memperbarui peminjaman lab", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun swapBookingClass(bookingId: String, newClass: String): Result<Unit> {
+        return try {
+            require(bookingId.isNotBlank()) { "ID jadwal tidak valid." }
+            val trimmed = newClass.trim()
+            require(trimmed.isNotBlank()) { "Nama kelas pengganti wajib diisi." }
+            bookingsCollection.document(bookingId).update(
+                mapOf("borrowerClass" to trimmed, "updatedAt" to FieldValue.serverTimestamp())
+            ).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e("BookingRepo", "Gagal mengganti kelas jadwal", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteBooking(bookingId: String): Result<Unit> {
+        return try {
+            bookingsCollection.document(bookingId).delete().await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e("BookingRepo", "Gagal menghapus peminjaman lab", e)
+            Result.failure(e)
+        }
+    }
+
     suspend fun approveBooking(bookingId: String, actorId: String, actorName: String): Result<Unit> {
         return try {
-            bookingsCollection.document(bookingId).update(
-                mapOf(
-                    "status" to BookingStatus.APPROVED.code,
-                    "decidedBy" to actorId,
-                    "decidedByName" to actorName,
-                    "updatedAt" to FieldValue.serverTimestamp()
+            val docRef = bookingsCollection.document(bookingId)
+            val booking = docRef.get().await().toObject(LabBooking::class.java)
+                ?: return Result.failure(IllegalStateException("Data peminjaman tidak ditemukan."))
+            FirestoreQueryUtils.resolveLabScopeMeta(db, booking.labId)
+
+            val conflict = findConflictFromDb(booking, excludeId = bookingId, onlyApproved = true)
+            if (conflict != null) {
+                return Result.failure(
+                    IllegalStateException(
+                        "Tidak dapat disetujui karena bentrok dengan jadwal aktif '${conflict.purpose.ifBlank { conflict.subjectName }}' di ${booking.labId}."
+                    )
                 )
-            ).await()
+            }
+
+            db.runTransaction { tx ->
+                val fresh = tx.get(docRef).toObject(LabBooking::class.java)
+                    ?: throw IllegalStateException("Data peminjaman tidak ditemukan.")
+                if (fresh.status != BookingStatus.PENDING.code) {
+                    throw IllegalStateException("Pengajuan ini sudah berstatus ${BookingStatus.fromCode(fresh.status).displayName}.")
+                }
+                tx.update(
+                    docRef,
+                    mapOf(
+                        "status" to BookingStatus.APPROVED.code,
+                        "decidedBy" to actorId,
+                        "decidedByName" to actorName,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                null
+            }.await()
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("BookingRepo", "Gagal menyetujui peminjaman", e)
@@ -119,16 +332,26 @@ class BookingRepository(private val db: FirebaseFirestore) {
 
     suspend fun rejectBooking(bookingId: String, actorId: String, actorName: String, reason: String): Result<Unit> {
         return try {
-            bookingsCollection.document(bookingId).update(
-                mapOf(
-                    "status" to BookingStatus.REJECTED.code,
-                    "decidedBy" to actorId,
-                    "decidedByName" to actorName,
-                    "rejectionReason" to reason,
-                    "archivedAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
+            val docRef = bookingsCollection.document(bookingId)
+            db.runTransaction { tx ->
+                val fresh = tx.get(docRef).toObject(LabBooking::class.java)
+                    ?: throw IllegalStateException("Data peminjaman tidak ditemukan.")
+                if (fresh.status != BookingStatus.PENDING.code) {
+                    throw IllegalStateException("Hanya pengajuan menunggu yang dapat ditolak.")
+                }
+                tx.update(
+                    docRef,
+                    mapOf(
+                        "status" to BookingStatus.REJECTED.code,
+                        "decidedBy" to actorId,
+                        "decidedByName" to actorName,
+                        "rejectionReason" to reason,
+                        "archivedAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
+                null
+            }.await()
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("BookingRepo", "Gagal menolak peminjaman", e)
@@ -138,13 +361,26 @@ class BookingRepository(private val db: FirebaseFirestore) {
 
     suspend fun completeBooking(bookingId: String): Result<Unit> {
         return try {
-            bookingsCollection.document(bookingId).update(
-                mapOf(
-                    "status" to BookingStatus.COMPLETED.code,
-                    "archivedAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
+            val docRef = bookingsCollection.document(bookingId)
+            db.runTransaction { tx ->
+                val fresh = tx.get(docRef).toObject(LabBooking::class.java)
+                    ?: throw IllegalStateException("Data peminjaman tidak ditemukan.")
+                if (fresh.status == BookingStatus.COMPLETED.code) {
+                    throw IllegalStateException("Peminjaman ini sudah ditandai selesai.")
+                }
+                if (fresh.status != BookingStatus.APPROVED.code) {
+                    throw IllegalStateException("Hanya peminjaman yang disetujui yang dapat diselesaikan.")
+                }
+                tx.update(
+                    docRef,
+                    mapOf(
+                        "status" to BookingStatus.COMPLETED.code,
+                        "archivedAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
+                null
+            }.await()
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("BookingRepo", "Gagal menyelesaikan peminjaman", e)
@@ -152,77 +388,9 @@ class BookingRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun seedInitialBookingsIfEmpty() {
-        try {
-            val snapshot = bookingsCollection.limit(1).get().await()
-            if (snapshot.isEmpty) {
-                val cal = Calendar.getInstance()
-                cal.set(Calendar.HOUR_OF_DAY, 8)
-                cal.set(Calendar.MINUTE, 0)
-                val start1 = Timestamp(cal.time)
-                cal.add(Calendar.HOUR_OF_DAY, 3)
-                val end1 = Timestamp(cal.time)
+    suspend fun clearDummyData(): Result<Int> =
+        BookingSeedHelper.clearDummyData(db, bookingsCollection)
 
-                cal.add(Calendar.DAY_OF_YEAR, 1)
-                cal.set(Calendar.HOUR_OF_DAY, 10)
-                val start2 = Timestamp(cal.time)
-                cal.add(Calendar.HOUR_OF_DAY, 2)
-                val end2 = Timestamp(cal.time)
-
-                val sampleBookings = listOf(
-                    LabBooking(
-                        labId = "TKJ1",
-                        labName = "Lab TKJ 1",
-                        borrowerType = BorrowerType.TEACHER.code,
-                        borrowerName = "Ahmad S.Kom",
-                        borrowerClass = "Kelas XII TKJ 1",
-                        purpose = "Praktikum Konfigurasi Firewall & Mikrotik Routing",
-                        startTime = start1,
-                        endTime = end1,
-                        status = BookingStatus.APPROVED.code,
-                        createdByName = "Staf 1",
-                        decidedByName = "Kaprog"
-                    ),
-                    LabBooking(
-                        labId = "TKJ2",
-                        labName = "Lab TKJ 2",
-                        borrowerType = BorrowerType.TEACHER.code,
-                        borrowerName = "Nurul M.Pd",
-                        borrowerClass = "Kelas XI TKJ 2",
-                        purpose = "Simulasi Splicing Kabel Fiber Optik",
-                        startTime = start2,
-                        endTime = end2,
-                        status = BookingStatus.PENDING.code,
-                        createdByName = "Kepala Lab TIK"
-                    )
-                )
-
-                val batch = db.batch()
-                for (b in sampleBookings) {
-                    val ref = bookingsCollection.document()
-                    batch.set(ref, mapOf(
-                        "labId" to b.labId,
-                        "labName" to b.labName,
-                        "borrowerType" to b.borrowerType,
-                        "borrowerName" to b.borrowerName,
-                        "borrowerClass" to b.borrowerClass,
-                        "purpose" to b.purpose,
-                        "startTime" to b.startTime,
-                        "endTime" to b.endTime,
-                        "status" to b.status,
-                        "createdBy" to "system-seed",
-                        "createdByName" to b.createdByName,
-                        "decidedBy" to "",
-                        "decidedByName" to b.decidedByName,
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    ))
-                }
-                batch.commit().await()
-                Log.d("BookingRepo", "Seeding awal peminjaman ruangan lab berhasil.")
-            }
-        } catch (e: Exception) {
-            Log.e("BookingRepo", "Gagal inisialisasi peminjaman awal", e)
-        }
-    }
+    suspend fun seedInitialBookingsIfEmpty() =
+        BookingSeedHelper.seedInitialBookingsIfEmpty(db, bookingsCollection)
 }

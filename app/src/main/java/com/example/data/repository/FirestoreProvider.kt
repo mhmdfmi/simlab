@@ -6,6 +6,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.tasks.await
 
 object FirestoreProvider {
     @Volatile
@@ -17,6 +18,21 @@ object FirestoreProvider {
                 val dbId = context.applicationContext.getString(R.string.firestore_database_id)
                 FirebaseFirestore.getInstance(dbId).also { firestoreInstance = it }
             }
+        }
+    }
+
+    suspend fun clearLocalPersistenceCache(context: Context) {
+        val current = getFirestore(context)
+        try {
+            current.terminate().await()
+        } catch (_: Exception) {
+        }
+        try {
+            current.clearPersistence().await()
+        } catch (_: Exception) {
+        }
+        synchronized(this) {
+            firestoreInstance = null
         }
     }
 

@@ -2,35 +2,40 @@
   "entities": {
     "User": {
       "title": "User",
-      "description": "Pengguna administrator / pengelola lab SIMLAB TKJ",
+      "description": "Pengguna administrator / pengelola lab SIMLAB",
       "type": "object",
       "properties": {
         "email": { "type": "string" },
         "name": { "type": "string" },
         "role": { "type": "string", "enum": ["creator_web", "kaprog", "kepala_lab_tik", "staf_lab"] },
-        "assigned_lab_ids": { "type": "array" },
+        "assignedMajorId": { "type": "string" },
+        "assignedMajorCode": { "type": "string" },
+        "assignedLabIds": { "type": "array" },
         "banned": { "type": "boolean" },
-        "is_system_owner": { "type": "boolean" },
-        "created_at": { "type": "string", "format": "date-time" },
-        "updated_at": { "type": "string", "format": "date-time" }
+        "isSystemOwner": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["email", "name", "role", "banned"]
     },
     "Lab": {
       "title": "Lab",
-      "description": "Fasilitas laboratorium TKJ / TIK",
+      "description": "Fasilitas laboratorium per jurusan atau Ruang Bersama (UMUM)",
       "type": "object",
       "properties": {
         "code": { "type": "string" },
         "name": { "type": "string" },
+        "majorId": { "type": "string" },
+        "majorCode": { "type": "string" },
+        "isSharedRoom": { "type": "boolean" },
         "capacity": { "type": "integer" },
         "location": { "type": "string" },
-        "is_active": { "type": "boolean" },
-        "pic_name": { "type": "string" },
-        "created_at": { "type": "string", "format": "date-time" },
-        "updated_at": { "type": "string", "format": "date-time" }
+        "isActive": { "type": "boolean" },
+        "picName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["code", "name", "is_active"]
+      "required": ["code", "name", "isActive"]
     },
     "AssetCategory": {
       "title": "AssetCategory",
@@ -39,7 +44,8 @@
       "properties": {
         "name": { "type": "string" },
         "description": { "type": "string" },
-        "created_at": { "type": "string", "format": "date-time" }
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["name"]
     },
@@ -48,110 +54,143 @@
       "description": "Data aset inventaris laboratorium",
       "type": "object",
       "properties": {
-        "lab_id": { "type": "string" },
-        "category_id": { "type": "string" },
-        "category_name": { "type": "string" },
+        "labId": { "type": "string" },
+        "majorId": { "type": "string" },
+        "majorCode": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "categoryName": { "type": "string" },
         "code": { "type": "string" },
         "name": { "type": "string" },
         "brand": { "type": "string" },
         "model": { "type": "string" },
         "condition": { "type": "string", "enum": ["GOOD", "MINOR_DAMAGE", "HEAVY_DAMAGE", "LOST"] },
         "status": { "type": "string", "enum": ["AVAILABLE", "IN_USE", "UNDER_REPAIR", "DISPOSED"] },
-        "total_stock": { "type": "integer" },
-        "available_stock": { "type": "integer" },
+        "totalStock": { "type": "integer" },
+        "availableStock": { "type": "integer" },
+        "goodCount": { "type": "integer" },
+        "minorDamageCount": { "type": "integer" },
+        "heavyDamageCount": { "type": "integer" },
+        "lostCount": { "type": "integer" },
         "notes": { "type": "string" },
-        "created_at": { "type": "string", "format": "date-time" },
-        "updated_at": { "type": "string", "format": "date-time" }
+        "isDummyData": { "type": "boolean" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["lab_id", "code", "name", "condition", "status", "total_stock", "available_stock"]
+      "required": ["labId", "code", "name", "condition", "status", "totalStock", "availableStock"]
     },
     "LabBooking": {
       "title": "LabBooking",
-      "description": "Peminjaman ruangan laboratorium",
+      "description": "Peminjaman dan jadwal KBM ruangan laboratorium",
       "type": "object",
       "properties": {
-        "lab_id": { "type": "string" },
-        "lab_name": { "type": "string" },
-        "borrower_type": { "type": "string", "enum": ["TEACHER", "STUDENT"] },
-        "borrower_name": { "type": "string" },
-        "borrower_class": { "type": "string" },
+        "labId": { "type": "string" },
+        "labName": { "type": "string" },
+        "majorId": { "type": "string" },
+        "majorCode": { "type": "string" },
+        "scopeType": { "type": "string", "enum": ["LAB", "MAJOR_ALL", "SHARED_GLOBAL"] },
+        "borrowerType": { "type": "string", "enum": ["TEACHER", "STUDENT"] },
+        "borrowerName": { "type": "string" },
+        "borrowerClass": { "type": "string" },
         "purpose": { "type": "string" },
-        "start_time": { "type": "string", "format": "date-time" },
-        "end_time": { "type": "string", "format": "date-time" },
+        "bookingType": { "type": "string", "enum": ["REGULAR", "KBM_TETAP"] },
+        "dayOfWeek": { "type": "string" },
+        "dateString": { "type": "string" },
+        "lessonHour": { "type": "string" },
+        "subjectName": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "isRecurringKBM": { "type": "boolean" },
+        "isFullDay": { "type": "boolean" },
+        "overrideKbm": { "type": "boolean" },
+        "transitionMinutes": { "type": "integer" },
+        "applyToAllLabs": { "type": "boolean" },
+        "isDummyData": { "type": "boolean" },
+        "startTime": { "type": "string", "format": "date-time" },
+        "endTime": { "type": "string", "format": "date-time" },
         "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED", "COMPLETED", "CANCELLED"] },
-        "created_by": { "type": "string" },
-        "created_by_name": { "type": "string" },
-        "decided_by": { "type": "string" },
-        "decided_by_name": { "type": "string" },
-        "rejection_reason": { "type": "string" },
-        "archived_at": { "type": "string", "format": "date-time" },
-        "created_at": { "type": "string", "format": "date-time" },
-        "updated_at": { "type": "string", "format": "date-time" }
+        "createdBy": { "type": "string" },
+        "createdByName": { "type": "string" },
+        "decidedBy": { "type": "string" },
+        "decidedByName": { "type": "string" },
+        "rejectionReason": { "type": "string" },
+        "proofPhotoBase64": { "type": "string" },
+        "proofPhotoCapturedAt": { "type": "string" },
+        "archivedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["lab_id", "borrower_name", "purpose", "start_time", "end_time", "status", "created_by"]
+      "required": ["labId", "borrowerName", "purpose", "status", "createdBy"]
     },
     "EquipmentLoan": {
       "title": "EquipmentLoan",
       "description": "Peminjaman alat laboratorium",
       "type": "object",
       "properties": {
-        "lab_id": { "type": "string" },
-        "lab_name": { "type": "string" },
-        "borrower_type": { "type": "string", "enum": ["TEACHER", "STUDENT"] },
-        "borrower_name": { "type": "string" },
-        "borrower_class": { "type": "string" },
-        "loan_date": { "type": "string", "format": "date-time" },
-        "due_date": { "type": "string", "format": "date-time" },
-        "returned_at": { "type": "string", "format": "date-time" },
+        "labId": { "type": "string" },
+        "labName": { "type": "string" },
+        "majorId": { "type": "string" },
+        "majorCode": { "type": "string" },
+        "borrowerType": { "type": "string", "enum": ["TEACHER", "STUDENT"] },
+        "borrowerName": { "type": "string" },
+        "borrowerClass": { "type": "string" },
+        "loanDate": { "type": "string", "format": "date-time" },
+        "dueDate": { "type": "string", "format": "date-time" },
+        "returnedAt": { "type": "string", "format": "date-time" },
         "status": { "type": "string", "enum": ["BORROWED", "RETURNED", "OVERDUE", "PARTIALLY_RETURNED"] },
         "items": { "type": "array" },
         "notes": { "type": "string" },
-        "created_by": { "type": "string" },
-        "created_by_name": { "type": "string" },
-        "approved_by": { "type": "string" },
-        "approved_by_name": { "type": "string" },
-        "archived_at": { "type": "string", "format": "date-time" },
-        "created_at": { "type": "string", "format": "date-time" },
-        "updated_at": { "type": "string", "format": "date-time" }
+        "createdBy": { "type": "string" },
+        "createdByName": { "type": "string" },
+        "approvedBy": { "type": "string" },
+        "approvedByName": { "type": "string" },
+        "proofPhotoBase64": { "type": "string" },
+        "proofPhotoCapturedAt": { "type": "string" },
+        "archivedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["lab_id", "borrower_name", "loan_date", "due_date", "status", "created_by", "items"]
+      "required": ["labId", "borrowerName", "loanDate", "dueDate", "status", "createdBy", "items"]
     },
     "DamageReport": {
       "title": "DamageReport",
       "description": "Laporan kerusakan atau kehilangan aset",
       "type": "object",
       "properties": {
-        "lab_id": { "type": "string" },
-        "lab_name": { "type": "string" },
-        "asset_id": { "type": "string" },
-        "asset_name": { "type": "string" },
-        "reporter_name": { "type": "string" },
+        "labId": { "type": "string" },
+        "labName": { "type": "string" },
+        "majorId": { "type": "string" },
+        "majorCode": { "type": "string" },
+        "assetId": { "type": "string" },
+        "assetName": { "type": "string" },
+        "reporterName": { "type": "string" },
         "description": { "type": "string" },
         "severity": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"] },
         "status": { "type": "string", "enum": ["PENDING", "VERIFIED", "IN_REPAIR", "RESOLVED", "REJECTED"] },
-        "reported_by": { "type": "string" },
-        "action_taken": { "type": "string" },
-        "created_at": { "type": "string", "format": "date-time" },
-        "updated_at": { "type": "string", "format": "date-time" }
+        "reportedBy": { "type": "string" },
+        "actionTaken": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["lab_id", "description", "severity", "status", "reported_by"]
+      "required": ["labId", "description", "severity", "status", "reportedBy"]
     },
     "AuditLog": {
       "title": "AuditLog",
       "description": "Catatan jejak aktivitas audit sistem",
       "type": "object",
       "properties": {
-        "actor_id": { "type": "string" },
-        "actor_name": { "type": "string" },
-        "actor_role": { "type": "string" },
+        "actorId": { "type": "string" },
+        "actorName": { "type": "string" },
+        "actorRole": { "type": "string" },
         "action": { "type": "string" },
-        "entity_type": { "type": "string" },
-        "entity_id": { "type": "string" },
-        "lab_id": { "type": "string" },
+        "entityType": { "type": "string" },
+        "entityId": { "type": "string" },
+        "labId": { "type": "string" },
+        "majorId": { "type": "string" },
+        "majorCode": { "type": "string" },
         "details": { "type": "string" },
-        "created_at": { "type": "string", "format": "date-time" }
+        "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["actor_id", "action", "entity_type", "created_at"]
+      "required": ["actorId", "action", "entityType", "createdAt"]
     },
     "LabDocument": {
       "title": "LabDocument",
@@ -159,30 +198,169 @@
       "type": "object",
       "properties": {
         "labId": { "type": "string" },
+        "majorId": { "type": "string" },
+        "majorCode": { "type": "string" },
+        "scopeType": { "type": "string", "enum": ["LAB", "MAJOR_ALL", "SHARED_GLOBAL"] },
+        "folderId": { "type": "string" },
+        "folderName": { "type": "string" },
         "title": { "type": "string" },
         "category": { "type": "string", "enum": ["SOP", "BERITA_ACARA", "PANDUAN", "TATA_TERTIB"] },
         "description": { "type": "string" },
-        "fileUrl": { "type": "string" },
+        "fileName": { "type": "string" },
         "fileSize": { "type": "string" },
+        "mimeType": { "type": "string" },
+        "fileUrl": { "type": "string" },
+        "chunkCount": { "type": "integer" },
+        "hasFileContent": { "type": "boolean" },
+        "fileSizeBytes": { "type": "integer" },
         "uploadedBy": { "type": "string" },
         "uploadedByName": { "type": "string" },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["labId", "title", "category"]
+    },
+    "DocumentFolder": {
+      "title": "DocumentFolder",
+      "description": "Folder manajemen dokumen dengan pengaturan hak akses multi-jurusan, kategori, role, dan pengguna",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "labId": { "type": "string" },
+        "majorId": { "type": "string" },
+        "majorCode": { "type": "string" },
+        "scopeType": { "type": "string", "enum": ["LAB", "MAJOR_ALL", "SHARED_GLOBAL"] },
+        "category": { "type": "string", "enum": ["ALL", "SOP", "BERITA_ACARA", "PANDUAN", "TATA_TERTIB"] },
+        "parentFolderId": { "type": "string" },
+        "parentFolderName": { "type": "string" },
+        "allowedRoles": { "type": "array" },
+        "allowedUserIds": { "type": "array" },
+        "accessKeys": { "type": "array" },
+        "isSystemDefault": { "type": "boolean" },
+        "createdBy": { "type": "string" },
+        "createdByName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "labId", "allowedRoles"]
+    },
+    "SchoolMajor": {
+      "title": "SchoolMajor",
+      "description": "Data kompetensi keahlian / jurusan sekolah (mis. TKJ, TKR, TOI, ANIMASI)",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "name"]
+    },
+    "SchoolClass": {
+      "title": "SchoolClass",
+      "description": "Data kelas sekolah dengan relasi ke jurusan",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "gradeLevel": { "type": "string", "enum": ["X", "XI", "XII"] },
+        "majorId": { "type": "string" },
+        "majorCode": { "type": "string" },
+        "section": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "gradeLevel", "majorId", "majorCode", "section"]
+    },
+    "SchoolSubject": {
+      "title": "SchoolSubject",
+      "description": "Master data mata pelajaran sekolah",
+      "type": "object",
+      "properties": {
+        "subjectCodeId": { "type": "string" },
+        "code": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "isGeneralSubject": { "type": "boolean" },
+        "targetGradeLevels": { "type": "array" },
+        "targetClassIds": { "type": "array" },
+        "targetClassNames": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name"]
+    },
+    "SchoolPersonnel": {
+      "title": "SchoolPersonnel",
+      "description": "Master data Guru dan Staff sekolah",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["GURU", "STAFF"] },
+        "name": { "type": "string" },
+        "nip": { "type": "string" },
+        "subjectIds": { "type": "array" },
+        "subjectNames": { "type": "array" },
+        "homeroomClassId": { "type": "string" },
+        "homeroomClassName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "name", "subjectIds", "subjectNames", "homeroomClassId", "homeroomClassName"]
+    },
+    "SystemConfig": {
+      "title": "SystemConfig",
+      "description": "Status konfigurasi global aplikasi di cloud",
+      "type": "object",
+      "properties": {
+        "isDummyCleaned": { "type": "boolean" },
+        "isMultiMajorMigrated": { "type": "boolean" },
+        "cleanedBy": { "type": "string" },
+        "cleanedByEmail": { "type": "string" },
+        "cleanedAt": { "type": "string", "format": "date-time" },
+        "schoolStartTime": { "type": "string" },
+        "schoolEndTime": { "type": "string" },
+        "workDays": { "type": "array" },
+        "allowedExtensions": { "type": "array" },
+        "maxFileSizeMb": { "type": "number" },
+        "schoolLogoBase64": { "type": "string" },
+        "isMajorsSeeded": { "type": "boolean" },
+        "isClassesSeeded": { "type": "boolean" },
+        "updatedBy": { "type": "string" },
+        "updatedByName": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["isDummyCleaned"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/User" },
-      "description": "Profil pengguna dan perizinan role"
+      "description": "Profil pengguna dan perizinan role serta jurusan"
     },
     "/labs/{labId}": {
       "schema": { "$ref": "#/entities/Lab" },
-      "description": "Daftar laboratorium yang dikelola"
+      "description": "Daftar laboratorium dan Ruang Bersama"
     },
     "/asset_categories/{categoryId}": {
       "schema": { "$ref": "#/entities/AssetCategory" },
       "description": "Kategori aset laboratorium"
+    },
+    "/school_majors/{majorId}": {
+      "schema": { "$ref": "#/entities/SchoolMajor" },
+      "description": "Master data jurusan sekolah"
+    },
+    "/school_classes/{classId}": {
+      "schema": { "$ref": "#/entities/SchoolClass" },
+      "description": "Master data kelas sekolah berelasi dengan jurusan"
+    },
+    "/school_subjects/{subjectId}": {
+      "schema": { "$ref": "#/entities/SchoolSubject" },
+      "description": "Master data mata pelajaran sekolah"
+    },
+    "/school_personnel/{personnelId}": {
+      "schema": { "$ref": "#/entities/SchoolPersonnel" },
+      "description": "Master data Guru dan Staff sekolah"
     },
     "/assets/{assetId}": {
       "schema": { "$ref": "#/entities/Asset" },
@@ -190,7 +368,7 @@
     },
     "/lab_bookings/{bookingId}": {
       "schema": { "$ref": "#/entities/LabBooking" },
-      "description": "Peminjaman ruangan laboratorium"
+      "description": "Peminjaman dan jadwal KBM ruangan laboratorium"
     },
     "/equipment_loans/{loanId}": {
       "schema": { "$ref": "#/entities/EquipmentLoan" },
@@ -200,6 +378,10 @@
       "schema": { "$ref": "#/entities/DamageReport" },
       "description": "Laporan kerusakan inventaris"
     },
+    "/document_folders/{folderId}": {
+      "schema": { "$ref": "#/entities/DocumentFolder" },
+      "description": "Folder dokumen dan pengaturan izin akses multi-jurusan"
+    },
     "/documents/{docId}": {
       "schema": { "$ref": "#/entities/LabDocument" },
       "description": "Dokumen dan SOP laboratorium"
@@ -207,6 +389,10 @@
     "/audit_logs/{logId}": {
       "schema": { "$ref": "#/entities/AuditLog" },
       "description": "Catatan log audit sistem"
+    },
+    "/system_config/{configId}": {
+      "schema": { "$ref": "#/entities/SystemConfig" },
+      "description": "Konfigurasi dan status global aplikasi"
     }
   }
 }

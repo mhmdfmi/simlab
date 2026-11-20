@@ -1,0 +1,40 @@
+package com.example.data.repository
+
+import android.content.Context
+import com.example.application.SystemBootstrapCoordinator
+import com.google.firebase.firestore.FirebaseFirestore
+
+class SimlabRepositories(context: Context) {
+    val appContext: Context = context.applicationContext
+    val db: FirebaseFirestore = FirestoreProvider.getFirestore(appContext)
+    val authRepository = AuthRepository(db)
+    val labRepository = LabRepository(db)
+    val inventoryRepository = InventoryRepository(db)
+    val categoryRepository = CategoryRepository(db)
+    val bookingRepository = BookingRepository(db)
+    val loanRepository = LoanRepository(db)
+    val damageReportRepository = DamageReportRepository(db)
+    val auditRepository = AuditRepository(db)
+    val userRepository = UserRepository(db)
+    val documentRepository = DocumentRepository(db)
+    val documentPolicyRepository = DocumentPolicyRepository(db)
+    val systemConfigRepository = SystemConfigRepository(db)
+    val schoolAcademicRepository = SchoolAcademicRepository(db)
+    val schoolPersonnelRepository = SchoolPersonnelRepository(db)
+    val reminderPreferencesRepository = ReminderPreferencesRepository(appContext)
+
+    val bootstrapCoordinator = SystemBootstrapCoordinator(
+        db = db,
+        labRepository = labRepository,
+        categoryRepository = categoryRepository,
+        schoolAcademicRepository = schoolAcademicRepository,
+        documentPolicyRepository = documentPolicyRepository,
+        systemConfigRepository = systemConfigRepository,
+        inventoryRepository = inventoryRepository,
+        bookingRepository = bookingRepository,
+        loanRepository = loanRepository,
+        damageReportRepository = damageReportRepository,
+        auditRepository = auditRepository,
+        documentRepository = documentRepository
+    )
+}

@@ -1,5 +1,11 @@
 package com.example.ui.screens
 
+import android.app.ActivityManager
+import android.content.Context
+import android.os.Build
+import android.os.Environment
+import android.os.StatFs
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,14 +27,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.Dns
-import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.MeetingRoom
 import androidx.compose.material.icons.filled.ReportProblem
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -37,27 +40,50 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.BookingStatus
+import com.example.data.model.DamageReportStatus
 import com.example.data.model.Lab
 import com.example.data.model.UserProfile
+import com.example.data.repository.AuditRepository
 import com.example.data.repository.BookingRepository
 import com.example.data.repository.DamageReportRepository
+import com.example.data.repository.DocumentRepository
 import com.example.data.repository.InventoryRepository
 import com.example.data.repository.LoanRepository
+import com.example.data.repository.SchoolOperationalHours
+import com.example.data.repository.SystemAppState
+import com.example.data.repository.SystemConfigRepository
+import com.example.domain.MultiMajorScopePolicy
+import com.example.domain.ReminderSummary
 import com.example.ui.components.BadgeVariant
+import com.example.ui.components.ClearDummyConfirmationDialog
+import com.example.ui.components.ClearDummyPromptCard
+import com.example.ui.components.DashboardAnalyticsShortcutCard
+import com.example.ui.components.DashboardInfrastructureMonitorSection
+import com.example.ui.components.DashboardOperationalKbmCard
+import com.example.ui.components.DashboardReminderBannerCard
+import com.example.ui.components.SimlabEqualHeightRow
 import com.example.ui.components.SimlabHeroCard
 import com.example.ui.components.SimlabStatChip
 import com.example.ui.components.SimlabStatusBadge
 import com.example.ui.navigation.SimlabNavDestination
 import com.example.ui.theme.TealDark
-import com.example.ui.theme.TealLight
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import java.util.Locale
 
 @Composable
 fun DashboardScreen(
@@ -69,19 +95,78 @@ fun DashboardScreen(
     bookingRepository: BookingRepository,
     loanRepository: LoanRepository,
     damageReportRepository: DamageReportRepository,
-    onNavigate: (SimlabNavDestination) -> Unit
+    documentRepository: DocumentRepository,
+    auditRepository: AuditRepository,
+    systemConfigRepository: SystemConfigRepository,
+    onNavigate: (SimlabNavDestination) -> Unit,
+    reminderSummary: ReminderSummary = ReminderSummary()
 ) {
-    val assets by inventoryRepository.observeAssets(selectedLabId).collectAsState(initial = emptyList())
-    val activeBookings by bookingRepository.observeActiveBookings(selectedLabId).collectAsState(initial = emptyList())
-    val activeLoans by loanRepository.observeActiveLoans(selectedLabId).collectAsState(initial = emptyList())
-    val damageReports by damageReportRepository.observeReports(selectedLabId).collectAsState(initial = emptyList())
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val appState by systemConfigRepository.observeAppState()
+        .map<SystemAppState, SystemAppState?> { it }
+        .collectAsState(initial = null)
+    val isDummyCleaned = appState?.isDummyCleaned ?: true
+    val operationalHours = appState?.operationalHours ?: SchoolOperationalHours()
+    val cachedSchoolLogo = remember { systemConfigRepository.getCachedSchoolLogoBase64(context) }
+    val schoolLogoBase64 by systemConfigRepository.observeSchoolLogoBase64(context).collectAsState(initial = cachedSchoolLogo)
+    var showClearDummyDialog by remember { mutableStateOf(false) }
+    var isCleaningDummy by remember { mutableStateOf(false) }
+
+    val allowedLabIds = remember(userProfile, labs) {
+        MultiMajorScopePolicy.scopedLabCodesForUser(userProfile, labs)
+    }
+    val scopedLabs = remember(labs, userProfile) {
+        MultiMajorScopePolicy.scopedLabsForUser(userProfile, labs)
+    }
+
+    val rawAssets by inventoryRepository.observeAssets(selectedLabId, allowedLabIds).collectAsState(initial = emptyList())
+    val rawBookings by bookingRepository.observeActiveBookings(selectedLabId, allowedLabIds).collectAsState(initial = emptyList())
+    val rawLoans by loanRepository.observeActiveLoans(selectedLabId, allowedLabIds).collectAsState(initial = emptyList())
+    val rawReports by damageReportRepository.observeReports(selectedLabId, allowedLabIds).collectAsState(initial = emptyList())
+
+    val assets = remember(rawAssets, userProfile, labs) { MultiMajorScopePolicy.filterScopedAssets(rawAssets, userProfile, labs) }
+    val activeBookings = remember(rawBookings, userProfile, labs) { MultiMajorScopePolicy.filterScopedBookings(rawBookings, userProfile, labs) }
+    val activeLoans = remember(rawLoans, userProfile, labs) { MultiMajorScopePolicy.filterScopedLoans(rawLoans, userProfile, labs) }
+    val damageReports = remember(rawReports, userProfile, labs) { MultiMajorScopePolicy.filterScopedReports(rawReports, userProfile, labs) }
 
     val totalAssetsCount = assets.sumOf { it.totalStock }
     val loanedItemsCount = activeLoans.sumOf { loan -> loan.items.sumOf { it.quantity } }
-    val pendingReports = damageReports.filter { it.status == "PENDING" || it.status == "INVESTIGATING" }
+    val pendingReports = damageReports.filter {
+        it.status == DamageReportStatus.PENDING.code ||
+            it.status == DamageReportStatus.VERIFIED.code ||
+            it.status == DamageReportStatus.IN_REPAIR.code
+    }
+    val totalCapacity = scopedLabs.sumOf { it.capacity }
+    val isServerAdmin = userProfile?.isProgramAdmin == true
+    val canClearDummy = userProfile?.canClearDummyData == true
 
-    val isServerAdmin = userProfile?.isSystemOwner == true ||
-            userProfile?.userRole == com.example.data.model.UserRole.KAPROG
+    val deviceModel = remember {
+        val mfg = Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
+        val mdl = Build.MODEL
+        if (mdl.startsWith(mfg, ignoreCase = true)) mdl else "$mfg $mdl"
+    }
+    val androidVersion = remember { "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})" }
+    val memoryInfo = remember {
+        runCatching {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            val mi = ActivityManager.MemoryInfo()
+            am?.getMemoryInfo(mi)
+            val tGb = "%.1f".format(Locale.US, mi.totalMem.toDouble() / (1024 * 1024 * 1024))
+            val aGb = "%.1f".format(Locale.US, mi.availMem.toDouble() / (1024 * 1024 * 1024))
+            "RAM: $aGb / $tGb GB"
+        }.getOrDefault("RAM: Sistem Aktif")
+    }
+    val storageInfo = remember {
+        runCatching {
+            val stat = StatFs(Environment.getDataDirectory().path)
+            val tBytes = stat.blockSizeLong * stat.blockCountLong
+            val aBytes = stat.blockSizeLong * stat.availableBlocksLong
+            val tGb = "%.1f".format(Locale.US, tBytes.toDouble() / (1024 * 1024 * 1024))
+            val aGb = "%.1f".format(Locale.US, aBytes.toDouble() / (1024 * 1024 * 1024))
+            "Storage: $aGb / $tGb GB"
+        }.getOrDefault("Storage: Internal OK")
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -96,98 +181,34 @@ fun DashboardScreen(
                 userProfile = userProfile,
                 labs = labs,
                 selectedLabId = selectedLabId,
-                onLabSelected = onLabSelected
+                onLabSelected = onLabSelected,
+                schoolLogoBase64 = schoolLogoBase64
             )
         }
 
-        // Server Monitor Widgets (Prototype Feature for Creator Web & Kaprog)
-        if (isServerAdmin) {
+        if (reminderSummary.hasAnyAlert) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .background(Color(0xFF10B981), CircleShape)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "MONITOR SERVER & INFRASTRUKTUR LAB",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        Text(
-                            text = "Uptime: 99.9%",
-                            fontSize = 10.sp,
-                            color = Color(0xFF10B981),
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        // Server Node Card
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(MaterialTheme.colorScheme.surface)
-                                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
-                                .padding(12.dp)
-                        ) {
-                            Column {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.Dns, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Node Server CBT", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                }
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text("CPU: 18% • RAM: 3.2/16 GB", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("Storage: 42 GB / 256 GB SSD", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-
-                        // Firestore Cloud DB Sync Card
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(MaterialTheme.colorScheme.surface)
-                                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
-                                .padding(12.dp)
-                        ) {
-                            Column {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.CloudDone, contentDescription = null, tint = Color(0xFF0284C7), modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Cloud Firestore", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                }
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text("Status: Realtime Active", fontSize = 10.sp, color = Color(0xFF10B981), fontWeight = FontWeight.SemiBold)
-                                Text("Latensi: ~38ms • Multi-Master", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
+                DashboardReminderBannerCard(
+                    reminderSummary = reminderSummary,
+                    onNavigate = onNavigate
+                )
             }
         }
 
-        // Metrics Grid (2x2)
+        if (isServerAdmin) {
+            item {
+                DashboardInfrastructureMonitorSection(
+                    deviceModel = deviceModel,
+                    androidVersion = androidVersion,
+                    memoryInfo = memoryInfo,
+                    storageInfo = storageInfo
+                )
+            }
+        }
+
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                SimlabEqualHeightRow(horizontalSpacing = 10.dp) {
                     SimlabStatChip(
                         title = "TOTAL ASET",
                         value = "$totalAssetsCount Unit",
@@ -195,23 +216,20 @@ fun DashboardScreen(
                         icon = Icons.Default.Inventory2,
                         iconTint = Color(0xFF0F766E),
                         iconBgColor = Color(0x2614B8A6),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                     SimlabStatChip(
                         title = "RUANGAN LAB",
-                        value = "${labs.size} Lab",
-                        subtitle = "Kapasitas 163 Siswa",
+                        value = "${scopedLabs.size} Lab",
+                        subtitle = "Kapasitas $totalCapacity Siswa",
                         icon = Icons.Default.MeetingRoom,
                         iconTint = Color(0xFF0284C7),
                         iconBgColor = Color(0x260284C7),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                SimlabEqualHeightRow(horizontalSpacing = 10.dp) {
                     SimlabStatChip(
                         title = "PINJAM LAB AKTIF",
                         value = "${activeBookings.size} Jadwal",
@@ -219,7 +237,7 @@ fun DashboardScreen(
                         icon = Icons.Default.CalendarToday,
                         iconTint = Color(0xFFF59E0B),
                         iconBgColor = Color(0x26F59E0B),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                     SimlabStatChip(
                         title = "ALAT TERPINJAM",
@@ -228,26 +246,16 @@ fun DashboardScreen(
                         icon = Icons.Default.Handyman,
                         iconTint = Color(0xFF10B981),
                         iconBgColor = Color(0x2610B981),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                 }
             }
         }
 
-        // Quick Actions
         item {
-            Column {
-                Text(
-                    text = "Aksi Cepat Pengelola",
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Aksi Cepat Pengelola", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = { onNavigate(SimlabNavDestination.BOOKING) },
                         colors = ButtonDefaults.buttonColors(containerColor = TealDark),
@@ -256,9 +264,8 @@ fun DashboardScreen(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Pinjam Lab", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Pinjam Lab", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-
                     OutlinedButton(
                         onClick = { onNavigate(SimlabNavDestination.LOAN) },
                         shape = RoundedCornerShape(12.dp),
@@ -266,9 +273,8 @@ fun DashboardScreen(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Pinjam Alat", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Pinjam Alat", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-
                     OutlinedButton(
                         onClick = { onNavigate(SimlabNavDestination.SCHEDULE) },
                         shape = RoundedCornerShape(12.dp),
@@ -276,197 +282,159 @@ fun DashboardScreen(
                     ) {
                         Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Jadwal", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Jadwal", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
+
+                DashboardAnalyticsShortcutCard(onClick = { onNavigate(SimlabNavDestination.ANALYTICS) })
+                DashboardOperationalKbmCard(operationalHours = operationalHours) { onNavigate(SimlabNavDestination.SCHEDULE) }
             }
         }
 
-        // Section: Peminjaman Ruangan Lab Terkini
+        if (canClearDummy && !isDummyCleaned) {
+            item { ClearDummyPromptCard(onClickClear = { showClearDummyDialog = true }) }
+        }
+
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Peminjaman Ruangan Terkini",
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Lihat Semua",
-                    color = TealDark,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clickable { onNavigate(SimlabNavDestination.BOOKING) }
-                )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Peminjaman Ruangan Terkini", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text("Lihat Semua", color = TealDark, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { onNavigate(SimlabNavDestination.BOOKING) })
             }
         }
 
         if (activeBookings.isEmpty()) {
             item {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
-                        .padding(20.dp),
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(14.dp)).padding(20.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "Tidak ada peminjaman ruangan lab yang sedang berjalan.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 12.sp
-                    )
+                    Text("Tidak ada peminjaman ruangan lab yang sedang berjalan.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 }
             }
         } else {
             items(activeBookings.take(3).size) { index ->
                 val booking = activeBookings[index]
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
-                        .padding(14.dp)
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(14.dp)).padding(14.dp)
                 ) {
                     Column {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = booking.labName.ifBlank { booking.labId },
-                                color = MaterialTheme.colorScheme.primary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(booking.labName.ifBlank { booking.labId }, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             val badgeVariant = when (booking.bookingStatus) {
                                 BookingStatus.APPROVED -> BadgeVariant.SUCCESS
                                 BookingStatus.PENDING -> BadgeVariant.WARNING
-                                else -> BadgeVariant.NEUTRAL
+                                BookingStatus.REJECTED -> BadgeVariant.DANGER
+                                BookingStatus.COMPLETED -> BadgeVariant.INFO
+                                BookingStatus.CANCELLED -> BadgeVariant.NEUTRAL
                             }
                             SimlabStatusBadge(text = booking.bookingStatus.displayName, variant = badgeVariant)
                         }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = booking.purpose,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Peminjam: ${booking.borrowerName} (${booking.borrowerClass})",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 11.sp
-                        )
+                        Text(booking.purpose.ifBlank { booking.subjectName }, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Peminjam: ${booking.borrowerName} • ${booking.borrowerClass}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     }
                 }
             }
         }
 
-        // Section: Laporan Kerusakan Terkini
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "Laporan Kerusakan & Kendala",
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Text("Laporan Kerusakan & Masalah", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     if (pendingReports.isNotEmpty()) {
                         Spacer(modifier = Modifier.width(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .background(Color(0xFFEF4444), RoundedCornerShape(999.dp))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "${pendingReports.size} Butuh Tindakan",
-                                color = Color.White,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                        Box(modifier = Modifier.size(18.dp).background(Color(0xFFEF4444), CircleShape), contentAlignment = Alignment.Center) {
+                            Text("${pendingReports.size}", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
-                Text(
-                    text = "Lihat Semua",
-                    color = TealDark,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clickable { onNavigate(SimlabNavDestination.REPORTS) }
-                )
+                Text("Lihat Semua", color = TealDark, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { onNavigate(SimlabNavDestination.REPORTS) })
             }
         }
 
         if (pendingReports.isEmpty()) {
             item {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
-                        .padding(16.dp),
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(14.dp)).padding(16.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "Semua sarana & alat lab dalam kondisi baik. Tidak ada kendala aktif.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 12.sp
-                    )
+                    Text("Semua sarana & alat lab dalam kondisi baik. Tidak ada kendala aktif.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 }
             }
         } else {
             items(pendingReports.take(2).size) { idx ->
                 val rep = pendingReports[idx]
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
-                        .padding(12.dp)
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(14.dp)).padding(12.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .background(Color(0x20EF4444), RoundedCornerShape(8.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
+                        Box(modifier = Modifier.size(36.dp).background(Color(0x20EF4444), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
                             Icon(Icons.Default.ReportProblem, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(20.dp))
                         }
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(rep.assetName, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 SimlabStatusBadge(text = rep.reportStatus.displayName, variant = BadgeVariant.DANGER)
                             }
-                            Text(rep.description, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            Text(rep.description, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
             }
         }
 
-        item {
-            Spacer(modifier = Modifier.height(20.dp))
-        }
+        item { Spacer(modifier = Modifier.height(20.dp)) }
+    }
+
+    if (showClearDummyDialog) {
+        ClearDummyConfirmationDialog(
+            isCleaningDummy = isCleaningDummy,
+            onDismiss = { showClearDummyDialog = false },
+            onConfirm = {
+                isCleaningDummy = true
+                coroutineScope.launch {
+                    try {
+                        val invRes = inventoryRepository.clearDummyData()
+                        val bRes = bookingRepository.clearDummyData()
+                        val lRes = loanRepository.clearDummyData()
+                        val rRes = damageReportRepository.clearDummyData()
+                        val dRes = documentRepository.clearDummyData()
+                        val aRes = auditRepository.clearDummySeedLogs()
+                        val failed = listOf(invRes, bRes, lRes, rRes, dRes, aRes).firstOrNull { it.isFailure }
+                        if (failed != null) {
+                            Toast.makeText(context, "Pembersihan gagal: ${failed.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                            return@launch
+                        }
+                        val actorId = userProfile?.id.orEmpty()
+                        val actorEmail = userProfile?.email.orEmpty()
+                        val cloudMark = systemConfigRepository.markDummyCleaned(actorId, actorEmail)
+                        if (cloudMark.isSuccess) {
+                            auditRepository.logActivity(
+                                actorId = actorId,
+                                actorName = userProfile?.name ?: "Creator Web",
+                                actorRole = userProfile?.role ?: "creator_web",
+                                action = "CLEAR_DUMMY_DATA",
+                                entityType = "SYSTEM",
+                                entityId = "app_state",
+                                labId = "ALL",
+                                details = "Membersihkan data dummy cloud (${invRes.getOrDefault(0)} inventaris, ${bRes.getOrDefault(0)} jadwal, ${lRes.getOrDefault(0)} pinjaman, ${rRes.getOrDefault(0)} laporan, ${dRes.getOrDefault(0)} berkas, ${aRes.getOrDefault(0)} log)"
+                            )
+                            Toast.makeText(context, "Pembersihan data demo selesai.", Toast.LENGTH_LONG).show()
+                            showClearDummyDialog = false
+                        } else {
+                            Toast.makeText(context, "Gagal menyimpan status: ${cloudMark.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                        }
+                    } finally {
+                        isCleaningDummy = false
+                    }
+                }
+            }
+        )
     }
 }
+

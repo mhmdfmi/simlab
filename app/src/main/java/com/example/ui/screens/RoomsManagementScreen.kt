@@ -3,12 +3,15 @@ package com.example.ui.screens
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,11 +19,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MeetingRoom
@@ -33,10 +36,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,14 +53,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.Lab
+import com.example.data.model.SchoolMajor
 import com.example.data.model.UserProfile
+import com.example.data.repository.AuditRepository
 import com.example.data.repository.LabRepository
+import com.example.ui.components.AddLabDialog
 import com.example.ui.components.BadgeVariant
-import com.example.ui.components.SimlabStatChip
+import com.example.ui.components.ConditionFilterChip
+import com.example.ui.components.EditLabDialog
+import com.example.ui.components.JurusanBadge
+import com.example.ui.components.SimlabAdaptiveCardGrid
+import com.example.ui.components.SimlabStatMiniCard
 import com.example.ui.components.SimlabStatusBadge
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.TealLight
@@ -70,18 +77,30 @@ import kotlinx.coroutines.launch
 fun RoomsManagementScreen(
     currentUserProfile: UserProfile?,
     labs: List<Lab>,
-    labRepository: LabRepository
+    labRepository: LabRepository,
+    auditRepository: AuditRepository,
+    majors: List<SchoolMajor> = emptyList()
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     var showAddDialog by remember { mutableStateOf(false) }
     var labToEdit by remember { mutableStateOf<Lab?>(null) }
+    var labToDelete by remember { mutableStateOf<Lab?>(null) }
+    var selectedMajorFilter by remember { mutableStateOf("ALL") }
 
     val allLabs by labRepository.observeAllLabs().collectAsState(initial = labs)
     val isCreator = currentUserProfile?.canManageRooms == true
 
-    val totalCapacity = allLabs.sumOf { it.capacity }
-    val activeCount = allLabs.count { it.isActive }
+    val filteredLabs = remember(allLabs, selectedMajorFilter) {
+        when (selectedMajorFilter) {
+            "ALL" -> allLabs
+            Lab.SHARED_MAJOR_ID -> allLabs.filter { it.isSharedRoom || it.majorId == Lab.SHARED_MAJOR_ID }
+            else -> allLabs.filter { it.majorId == selectedMajorFilter && !it.isSharedRoom }
+        }
+    }
+
+    val totalCapacity = filteredLabs.sumOf { it.capacity }
+    val activeCount = filteredLabs.count { it.isActive }
 
     Scaffold(
         floatingActionButton = {
@@ -118,41 +137,14 @@ fun RoomsManagementScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Pengelolaan fasilitas lab, kapasitas, dan penanggung jawab (PRD F07)",
+                        text = "Pengelompokan lab per jurusan & ruang bersama sekolah",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Stat Cards
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                SimlabStatChip(
-                    title = "TOTAL RUANG LAB",
-                    value = "${allLabs.size} Ruangan",
-                    subtitle = "$activeCount Ruangan Aktif",
-                    icon = Icons.Default.MeetingRoom,
-                    iconTint = Color(0xFF0F766E),
-                    iconBgColor = Color(0x2614B8A6),
-                    modifier = Modifier.weight(1f)
-                )
-                SimlabStatChip(
-                    title = "TOTAL KAPASITAS",
-                    value = "$totalCapacity Kursi",
-                    subtitle = "Siswa SMK Muhammadiyah 2",
-                    icon = Icons.Default.People,
-                    iconTint = Color(0xFF0284C7),
-                    iconBgColor = Color(0x260284C7),
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             if (!isCreator) {
                 Box(
@@ -165,7 +157,7 @@ fun RoomsManagementScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Akses Terbatas: Menu Kelola Ruangan hanya dapat dimodifikasi oleh Creator Web (Super Admin).",
+                        text = "Akses Terbatas: Menu Kelola Ruangan hanya dapat dimodifikasi oleh Creator Web Permanen.",
                         color = Color(0xFFEF4444),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold
@@ -177,37 +169,94 @@ fun RoomsManagementScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item {
-                        Text(
-                            text = "Daftar Laboratorium Resmi Sekolah (${allLabs.size})",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
+                        val stats = listOf(
+                            Triple("TOTAL RUANG LAB", "${filteredLabs.size} Ruang", "$activeCount Aktif"),
+                            Triple("TOTAL KAPASITAS", "$totalCapacity Kursi", "Praktikum Siswa")
                         )
+                        SimlabAdaptiveCardGrid(items = stats, minCardWidth = 150.dp, maxColumns = 2) { (title, value, sub), isCompact ->
+                            SimlabStatMiniCard(
+                                title = title,
+                                value = value,
+                                subtitle = sub,
+                                icon = if (title.contains("RUANG")) Icons.Default.MeetingRoom else Icons.Default.People,
+                                accentColor = if (title.contains("RUANG")) TealDark else Color(0xFF0284C7),
+                                isCompact = isCompact
+                            )
+                        }
                     }
 
-                    items(allLabs, key = { it.code }) { lab ->
-                        LabRoomCard(
-                            lab = lab,
-                            canEdit = isCreator,
-                            onEdit = { labToEdit = lab }
-                        )
-                    }
                     item {
-                        Spacer(modifier = Modifier.height(60.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            ConditionFilterChip(
+                                label = "Semua (${allLabs.size})",
+                                isSelected = selectedMajorFilter == "ALL",
+                                onClick = { selectedMajorFilter = "ALL" }
+                            )
+                            ConditionFilterChip(
+                                label = "Ruang Bersama (${allLabs.count { it.isSharedRoom || it.majorId == Lab.SHARED_MAJOR_ID }})",
+                                isSelected = selectedMajorFilter == Lab.SHARED_MAJOR_ID,
+                                onClick = { selectedMajorFilter = Lab.SHARED_MAJOR_ID }
+                            )
+                            majors.forEach { major ->
+                                val count = allLabs.count { it.majorId == major.id && !it.isSharedRoom }
+                                ConditionFilterChip(
+                                    label = "${major.code} ($count)",
+                                    isSelected = selectedMajorFilter == major.id,
+                                    onClick = { selectedMajorFilter = major.id }
+                                )
+                            }
+                        }
                     }
+
+                    item {
+                        SimlabAdaptiveCardGrid(
+                            items = filteredLabs,
+                            minCardWidth = 280.dp,
+                            maxColumns = 2,
+                            keySelector = { it.code }
+                        ) { lab, isCompact ->
+                            LabRoomCard(
+                                lab = lab,
+                                canEdit = isCreator,
+                                isCompact = isCompact,
+                                onEdit = { labToEdit = lab },
+                                onDelete = { labToDelete = lab }
+                            )
+                        }
+                    }
+
+                    item { Spacer(modifier = Modifier.height(84.dp)) }
                 }
             }
         }
     }
 
-    // Add Lab Modal
     if (showAddDialog) {
         AddLabDialog(
+            majors = majors,
             onDismiss = { showAddDialog = false },
             onSubmit = { newLab ->
                 coroutineScope.launch {
                     val res = labRepository.addLab(newLab)
                     if (res.isSuccess) {
+                        val normalizedCode = newLab.code.trim().uppercase()
+                        auditRepository.logActivity(
+                            actorId = currentUserProfile?.id ?: "",
+                            actorName = currentUserProfile?.name ?: "Creator Web",
+                            actorRole = currentUserProfile?.role ?: "creator_web",
+                            action = "CREATE_LAB",
+                            entityType = "LAB",
+                            entityId = normalizedCode,
+                            labId = normalizedCode,
+                            majorId = newLab.majorId,
+                            majorCode = newLab.majorCode,
+                            details = "Menambahkan ruang lab '${newLab.name}' ($normalizedCode, ${newLab.effectiveMajorCode()})"
+                        )
                         Toast.makeText(context, "Ruangan ${newLab.name} berhasil ditambahkan!", Toast.LENGTH_SHORT).show()
                         showAddDialog = false
                     } else {
@@ -218,12 +267,12 @@ fun RoomsManagementScreen(
         )
     }
 
-    // Edit Lab Modal
     labToEdit?.let { currentLab ->
         EditLabDialog(
             lab = currentLab,
+            majors = majors,
             onDismiss = { labToEdit = null },
-            onSubmit = { updatedName, capacity, location, picName, isActive ->
+            onSubmit = { updatedName, capacity, location, picName, isActive, majorId, majorCode, isSharedRoom ->
                 coroutineScope.launch {
                     val res = labRepository.updateLab(
                         code = currentLab.code,
@@ -231,9 +280,24 @@ fun RoomsManagementScreen(
                         capacity = capacity,
                         location = location,
                         picName = picName,
-                        isActive = isActive
+                        isActive = isActive,
+                        majorId = majorId,
+                        majorCode = majorCode,
+                        isSharedRoom = isSharedRoom
                     )
                     if (res.isSuccess) {
+                        auditRepository.logActivity(
+                            actorId = currentUserProfile?.id ?: "",
+                            actorName = currentUserProfile?.name ?: "Creator Web",
+                            actorRole = currentUserProfile?.role ?: "creator_web",
+                            action = "UPDATE_LAB",
+                            entityType = "LAB",
+                            entityId = currentLab.code,
+                            labId = currentLab.code,
+                            majorId = majorId,
+                            majorCode = majorCode,
+                            details = "Memperbarui ruang lab '$updatedName' (${currentLab.code}, $majorCode)"
+                        )
                         Toast.makeText(context, "Data ${currentLab.code} berhasil diperbarui!", Toast.LENGTH_SHORT).show()
                         labToEdit = null
                     } else {
@@ -243,23 +307,71 @@ fun RoomsManagementScreen(
             }
         )
     }
+
+    labToDelete?.let { currentLab ->
+        AlertDialog(
+            onDismissRequest = { labToDelete = null },
+            title = { Text("Hapus Ruang Laboratorium?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text("Apakah Anda yakin ingin menghapus data ruangan ${currentLab.name} (${currentLab.code})? Tindakan ini tidak dapat dibatalkan.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        coroutineScope.launch {
+                            val res = labRepository.deleteLab(currentLab.code)
+                            if (res.isSuccess) {
+                                auditRepository.logActivity(
+                                    actorId = currentUserProfile?.id ?: "",
+                                    actorName = currentUserProfile?.name ?: "Creator Web",
+                                    actorRole = currentUserProfile?.role ?: "creator_web",
+                                    action = "DELETE_LAB",
+                                    entityType = "LAB",
+                                    entityId = currentLab.code,
+                                    labId = currentLab.code,
+                                    majorId = currentLab.majorId,
+                                    majorCode = currentLab.majorCode,
+                                    details = "Menghapus ruang lab '${currentLab.name}' (${currentLab.code})"
+                                )
+                                Toast.makeText(context, "Ruang lab ${currentLab.code} berhasil dihapus", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(context, "Gagal menghapus: ${res.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                            }
+                            labToDelete = null
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
+                ) {
+                    Text("Hapus Ruangan")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { labToDelete = null }) { Text("Batal") }
+            }
+        )
+    }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LabRoomCard(
     lab: Lab,
     canEdit: Boolean,
-    onEdit: () -> Unit
+    isCompact: Boolean = false,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
 ) {
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
+            .fillMaxHeight()
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surface)
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
-            .padding(14.dp)
+            .padding(if (isCompact) 12.dp else 14.dp),
+        verticalArrangement = Arrangement.SpaceBetween
     ) {
-        Column {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -278,216 +390,64 @@ fun LabRoomCard(
                     )
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SimlabStatusBadge(
-                        text = if (lab.isActive) "Aktif Digunakan" else "Nonaktif",
-                        variant = if (lab.isActive) BadgeVariant.SUCCESS else BadgeVariant.NEUTRAL
-                    )
-
-                    if (canEdit) {
-                        Spacer(modifier = Modifier.width(6.dp))
-                        IconButton(
-                            onClick = onEdit,
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(Icons.Default.Edit, contentDescription = "Edit Lab", tint = TealLight, modifier = Modifier.size(16.dp))
+                if (canEdit) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Default.Edit, contentDescription = "Edit Lab", tint = TealLight, modifier = Modifier.size(18.dp))
+                        }
+                        IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Default.Delete, contentDescription = "Hapus Lab", tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
-
             Text(
                 text = lab.name,
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold
+                fontSize = if (isCompact) 14.sp else 15.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
 
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                JurusanBadge(majorCode = lab.effectiveMajorCode(), isSharedRoom = lab.isSharedRoom)
+                SimlabStatusBadge(
+                    text = if (lab.isActive) "Aktif" else "Nonaktif",
+                    variant = if (lab.isActive) BadgeVariant.SUCCESS else BadgeVariant.NEUTRAL
+                )
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Spacer(modifier = Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "${lab.location} • Kapasitas: ${lab.capacity} Kursi Siswa",
+                    text = "${lab.location} • ${lab.capacity} Kursi",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp
+                    fontSize = 11.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Person, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
+                Icon(Icons.Default.Person, contentDescription = null, tint = TealDark, modifier = Modifier.size(14.dp))
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "Penanggung Jawab: ${lab.picName}",
+                    text = "PIC: ${lab.picName.ifBlank { "-" }}",
                     color = MaterialTheme.colorScheme.primary,
                     fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
     }
-}
-
-@Composable
-fun AddLabDialog(
-    onDismiss: () -> Unit,
-    onSubmit: (Lab) -> Unit
-) {
-    var code by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf("") }
-    var capacityStr by remember { mutableStateOf("36") }
-    var location by remember { mutableStateOf("Gedung A Lt. 2") }
-    var picName by remember { mutableStateOf("Staf Lab") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Tambah Ruangan Lab Baru", fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = code,
-                    onValueChange = { code = it.uppercase() },
-                    label = { Text("Kode Lab (contoh: TKJ4, IOT)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Nama Laboratorium") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = capacityStr,
-                    onValueChange = { capacityStr = it },
-                    label = { Text("Kapasitas Siswa (Kursi)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = location,
-                    onValueChange = { location = it },
-                    label = { Text("Lokasi Gedung / Lantai") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = picName,
-                    onValueChange = { picName = it },
-                    label = { Text("Nama Penanggung Jawab (PIC)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val cap = capacityStr.toIntOrNull() ?: 36
-                    val newLab = Lab(
-                        code = code.ifBlank { "LAB_NEW" },
-                        name = name.ifBlank { "Laboratorium Baru" },
-                        capacity = cap,
-                        location = location.ifBlank { "Gedung Sekolah" },
-                        isActive = true,
-                        picName = picName.ifBlank { "Pengelola" }
-                    )
-                    onSubmit(newLab)
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = TealDark)
-            ) {
-                Text("Simpan Lab")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Batal")
-            }
-        }
-    )
-}
-
-@Composable
-fun EditLabDialog(
-    lab: Lab,
-    onDismiss: () -> Unit,
-    onSubmit: (String, Int, String, String, Boolean) -> Unit
-) {
-    var name by remember { mutableStateOf(lab.name) }
-    var capacityStr by remember { mutableStateOf(lab.capacity.toString()) }
-    var location by remember { mutableStateOf(lab.location) }
-    var picName by remember { mutableStateOf(lab.picName) }
-    var isActive by remember { mutableStateOf(lab.isActive) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Edit Fasilitas ${lab.code}", fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Nama Laboratorium") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = capacityStr,
-                    onValueChange = { capacityStr = it },
-                    label = { Text("Kapasitas Siswa (Kursi)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = location,
-                    onValueChange = { location = it },
-                    label = { Text("Lokasi Gedung / Lantai") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = picName,
-                    onValueChange = { picName = it },
-                    label = { Text("Nama Penanggung Jawab (PIC)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Status Operasional Lab:", fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                    Switch(
-                        checked = isActive,
-                        onCheckedChange = { isActive = it },
-                        colors = SwitchDefaults.colors(checkedThumbColor = TealLight)
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val cap = capacityStr.toIntOrNull() ?: lab.capacity
-                    onSubmit(name, cap, location, picName, isActive)
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = TealDark)
-            ) {
-                Text("Simpan Perubahan")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Batal")
-            }
-        }
-    )
 }

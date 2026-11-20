@@ -10,6 +10,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.StatusAmberBg
@@ -36,7 +39,9 @@ enum class BadgeVariant {
 fun SimlabStatusBadge(
     text: String,
     variant: BadgeVariant,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fontSize: TextUnit = 11.sp,
+    horizontalPadding: Dp = 8.dp
 ) {
     val (bgColor, textColor, borderColor) = when (variant) {
         BadgeVariant.SUCCESS -> Triple(StatusGreenBg, StatusGreenText, StatusGreenText.copy(alpha = 0.35f))
@@ -51,13 +56,16 @@ fun SimlabStatusBadge(
         modifier = modifier
             .background(color = bgColor, shape = RoundedCornerShape(999.dp))
             .border(width = 1.dp, color = borderColor, shape = RoundedCornerShape(999.dp))
-            .padding(horizontal = 8.dp, vertical = 3.dp)
+            .padding(horizontal = horizontalPadding, vertical = 3.dp)
     ) {
         Text(
             text = text,
             color = textColor,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold
+            fontSize = fontSize,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

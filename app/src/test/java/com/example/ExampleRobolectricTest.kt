@@ -33,7 +33,7 @@ class ExampleRobolectricTest {
     fun `read string from context verifies app identity`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val appName = context.getString(R.string.app_name)
-        assertEquals("SIMLAB TKJ", appName)
+        assertEquals("SIMLAB", appName)
     }
 
     @Test
@@ -131,20 +131,125 @@ class ExampleRobolectricTest {
         assertNotNull(file)
         assertTrue("File must exist", file!!.exists())
 
-        // Validate UTF-8 BOM bytes (EF BB BF)
+        // Validate genuine OOXML .xlsx ZIP archive ("PK" signature) and XML sheet contents
         FileInputStream(file).use { stream ->
-            val bom = ByteArray(3)
-            val bytesRead = stream.read(bom)
-            assertEquals(3, bytesRead)
-            assertEquals(0xEF.toByte(), bom[0])
-            assertEquals(0xBB.toByte(), bom[1])
-            assertEquals(0xBF.toByte(), bom[2])
+            val header = ByteArray(2)
+            val bytesRead = stream.read(header)
+            assertEquals(2, bytesRead)
+            assertEquals('P'.code.toByte(), header[0])
+            assertEquals('K'.code.toByte(), header[1])
         }
 
-        val text = file.readText()
-        assertTrue(text.contains("SMK MUHAMMADIYAH 2 CILEUNGSI"))
-        assertTrue(text.contains("SIMLAB TKJ"))
-        assertTrue(text.contains("MikroTik RB750r2"))
-        assertTrue(text.contains("RTR-01"))
+        val sheetXml = java.util.zip.ZipFile(file).use { zip ->
+            val entry = zip.getEntry("xl/worksheets/sheet1.xml")
+            assertNotNull("xl/worksheets/sheet1.xml must exist inside xlsx", entry)
+            zip.getInputStream(entry).bufferedReader().use { it.readText() }
+        }
+        assertTrue(sheetXml.contains("SMK MUHAMMADIYAH 2 CILEUNGSI"))
+        assertTrue(sheetXml.contains("SISTEM INFORMASI MANAJEMEN LABORATORIUM TERPADU (SIMLAB)"))
+        assertTrue(sheetXml.contains("MikroTik RB750r2"))
+        assertTrue(sheetXml.contains("RTR-01"))
+    }
+
+    @Test
+    fun `v29 non permanent creator web scoping and category export metadata`() {
+        val nonPermCreator = UserProfile(
+            id = "uid-np",
+            email = "admin.lain@smkm2.sch.id",
+            name = "Admin Non Permanen",
+            role = UserRole.CREATOR_WEB.code,
+            assignedLabIds = listOf("TKJ1")
+        )
+        assertFalse(nonPermCreator.isPermanentCreatorWeb)
+        assertFalse(nonPermCreator.canManageUsers)
+        assertFalse(nonPermCreator.hasGlobalLabAccess)
+        assertTrue(nonPermCreator.hasLabScope("TKJ1"))
+        assertFalse(nonPermCreator.hasLabScope("TKJ2"))
+
+        val folderSop = com.example.data.model.DocumentFolder(
+            id = "f1",
+            name = "SOP Lab",
+            labId = "TKJ1",
+            category = com.example.data.model.DocumentCategory.SOP.code
+        )
+        assertTrue(folderSop.matchesCategory("SOP"))
+        assertFalse(folderSop.matchesCategory("PANDUAN"))
+        assertEquals("Standar Operasional Prosedur", folderSop.categoryDisplayLabel())
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val result = ExcelExportHelper.exportInventory(
+            context = context,
+            assets = emptyList(),
+            labFilter = "TKJ1",
+            actorName = "Tester",
+            categoryLabel = "Kategori: Router"
+        )
+        assertTrue(result.isSuccess)
+        val file = result.getOrThrow()
+        assertTrue(file.name.contains("Kategori_Router"))
+        val sheetXml = java.util.zip.ZipFile(file).use { zip ->
+            zip.getInputStream(zip.getEntry("xl/worksheets/sheet1.xml")).bufferedReader().use { it.readText() }
+        }
+        assertTrue(sheetXml.contains("Kategori Ekspor: Kategori: Router"))
+    }
+
+    @Test
+    fun `asset with 1 damaged unit and zero loans reports zero borrowed`() {
+        val damagedPc = Asset(
+            id = "pc-rusak-1",
+            labId = "TKJ1",
+            code = "AST-TKJ1-009",
+            name = "Komputer Praktik",
+            condition = AssetCondition.HEAVY_DAMAGE.code,
+            status = AssetStatus.AVAILABLE.code,
+            totalStock = 1,
+            availableStock = 0,
+            goodCount = 0,
+            minorDamageCount = 0,
+            heavyDamageCount = 1,
+            lostCount = 0
+        )
+        assertEquals(1, damagedPc.damagedOrLostCount())
+        assertEquals(0, damagedPc.borrowedCount(emptyList()))
+        assertEquals(0, damagedPc.borrowedCount())
+
+        val partialAsset = Asset(
+            id = "pc-mix-1",
+            labId = "TKJ1",
+            code = "AST-TKJ1-010",
+            name = "PC Client Mix",
+            totalStock = 10,
+            availableStock = 7,
+            goodCount = 9,
+            heavyDamageCount = 1
+        )
+        val activeLoan = EquipmentLoan(
+            id = "loan-1",
+            labId = "TKJ1",
+            status = LoanStatus.BORROWED.code,
+            items = listOf(com.example.data.model.LoanItem(assetId = "pc-mix-1", assetName = "PC Client Mix", quantity = 2))
+        )
+        assertEquals(2, partialAsset.borrowedCount(listOf(activeLoan)))
+    }
+
+    @Test
+    fun `recordSortUtils sorts inventory, bookings, and loans by Terbaru and Terlama`() {
+        val tOlder = com.google.firebase.Timestamp(1_700_000_100L, 0)
+        val tNewer = com.google.firebase.Timestamp(1_700_000_900L, 0)
+
+        val oldAsset = Asset(id = "a1", code = "AST-001", createdAt = tOlder)
+        val newAsset = Asset(id = "a2", code = "AST-002", createdAt = tNewer)
+        assertEquals(listOf("a2", "a1"), com.example.util.RecordSortUtils.sortAssets(listOf(oldAsset, newAsset), com.example.util.RecordSortOrder.NEWEST).map { it.id })
+        assertEquals(listOf("a1", "a2"), com.example.util.RecordSortUtils.sortAssets(listOf(oldAsset, newAsset), com.example.util.RecordSortOrder.OLDEST).map { it.id })
+
+        val oldBooking = LabBooking(id = "b1", createdAt = tOlder)
+        val newBooking = LabBooking(id = "b2", createdAt = tNewer)
+        assertEquals(listOf("b2", "b1"), com.example.util.RecordSortUtils.sortBookings(listOf(oldBooking, newBooking), com.example.util.RecordSortOrder.NEWEST).map { it.id })
+        assertEquals(listOf("b1", "b2"), com.example.util.RecordSortUtils.sortBookings(listOf(oldBooking, newBooking), com.example.util.RecordSortOrder.OLDEST).map { it.id })
+
+        val oldLoan = EquipmentLoan(id = "l1", loanDate = tOlder)
+        val newLoan = EquipmentLoan(id = "l2", loanDate = tNewer)
+        assertEquals(listOf("l2", "l1"), com.example.util.RecordSortUtils.sortLoans(listOf(oldLoan, newLoan), com.example.util.RecordSortOrder.NEWEST).map { it.id })
+        assertEquals(listOf("l1", "l2"), com.example.util.RecordSortUtils.sortLoans(listOf(oldLoan, newLoan), com.example.util.RecordSortOrder.OLDEST).map { it.id })
     }
 }
