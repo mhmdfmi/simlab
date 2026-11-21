@@ -1132,7 +1132,9 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
                     labIdFilter = labCode,
                     allowedLabIds = stafProfile.assignedLabIds,
                     accessibleFolderIds = stafFolders.map { it.id },
-                    availableLabCodes = listOf(labCode)
+                    availableLabCodes = listOf(labCode),
+                    userMajorId = stafProfile.assignedMajorId,
+                    userProfile = stafProfile
                 ).first { st -> st.documents.any { it.id == allowedDocId } }
             }
             assertTrue(stafDocState.documents.any { it.id == allowedDocId })
@@ -1387,7 +1389,9 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
                     labIdFilter = labA,
                     allowedLabIds = stafB.assignedLabIds,
                     accessibleFolderIds = stafBFolders.map { it.id },
-                    availableLabCodes = listOf(labA, labB)
+                    availableLabCodes = listOf(labA, labB),
+                    userMajorId = stafB.assignedMajorId,
+                    userProfile = stafB
                 ).first { st -> st.documents.any { it.id == stafADocId } }
             }
             val readDocA = stafBDocs.documents.first { it.id == stafADocId }
@@ -2366,7 +2370,8 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
                 allowedLabIds = listOf(labCode),
                 accessibleFolderIds = folderState.folders.map { it.id },
                 availableLabCodes = listOf(labCode),
-                userMajorId = nonPermProfile.assignedMajorId
+                userMajorId = nonPermProfile.assignedMajorId,
+                userProfile = nonPermProfile
             ).first { st -> st.documents.any { it.id == docInLabFolder } }
         }
         assertEquals(null, docState.errorMessage)
@@ -2446,6 +2451,139 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
         }
         assertEquals(null, folderState.errorMessage)
         assertFalse(folderState.folders.any { it.id == labFolderId })
+    }
+
+    @Test
+    fun nonPermanentUsers_singleFieldAccessKeysIsolatedFromRestrictedFoldersAndMigratedV3() = runBlocking {
+        val permUid = signInTestUser(PERM_CREATOR_EMAIL)
+        val authRepo = AuthRepository(firestore)
+        val userRepo = UserRepository(firestore)
+        val labRepo = LabRepository(firestore)
+        val policyRepo = DocumentPolicyRepository(firestore)
+        val docRepo = DocumentRepository(firestore)
+        val permProfile = withTimeout(DEFAULT_TIMEOUT_MS) { authRepo.syncUserProfile() }!!
+
+        val rawSuffix = UUID.randomUUID().toString().take(5)
+        val suffix = rawSuffix.lowercase()
+        val majorCode = "V3$rawSuffix".uppercase()
+        val majorId = "major_v3_$suffix"
+        val labCode = "LV$rawSuffix".uppercase()
+        val labObj = Lab(id = labCode, code = labCode, name = "Lab $labCode", majorId = majorId, majorCode = majorCode, capacity = 24, isActive = true)
+        withTimeout(DEFAULT_TIMEOUT_MS) { labRepo.addLab(labObj).getOrThrow() }
+
+        val stafEmail = "staf_v3_$suffix@school.sch.id"
+        withTimeout(DEFAULT_TIMEOUT_MS) {
+            userRepo.createUser(
+                email = stafEmail,
+                name = "Staf V3",
+                role = UserRole.STAF_LAB.code,
+                assignedLabIds = listOf(labCode),
+                operatorUserId = permUid,
+                assignedMajorId = majorId,
+                assignedMajorCode = majorCode
+            ).getOrThrow()
+        }
+
+        val publicFolderId = withTimeout(DEFAULT_TIMEOUT_MS) {
+            policyRepo.addFolder(
+                name = "Folder Terbuka $suffix",
+                description = "Semua role lab",
+                labId = labCode,
+                allowedRoles = listOf("creator_web", "kaprog", "staf_lab"),
+                allowedUserIds = emptyList(),
+                actorId = permUid,
+                actorName = permProfile.name,
+                actorProfile = permProfile,
+                majorId = majorId,
+                majorCode = majorCode,
+                scopeType = LabBooking.SCOPE_LAB
+            ).getOrThrow()
+        }
+        val restrictedFolderId = withTimeout(DEFAULT_TIMEOUT_MS) {
+            policyRepo.addFolder(
+                name = "Folder Kaprog Saja $suffix",
+                description = "Khusus kaprog & creator",
+                labId = labCode,
+                allowedRoles = listOf("creator_web", "kaprog"),
+                allowedUserIds = emptyList(),
+                actorId = permUid,
+                actorName = permProfile.name,
+                actorProfile = permProfile,
+                majorId = majorId,
+                majorCode = majorCode,
+                scopeType = LabBooking.SCOPE_LAB
+            ).getOrThrow()
+        }
+
+        // Write a restricted doc in restrictedFolder and a legacy doc missing accessKeys in publicFolder
+        withTimeout(DEFAULT_TIMEOUT_MS) {
+            docRepo.addDocumentFromFile(
+                LabDocument(
+                    labId = labCode,
+                    majorId = majorId,
+                    majorCode = majorCode,
+                    folderId = restrictedFolderId,
+                    folderName = "Folder Kaprog Saja $suffix",
+                    title = "Rahasia Kaprog $suffix",
+                    category = DocumentCategory.BERITA_ACARA.code,
+                    fileName = "kaprog_$suffix.txt",
+                    fileSize = "1 KB",
+                    mimeType = "text/plain",
+                    uploadedBy = permUid,
+                    uploadedByName = permProfile.name
+                ),
+                null
+            ).getOrThrow()
+        }
+        val legacyDocRef = firestore.collection("documents").document("legacy_doc_$suffix")
+        withTimeout(DEFAULT_TIMEOUT_MS) {
+            legacyDocRef.set(
+                mapOf(
+                    "labId" to labCode,
+                    "majorId" to majorId,
+                    "majorCode" to majorCode,
+                    "scopeType" to LabBooking.SCOPE_LAB,
+                    "labScopeKey" to labCode,
+                    "folderId" to publicFolderId,
+                    "folderName" to "Folder Terbuka $suffix",
+                    "title" to "Dokumen Legacy $suffix",
+                    "category" to DocumentCategory.SOP.code,
+                    "description" to "Belum punya accessKeys",
+                    "fileName" to "legacy_$suffix.txt",
+                    "fileSize" to "1 KB",
+                    "mimeType" to "text/plain",
+                    "uploadedBy" to permUid,
+                    "uploadedByName" to permProfile.name
+                )
+            ).await()
+            // Force migration v3 execution
+            firestore.collection("system_config").document("app_state")
+                .set(mapOf("multiMajorMigrationVersion" to 2L), com.google.firebase.firestore.SetOptions.merge())
+                .await()
+            com.example.application.MultiMajorMigrationService(firestore).migrateIfNeeded()
+        }
+
+        signInTestUser(stafEmail)
+        val stafProfile = withTimeout(DEFAULT_TIMEOUT_MS) { authRepo.syncUserProfile() }!!
+        val folderState = withTimeout(FLOW_TIMEOUT_MS) {
+            policyRepo.observeAccessibleFoldersState(stafProfile, listOf(labCode), listOf(labObj))
+                .first { st -> st.hasLoaded && st.folders.any { it.id == publicFolderId } }
+        }
+        assertFalse(folderState.folders.any { it.id == restrictedFolderId })
+
+        val docState = withTimeout(FLOW_TIMEOUT_MS) {
+            docRepo.observeDocumentsState(
+                labIdFilter = labCode,
+                allowedLabIds = listOf(labCode),
+                accessibleFolderIds = folderState.folders.map { it.id },
+                availableLabCodes = listOf(labCode),
+                userMajorId = stafProfile.assignedMajorId,
+                userProfile = stafProfile
+            ).first { st -> st.documents.any { it.id == legacyDocRef.id } }
+        }
+        assertEquals(null, docState.errorMessage)
+        assertTrue(docState.documents.any { it.id == legacyDocRef.id })
+        assertFalse(docState.documents.any { it.folderId == restrictedFolderId })
     }
 
     private companion object {

@@ -71,13 +71,13 @@ internal object DocumentFolderPolicyHelper {
         )
     }
 
-    suspend fun syncRenamedFolderChildren(
+    suspend fun syncUpdatedFolderChildren(
         db: FirebaseFirestore,
         foldersCollection: CollectionReference,
         docsCollection: CollectionReference,
         folderId: String,
-        cleanName: String,
-        cleanLab: String,
+        previousName: String,
+        updatedFolder: DocumentFolder,
         visibleFolders: List<DocumentFolder>,
         actorProfile: UserProfile?
     ) {
@@ -86,46 +86,59 @@ internal object DocumentFolderPolicyHelper {
             val docsToUpdate = if (isPermCreator) {
                 docsCollection.whereEqualTo("folderId", folderId).get().await().documents
             } else {
-                val targetLabs = ((actorProfile?.assignedLabIds ?: emptyList()) + cleanLab + "ALL")
-                    .filter { it.isNotBlank() }
-                    .distinct()
-                targetLabs.flatMap { lCode ->
-                    docsCollection
-                        .whereEqualTo("folderId", folderId)
-                        .whereEqualTo("labId", lCode)
-                        .whereEqualTo("uploadedBy", actorProfile!!.id)
-                        .get()
-                        .await()
-                        .documents
+                val uid = actorProfile?.id.orEmpty()
+                val queryKeys = if (uid.isBlank()) emptyList() else DocumentFolder.buildUserAccessQueryKeys(actorProfile!!)
+                if (uid.isBlank() || queryKeys.isEmpty()) emptyList()
+                else queryKeys.chunked(10).flatMap { chunk ->
+                    docsCollection.whereArrayContainsAny("accessKeys", chunk).get().await().documents
                 }
+                    .distinctBy { it.id }
+                    .filter { it.getString("folderId") == folderId && it.getString("uploadedBy") == uid }
             }
+            val renamed = !previousName.equals(updatedFolder.name, ignoreCase = false)
             for (chunk in docsToUpdate.chunked(400)) {
                 val batch = db.batch()
                 chunk.forEach { snap ->
-                    batch.set(
-                        snap.reference,
-                        mapOf("folderName" to cleanName, "updatedAt" to FieldValue.serverTimestamp()),
-                        SetOptions.merge()
+                    val docLab = snap.getString("labId").orEmpty().ifBlank { "ALL" }
+                    val docMajor = snap.getString("majorId").orEmpty()
+                    val docScope = snap.getString("scopeType").orEmpty()
+                    val docUploader = snap.getString("uploadedBy").orEmpty()
+                    val newAccessKeys = com.example.data.model.LabDocument.buildDocAccessKeys(
+                        labId = docLab,
+                        folder = updatedFolder,
+                        uploadedBy = docUploader,
+                        majorId = docMajor,
+                        scopeType = docScope
                     )
+                    val updates = mutableMapOf<String, Any>(
+                        "accessKeys" to newAccessKeys,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                    if (renamed) {
+                        updates["folderName"] = updatedFolder.name
+                    }
+                    batch.set(snap.reference, updates, SetOptions.merge())
                 }
                 batch.commit().await()
             }
-            val childFoldersToUpdate = visibleFolders.filter { child ->
-                child.parentFolderId == folderId && (isPermCreator || child.createdBy == actorProfile?.id)
-            }
-            for (chunk in childFoldersToUpdate.chunked(400)) {
-                val batch = db.batch()
-                chunk.forEach { child ->
-                    batch.set(
-                        foldersCollection.document(child.id),
-                        mapOf("parentFolderName" to cleanName, "updatedAt" to FieldValue.serverTimestamp()),
-                        SetOptions.merge()
-                    )
+            if (renamed) {
+                val childFoldersToUpdate = visibleFolders.filter { child ->
+                    child.parentFolderId == folderId && (isPermCreator || child.createdBy == actorProfile?.id)
                 }
-                batch.commit().await()
+                for (chunk in childFoldersToUpdate.chunked(400)) {
+                    val batch = db.batch()
+                    chunk.forEach { child ->
+                        batch.set(
+                            foldersCollection.document(child.id),
+                            mapOf("parentFolderName" to updatedFolder.name, "updatedAt" to FieldValue.serverTimestamp()),
+                            SetOptions.merge()
+                        )
+                    }
+                    batch.commit().await()
+                }
             }
         } catch (syncErr: Exception) {
-            Log.w("DocPolicyRepo", "Folder diperbarui, sinkronisasi nama folder gagal sebagian: ${syncErr.message}")
+            Log.w("DocPolicyRepo", "Folder diperbarui, sinkronisasi child dokumen gagal sebagian: ${syncErr.message}")
         }
     }
 }

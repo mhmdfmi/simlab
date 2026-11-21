@@ -100,12 +100,13 @@ class DocumentPolicyRepository(private val db: FirebaseFirestore) {
                 FolderListState(folders = list, hasLoaded = true)
             }
             .catch { error ->
-                Log.w("DocPolicyRepo", "Gagal memantau semua folder: ${error.message}")
+                val detail = FirestoreQueryUtils.unwrapFirestoreErrorMessage(error, "Gagal memuat daftar folder dokumen.")
+                Log.w("DocPolicyRepo", "Gagal memantau semua folder: $detail", error)
                 emit(
                     FolderListState(
                         folders = emptyList(),
                         hasLoaded = true,
-                        errorMessage = error.localizedMessage ?: "Gagal memuat daftar folder dokumen."
+                        errorMessage = detail
                     )
                 )
             }
@@ -135,8 +136,9 @@ class DocumentPolicyRepository(private val db: FirebaseFirestore) {
                 .snapshots()
                 .map { snap -> snap.toObjects(DocumentFolder::class.java) to (null as String?) }
                 .catch { error ->
-                    Log.w("DocPolicyRepo", "Gagal memantau folder akses pengguna: ${error.message}")
-                    emit(emptyList<DocumentFolder>() to (error.localizedMessage ?: "Gagal memuat folder dokumen."))
+                    val detail = FirestoreQueryUtils.unwrapFirestoreErrorMessage(error, "Gagal memuat folder dokumen.")
+                    Log.w("DocPolicyRepo", "Gagal memantau folder akses pengguna: $detail", error)
+                    emit(emptyList<DocumentFolder>() to detail)
                 }
         }
 
@@ -172,19 +174,15 @@ class DocumentPolicyRepository(private val db: FirebaseFirestore) {
         if (actorProfile == null || actorProfile.isPermanentCreatorWeb) {
             return docsCollection.whereEqualTo("folderId", folderId).get().await().size()
         }
-        val targetLabs = if (folderLabId.isNotBlank() && folderLabId != "ALL") {
-            listOf(folderLabId)
-        } else {
-            (actorProfile.assignedLabIds.filter { it.isNotBlank() && it != "ALL" } + "ALL").distinct()
-        }
+        val extraLabs = if (folderLabId.isNotBlank() && folderLabId != "ALL") listOf(folderLabId) else emptyList()
+        val queryKeys = DocumentFolder.buildUserAccessQueryKeys(actorProfile, extraLabs)
+        if (queryKeys.isEmpty()) return 0
         val seenIds = mutableSetOf<String>()
-        for (labCode in targetLabs) {
-            val snap = docsCollection
-                .whereEqualTo("folderId", folderId)
-                .whereEqualTo("labId", labCode)
-                .get()
-                .await()
-            snap.documents.forEach { seenIds.add(it.id) }
+        for (chunk in queryKeys.chunked(10)) {
+            val snap = docsCollection.whereArrayContainsAny("accessKeys", chunk).get().await()
+            snap.documents
+                .filter { it.getString("folderId") == folderId }
+                .forEach { seenIds.add(it.id) }
         }
         return seenIds.size
     }
@@ -388,18 +386,34 @@ class DocumentPolicyRepository(private val db: FirebaseFirestore) {
                 SetOptions.merge()
             ).await()
 
-            if (!current.name.equals(cleanName, ignoreCase = false)) {
-                DocumentFolderPolicyHelper.syncRenamedFolderChildren(
-                    db = db,
-                    foldersCollection = foldersCollection,
-                    docsCollection = docsCollection,
-                    folderId = folderId,
-                    cleanName = cleanName,
-                    cleanLab = cleanLab,
-                    visibleFolders = visibleFolders,
-                    actorProfile = actorProfile
-                )
-            }
+            val updatedFolderSnapshot = DocumentFolder(
+                id = folderId,
+                name = cleanName,
+                description = description.trim(),
+                labId = cleanLab,
+                majorId = resolvedMajorId,
+                majorCode = resolvedMajorCode,
+                scopeType = resolvedScopeType,
+                category = cleanCategory,
+                parentFolderId = targetParentId,
+                parentFolderName = resolvedParentName,
+                allowedRoles = cleanRoles,
+                allowedUserIds = cleanUsers,
+                accessKeys = accessKeys,
+                isSystemDefault = current.isSystemDefault,
+                createdBy = current.createdBy,
+                createdByName = current.createdByName
+            )
+            DocumentFolderPolicyHelper.syncUpdatedFolderChildren(
+                db = db,
+                foldersCollection = foldersCollection,
+                docsCollection = docsCollection,
+                folderId = folderId,
+                previousName = current.name,
+                updatedFolder = updatedFolderSnapshot,
+                visibleFolders = visibleFolders,
+                actorProfile = actorProfile
+            )
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("DocPolicyRepo", "Gagal memperbarui folder dokumen", e)

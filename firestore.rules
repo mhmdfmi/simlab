@@ -894,11 +894,19 @@ service cloud.firestore {
         request.resource.data.labId is string &&
         request.resource.data.labId.size() >= 1 &&
         request.resource.data.labId.size() <= 30 &&
-        (!('folderId' in request.resource.data) || (request.resource.data.folderId is string && request.resource.data.folderId.size() <= 128));
+        (!('folderId' in request.resource.data) || (request.resource.data.folderId is string && request.resource.data.folderId.size() <= 128)) &&
+        (!('accessKeys' in request.resource.data) || (request.resource.data.accessKeys is list && request.resource.data.accessKeys.size() <= 200));
+    }
+
+    function canListDocAsCaller() {
+      let u = callerUserData();
+      return u.get('banned', false) != true &&
+        resource.data.accessKeys.hasAny(userAllowedFolderKeys(u));
     }
 
     match /documents/{docId} {
-      allow read: if canCallerReadDocData(resource.data);
+      allow get: if resource != null && canCallerReadDocData(resource.data);
+      allow list: if isPermanentCreatorEmail() || (userExists() && canListDocAsCaller());
       allow create: if validDocMeta() &&
         validDocSize() &&
         canCallerCreateDoc(

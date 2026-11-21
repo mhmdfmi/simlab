@@ -138,22 +138,10 @@ class LabReminderWorker(
 
         runCatching {
             collection
-                .whereEqualTo("labId", "ALL")
                 .whereEqualTo("scopeType", LabBooking.SCOPE_SHARED_GLOBAL)
                 .get()
                 .await()
         }.getOrNull()?.let { collected.addAll(it.toObjects(LabBooking::class.java)) }
-
-        val cleanMajor = userProfile.assignedMajorId.trim()
-        if (cleanMajor.isNotBlank()) {
-            runCatching {
-                collection
-                    .whereEqualTo("labId", "ALL")
-                    .whereEqualTo("majorId", cleanMajor)
-                    .get()
-                    .await()
-            }.getOrNull()?.let { collected.addAll(it.toObjects(LabBooking::class.java)) }
-        }
 
         return HistoryDeduplicator.deduplicateAndSortBookings(collected)
     }

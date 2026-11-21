@@ -133,13 +133,14 @@ fun DocumentManagementScreen(
     val allUsers by usersFlow.collectAsState(initial = emptyList())
     val accessibleFolderIds = remember(isPermanentCreator, folders) { if (isPermanentCreator) null else folders.map { it.id } }
     val availableLabCodes = remember(scopedLabs) { scopedLabs.map { it.code } }
-    val docsFlow = remember(documentRepository, allowedLabIds, accessibleFolderIds, availableLabCodes, currentUserProfile?.assignedMajorId) {
+    val docsFlow = remember(documentRepository, allowedLabIds, accessibleFolderIds, availableLabCodes, currentUserProfile) {
         documentRepository.observeDocumentsState(
             labIdFilter = "ALL",
             allowedLabIds = allowedLabIds,
             accessibleFolderIds = accessibleFolderIds,
             availableLabCodes = availableLabCodes,
-            userMajorId = currentUserProfile?.assignedMajorId
+            userMajorId = currentUserProfile?.assignedMajorId,
+            userProfile = currentUserProfile
         )
     }
     val docState by docsFlow.collectAsState(initial = DocumentListState())

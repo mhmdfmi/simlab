@@ -41,8 +41,8 @@ class MultiMajorMigrationService(private val db: FirebaseFirestore) {
             backfillBookingsOrDocs("lab_bookings", labMap, includeLabScopeKey = false)
             backfillCollectionByLab("equipment_loans", labMap)
             backfillCollectionByLab("damage_reports", labMap)
-            backfillFolders(labMap)
-            backfillBookingsOrDocs("documents", labMap, includeLabScopeKey = true)
+            val folderMap = backfillFolders(labMap)
+            backfillBookingsOrDocs("documents", labMap, includeLabScopeKey = true, folderMap = folderMap)
             backfillUsers(labs, labMap, majorById)
 
             appStateDoc.set(
@@ -109,7 +109,8 @@ class MultiMajorMigrationService(private val db: FirebaseFirestore) {
     private suspend fun backfillBookingsOrDocs(
         collectionName: String,
         labMap: Map<String, Lab>,
-        includeLabScopeKey: Boolean
+        includeLabScopeKey: Boolean,
+        folderMap: Map<String, DocumentFolder> = emptyMap()
     ) {
         val snap = db.collection(collectionName).get().await()
         val updates = mutableListOf<Pair<DocumentReference, Map<String, Any>>>()
@@ -145,9 +146,24 @@ class MultiMajorMigrationService(private val db: FirebaseFirestore) {
             } else {
                 ""
             }
+            val expectedDocKeys = if (includeLabScopeKey) {
+                val folderId = doc.getString("folderId").orEmpty().trim()
+                val uploadedBy = doc.getString("uploadedBy").orEmpty()
+                LabDocument.buildDocAccessKeys(
+                    labId = labCode.ifBlank { "ALL" },
+                    folder = folderMap[folderId],
+                    uploadedBy = uploadedBy,
+                    majorId = resolvedMajorId,
+                    scopeType = resolvedScope
+                )
+            } else {
+                emptyList()
+            }
+            val existingDocKeys = (doc.get("accessKeys") as? List<*>)?.mapNotNull { it?.toString() }.orEmpty()
             val needsScopeUpdate = existingMajorId.isBlank() || existingScope.isBlank()
             val needsKeyUpdate = includeLabScopeKey && existingScopeKey != expectedScopeKey
-            if (needsScopeUpdate || needsKeyUpdate) {
+            val needsAccessKeysUpdate = includeLabScopeKey && existingDocKeys.toSet() != expectedDocKeys.toSet()
+            if (needsScopeUpdate || needsKeyUpdate || needsAccessKeysUpdate) {
                 val payload = mutableMapOf<String, Any>(
                     "majorId" to resolvedMajorId,
                     "majorCode" to resolvedMajorCode,
@@ -155,6 +171,7 @@ class MultiMajorMigrationService(private val db: FirebaseFirestore) {
                 )
                 if (includeLabScopeKey) {
                     payload["labScopeKey"] = expectedScopeKey
+                    payload["accessKeys"] = expectedDocKeys
                 }
                 updates += doc.reference to payload
             }
@@ -162,9 +179,10 @@ class MultiMajorMigrationService(private val db: FirebaseFirestore) {
         commitBatchedUpdates(updates)
     }
 
-    private suspend fun backfillFolders(labMap: Map<String, Lab>) {
+    private suspend fun backfillFolders(labMap: Map<String, Lab>): Map<String, DocumentFolder> {
         val snap = db.collection("document_folders").get().await()
         val updates = mutableListOf<Pair<DocumentReference, Map<String, Any>>>()
+        val folderMap = mutableMapOf<String, DocumentFolder>()
         for (doc in snap.documents) {
             val folder = doc.toObject(DocumentFolder::class.java)?.copy(id = doc.id) ?: continue
             val cleanLab = folder.labId.trim().uppercase().ifBlank { "ALL" }
@@ -188,6 +206,12 @@ class MultiMajorMigrationService(private val db: FirebaseFirestore) {
                 majorId = resolvedMajorId,
                 scopeType = resolvedScope
             )
+            folderMap[doc.id] = folder.copy(
+                majorId = resolvedMajorId,
+                majorCode = resolvedMajorCode,
+                scopeType = resolvedScope,
+                accessKeys = expectedKeys
+            )
             val keysDiffer = folder.accessKeys.toSet() != expectedKeys.toSet()
             if (folder.majorId.isBlank() || folder.scopeType.isBlank() || keysDiffer) {
                 updates += doc.reference to mapOf(
@@ -199,6 +223,7 @@ class MultiMajorMigrationService(private val db: FirebaseFirestore) {
             }
         }
         commitBatchedUpdates(updates)
+        return folderMap
     }
 
     private suspend fun backfillUsers(
@@ -267,6 +292,6 @@ class MultiMajorMigrationService(private val db: FirebaseFirestore) {
     }
 
     companion object {
-        const val CURRENT_MIGRATION_VERSION = 2L
+        const val CURRENT_MIGRATION_VERSION = 3L
     }
 }

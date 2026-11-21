@@ -26,6 +26,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import com.example.base.FirestoreEmulatorTestBase
@@ -634,13 +637,15 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
         composeRule.waitUntil(timeoutMillis = 8_000L) {
             composeRule.onAllNodesWithText(folderName).fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag("folder_card_$folderName").performClick()
+        composeRule.onNodeWithTag("folder_card_$folderName").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         composeRule.waitUntil(timeoutMillis = 8_000L) {
             composeRule.onAllNodesWithText("Dokumen di '$folderName' (1)").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("Dokumen di '$folderName' (1)").assertIsDisplayed()
+        composeRule.onNodeWithTag("documents_scroll_list").performScrollToIndex(0)
+        composeRule.waitForIdle()
+        assertTrue(composeRule.onAllNodesWithText("Dokumen di '$folderName' (1)").fetchSemanticsNodes().isNotEmpty())
         assertTrue(composeRule.onAllNodesWithText(docTitle).fetchSemanticsNodes().isNotEmpty())
     }
 
@@ -688,6 +693,47 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
         composeRule.onNodeWithTag("btn_test_reminder_now").performClick()
         composeRule.waitForIdle()
         assertEquals(1, checkTriggered)
+    }
+
+    @Test
+    fun documentsScreen_scrollsSmoothlyOnCompactPhoneHeight() {
+        val profile = UserProfile(
+            id = "scroll_user_uid",
+            email = "admin.toolman@school.sch.id",
+            name = "Admin Toolman",
+            role = UserRole.CREATOR_WEB.code,
+            assignedMajorId = "major_tkj",
+            assignedMajorCode = "TKJ",
+            assignedLabIds = listOf("TIK")
+        )
+        val docRepo = DocumentRepository(firestore)
+        val policyRepo = DocumentPolicyRepository(firestore)
+        val auditRepo = AuditRepository(firestore)
+        val labs = listOf(Lab(id = "TIK", code = "TIK", name = "Lab TIK Umum", majorId = Lab.SHARED_MAJOR_ID, majorCode = Lab.SHARED_MAJOR_CODE, isSharedRoom = true, isActive = true))
+
+        composeRule.setContent {
+            SimlabTheme {
+                // Deliberately compact phone viewport height (560dp) where header alone fills initial viewport
+                Box(modifier = Modifier.width(360.dp).height(560.dp)) {
+                    DocumentsScreen(
+                        userProfile = profile,
+                        labs = labs,
+                        selectedLabId = "TIK",
+                        documentRepository = docRepo,
+                        documentPolicyRepository = policyRepo,
+                        auditRepository = auditRepo
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("documents_scroll_list").assertIsDisplayed()
+        composeRule.onNodeWithTag("documents_scroll_list").performScrollToKey("hdr_docs")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("documents_scroll_list").performScrollToKey("docs_header")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Dokumen & SOP Laboratorium").assertIsDisplayed()
     }
 
     private fun <T> runWithMainLooperPumped(

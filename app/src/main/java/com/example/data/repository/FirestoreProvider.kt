@@ -36,6 +36,12 @@ object FirestoreProvider {
         }
     }
 
+    suspend fun resetNetworkAndWait(context: Context) {
+        val current = getFirestore(context)
+        runCatching { current.disableNetwork().await() }
+        runCatching { current.enableNetwork().await() }
+    }
+
     val auth: FirebaseAuth
         get() = Firebase.auth
 

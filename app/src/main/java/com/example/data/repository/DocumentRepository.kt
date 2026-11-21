@@ -4,10 +4,12 @@ import android.content.Context
 import android.util.Base64
 import android.util.Log
 import com.example.data.model.DocumentCategory
+import com.example.data.model.DocumentFolder
 import com.example.data.model.DocumentUploadPolicy
 import com.example.data.model.Lab
 import com.example.data.model.LabBooking
 import com.example.data.model.LabDocument
+import com.example.data.model.UserProfile
 import com.example.domain.HistoryDeduplicator
 import com.example.util.DocumentFileTransferHelper
 import com.google.firebase.firestore.DocumentReference
@@ -38,19 +40,26 @@ class DocumentRepository(private val db: FirebaseFirestore) {
     private val foldersCollection = db.collection("document_folders")
     private val policyRepository by lazy { DocumentPolicyRepository(db) }
 
+    private data class ResolvedFolderMeta(
+        val name: String,
+        val folder: DocumentFolder?
+    )
+
     fun observeDocuments(
         labIdFilter: String? = null,
         allowedLabIds: List<String>? = null,
         accessibleFolderIds: List<String>? = null,
         availableLabCodes: List<String> = emptyList(),
-        userMajorId: String? = null
+        userMajorId: String? = null,
+        userProfile: UserProfile? = null
     ): Flow<List<LabDocument>> {
         return observeDocumentsState(
             labIdFilter = labIdFilter,
             allowedLabIds = allowedLabIds,
             accessibleFolderIds = accessibleFolderIds,
             availableLabCodes = availableLabCodes,
-            userMajorId = userMajorId
+            userMajorId = userMajorId,
+            userProfile = userProfile
         ).map { it.documents }
     }
 
@@ -59,73 +68,76 @@ class DocumentRepository(private val db: FirebaseFirestore) {
         allowedLabIds: List<String>? = null,
         accessibleFolderIds: List<String>? = null,
         availableLabCodes: List<String> = emptyList(),
-        userMajorId: String? = null
+        userMajorId: String? = null,
+        userProfile: UserProfile? = null
     ): Flow<DocumentListState> {
-        if (accessibleFolderIds != null) {
-            val targetFolders = (listOf("") + accessibleFolderIds.filter { it.isNotBlank() }).distinct()
-            val targetLabs: List<String> = when {
-                !labIdFilter.isNullOrBlank() && labIdFilter != "ALL" -> {
-                    if (allowedLabIds != null && labIdFilter !in allowedLabIds) {
-                        return flowOf(DocumentListState(emptyList(), null))
-                    }
-                    listOf(labIdFilter, "ALL").distinct()
+        fun observeQuerySafe(q: Query, logLabel: String): Flow<Pair<List<LabDocument>, String?>> =
+            q.snapshots()
+                .map { snapshot ->
+                    snapshot.documents.mapNotNull { DocumentRecordMapper.parseMetadataSafely(it) } to (null as String?)
                 }
-                allowedLabIds != null -> {
-                    (allowedLabIds.filter { it.isNotBlank() && it != "ALL" } + "ALL").distinct()
+                .catch { error ->
+                    val detail = FirestoreQueryUtils.unwrapFirestoreErrorMessage(error, "Gagal memuat dokumen.")
+                    Log.w("DocumentRepo", "Gagal memantau $logLabel: $detail", error)
+                    emit(emptyList<LabDocument>() to detail)
                 }
-                else -> {
-                    (availableLabCodes.filter { it.isNotBlank() && it != "ALL" } + "ALL").distinct()
-                }
-            }
 
-            fun observeQuerySafe(q: Query, logLabel: String): Flow<Pair<List<LabDocument>, String?>> =
-                q.snapshots()
-                    .map { snapshot ->
-                        snapshot.documents.mapNotNull { DocumentRecordMapper.parseMetadataSafely(it) } to (null as String?)
-                    }
-                    .catch { error ->
-                        Log.w("DocumentRepo", "Gagal memantau $logLabel: ${error.message}")
-                        emit(emptyList<LabDocument>() to (error.localizedMessage ?: "Gagal memuat dokumen."))
-                    }
+        if (userProfile != null && userProfile.banned) {
+            return flowOf(DocumentListState(emptyList(), null))
+        }
 
-            val cleanMajor = userMajorId?.trim().orEmpty()
-            val queryFlows = mutableListOf<Flow<Pair<List<LabDocument>, String?>>>()
-            for (folderId in targetFolders) {
-                for (labCode in targetLabs) {
-                    if (labCode == "ALL") {
-                        queryFlows += observeQuerySafe(
-                            docsCollection
-                                .whereEqualTo("folderId", folderId)
-                                .whereEqualTo("labScopeKey", "ALL__SHARED_GLOBAL"),
-                            "folder=$folderId scope=ALL__SHARED_GLOBAL"
-                        )
-                        if (cleanMajor.isNotBlank()) {
-                            queryFlows += observeQuerySafe(
-                                docsCollection
-                                    .whereEqualTo("folderId", folderId)
-                                    .whereEqualTo("labScopeKey", "ALL__$cleanMajor"),
-                                "folder=$folderId scope=ALL__$cleanMajor"
-                            )
-                        }
-                    } else {
-                        queryFlows += observeQuerySafe(
-                            docsCollection
-                                .whereEqualTo("folderId", folderId)
-                                .whereEqualTo("labId", labCode),
-                            "folder=$folderId lab=$labCode"
-                        )
-                    }
-                }
-            }
-
-            if (queryFlows.isEmpty()) {
+        if (userProfile != null && !userProfile.isPermanentCreatorWeb) {
+            val queryKeys = DocumentFolder.buildUserAccessQueryKeys(userProfile, availableLabCodes)
+            if (queryKeys.isEmpty()) {
                 return flowOf(DocumentListState(emptyList(), null))
             }
-
+            val cleanFilterLab = labIdFilter?.trim()?.uppercase().orEmpty()
+            val allowedFolderSet = accessibleFolderIds?.filter { it.isNotBlank() }?.toSet()
+            val queryFlows = queryKeys.chunked(10).map { chunk ->
+                observeQuerySafe(
+                    docsCollection.whereArrayContainsAny("accessKeys", chunk),
+                    "accessKeys(${chunk.size})"
+                )
+            }
             return combine(queryFlows) { results ->
-                val docs = HistoryDeduplicator.deduplicateDocuments(results.flatMap { it.first })
-                val firstError = if (docs.isEmpty()) results.firstNotNullOfOrNull { it.second } else null
-                DocumentListState(documents = docs, errorMessage = firstError)
+                val rawDocs = HistoryDeduplicator.deduplicateDocuments(results.flatMap { it.first })
+                val filtered = rawDocs.filter { doc ->
+                    val matchesFolder = allowedFolderSet == null || doc.folderId.isBlank() || doc.folderId in allowedFolderSet
+                    val matchesLab = cleanFilterLab.isBlank() || cleanFilterLab == "ALL" ||
+                        doc.labId.equals("ALL", ignoreCase = true) ||
+                        doc.labId.equals(cleanFilterLab, ignoreCase = true)
+                    matchesFolder && matchesLab
+                }
+                val firstError = if (filtered.isEmpty()) results.firstNotNullOfOrNull { it.second } else null
+                DocumentListState(documents = filtered, errorMessage = firstError)
+            }
+        }
+
+        if (accessibleFolderIds != null) {
+            val cleanAllowed = (allowedLabIds ?: availableLabCodes)
+                .filter { it.isNotBlank() && it != "ALL" }
+                .distinct()
+            val targetLabs = if (!labIdFilter.isNullOrBlank() && labIdFilter != "ALL") {
+                if (allowedLabIds != null && labIdFilter !in allowedLabIds) {
+                    return flowOf(DocumentListState(emptyList(), null))
+                }
+                listOf(labIdFilter, "ALL").distinct()
+            } else {
+                (cleanAllowed + "ALL").distinct()
+            }
+            val allowedFolderSet = accessibleFolderIds.filter { it.isNotBlank() }.toSet()
+            return FirestoreQueryUtils.observeChunkedLabField(
+                collection = docsCollection,
+                labCodes = targetLabs,
+                mapper = { snapshot -> snapshot.documents.mapNotNull { DocumentRecordMapper.parseMetadataSafely(it) } },
+                logTag = "DocumentRepo"
+            ).map { list ->
+                val deduped = HistoryDeduplicator.deduplicateDocuments(list)
+                    .filter { it.folderId.isBlank() || it.folderId in allowedFolderSet }
+                DocumentListState(documents = deduped, errorMessage = null)
+            }.catch { error ->
+                val detail = FirestoreQueryUtils.unwrapFirestoreErrorMessage(error, "Gagal memuat dokumen dari Firestore.")
+                emit(DocumentListState(documents = emptyList(), errorMessage = detail))
             }
         }
 
@@ -148,10 +160,11 @@ class DocumentRepository(private val db: FirebaseFirestore) {
                     errorMessage = null
                 )
             }.catch { error ->
+                val detail = FirestoreQueryUtils.unwrapFirestoreErrorMessage(error, "Gagal memuat dokumen dari Firestore.")
                 emit(
                     DocumentListState(
                         documents = emptyList(),
-                        errorMessage = error.localizedMessage ?: "Gagal memuat dokumen dari Firestore."
+                        errorMessage = detail
                     )
                 )
             }
@@ -171,27 +184,30 @@ class DocumentRepository(private val db: FirebaseFirestore) {
                 DocumentListState(documents = list, errorMessage = null)
             }
             .catch { error ->
-                Log.e("DocumentRepo", "Gagal memantau dokumen lab", error)
+                val detail = FirestoreQueryUtils.unwrapFirestoreErrorMessage(error, "Gagal memuat dokumen dari Firestore.")
+                Log.e("DocumentRepo", "Gagal memantau dokumen lab: $detail", error)
                 emit(
                     DocumentListState(
                         documents = emptyList(),
-                        errorMessage = error.localizedMessage ?: "Gagal memuat dokumen dari Firestore."
+                        errorMessage = detail
                     )
                 )
             }
     }
 
-    private suspend fun resolveAndVerifyFolderName(
+    private suspend fun resolveAndVerifyFolderMeta(
         folderId: String,
         fallbackName: String,
         docLabId: String? = null,
         docCategory: String? = null
-    ): String {
-        if (folderId.isBlank()) return ""
-        val snap = foldersCollection.document(folderId).get().await()
+    ): ResolvedFolderMeta {
+        val cleanId = folderId.trim()
+        if (cleanId.isBlank()) return ResolvedFolderMeta(name = "", folder = null)
+        val snap = foldersCollection.document(cleanId).get().await()
         if (!snap.exists()) {
             throw IllegalStateException("Folder tujuan tidak ditemukan di database.")
         }
+        val folder = snap.toObject(DocumentFolder::class.java)?.copy(id = snap.id)
         val folderLab = snap.getString("labId").orEmpty().ifBlank { "ALL" }
         if (!docLabId.isNullOrBlank() && folderLab != "ALL" && docLabId != "ALL" && !folderLab.equals(docLabId, ignoreCase = true)) {
             throw IllegalStateException("Lab dokumen ($docLabId) tidak cocok dengan scope folder tujuan ($folderLab).")
@@ -201,7 +217,8 @@ class DocumentRepository(private val db: FirebaseFirestore) {
             val catLabel = DocumentCategory.fromCode(folderCategory).displayName
             throw IllegalStateException("Kategori dokumen ($docCategory) tidak cocok dengan kategori folder tujuan ($catLabel).")
         }
-        return snap.getString("name").orEmpty().ifBlank { fallbackName }
+        val name = snap.getString("name").orEmpty().ifBlank { fallbackName }
+        return ResolvedFolderMeta(name = name, folder = folder)
     }
 
     private suspend fun validateAgainstUploadPolicy(fileName: String, fileBytesLength: Long) {
@@ -228,7 +245,14 @@ class DocumentRepository(private val db: FirebaseFirestore) {
         try {
             require(doc.title.trim().isNotBlank()) { "Judul dokumen wajib diisi." }
             val (resolvedMajorId, resolvedMajorCode, resolvedScope) = DocumentRecordMapper.resolveDocScopeFields(db, doc)
-            val resolvedFolderName = resolveAndVerifyFolderName(doc.folderId, doc.folderName, doc.labId, doc.category)
+            val folderMeta = resolveAndVerifyFolderMeta(doc.folderId, doc.folderName, doc.labId, doc.category)
+            val docAccessKeys = LabDocument.buildDocAccessKeys(
+                labId = doc.labId,
+                folder = folderMeta.folder,
+                uploadedBy = doc.uploadedBy,
+                majorId = resolvedMajorId,
+                scopeType = resolvedScope
+            )
 
             val fileBytesLength = if (tempFile != null && tempFile.exists()) tempFile.length() else 0L
             val cleanFileName = doc.fileName.trim().ifBlank { "dokumen.pdf" }
@@ -245,7 +269,8 @@ class DocumentRepository(private val db: FirebaseFirestore) {
                 majorId = resolvedMajorId,
                 majorCode = resolvedMajorCode,
                 scopeType = resolvedScope,
-                resolvedFolderName = resolvedFolderName,
+                resolvedFolderName = folderMeta.name,
+                accessKeys = docAccessKeys,
                 cleanFileName = cleanFileName,
                 chunkCount = chunkCount,
                 fileBytesLength = fileBytesLength
@@ -273,7 +298,14 @@ class DocumentRepository(private val db: FirebaseFirestore) {
             require(doc.id.isNotBlank()) { "ID dokumen tidak valid." }
             require(doc.title.trim().isNotBlank()) { "Judul dokumen wajib diisi." }
             val (resolvedMajorId, resolvedMajorCode, resolvedScope) = DocumentRecordMapper.resolveDocScopeFields(db, doc)
-            val resolvedFolderName = resolveAndVerifyFolderName(doc.folderId, doc.folderName, doc.labId, doc.category)
+            val folderMeta = resolveAndVerifyFolderMeta(doc.folderId, doc.folderName, doc.labId, doc.category)
+            val docAccessKeys = LabDocument.buildDocAccessKeys(
+                labId = doc.labId,
+                folder = folderMeta.folder,
+                uploadedBy = doc.uploadedBy,
+                majorId = resolvedMajorId,
+                scopeType = resolvedScope
+            )
 
             val docRef = docsCollection.document(doc.id)
             val hasNewFile = newTempFile != null && newTempFile.exists() && newTempFile.length() > 0L
@@ -286,7 +318,8 @@ class DocumentRepository(private val db: FirebaseFirestore) {
                 "scopeType" to resolvedScope,
                 "labScopeKey" to LabDocument.computeLabScopeKey(doc.labId, resolvedMajorId, resolvedScope),
                 "folderId" to doc.folderId.trim(),
-                "folderName" to resolvedFolderName,
+                "folderName" to folderMeta.name,
+                "accessKeys" to docAccessKeys,
                 "title" to doc.title.trim(),
                 "category" to doc.category,
                 "description" to doc.description.trim(),
@@ -322,14 +355,30 @@ class DocumentRepository(private val db: FirebaseFirestore) {
             try {
                 require(docId.isNotBlank()) { "ID dokumen tidak valid." }
                 val docSnap = docsCollection.document(docId).get().await()
-                val resolvedName = resolveAndVerifyFolderName(
+                val docLab = docSnap.getString("labId").orEmpty().ifBlank { "ALL" }
+                val docMajor = docSnap.getString("majorId").orEmpty()
+                val docScope = docSnap.getString("scopeType").orEmpty()
+                val docUploader = docSnap.getString("uploadedBy").orEmpty()
+                val folderMeta = resolveAndVerifyFolderMeta(
                     folderId = targetFolderId,
                     fallbackName = targetFolderName,
-                    docLabId = docSnap.getString("labId"),
+                    docLabId = docLab,
                     docCategory = docSnap.getString("category")
                 )
+                val updatedAccessKeys = LabDocument.buildDocAccessKeys(
+                    labId = docLab,
+                    folder = folderMeta.folder,
+                    uploadedBy = docUploader,
+                    majorId = docMajor,
+                    scopeType = docScope
+                )
                 docsCollection.document(docId).update(
-                    mapOf("folderId" to targetFolderId.trim(), "folderName" to resolvedName, "updatedAt" to FieldValue.serverTimestamp())
+                    mapOf(
+                        "folderId" to targetFolderId.trim(),
+                        "folderName" to folderMeta.name,
+                        "accessKeys" to updatedAccessKeys,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 ).await()
                 Result.success(Unit)
             } catch (t: Throwable) {

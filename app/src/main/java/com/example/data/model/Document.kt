@@ -42,6 +42,7 @@ data class LabDocument(
     val fileSizeBytes: Long = 0L,
     val uploadedBy: String = "",
     val uploadedByName: String = "",
+    val accessKeys: List<String> = emptyList(),
     @get:PropertyName("isDummyData") @field:PropertyName("isDummyData")
     val isDummyData: Boolean = false,
     @ServerTimestamp val createdAt: Timestamp? = null,
@@ -66,6 +67,8 @@ data class LabDocument(
     }
 
     companion object {
+        val DEFAULT_ROOT_ROLES = listOf("creator_web", "kaprog", "kepala_lab_tik", "staf_lab")
+
         fun computeLabScopeKey(labId: String, majorId: String = "", scopeType: String = ""): String {
             val cleanLab = labId.trim().uppercase()
             if (cleanLab.isBlank() || cleanLab == "ALL") {
@@ -77,6 +80,32 @@ data class LabDocument(
                 return if (isGlobal) "ALL__SHARED_GLOBAL" else "ALL__$cleanMajor"
             }
             return cleanLab
+        }
+
+        fun buildDocAccessKeys(
+            labId: String,
+            folder: DocumentFolder?,
+            uploadedBy: String = "",
+            majorId: String = "",
+            scopeType: String = ""
+        ): List<String> {
+            val roles = folder?.allowedRoles?.takeIf { it.isNotEmpty() } ?: DEFAULT_ROOT_ROLES
+            val users = buildList {
+                if (folder != null) {
+                    addAll(folder.allowedUserIds)
+                    if (folder.createdBy.isNotBlank() && folder.createdBy != "system-seed") {
+                        add(folder.createdBy)
+                    }
+                }
+            }.distinct()
+            return DocumentFolder.buildAccessKeys(
+                labId = labId,
+                allowedRoles = roles,
+                allowedUserIds = users,
+                createdBy = uploadedBy,
+                majorId = majorId,
+                scopeType = scopeType
+            )
         }
     }
 }
@@ -250,10 +279,15 @@ data class DocumentFolder(
                 }
             }
 
-            val effectiveLabs = (user.assignedLabIds + scopedLabCodes)
+            val assignedSet = user.assignedLabIds
                 .map { it.trim().uppercase() }
                 .filter { it.isNotBlank() && it != "ALL" }
                 .distinct()
+            val filteredScoped = scopedLabCodes
+                .map { it.trim().uppercase() }
+                .filter { it.isNotBlank() && it != "ALL" && it in assignedSet }
+                .distinct()
+            val effectiveLabs = (if (filteredScoped.isNotEmpty()) filteredScoped else assignedSet).take(16)
             effectiveLabs.forEach { labCode ->
                 keys.add("ROLE:$role:$labCode")
                 if (user.id.isNotBlank()) {

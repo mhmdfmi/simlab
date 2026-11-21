@@ -4,6 +4,7 @@ import android.util.Log
 import com.example.data.model.Lab
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.snapshots
@@ -15,10 +16,29 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
 /**
- * Helper akses query Firestore untuk menghindari limit 10 item pada operator `whereIn`
- * serta menyelesaikan metadata jurusan dari entitas laboratorium.
+ * Helper akses query Firestore untuk menghindari limit 10 item pada operator `whereIn`,
+ * menyelesaikan metadata jurusan, dan mengekstrak pesan error Firestore secara akurat.
  */
 object FirestoreQueryUtils {
+
+    fun unwrapFirestoreErrorMessage(error: Throwable, fallback: String): String {
+        var cursor: Throwable? = error
+        var depth = 0
+        var lastUseful: String? = null
+        while (cursor != null && depth < 8) {
+            if (cursor is FirebaseFirestoreException) {
+                val msg = cursor.localizedMessage?.trim()?.takeIf { it.isNotBlank() }
+                return if (msg != null) "[${cursor.code.name}] $msg" else cursor.code.name
+            }
+            val msg = cursor.localizedMessage?.trim()
+            if (!msg.isNullOrBlank() && msg != "Error getting Query snapshot") {
+                lastUseful = msg
+            }
+            cursor = cursor.cause
+            depth++
+        }
+        return lastUseful ?: error.localizedMessage?.takeIf { it.isNotBlank() } ?: fallback
+    }
 
     data class LabScopeMeta(
         val majorId: String,

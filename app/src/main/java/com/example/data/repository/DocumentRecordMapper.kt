@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import android.util.Log
 import com.example.data.model.DocumentCategory
+import com.example.data.model.DocumentFolder
 import com.example.data.model.Lab
 import com.example.data.model.LabBooking
 import com.example.data.model.LabDocument
@@ -48,6 +49,7 @@ internal object DocumentRecordMapper {
                 fileSizeBytes = docSnap.getLong("fileSizeBytes") ?: 0L,
                 uploadedBy = docSnap.getString("uploadedBy").orEmpty(),
                 uploadedByName = docSnap.getString("uploadedByName").orEmpty(),
+                accessKeys = (docSnap.get("accessKeys") as? List<*>)?.mapNotNull { it?.toString() }.orEmpty(),
                 isDummyData = docSnap.getBoolean("isDummyData") ?: false,
                 createdAt = docSnap.getTimestamp("createdAt"),
                 updatedAt = docSnap.getTimestamp("updatedAt")
@@ -82,6 +84,7 @@ internal object DocumentRecordMapper {
         majorCode: String,
         scopeType: String,
         resolvedFolderName: String,
+        accessKeys: List<String>,
         cleanFileName: String,
         chunkCount: Int,
         fileBytesLength: Long
@@ -106,6 +109,7 @@ internal object DocumentRecordMapper {
         "fileSizeBytes" to fileBytesLength,
         "uploadedBy" to doc.uploadedBy,
         "uploadedByName" to doc.uploadedByName,
+        "accessKeys" to accessKeys,
         "isDummyData" to doc.isDummyData,
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp()
@@ -130,6 +134,13 @@ internal object DocumentRecordMapper {
             val batch = db.batch()
             for (doc in sampleDocs) {
                 val ref = docsCollection.document()
+                val keys = LabDocument.buildDocAccessKeys(
+                    labId = doc.labId,
+                    folder = null,
+                    uploadedBy = "system-seed",
+                    majorId = doc.majorId,
+                    scopeType = doc.scopeType
+                )
                 batch.set(
                     ref,
                     mapOf(
@@ -154,6 +165,7 @@ internal object DocumentRecordMapper {
                         "isDummyData" to true,
                         "uploadedBy" to "system-seed",
                         "uploadedByName" to doc.uploadedByName,
+                        "accessKeys" to keys,
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
