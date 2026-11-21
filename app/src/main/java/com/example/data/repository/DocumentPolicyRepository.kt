@@ -20,7 +20,8 @@ import kotlinx.coroutines.tasks.await
 
 data class FolderListState(
     val folders: List<DocumentFolder> = emptyList(),
-    val hasLoaded: Boolean = false
+    val hasLoaded: Boolean = false,
+    val errorMessage: String? = null
 )
 
 class DocumentPolicyRepository(private val db: FirebaseFirestore) {
@@ -100,7 +101,13 @@ class DocumentPolicyRepository(private val db: FirebaseFirestore) {
             }
             .catch { error ->
                 Log.w("DocPolicyRepo", "Gagal memantau semua folder: ${error.message}")
-                emit(FolderListState(folders = emptyList(), hasLoaded = true))
+                emit(
+                    FolderListState(
+                        folders = emptyList(),
+                        hasLoaded = true,
+                        errorMessage = error.localizedMessage ?: "Gagal memuat daftar folder dokumen."
+                    )
+                )
             }
     }
 
@@ -126,28 +133,20 @@ class DocumentPolicyRepository(private val db: FirebaseFirestore) {
             foldersCollection
                 .whereArrayContainsAny("accessKeys", chunk)
                 .snapshots()
-                .map { snap -> snap.toObjects(DocumentFolder::class.java) }
+                .map { snap -> snap.toObjects(DocumentFolder::class.java) to (null as String?) }
                 .catch { error ->
                     Log.w("DocPolicyRepo", "Gagal memantau folder akses pengguna: ${error.message}")
-                    emit(emptyList())
+                    emit(emptyList<DocumentFolder>() to (error.localizedMessage ?: "Gagal memuat folder dokumen."))
                 }
         }
 
-        return if (flows.size == 1) {
-            flows.first().map { list ->
-                val filtered = list.filter { it.canUserAccess(userProfile, labs) }
-                    .distinctBy { it.id }
-                    .sortedWith(compareBy<DocumentFolder>({ !it.isSystemDefault }, { it.name.lowercase() }))
-                FolderListState(folders = filtered, hasLoaded = true)
-            }
-        } else {
-            combine(flows) { arrays ->
-                val filtered = arrays.flatMap { it.asIterable() }
-                    .filter { it.canUserAccess(userProfile, labs) }
-                    .distinctBy { it.id }
-                    .sortedWith(compareBy<DocumentFolder>({ !it.isSystemDefault }, { it.name.lowercase() }))
-                FolderListState(folders = filtered, hasLoaded = true)
-            }
+        return combine(flows) { arrays ->
+            val filtered = arrays.flatMap { it.first }
+                .filter { it.canUserAccess(userProfile, labs) }
+                .distinctBy { it.id }
+                .sortedWith(compareBy<DocumentFolder>({ !it.isSystemDefault }, { it.name.lowercase() }))
+            val firstError = if (filtered.isEmpty()) arrays.firstNotNullOfOrNull { it.second } else null
+            FolderListState(folders = filtered, hasLoaded = true, errorMessage = firstError)
         }
     }
 

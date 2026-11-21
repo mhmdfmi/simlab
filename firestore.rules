@@ -82,6 +82,15 @@ service cloud.firestore {
       );
     }
 
+    function labMatchesUserMajor(labId, userMajor) {
+      let ld = get(/databases/$(database)/documents/labs/$(labId)).data;
+      let lMajor = ld.get('majorId', '');
+      return ld.get('isSharedRoom', false) == true ||
+        lMajor == '' ||
+        lMajor == 'UMUM' ||
+        lMajor == userMajor;
+    }
+
     function userHasLabScope(u, labId) {
       let labs = u.get('assignedLabIds', []);
       let userMajor = u.get('assignedMajorId', '');
@@ -93,10 +102,7 @@ service cloud.firestore {
         labId in labs && (
           userMajor == '' ||
           !exists(/databases/$(database)/documents/labs/$(labId)) ||
-          labData(labId).get('isSharedRoom', false) == true ||
-          labData(labId).get('majorId', '') == '' ||
-          labData(labId).get('majorId', '') == 'UMUM' ||
-          labData(labId).get('majorId', '') == userMajor
+          labMatchesUserMajor(labId, userMajor)
         );
     }
 
@@ -657,98 +663,131 @@ service cloud.firestore {
       );
     }
 
+    function checkParentCompatibleById(parentFolderId, newLabId, newCategory) {
+      let pData = get(/databases/$(database)/documents/document_folders/$(parentFolderId)).data;
+      let pCat = pData.get('category', 'ALL');
+      return (pData.labId == 'ALL' || pData.labId == newLabId) &&
+        (pCat == 'ALL' || pCat == newCategory);
+    }
+
     function isParentFolderCompatible(parentFolderId, newLabId, newCategory) {
       return parentFolderId == null || parentFolderId == '' || (
         exists(/databases/$(database)/documents/document_folders/$(parentFolderId)) &&
-        (
-          get(/databases/$(database)/documents/document_folders/$(parentFolderId)).data.labId == 'ALL' ||
-          get(/databases/$(database)/documents/document_folders/$(parentFolderId)).data.labId == newLabId
-        ) &&
-        (
-          get(/databases/$(database)/documents/document_folders/$(parentFolderId)).data.get('category', 'ALL') == 'ALL' ||
-          get(/databases/$(database)/documents/document_folders/$(parentFolderId)).data.get('category', 'ALL') == newCategory
-        )
+        checkParentCompatibleById(parentFolderId, newLabId, newCategory)
       );
+    }
+
+    function checkParentCreateAsUser(u, parentFolderId, newLabId, newCategory) {
+      let pData = get(/databases/$(database)/documents/document_folders/$(parentFolderId)).data;
+      let pCat = pData.get('category', 'ALL');
+      return (pData.labId == 'ALL' || pData.labId == newLabId) &&
+        (pCat == 'ALL' || pCat == newCategory) &&
+        canUserReadFolder(pData, u);
     }
 
     function canUserCreateChildInParent(u, parentFolderId, newLabId, newCategory) {
       return parentFolderId == null || parentFolderId == '' || (
-        isParentFolderCompatible(parentFolderId, newLabId, newCategory) &&
-        canUserReadFolder(get(/databases/$(database)/documents/document_folders/$(parentFolderId)).data, u)
+        exists(/databases/$(database)/documents/document_folders/$(parentFolderId)) &&
+        checkParentCreateAsUser(u, parentFolderId, newLabId, newCategory)
       );
+    }
+
+    function canNonPermCreateFolder() {
+      let u = callerUserData();
+      let newData = request.resource.data;
+      let fLab = newData.labId;
+      let fCat = newData.get('category', 'ALL');
+      let pId = newData.get('parentFolderId', '');
+      return u.get('banned', false) != true &&
+        fLab != 'ALL' &&
+        userHasLabScope(u, fLab) &&
+        newData.get('createdBy', '') == request.auth.uid &&
+        newData.get('isSystemDefault', false) != true &&
+        expectedFolderUserKey(newData, request.auth.uid) in newData.accessKeys &&
+        canUserCreateChildInParent(u, pId, fLab, fCat);
+    }
+
+    function canNonPermUpdateFolder(folderId) {
+      let u = callerUserData();
+      let oldData = resource.data;
+      let newData = request.resource.data;
+      let oldLab = oldData.labId;
+      let newLab = newData.labId;
+      let fCat = newData.get('category', 'ALL');
+      let pId = newData.get('parentFolderId', '');
+      return u.get('banned', false) != true &&
+        oldData.get('createdBy', '') == request.auth.uid &&
+        newData.get('createdBy', '') == oldData.get('createdBy', '') &&
+        oldData.get('isSystemDefault', false) != true &&
+        newData.get('isSystemDefault', false) != true &&
+        oldLab != 'ALL' &&
+        newLab != 'ALL' &&
+        userHasLabScope(u, oldLab) &&
+        (newLab == oldLab || userHasLabScope(u, newLab)) &&
+        pId != folderId &&
+        expectedFolderUserKey(newData, request.auth.uid) in newData.accessKeys &&
+        canUserCreateChildInParent(u, pId, newLab, fCat);
+    }
+
+    function canNonPermDeleteFolder() {
+      let u = callerUserData();
+      let oldData = resource.data;
+      return u.get('banned', false) != true &&
+        oldData.get('createdBy', '') == request.auth.uid &&
+        oldData.get('isSystemDefault', false) != true && (
+          (oldData.labId != 'ALL' && userHasLabScope(u, oldData.labId)) ||
+          (oldData.labId == 'ALL' && canAccessAllLabScope(u, oldData))
+        );
     }
 
     match /document_folders/{folderId} {
       allow get: if resource != null && canReadFolderData(resource.data);
       allow list: if isPermanentCreatorEmail() || (userExists() && canListFolderAsCaller());
 
-      allow create: if isValidFolder(request.resource.data) &&
-        isParentFolderCompatible(
-          request.resource.data.get('parentFolderId', ''),
-          request.resource.data.labId,
-          request.resource.data.get('category', 'ALL')
-        ) && (
-          isPermanentCreatorEmail() || (
-            isNotBanned() &&
-            userExists() &&
-            request.resource.data.labId != 'ALL' &&
-            userHasLabScope(callerUserData(), request.resource.data.labId) &&
-            request.resource.data.get('createdBy', '') == request.auth.uid &&
-            request.resource.data.get('isSystemDefault', false) != true &&
-            expectedFolderUserKey(request.resource.data, request.auth.uid) in request.resource.data.accessKeys &&
-            canUserCreateChildInParent(
-              callerUserData(),
-              request.resource.data.get('parentFolderId', ''),
-              request.resource.data.labId,
-              request.resource.data.get('category', 'ALL')
-            )
+      allow create: if isValidFolder(request.resource.data) && (
+        (
+          isPermanentCreatorEmail() &&
+          isParentFolderCompatible(
+            request.resource.data.get('parentFolderId', ''),
+            request.resource.data.labId,
+            request.resource.data.get('category', 'ALL')
           )
-        );
+        ) || (
+          userExists() &&
+          canNonPermCreateFolder()
+        )
+      );
 
-      allow update: if isValidFolder(request.resource.data) &&
-        isParentFolderCompatible(
-          request.resource.data.get('parentFolderId', ''),
-          request.resource.data.labId,
-          request.resource.data.get('category', 'ALL')
-        ) && (
-          isPermanentCreatorEmail() || (
-            isNotBanned() &&
-            userExists() &&
-            resource.data.get('createdBy', '') == request.auth.uid &&
-            request.resource.data.get('createdBy', '') == resource.data.get('createdBy', '') &&
-            resource.data.get('isSystemDefault', false) != true &&
-            request.resource.data.get('isSystemDefault', false) != true &&
-            resource.data.labId != 'ALL' &&
-            userHasLabScope(callerUserData(), resource.data.labId) &&
-            request.resource.data.labId != 'ALL' &&
-            userHasLabScope(callerUserData(), request.resource.data.labId) &&
-            request.resource.data.get('parentFolderId', '') != folderId &&
-            expectedFolderUserKey(request.resource.data, request.auth.uid) in request.resource.data.accessKeys &&
-            canUserCreateChildInParent(
-              callerUserData(),
-              request.resource.data.get('parentFolderId', ''),
-              request.resource.data.labId,
-              request.resource.data.get('category', 'ALL')
-            )
+      allow update: if isValidFolder(request.resource.data) && (
+        (
+          isPermanentCreatorEmail() &&
+          isParentFolderCompatible(
+            request.resource.data.get('parentFolderId', ''),
+            request.resource.data.labId,
+            request.resource.data.get('category', 'ALL')
           )
-        );
+        ) || (
+          userExists() &&
+          canNonPermUpdateFolder(folderId)
+        )
+      );
 
       allow delete: if isPermanentCreatorEmail() || (
-        isNotBanned() &&
         userExists() &&
-        resource.data.get('createdBy', '') == request.auth.uid &&
-        resource.data.get('isSystemDefault', false) != true && (
-          (resource.data.labId != 'ALL' && userHasLabScope(callerUserData(), resource.data.labId)) ||
-          (resource.data.labId == 'ALL' && canAccessAllLabScope(callerUserData(), resource.data))
-        )
+        canNonPermDeleteFolder()
       );
     }
 
     // --- DOCUMENTS ---
+    function checkExistingFolderReadById(folderId, u) {
+      let fData = get(/databases/$(database)/documents/document_folders/$(folderId)).data;
+      return canUserReadFolder(fData, u);
+    }
+
     function canUserAccessFolderId(folderId, u) {
       return folderId == null || folderId == '' || (
         exists(/databases/$(database)/documents/document_folders/$(folderId)) &&
-        canUserReadFolder(get(/databases/$(database)/documents/document_folders/$(folderId)).data, u)
+        checkExistingFolderReadById(folderId, u)
       );
     }
 

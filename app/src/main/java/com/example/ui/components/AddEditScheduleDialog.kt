@@ -43,7 +43,6 @@ import com.example.data.model.SchoolClass
 import com.example.data.model.SchoolPersonnel
 import com.example.data.model.SchoolSubject
 import com.example.data.model.UserProfile
-import com.example.data.model.UserRole
 import com.example.data.repository.SchoolOperationalHours
 import com.example.domain.MultiMajorScopePolicy
 import com.example.ui.theme.TealDark
@@ -70,10 +69,7 @@ fun AddEditScheduleDialog(
     val canAdminMasterKbm = remember(labs, userProfile) {
         userProfile?.isPermanentCreatorWeb == true || labs.any { MultiMajorScopePolicy.canUserApproveInLab(userProfile, it) }
     }
-    val canApplyAllLabs = remember(userProfile) {
-        userProfile?.isPermanentCreatorWeb == true ||
-            (userProfile?.userRole == UserRole.KAPROG && userProfile.assignedMajorId.isNotBlank())
-    }
+    val canApplyAllLabs = remember(userProfile) { userProfile?.isPermanentCreatorWeb == true }
 
     var isRecurringKBM by remember(existingBooking?.id, defaultIsRecurring, canAdminMasterKbm) {
         mutableStateOf(existingBooking?.isKbmSchedule() ?: (defaultIsRecurring && canAdminMasterKbm))

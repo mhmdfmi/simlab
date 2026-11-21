@@ -186,4 +186,79 @@ object LabReminderEvaluator {
             .sortedBy { it.minutesUntilStart }
             .toList()
     }
+
+    fun nextTriggerDelayMillis(
+        user: UserProfile?,
+        labs: List<Lab>,
+        loans: List<EquipmentLoan>,
+        bookings: List<LabBooking>,
+        schoolHours: SchoolOperationalHours,
+        preferences: ReminderPreferences,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Long? {
+        if (!preferences.remindersEnabled || user == null || user.banned) return null
+
+        val candidateDelays = mutableListOf<Long>()
+        val scopedLoans = MultiMajorScopePolicy.filterScopedLoans(loans, user, labs)
+        val scopedBookings = MultiMajorScopePolicy.filterScopedBookings(bookings, user, labs)
+
+        if (preferences.loanReminderEnabled) {
+            val leadWindowMs = TimeUnit.HOURS.toMillis(24)
+            scopedLoans
+                .asSequence()
+                .filter { it.status in ACTIVE_LOAN_STATUSES }
+                .forEach { loan ->
+                    val dueMs = loan.dueDate?.toDate()?.time ?: return@forEach
+                    val soonTriggerMs = dueMs - leadWindowMs
+                    if (soonTriggerMs > nowMillis) {
+                        candidateDelays.add(soonTriggerMs - nowMillis)
+                    }
+                    if (dueMs > nowMillis) {
+                        candidateDelays.add(dueMs - nowMillis)
+                    }
+                }
+        }
+
+        if (preferences.kbmReminderEnabled) {
+            val clampedLead = preferences.kbmLeadMinutes.coerceIn(5, 120)
+            val isoFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            for (dayOffset in 0..6) {
+                val dayCal = Calendar.getInstance().apply {
+                    timeInMillis = nowMillis
+                    add(Calendar.DAY_OF_YEAR, dayOffset)
+                    set(Calendar.HOUR_OF_DAY, 0)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }
+                val dayStartMs = dayCal.timeInMillis
+                val dayIso = isoFormat.format(dayCal.time)
+                val dayName = ScheduleTimeUtils.indonesianDayName(dayCal.get(Calendar.DAY_OF_WEEK))
+                val resolution = ScheduleTimeUtils.resolveEffectiveDaySchedule(
+                    isoDate = dayIso,
+                    dayName = dayName,
+                    labFilter = "ALL",
+                    schoolHours = schoolHours,
+                    allBookings = scopedBookings
+                )
+                resolution.effectiveKbmEntries
+                    .asSequence()
+                    .filter { !it.isCompletelyReplaced && it.effectiveSegments.isNotEmpty() }
+                    .forEach { entry ->
+                        entry.effectiveSegments.forEach { seg ->
+                            val leadTriggerMs = dayStartMs + TimeUnit.MINUTES.toMillis((seg.startMinutes - clampedLead).toLong())
+                            if (leadTriggerMs > nowMillis) {
+                                candidateDelays.add(leadTriggerMs - nowMillis)
+                            }
+                            val startMs = dayStartMs + TimeUnit.MINUTES.toMillis(seg.startMinutes.toLong())
+                            if (startMs > nowMillis && leadTriggerMs <= nowMillis) {
+                                candidateDelays.add(startMs - nowMillis)
+                            }
+                        }
+                    }
+            }
+        }
+
+        return candidateDelays.minOrNull()
+    }
 }

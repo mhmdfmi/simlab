@@ -2,6 +2,8 @@ package com.example.ui.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import com.example.application.ReminderSyncCoordinator
 import com.example.application.SimlabAppUiState
 import com.example.application.SimlabAppViewModel
 import com.example.data.model.UserProfile
@@ -134,19 +136,24 @@ fun SimlabNavRouter(
             auditRepository = repositories.auditRepository,
             userProfile = userProfile
         )
-        SimlabNavDestination.SETTINGS -> SettingsScreen(
-            userProfile = userProfile,
-            authRepository = repositories.authRepository,
-            auditRepository = repositories.auditRepository,
-            onOpenProfile = { onNavigate(SimlabNavDestination.PROFILE) },
-            onOpenSystemSettings = { onNavigate(SimlabNavDestination.SYSTEM_SETTINGS) },
-            onSignOutComplete = onSignOutComplete,
-            reminderPreferences = uiState.reminderPreferences,
-            onToggleReminders = { appViewModel.updateReminderEnabled(it) },
-            onToggleLoanReminder = { appViewModel.updateLoanReminderEnabled(it) },
-            onToggleKbmReminder = { appViewModel.updateKbmReminderEnabled(it) },
-            onChangeKbmLeadMinutes = { appViewModel.updateKbmLeadMinutes(it) }
-        )
+        SimlabNavDestination.SETTINGS -> {
+            val ctx = LocalContext.current
+            SettingsScreen(
+                userProfile = userProfile,
+                authRepository = repositories.authRepository,
+                auditRepository = repositories.auditRepository,
+                onOpenProfile = { onNavigate(SimlabNavDestination.PROFILE) },
+                onOpenSystemSettings = { onNavigate(SimlabNavDestination.SYSTEM_SETTINGS) },
+                onSignOutComplete = onSignOutComplete,
+                reminderPreferences = uiState.reminderPreferences,
+                reminderSummary = uiState.reminderSummary,
+                onToggleReminders = { appViewModel.updateReminderEnabled(it) },
+                onToggleLoanReminder = { appViewModel.updateLoanReminderEnabled(it) },
+                onToggleKbmReminder = { appViewModel.updateKbmReminderEnabled(it) },
+                onChangeKbmLeadMinutes = { appViewModel.updateKbmLeadMinutes(it) },
+                onRunReminderCheckNow = { ReminderSyncCoordinator.runImmediateCheck(ctx) }
+            )
+        }
         SimlabNavDestination.SYSTEM_SETTINGS -> {
             if (userProfile?.canManageSystemSettings == true) {
                 SystemSettingsScreen(

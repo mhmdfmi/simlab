@@ -67,7 +67,6 @@ import com.example.data.model.Lab
 import com.example.data.model.LabDocument
 import com.example.data.model.SchoolMajor
 import com.example.data.model.UserProfile
-import com.example.data.model.UserRole
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.DocumentListState
 import com.example.data.repository.DocumentPolicyRepository
@@ -103,21 +102,16 @@ fun DocumentsScreen(
     val coroutineScope = rememberCoroutineScope()
     val isPermanentCreator = userProfile?.isPermanentCreatorWeb == true
     val isCreatorWeb = userProfile?.canManageDocumentSettings == true
-    val isKaprog = userProfile?.userRole == UserRole.KAPROG
 
     val scopedLabs = remember(labs, userProfile) { MultiMajorScopePolicy.scopedLabsForUser(userProfile, labs) }
     val allowedLabIds = remember(labs, userProfile) { MultiMajorScopePolicy.scopedLabCodesForUser(userProfile, labs) }
     val canCreateContent = userProfile != null && !userProfile.banned && scopedLabs.isNotEmpty()
-    val canChooseAllLabs = isPermanentCreator || (isKaprog && !userProfile?.assignedMajorId.isNullOrBlank())
+    val canChooseAllLabs = isPermanentCreator
 
     var activeLabFilter by remember(selectedLabId) { mutableStateOf(selectedLabId) }
     LaunchedEffect(selectedLabId, scopedLabs, isPermanentCreator) {
         if (!isPermanentCreator && (activeLabFilter == "ALL" || activeLabFilter.isBlank() || scopedLabs.none { it.code == activeLabFilter })) {
-            activeLabFilter = if (isKaprog && !userProfile?.assignedMajorId.isNullOrBlank()) {
-                "ALL"
-            } else {
-                scopedLabs.firstOrNull()?.code ?: "__NO_LAB__"
-            }
+            activeLabFilter = scopedLabs.firstOrNull()?.code ?: "__NO_LAB__"
         }
     }
     var selectedCategoryFilter by remember { mutableStateOf<String?>(null) }
@@ -305,9 +299,14 @@ fun DocumentsScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
             Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (isPermanentCreator || (isKaprog && !userProfile?.assignedMajorId.isNullOrBlank())) {
+                if (isPermanentCreator) {
                     ConditionFilterChip(
-                        label = if (isPermanentCreator) "Semua Lab" else "Semua Lab ${userProfile?.assignedMajorCode.orEmpty()}",
+                        label = "Semua Lab",
+                        count = null, isSelected = activeLabFilter == "ALL" || activeLabFilter.isBlank(), onClick = { activeLabFilter = "ALL" }
+                    )
+                } else if (scopedLabs.size > 1) {
+                    ConditionFilterChip(
+                        label = "Semua Lab Saya",
                         count = null, isSelected = activeLabFilter == "ALL" || activeLabFilter.isBlank(), onClick = { activeLabFilter = "ALL" }
                     )
                 }
@@ -339,18 +338,20 @@ fun DocumentsScreen(
             }
 
             Spacer(modifier = Modifier.height(12.dp))
-            if (docState.errorMessage != null) {
+            val combinedError = folderState.errorMessage ?: docState.errorMessage
+            if (combinedError != null) {
                 Box(
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0x18EF4444))
                         .border(1.dp, Color(0x45EF4444), RoundedCornerShape(14.dp)).padding(14.dp)
+                        .testTag("banner_docs_error")
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Warning, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Gagal Memuat Daftar Dokumen", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFEF4444))
+                            Text("Gagal Memuat Folder / Dokumen", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFEF4444))
                         }
-                        Text(docState.errorMessage ?: "Terjadi kendala saat sinkronisasi dokumen.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(combinedError, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Button(
                             onClick = {
                                 coroutineScope.launch {

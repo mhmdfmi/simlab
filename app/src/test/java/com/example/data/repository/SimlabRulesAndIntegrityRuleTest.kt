@@ -2250,7 +2250,6 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
         val authRepo = AuthRepository(firestore)
         val userRepo = UserRepository(firestore)
         val labRepo = LabRepository(firestore)
-        val academicRepo = SchoolAcademicRepository(firestore)
         val policyRepo = DocumentPolicyRepository(firestore)
         val docRepo = DocumentRepository(firestore)
         val permProfile = withTimeout(DEFAULT_TIMEOUT_MS) { authRepo.syncUserProfile() }!!
@@ -2258,12 +2257,8 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
         val rawSuffix = UUID.randomUUID().toString().take(5)
         val suffix = rawSuffix.lowercase()
         val majorCode = "MJ$rawSuffix".uppercase()
-        val majorId = withTimeout(DEFAULT_TIMEOUT_MS) {
-            academicRepo.addMajor(majorCode, "Jurusan $majorCode", "Jurusan Uji Folder").getOrThrow()
-        }
-        val otherMajorId = withTimeout(DEFAULT_TIMEOUT_MS) {
-            academicRepo.addMajor("OT$rawSuffix".uppercase(), "Jurusan Lain", "Jurusan Lain").getOrThrow()
-        }
+        val majorId = "major_mj_$suffix"
+        val otherMajorId = "major_ot_$suffix"
         val labCode = "L$rawSuffix".uppercase()
         val labObj = Lab(id = labCode, code = labCode, name = "Lab $labCode", majorId = majorId, majorCode = majorCode, capacity = 30, isActive = true)
         withTimeout(DEFAULT_TIMEOUT_MS) {
@@ -2377,6 +2372,80 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
         assertEquals(null, docState.errorMessage)
         assertTrue(docState.documents.any { it.id == docInLabFolder })
         assertFalse(docState.documents.any { it.majorId == otherMajorId })
+    }
+
+    @Test
+    fun kaprogWithoutAssignedLabIds_isBlockedFromUnassignedLabAssetsAndPrivateFolders() = runBlocking {
+        val permUid = signInTestUser(PERM_CREATOR_EMAIL)
+        val authRepo = AuthRepository(firestore)
+        val userRepo = UserRepository(firestore)
+        val labRepo = LabRepository(firestore)
+        val invRepo = InventoryRepository(firestore)
+        val policyRepo = DocumentPolicyRepository(firestore)
+        val permProfile = withTimeout(DEFAULT_TIMEOUT_MS) { authRepo.syncUserProfile() }!!
+
+        val rawSuffix = UUID.randomUUID().toString().take(5)
+        val suffix = rawSuffix.lowercase()
+        val majorCode = "KP$rawSuffix".uppercase()
+        val majorId = "major_kp_$suffix"
+        val labCode = "LK$rawSuffix".uppercase()
+        val labObj = Lab(id = labCode, code = labCode, name = "Lab $labCode", majorId = majorId, majorCode = majorCode, capacity = 24, isActive = true)
+        withTimeout(DEFAULT_TIMEOUT_MS) {
+            labRepo.addLab(labObj).getOrThrow()
+            invRepo.addAsset(
+                Asset(labId = labCode, majorId = majorId, majorCode = majorCode, code = "AST-$labCode-001", name = "Switch", totalStock = 2, availableStock = 2),
+                actorName = permProfile.name
+            ).getOrThrow()
+        }
+
+        val labFolderId = withTimeout(DEFAULT_TIMEOUT_MS) {
+            policyRepo.addFolder(
+                name = "Folder Lab Khusus $suffix",
+                description = "Hanya lab assigned",
+                labId = labCode,
+                allowedRoles = listOf("kaprog", "staf_lab"),
+                allowedUserIds = emptyList(),
+                actorId = permUid,
+                actorName = permProfile.name,
+                actorProfile = permProfile,
+                majorId = majorId,
+                majorCode = majorCode,
+                scopeType = LabBooking.SCOPE_LAB
+            ).getOrThrow()
+        }
+
+        val kaprogEmail = "kaprog_nolab_$suffix@school.sch.id"
+        withTimeout(DEFAULT_TIMEOUT_MS) {
+            userRepo.createUser(
+                email = kaprogEmail,
+                name = "Kaprog Tanpa Lab",
+                role = UserRole.KAPROG.code,
+                assignedLabIds = emptyList(),
+                operatorUserId = permUid,
+                assignedMajorId = majorId,
+                assignedMajorCode = majorCode
+            ).getOrThrow()
+        }
+
+        signInTestUser(kaprogEmail)
+        val kaprogProfile = withTimeout(DEFAULT_TIMEOUT_MS) { authRepo.syncUserProfile() }!!
+        assertTrue(kaprogProfile.assignedLabIds.isEmpty())
+
+        // Unassigned lab asset read MUST fail Firestore rules even for KAPROG
+        val assetReadDenied = runCatching {
+            withTimeout(DEFAULT_TIMEOUT_MS) {
+                firestore.collection("assets").whereEqualTo("labId", labCode).get().await()
+            }
+        }.isFailure
+        assertTrue("Kaprog without assignedLabIds must be denied reading unassigned lab assets", assetReadDenied)
+
+        // Lab-specific folder must NOT appear in kaprog's folder list
+        val folderState = withTimeout(FLOW_TIMEOUT_MS) {
+            policyRepo.observeAccessibleFoldersState(kaprogProfile, emptyList(), listOf(labObj))
+                .first { it.hasLoaded }
+        }
+        assertEquals(null, folderState.errorMessage)
+        assertFalse(folderState.folders.any { it.id == labFolderId })
     }
 
     private companion object {

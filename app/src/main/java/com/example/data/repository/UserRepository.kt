@@ -39,7 +39,8 @@ class UserRepository(private val db: FirebaseFirestore) {
     suspend fun updateUserRole(
         operatorUserId: String,
         targetUser: UserProfile,
-        newRole: String
+        newRole: String,
+        defaultAssignedLabs: List<String> = emptyList()
     ): Result<Unit> {
         return try {
             if (targetUser.isPermanentCreatorWeb) {
@@ -52,13 +53,22 @@ class UserRepository(private val db: FirebaseFirestore) {
             verifyPermanentCreatorOperator(operatorUserId, "mengubah role pengguna")
                 .onFailure { return Result.failure(it) }
 
-            usersCollection.document(targetUser.id).update(
-                mapOf(
-                    "role" to newRole,
-                    "isSystemOwner" to (newRole == "creator_web"),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            val updates = mutableMapOf<String, Any>(
+                "role" to newRole,
+                "isSystemOwner" to (newRole == "creator_web"),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (newRole.equals("kaprog", ignoreCase = true) && targetUser.assignedLabIds.isEmpty()) {
+                val cleanDefaults = defaultAssignedLabs
+                    .map { it.trim().uppercase() }
+                    .filter { it.isNotBlank() && it != "ALL" }
+                    .distinct()
+                if (cleanDefaults.isNotEmpty()) {
+                    updates["assignedLabIds"] = cleanDefaults
+                }
+            }
+
+            usersCollection.document(targetUser.id).update(updates).await()
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("UserRepo", "Gagal memperbarui role pengguna", e)

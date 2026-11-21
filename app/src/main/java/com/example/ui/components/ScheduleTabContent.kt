@@ -12,7 +12,6 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.Lab
 import com.example.data.model.LabBooking
 import com.example.data.model.UserProfile
-import com.example.data.model.UserRole
 import com.example.data.repository.SchoolOperationalHours
 import com.example.domain.MultiMajorScopePolicy
 import com.example.util.CalendarDayMeta
@@ -22,13 +21,7 @@ import com.example.util.ScheduleTimeUtils
 fun canUserActOnScheduleBooking(userProfile: UserProfile?, booking: LabBooking, labs: List<Lab>): Boolean {
     if (userProfile == null || userProfile.banned) return false
     if (userProfile.isPermanentCreatorWeb) return true
-    if (booking.labId.equals("ALL", ignoreCase = true) || booking.applyToAllLabs) {
-        return when (booking.effectiveScopeType()) {
-            LabBooking.SCOPE_MAJOR_ALL -> userProfile.assignedMajorId.isBlank() || booking.majorId == userProfile.assignedMajorId
-            LabBooking.SCOPE_SHARED_GLOBAL -> false
-            else -> userProfile.userRole == UserRole.KAPROG && (userProfile.assignedMajorId.isBlank() || booking.majorId == userProfile.assignedMajorId)
-        }
-    }
+    if (booking.labId.equals("ALL", ignoreCase = true) || booking.applyToAllLabs) return false
     val matchedLab = labs.firstOrNull { it.code.equals(booking.labId, ignoreCase = true) }
     return if (matchedLab != null) userProfile.hasLabScope(matchedLab) else userProfile.hasLabScope(booking.labId)
 }
@@ -36,10 +29,7 @@ fun canUserActOnScheduleBooking(userProfile: UserProfile?, booking: LabBooking, 
 fun canUserAdminScheduleBooking(userProfile: UserProfile?, booking: LabBooking, labs: List<Lab>): Boolean {
     if (userProfile == null || userProfile.banned) return false
     if (userProfile.isPermanentCreatorWeb) return true
-    if (booking.labId.equals("ALL", ignoreCase = true) || booking.applyToAllLabs) {
-        return userProfile.userRole == UserRole.KAPROG &&
-            (userProfile.assignedMajorId.isBlank() || booking.majorId == userProfile.assignedMajorId)
-    }
+    if (booking.labId.equals("ALL", ignoreCase = true) || booking.applyToAllLabs) return false
     val matchedLab = labs.firstOrNull { it.code.equals(booking.labId, ignoreCase = true) }
     return if (matchedLab != null) {
         MultiMajorScopePolicy.canUserApproveInLab(userProfile, matchedLab)

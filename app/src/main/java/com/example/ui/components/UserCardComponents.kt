@@ -73,7 +73,7 @@ fun UserCardItem(
     val isSelf = currentUser?.id == user.id
     val isPermanentCreator = user.isPermanentCreatorWeb
     val currentIsPermanentCreator = currentUser?.isPermanentCreatorWeb == true
-    val canEditLabs = !isPermanentCreator && !isSelf && (!user.isCreatorWeb || currentIsPermanentCreator)
+    val canEditLabs = !isPermanentCreator && !isSelf && currentIsPermanentCreator
 
     Column(
         modifier = Modifier
@@ -231,7 +231,7 @@ fun UserCardItem(
                         fontSize = 10.5.sp
                     )
                     val labsText = if (user.assignedLabIds.isEmpty()) {
-                        if (user.hasGlobalLabAccess) "Semua Lab (Global)" else "Belum ada Lab"
+                        if (user.hasGlobalLabAccess) "Semua Lab (Global)" else "Belum ada penugasan Lab"
                     } else {
                         user.assignedLabIds.joinToString(", ") { code ->
                             labs.firstOrNull { it.code == code }?.name ?: code

@@ -44,10 +44,13 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,16 +70,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.BuildConfig
 import com.example.data.model.UserProfile
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.AuthRepository
 import com.example.data.repository.ReminderPreferences
+import com.example.domain.ReminderSummary
 import com.example.ui.components.BadgeVariant
 import com.example.ui.components.LogoutConfirmDialog
 import com.example.ui.components.SimlabStatusBadge
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.TealLight
+import com.example.worker.LabReminderNotificationDispatcher
 import kotlinx.coroutines.launch
 
 @Composable
@@ -88,19 +96,36 @@ fun SettingsScreen(
     onOpenSystemSettings: () -> Unit,
     onSignOutComplete: () -> Unit,
     reminderPreferences: ReminderPreferences = ReminderPreferences(),
+    reminderSummary: ReminderSummary = ReminderSummary(),
     onToggleReminders: (Boolean) -> Unit = {},
     onToggleLoanReminder: (Boolean) -> Unit = {},
     onToggleKbmReminder: (Boolean) -> Unit = {},
-    onChangeKbmLeadMinutes: (Int) -> Unit = {}
+    onChangeKbmLeadMinutes: (Int) -> Unit = {},
+    onRunReminderCheckNow: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
+    var hasNotificationPermission by remember(context) {
+        mutableStateOf(LabReminderNotificationDispatcher.canPostNotifications(context))
+    }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasNotificationPermission = LabReminderNotificationDispatcher.canPostNotifications(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
+        hasNotificationPermission = granted && LabReminderNotificationDispatcher.canPostNotifications(context)
         if (granted) {
             onToggleReminders(true)
             Toast.makeText(context, "Izin notifikasi diaktifkan", Toast.LENGTH_SHORT).show()
@@ -160,12 +185,29 @@ fun SettingsScreen(
 
         ReminderSettingsCard(
             preferences = reminderPreferences,
+            hasNotificationPermission = hasNotificationPermission,
+            onRequestNotificationPermission = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    hasNotificationPermission = LabReminderNotificationDispatcher.canPostNotifications(context)
+                }
+            },
+            onTestReminderNow = {
+                onRunReminderCheckNow()
+                val statusMsg = LabReminderNotificationDispatcher.dispatchManualDiagnosticNotification(
+                    context = context,
+                    summary = reminderSummary
+                )
+                Toast.makeText(context, statusMsg, Toast.LENGTH_LONG).show()
+            },
             onToggleMaster = { enabled ->
                 if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
                     if (!granted) {
                         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     } else {
+                        hasNotificationPermission = LabReminderNotificationDispatcher.canPostNotifications(context)
                         onToggleReminders(true)
                     }
                 } else {
@@ -247,6 +289,9 @@ fun SettingsScreen(
 @Composable
 private fun ReminderSettingsCard(
     preferences: ReminderPreferences,
+    hasNotificationPermission: Boolean,
+    onRequestNotificationPermission: () -> Unit,
+    onTestReminderNow: () -> Unit,
     onToggleMaster: (Boolean) -> Unit,
     onToggleLoan: (Boolean) -> Unit,
     onToggleKbm: (Boolean) -> Unit,
@@ -273,6 +318,25 @@ private fun ReminderSettingsCard(
                     colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = TealDark),
                     modifier = Modifier.testTag("switch_reminders_master")
                 )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SimlabStatusBadge(
+                    text = if (hasNotificationPermission) "Izin Notifikasi: Aktif" else "Izin Notifikasi: Tidak Aktif",
+                    variant = if (hasNotificationPermission) BadgeVariant.SUCCESS else BadgeVariant.WARNING
+                )
+                if (!hasNotificationPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    TextButton(
+                        onClick = onRequestNotificationPermission,
+                        modifier = Modifier.testTag("btn_request_notification_perm")
+                    ) {
+                        Text("Aktifkan Izin", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TealDark)
+                    }
+                }
             }
 
             if (preferences.remindersEnabled) {
@@ -306,6 +370,15 @@ private fun ReminderSettingsCard(
                             )
                         }
                     }
+                }
+                OutlinedButton(
+                    onClick = onTestReminderNow,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("btn_test_reminder_now")
+                ) {
+                    Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Uji & Cek Pengingat Sekarang", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TealDark)
                 }
             }
         }

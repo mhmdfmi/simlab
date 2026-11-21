@@ -4,8 +4,10 @@ import android.util.Log
 import com.example.data.model.DocumentFolder
 import com.example.data.model.Lab
 import com.example.data.model.LabBooking
+import com.example.data.model.LabDocument
 import com.example.data.model.SchoolMajor
 import com.example.data.model.UserProfile
+import com.example.data.model.UserRole
 import com.example.domain.MultiMajorScopePolicy
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
@@ -26,7 +28,8 @@ class MultiMajorMigrationService(private val db: FirebaseFirestore) {
     suspend fun migrateIfNeeded() {
         try {
             val stateSnap = runCatching { appStateDoc.get(Source.SERVER).await() }.getOrNull() ?: return
-            if (stateSnap.getBoolean("isMultiMajorMigrated") == true) return
+            val currentVersion = stateSnap.getLong("multiMajorMigrationVersion") ?: 0L
+            if (currentVersion >= CURRENT_MIGRATION_VERSION) return
 
             val majors = db.collection("school_majors").get(Source.SERVER).await().toObjects(SchoolMajor::class.java)
             val majorById = majors.associateBy { it.id }
@@ -35,22 +38,23 @@ class MultiMajorMigrationService(private val db: FirebaseFirestore) {
             val labMap = labs.associateBy { it.code.trim().uppercase() }
 
             backfillCollectionByLab("assets", labMap)
-            backfillBookingsOrDocs("lab_bookings", labMap)
+            backfillBookingsOrDocs("lab_bookings", labMap, includeLabScopeKey = false)
             backfillCollectionByLab("equipment_loans", labMap)
             backfillCollectionByLab("damage_reports", labMap)
             backfillFolders(labMap)
-            backfillBookingsOrDocs("documents", labMap)
-            backfillUsers(labMap, majorById)
+            backfillBookingsOrDocs("documents", labMap, includeLabScopeKey = true)
+            backfillUsers(labs, labMap, majorById)
 
             appStateDoc.set(
                 mapOf(
                     "isMultiMajorMigrated" to true,
+                    "multiMajorMigrationVersion" to CURRENT_MIGRATION_VERSION,
                     "multiMajorMigratedAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 ),
                 SetOptions.merge()
             ).await()
-            Log.d("MultiMajorMigration", "Migrasi multi-jurusan selesai tanpa duplikasi.")
+            Log.d("MultiMajorMigration", "Migrasi multi-jurusan v$CURRENT_MIGRATION_VERSION selesai tanpa duplikasi.")
         } catch (e: Exception) {
             Log.w("MultiMajorMigration", "Migrasi multi-jurusan ditunda: ${e.message}")
         }
@@ -102,28 +106,57 @@ class MultiMajorMigrationService(private val db: FirebaseFirestore) {
         commitBatchedUpdates(updates)
     }
 
-    private suspend fun backfillBookingsOrDocs(collectionName: String, labMap: Map<String, Lab>) {
+    private suspend fun backfillBookingsOrDocs(
+        collectionName: String,
+        labMap: Map<String, Lab>,
+        includeLabScopeKey: Boolean
+    ) {
         val snap = db.collection(collectionName).get().await()
         val updates = mutableListOf<Pair<DocumentReference, Map<String, Any>>>()
         for (doc in snap.documents) {
-            val majorId = doc.getString("majorId").orEmpty()
-            val scopeType = doc.getString("scopeType").orEmpty()
-            if (majorId.isBlank() || scopeType.isBlank()) {
-                val labCode = doc.getString("labId").orEmpty().trim().uppercase()
+            val existingMajorId = doc.getString("majorId").orEmpty()
+            val existingMajorCode = doc.getString("majorCode").orEmpty()
+            val existingScope = doc.getString("scopeType").orEmpty()
+            val existingScopeKey = doc.getString("labScopeKey").orEmpty()
+            val labCode = doc.getString("labId").orEmpty().trim().uppercase()
+
+            val resolvedMajorId: String
+            val resolvedMajorCode: String
+            val resolvedScope: String
+            if (existingMajorId.isBlank() || existingScope.isBlank()) {
                 if (labCode == "ALL" || labCode.isBlank()) {
-                    updates += doc.reference to mapOf(
-                        "majorId" to Lab.SHARED_MAJOR_ID,
-                        "majorCode" to Lab.SHARED_MAJOR_CODE,
-                        "scopeType" to LabBooking.SCOPE_SHARED_GLOBAL
-                    )
+                    resolvedMajorId = Lab.SHARED_MAJOR_ID
+                    resolvedMajorCode = Lab.SHARED_MAJOR_CODE
+                    resolvedScope = LabBooking.SCOPE_SHARED_GLOBAL
                 } else {
                     val lab = labMap[labCode]
-                    updates += doc.reference to mapOf(
-                        "majorId" to (lab?.effectiveMajorId() ?: Lab.SHARED_MAJOR_ID),
-                        "majorCode" to (lab?.effectiveMajorCode() ?: Lab.SHARED_MAJOR_CODE),
-                        "scopeType" to LabBooking.SCOPE_LAB
-                    )
+                    resolvedMajorId = lab?.effectiveMajorId() ?: Lab.SHARED_MAJOR_ID
+                    resolvedMajorCode = lab?.effectiveMajorCode() ?: Lab.SHARED_MAJOR_CODE
+                    resolvedScope = LabBooking.SCOPE_LAB
                 }
+            } else {
+                resolvedMajorId = existingMajorId
+                resolvedMajorCode = existingMajorCode.ifBlank { Lab.SHARED_MAJOR_CODE }
+                resolvedScope = existingScope
+            }
+
+            val expectedScopeKey = if (includeLabScopeKey) {
+                LabDocument.computeLabScopeKey(labCode.ifBlank { "ALL" }, resolvedMajorId, resolvedScope)
+            } else {
+                ""
+            }
+            val needsScopeUpdate = existingMajorId.isBlank() || existingScope.isBlank()
+            val needsKeyUpdate = includeLabScopeKey && existingScopeKey != expectedScopeKey
+            if (needsScopeUpdate || needsKeyUpdate) {
+                val payload = mutableMapOf<String, Any>(
+                    "majorId" to resolvedMajorId,
+                    "majorCode" to resolvedMajorCode,
+                    "scopeType" to resolvedScope
+                )
+                if (includeLabScopeKey) {
+                    payload["labScopeKey"] = expectedScopeKey
+                }
+                updates += doc.reference to payload
             }
         }
         commitBatchedUpdates(updates)
@@ -135,7 +168,15 @@ class MultiMajorMigrationService(private val db: FirebaseFirestore) {
         for (doc in snap.documents) {
             val folder = doc.toObject(DocumentFolder::class.java)?.copy(id = doc.id) ?: continue
             val cleanLab = folder.labId.trim().uppercase().ifBlank { "ALL" }
-            val resolvedScope = if (cleanLab == "ALL") LabBooking.SCOPE_SHARED_GLOBAL else LabBooking.SCOPE_LAB
+            val resolvedScope = if (cleanLab == "ALL") {
+                if (folder.scopeType == LabBooking.SCOPE_MAJOR_ALL && folder.majorId.isNotBlank() && folder.majorId != Lab.SHARED_MAJOR_ID) {
+                    LabBooking.SCOPE_MAJOR_ALL
+                } else {
+                    LabBooking.SCOPE_SHARED_GLOBAL
+                }
+            } else {
+                LabBooking.SCOPE_LAB
+            }
             val lab = labMap[cleanLab]
             val resolvedMajorId = folder.majorId.ifBlank { lab?.effectiveMajorId() ?: Lab.SHARED_MAJOR_ID }
             val resolvedMajorCode = folder.majorCode.ifBlank { lab?.effectiveMajorCode() ?: Lab.SHARED_MAJOR_CODE }
@@ -147,7 +188,8 @@ class MultiMajorMigrationService(private val db: FirebaseFirestore) {
                 majorId = resolvedMajorId,
                 scopeType = resolvedScope
             )
-            if (folder.majorId.isBlank() || folder.scopeType.isBlank() || !folder.accessKeys.containsAll(expectedKeys)) {
+            val keysDiffer = folder.accessKeys.toSet() != expectedKeys.toSet()
+            if (folder.majorId.isBlank() || folder.scopeType.isBlank() || keysDiffer) {
                 updates += doc.reference to mapOf(
                     "majorId" to resolvedMajorId,
                     "majorCode" to resolvedMajorCode,
@@ -159,7 +201,11 @@ class MultiMajorMigrationService(private val db: FirebaseFirestore) {
         commitBatchedUpdates(updates)
     }
 
-    private suspend fun backfillUsers(labMap: Map<String, Lab>, majorById: Map<String, SchoolMajor>) {
+    private suspend fun backfillUsers(
+        labs: List<Lab>,
+        labMap: Map<String, Lab>,
+        majorById: Map<String, SchoolMajor>
+    ) {
         val snap = db.collection("users").get().await()
         val updates = mutableListOf<Pair<DocumentReference, Map<String, Any>>>()
         for (doc in snap.documents) {
@@ -168,17 +214,44 @@ class MultiMajorMigrationService(private val db: FirebaseFirestore) {
                 if (user.assignedMajorId != "ALL") {
                     updates += doc.reference to mapOf("assignedMajorId" to "ALL", "assignedMajorCode" to "ALL")
                 }
-            } else if (user.assignedMajorId.isBlank()) {
+                continue
+            }
+
+            val payload = mutableMapOf<String, Any>()
+            var effectiveMajorId = user.assignedMajorId
+            if (effectiveMajorId.isBlank()) {
                 val firstDedicatedLab = user.assignedLabIds
                     .mapNotNull { labMap[it.trim().uppercase()] }
                     .firstOrNull { !it.isSharedRoom && it.majorId.isNotBlank() && it.majorId != Lab.SHARED_MAJOR_ID }
                 if (firstDedicatedLab != null) {
                     val mCode = majorById[firstDedicatedLab.majorId]?.code ?: firstDedicatedLab.majorCode
-                    updates += doc.reference to mapOf(
-                        "assignedMajorId" to firstDedicatedLab.majorId,
-                        "assignedMajorCode" to mCode
-                    )
+                    effectiveMajorId = firstDedicatedLab.majorId
+                    payload["assignedMajorId"] = firstDedicatedLab.majorId
+                    payload["assignedMajorCode"] = mCode
                 }
+            }
+
+            val normalizedLabs = user.assignedLabIds
+                .map { it.trim().uppercase() }
+                .filter { it.isNotBlank() && it != "ALL" }
+                .distinct()
+            if (normalizedLabs != user.assignedLabIds) {
+                payload["assignedLabIds"] = normalizedLabs
+            }
+
+            if (user.userRole == UserRole.KAPROG && normalizedLabs.isEmpty() && effectiveMajorId.isNotBlank()) {
+                val defaultKaprogLabs = MultiMajorScopePolicy.defaultLabCodesForRole(
+                    role = UserRole.KAPROG.code,
+                    majorId = effectiveMajorId,
+                    allLabs = labs
+                )
+                if (defaultKaprogLabs.isNotEmpty()) {
+                    payload["assignedLabIds"] = defaultKaprogLabs
+                }
+            }
+
+            if (payload.isNotEmpty()) {
+                updates += doc.reference to payload
             }
         }
         commitBatchedUpdates(updates)
@@ -191,5 +264,9 @@ class MultiMajorMigrationService(private val db: FirebaseFirestore) {
             chunk.forEach { (ref, map) -> batch.set(ref, map, SetOptions.merge()) }
             batch.commit().await()
         }
+    }
+
+    companion object {
+        const val CURRENT_MIGRATION_VERSION = 2L
     }
 }

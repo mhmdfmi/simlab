@@ -37,7 +37,6 @@ import com.example.data.model.SchoolClass
 import com.example.data.model.SchoolMajor
 import com.example.data.model.SchoolPersonnel
 import com.example.data.model.UserProfile
-import com.example.data.model.UserRole
 import com.example.data.repository.SchoolOperationalHours
 import com.example.domain.MultiMajorScopePolicy
 import com.example.ui.theme.TealDark
@@ -66,8 +65,7 @@ fun EditBookingDialog(
         }
     }
     val initialRange = remember(booking) { ScheduleTimeUtils.parseTimeRange(booking.lessonHour) }
-    val canApplyAllLabs = (userProfile?.isPermanentCreatorWeb == true || userProfile?.userRole == UserRole.KAPROG) &&
-        !booking.isKbmSchedule()
+    val canApplyAllLabs = userProfile?.isPermanentCreatorWeb == true && !booking.isKbmSchedule()
 
     val scopedClasses = remember(schoolClasses, userProfile) {
         MultiMajorScopePolicy.filterScopedClassesForUser(schoolClasses, userProfile)

@@ -78,6 +78,7 @@ import com.example.ui.components.LogoutConfirmDialog
 import com.example.ui.components.SchoolLogoImage
 import com.example.ui.components.SimlabStatusBadge
 import com.example.ui.theme.TealDark
+import com.example.worker.LabReminderNotificationDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
@@ -118,6 +119,9 @@ fun SimlabAppShell(
     var selectedLabId by remember { mutableStateOf("ALL") }
     var showBannedLogoutConfirm by remember { mutableStateOf(false) }
     var requestedNotificationPerm by remember { mutableStateOf(false) }
+    var notificationsPermitted by remember(context) {
+        mutableStateOf(LabReminderNotificationDispatcher.canPostNotifications(context))
+    }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val coroutineScope = rememberCoroutineScope()
@@ -128,24 +132,59 @@ fun SimlabAppShell(
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { /* Permission result handled silently; WorkManager checks permission before posting */ }
+    ) { granted ->
+        notificationsPermitted = granted && LabReminderNotificationDispatcher.canPostNotifications(context)
+        if (granted && uiState.reminderPreferences.remindersEnabled) {
+            val sent = LabReminderNotificationDispatcher.dispatchSummaryNotifications(
+                context = context,
+                summary = uiState.reminderSummary,
+                sentKeys = uiState.reminderPreferences.sentReminderKeys
+            )
+            if (sent.isNotEmpty()) appViewModel.markRemindersSent(sent)
+            ReminderSyncCoordinator.schedulePeriodicAndCheckNow(context, true)
+        }
+    }
 
-    LaunchedEffect(uiState.reminderPreferences.remindersEnabled, uiState.reminderSummary.hasAnyAlert) {
-        ReminderSyncCoordinator.schedulePeriodicAndCheckNow(context, uiState.reminderPreferences.remindersEnabled)
+    LaunchedEffect(uiState.reminderPreferences.remindersEnabled) {
+        val enabled = uiState.reminderPreferences.remindersEnabled
+        ReminderSyncCoordinator.schedulePeriodicAndCheckNow(context, enabled)
+        notificationsPermitted = LabReminderNotificationDispatcher.canPostNotifications(context)
         if (
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             !requestedNotificationPerm &&
+            enabled &&
+            !LabReminderNotificationDispatcher.hasNotificationPermissionGrant(context)
+        ) {
+            requestedNotificationPerm = true
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    LaunchedEffect(uiState.reminderPreferences.remindersEnabled, uiState.nextReminderTriggerDelayMs) {
+        ReminderSyncCoordinator.scheduleWindowWakeup(
+            context = context,
+            enabled = uiState.reminderPreferences.remindersEnabled,
+            delayMillis = uiState.nextReminderTriggerDelayMs
+        )
+    }
+
+    LaunchedEffect(
+        notificationsPermitted,
+        uiState.reminderPreferences.remindersEnabled,
+        uiState.reminderSummary,
+        uiState.reminderPreferences.sentReminderKeys
+    ) {
+        if (
+            notificationsPermitted &&
             uiState.reminderPreferences.remindersEnabled &&
             uiState.reminderSummary.hasAnyAlert
         ) {
-            val granted = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) {
-                requestedNotificationPerm = true
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
+            val sent = LabReminderNotificationDispatcher.dispatchSummaryNotifications(
+                context = context,
+                summary = uiState.reminderSummary,
+                sentKeys = uiState.reminderPreferences.sentReminderKeys
+            )
+            if (sent.isNotEmpty()) appViewModel.markRemindersSent(sent)
         }
     }
 

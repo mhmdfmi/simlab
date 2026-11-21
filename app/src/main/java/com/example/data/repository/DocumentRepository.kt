@@ -92,28 +92,21 @@ class DocumentRepository(private val db: FirebaseFirestore) {
             val queryFlows = mutableListOf<Flow<Pair<List<LabDocument>, String?>>>()
             for (folderId in targetFolders) {
                 for (labCode in targetLabs) {
-                    if (labCode == "ALL" && cleanMajor.isNotBlank()) {
+                    if (labCode == "ALL") {
                         queryFlows += observeQuerySafe(
                             docsCollection
                                 .whereEqualTo("folderId", folderId)
-                                .whereEqualTo("labId", "ALL")
-                                .whereEqualTo("scopeType", LabBooking.SCOPE_SHARED_GLOBAL),
-                            "folder=$folderId lab=ALL global"
+                                .whereEqualTo("labScopeKey", "ALL__SHARED_GLOBAL"),
+                            "folder=$folderId scope=ALL__SHARED_GLOBAL"
                         )
-                        queryFlows += observeQuerySafe(
-                            docsCollection
-                                .whereEqualTo("folderId", folderId)
-                                .whereEqualTo("labId", "ALL")
-                                .whereEqualTo("majorId", cleanMajor),
-                            "folder=$folderId lab=ALL major=$cleanMajor"
-                        )
-                        queryFlows += observeQuerySafe(
-                            docsCollection
-                                .whereEqualTo("folderId", folderId)
-                                .whereEqualTo("labId", "ALL")
-                                .whereEqualTo("majorId", Lab.SHARED_MAJOR_ID),
-                            "folder=$folderId lab=ALL shared"
-                        )
+                        if (cleanMajor.isNotBlank()) {
+                            queryFlows += observeQuerySafe(
+                                docsCollection
+                                    .whereEqualTo("folderId", folderId)
+                                    .whereEqualTo("labScopeKey", "ALL__$cleanMajor"),
+                                "folder=$folderId scope=ALL__$cleanMajor"
+                            )
+                        }
                     } else {
                         queryFlows += observeQuerySafe(
                             docsCollection
@@ -291,6 +284,7 @@ class DocumentRepository(private val db: FirebaseFirestore) {
                 "majorId" to resolvedMajorId,
                 "majorCode" to resolvedMajorCode,
                 "scopeType" to resolvedScope,
+                "labScopeKey" to LabDocument.computeLabScopeKey(doc.labId, resolvedMajorId, resolvedScope),
                 "folderId" to doc.folderId.trim(),
                 "folderName" to resolvedFolderName,
                 "title" to doc.title.trim(),

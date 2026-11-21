@@ -51,6 +51,7 @@ data class SimlabAppUiState(
     val operationalHours: SchoolOperationalHours = SchoolOperationalHours(),
     val reminderPreferences: ReminderPreferences = ReminderPreferences(),
     val reminderSummary: ReminderSummary = ReminderSummary(),
+    val nextReminderTriggerDelayMs: Long? = null,
     val analyticsSummary: AnalyticsSummary = AnalyticsSummary(),
     val analyticsPeriod: AnalyticsPeriod = AnalyticsPeriod.MONTH_30D,
     val analyticsMajorFilterId: String = "ALL"
@@ -151,6 +152,14 @@ class SimlabAppViewModel(
             schoolHours = appState.operationalHours,
             preferences = remPrefs
         )
+        val nextReminderDelayMs = LabReminderEvaluator.nextTriggerDelayMillis(
+            user = profile,
+            labs = labs,
+            loans = bundle.loans,
+            bookings = bundle.bookings,
+            schoolHours = appState.operationalHours,
+            preferences = remPrefs
+        )
         val analyticsSummary = AnalyticsCalculator.calculate(
             user = profile,
             labs = labs,
@@ -174,6 +183,7 @@ class SimlabAppViewModel(
             operationalHours = appState.operationalHours,
             reminderPreferences = remPrefs,
             reminderSummary = reminderSummary,
+            nextReminderTriggerDelayMs = nextReminderDelayMs,
             analyticsSummary = analyticsSummary,
             analyticsPeriod = period,
             analyticsMajorFilterId = majorFilter
@@ -202,6 +212,11 @@ class SimlabAppViewModel(
 
     fun updateKbmLeadMinutes(minutes: Int) {
         viewModelScope.launch { reminderPreferencesRepository.setKbmLeadMinutes(minutes) }
+    }
+
+    fun markRemindersSent(keys: Collection<String>) {
+        if (keys.isEmpty()) return
+        viewModelScope.launch { reminderPreferencesRepository.markRemindersSent(keys) }
     }
 }
 

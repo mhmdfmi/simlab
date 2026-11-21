@@ -418,7 +418,17 @@ fun UserManagementScreen(
             onConfirm = {
                 pendingRoleChange = null
                 coroutineScope.launch {
-                    val res = userRepository.updateUserRole(currentUserProfile?.id ?: "", targetUser, newRole)
+                    val defaultLabs = com.example.domain.MultiMajorScopePolicy.defaultLabCodesForRole(
+                        role = newRole,
+                        majorId = targetUser.assignedMajorId,
+                        allLabs = labs
+                    )
+                    val res = userRepository.updateUserRole(
+                        operatorUserId = currentUserProfile?.id ?: "",
+                        targetUser = targetUser,
+                        newRole = newRole,
+                        defaultAssignedLabs = defaultLabs
+                    )
                     if (res.isSuccess) {
                         auditRepository.logActivity(
                             actorId = currentUserProfile?.id ?: "",

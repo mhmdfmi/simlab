@@ -17,6 +17,8 @@ local.properties
 debug.keystore
 *.jks
 *.keystore
+!keystore/
+!keystore/my-upload-keystore.jks
 *.key
 *-debug.log
 .aistudio/

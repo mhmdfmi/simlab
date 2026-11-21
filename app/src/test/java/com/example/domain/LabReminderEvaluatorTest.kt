@@ -161,4 +161,61 @@ class LabReminderEvaluatorTest {
         )
         assertFalse(disabledAll.hasAnyAlert)
     }
+
+    @Test
+    fun nextTriggerDelayMillis_computesNearestLoanLeadDueAndUpcomingKbmWindow() {
+        val futureLoan = EquipmentLoan(
+            id = "loan-future",
+            labId = "TKJ1",
+            borrowerName = "Budi",
+            dueDate = Timestamp(Date(nowMillis + TimeUnit.HOURS.toMillis(25))),
+            status = LoanStatus.BORROWED.code,
+            items = listOf(LoanItem(assetId = "a1", assetName = "Router", quantity = 1))
+        )
+        // 25h dueDate -> 24h lead trigger hits in exactly 1h
+        val loanDelay = LabReminderEvaluator.nextTriggerDelayMillis(
+            user = kaprogTkj,
+            labs = allLabs,
+            loans = listOf(futureLoan),
+            bookings = emptyList(),
+            schoolHours = defaultHours,
+            preferences = ReminderPreferences(remindersEnabled = true, loanReminderEnabled = true, kbmReminderEnabled = false),
+            nowMillis = nowMillis
+        )
+        assertEquals(TimeUnit.HOURS.toMillis(1), loanDelay)
+
+        // KBM starts at 08:30 on Wednesday (today is 07:15) with lead 30 min -> lead trigger at 08:00 (45 min)
+        val kbmFuture = LabBooking(
+            id = "kbm-future",
+            labId = "TKJ1",
+            bookingType = "KBM_TETAP",
+            dayOfWeek = "Rabu",
+            lessonHour = "08:30 - 10:00",
+            subjectName = "ASJ",
+            isRecurringKBM = true,
+            status = BookingStatus.APPROVED.code
+        )
+        val kbmDelay = LabReminderEvaluator.nextTriggerDelayMillis(
+            user = kaprogTkj,
+            labs = allLabs,
+            loans = emptyList(),
+            bookings = listOf(kbmFuture),
+            schoolHours = defaultHours,
+            preferences = ReminderPreferences(remindersEnabled = true, loanReminderEnabled = false, kbmReminderEnabled = true, kbmLeadMinutes = 30),
+            nowMillis = nowMillis
+        )
+        assertEquals(TimeUnit.MINUTES.toMillis(45), kbmDelay)
+
+        // Disabled returns null
+        val disabledDelay = LabReminderEvaluator.nextTriggerDelayMillis(
+            user = kaprogTkj,
+            labs = allLabs,
+            loans = listOf(futureLoan),
+            bookings = listOf(kbmFuture),
+            schoolHours = defaultHours,
+            preferences = ReminderPreferences(remindersEnabled = false),
+            nowMillis = nowMillis
+        )
+        assertEquals(null, disabledDelay)
+    }
 }

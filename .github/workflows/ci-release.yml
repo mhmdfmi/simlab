@@ -1,22 +1,25 @@
-name: Android Release Build & GitHub Release
+name: Android CI & Signed Release (SIMLAB)
 
 on:
   push:
+    branches:
+      - main
+      - master
     tags:
-      - 'v*'
+      - "v*"
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Tag rilis GitHub (kosongkan untuk memakai v<versionName>, mis. v3.1)'
+        description: "Tag rilis GitHub (kosongkan untuk memakai v<versionName>, mis. v3.2)"
         required: false
-        default: ''
+        default: ""
       prerelease:
-        description: 'Tandai sebagai Pre-release'
+        description: "Tandai sebagai Pre-release"
         type: boolean
         required: false
         default: false
       skip_firebase_sha1_check:
-        description: 'Lewati validasi kecocokan SHA-1 keystore terhadap google-services.json (tidak disarankan)'
+        description: "Lewati validasi kecocokan SHA-1 keystore terhadap google-services.json (tidak disarankan)"
         type: boolean
         required: false
         default: false
@@ -24,53 +27,72 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build-and-release:
-    name: Build Signed Release APK & Publish
+    name: Test, Build Signed Release APK/AAB & Publish
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
-          java-version: '17'
+          distribution: temurin
+          java-version: "21"
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
       - name: Decode google-services.json from GitHub Secret
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
           python3 - <<'PY'
           import base64, json, os, sys
 
-          raw = os.environ.get("GOOGLE_SERVICES_JSON", "").strip()
-          if not raw:
-              print("::error::Secret GOOGLE_SERVICES_JSON belum diatur di GitHub Repository Secrets.")
+          if os.path.exists("app/google-services.json"):
+              print("app/google-services.json sudah tersedia di workspace.")
+              sys.exit(0)
+
+          raw = (os.environ.get("GOOGLE_SERVICES_JSON") or "").strip()
+          b64 = (os.environ.get("GOOGLE_SERVICES_JSON_BASE64") or "").strip()
+
+          if not raw and not b64:
+              print("::error::Secret GOOGLE_SERVICES_JSON atau GOOGLE_SERVICES_JSON_BASE64 belum diisi di GitHub Repository Secrets.")
               sys.exit(1)
 
-          if raw.startswith("{"):
-              decoded = raw
+          source = b64 if b64 else raw
+          if source.lstrip().startswith("{"):
+              decoded = source
           else:
               try:
-                  decoded = base64.b64decode(raw, validate=False).decode("utf-8")
+                  cleaned = "".join(source.split())
+                  decoded = base64.b64decode(cleaned, validate=False).decode("utf-8")
               except Exception as exc:
-                  print(f"::error::Gagal mendekode GOOGLE_SERVICES_JSON (bukan JSON mentah maupun Base64 valid): {exc}")
+                  print(f"::error::Gagal mendekode google-services.json (bukan JSON mentah maupun Base64 valid): {exc}")
                   sys.exit(1)
 
           try:
               parsed = json.loads(decoded)
           except Exception as exc:
-              print(f"::error::Isi GOOGLE_SERVICES_JSON bukan JSON yang valid: {exc}")
+              print(f"::error::Isi google-services.json bukan JSON yang valid: {exc}")
               sys.exit(1)
 
-          clients = parsed.get("client", [])
-          if not clients:
+          if not parsed.get("client"):
               print("::error::google-services.json tidak memiliki array client.")
               sys.exit(1)
 
@@ -78,50 +100,78 @@ jobs:
               json.dump(parsed, f, indent=2)
               f.write("\n")
 
-          print("google-services.json berhasil ditulis ke app/google-services.json")
+          print("google-services.json berhasil disiapkan ke app/google-services.json")
           PY
 
       - name: Prepare Release Keystore & Verify Registered Firebase SHA-1
+        id: creds
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
           SKIP_SHA1_CHECK: ${{ inputs.skip_firebase_sha1_check || 'false' }}
         run: |
-          if [ -z "$RELEASE_KEYSTORE_BASE64" ]; then
-            echo "::error::Secret RELEASE_KEYSTORE_BASE64 belum diatur di GitHub Repository Secrets."
-            exit 1
-          fi
-          if [ -z "$STORE_PASSWORD" ]; then
-            echo "::error::Secret STORE_PASSWORD belum diatur di GitHub Repository Secrets."
-            exit 1
-          fi
-          EFFECTIVE_KEY_PASSWORD="${KEY_PASSWORD:-$STORE_PASSWORD}"
+          KEYSTORE_TMP="$RUNNER_TEMP/simlab-release-upload.jks"
+          rm -f "$KEYSTORE_TMP"
 
-          KEYSTORE_TMP="$RUNNER_TEMP/release-upload.jks"
-          printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$KEYSTORE_TMP"
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ]; then
+            if [ -z "$STORE_PASSWORD" ]; then
+              echo "::error::RELEASE_KEYSTORE_BASE64 terisi, tetapi STORE_PASSWORD belum diisi."
+              exit 1
+            fi
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KEYSTORE_TMP"
+            ACTIVE_STORE_PASS="$STORE_PASSWORD"
+            ACTIVE_KEY_PASS="${KEY_PASSWORD:-$STORE_PASSWORD}"
+            SOURCE_DESC="GitHub Secret RELEASE_KEYSTORE_BASE64"
+          elif [ -f keystore/my-upload-keystore.jks ] && [ -n "$STORE_PASSWORD" ]; then
+            cp keystore/my-upload-keystore.jks "$KEYSTORE_TMP"
+            chmod u+w "$KEYSTORE_TMP"
+            ACTIVE_STORE_PASS="$STORE_PASSWORD"
+            ACTIVE_KEY_PASS="${KEY_PASSWORD:-$STORE_PASSWORD}"
+            SOURCE_DESC="Committed keystore/my-upload-keystore.jks (custom crypto password secrets)"
+          else
+            # Mode single-secret (hanya GOOGLE_SERVICES_JSON): pakai sertifikat terdaftar Firebase dari debug.keystore.base64
+            SOURCE_B64=""
+            if [ -f debug.keystore.base64 ]; then
+              SOURCE_B64=$(tr -d '[:space:]' < debug.keystore.base64)
+            elif [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+              SOURCE_B64=$(printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]')
+            fi
+            if [ -z "$SOURCE_B64" ]; then
+              echo "::error::Keystore sumber tidak ditemukan. Isi STORE_PASSWORD/KEY_PASSWORD atau pastikan debug.keystore.base64 tersedia."
+              exit 1
+            fi
+            printf '%s' "$SOURCE_B64" | base64 -d > "$KEYSTORE_TMP"
+            chmod u+w "$KEYSTORE_TMP"
+            ACTIVE_STORE_PASS="android"
+            ACTIVE_KEY_PASS="android"
+            SOURCE_DESC="Firebase-registered keystore from debug.keystore.base64 (single-secret CI mode)"
+          fi
+
+          echo "Using keystore source: $SOURCE_DESC"
 
           # Normalisasi alias menjadi "upload" agar cocok dengan signingConfigs.release di app/build.gradle.kts
-          if ! keytool -list -keystore "$KEYSTORE_TMP" -storepass "$STORE_PASSWORD" -alias "upload" >/dev/null 2>&1; then
+          if ! keytool -list -keystore "$KEYSTORE_TMP" -storepass "$ACTIVE_STORE_PASS" -alias "upload" >/dev/null 2>&1; then
             SOURCE_ALIAS="$RELEASE_KEY_ALIAS"
             if [ -z "$SOURCE_ALIAS" ]; then
-              SOURCE_ALIAS=$(keytool -list -keystore "$KEYSTORE_TMP" -storepass "$STORE_PASSWORD" | awk -F',' '/PrivateKeyEntry/{print $1; exit}' | xargs)
+              SOURCE_ALIAS=$(keytool -list -keystore "$KEYSTORE_TMP" -storepass "$ACTIVE_STORE_PASS" | awk -F',' '/PrivateKeyEntry/{print $1; exit}' | xargs)
             fi
             if [ -z "$SOURCE_ALIAS" ]; then
-              echo "::error::Alias key tidak ditemukan di keystore release. Set secret RELEASE_KEY_ALIAS atau gunakan alias 'upload'."
+              echo "::error::Alias key tidak ditemukan di keystore. Set secret RELEASE_KEY_ALIAS atau gunakan alias 'upload'."
               exit 1
             fi
             echo "Menormalisasi alias '$SOURCE_ALIAS' -> 'upload' pada keystore sementara..."
             keytool -changealias \
               -keystore "$KEYSTORE_TMP" \
-              -storepass "$STORE_PASSWORD" \
-              -keypass "$EFFECTIVE_KEY_PASSWORD" \
+              -storepass "$ACTIVE_STORE_PASS" \
+              -keypass "$ACTIVE_KEY_PASS" \
               -alias "$SOURCE_ALIAS" \
               -destalias "upload"
           fi
 
-          CERT_INFO=$(keytool -list -v -keystore "$KEYSTORE_TMP" -storepass "$STORE_PASSWORD" -alias "upload")
+          CERT_INFO=$(keytool -list -v -keystore "$KEYSTORE_TMP" -storepass "$ACTIVE_STORE_PASS" -alias "upload")
           SHA1_COLON=$(printf '%s\n' "$CERT_INFO" | awk -F': ' '/SHA1:/{print $2; exit}' | tr -d '[:space:]')
           SHA1_HEX=$(printf '%s' "$SHA1_COLON" | tr -d ':' | tr '[:upper:]' '[:lower:]')
           if [ -z "$SHA1_HEX" ]; then
@@ -160,37 +210,39 @@ jobs:
                   sys.exit(1)
           PY
 
-          echo "::add-mask::$EFFECTIVE_KEY_PASSWORD"
+          echo "::add-mask::$ACTIVE_STORE_PASS"
+          echo "::add-mask::$ACTIVE_KEY_PASS"
           echo "KEYSTORE_PATH=$KEYSTORE_TMP" >> "$GITHUB_ENV"
-          echo "EFFECTIVE_KEY_PASSWORD=$EFFECTIVE_KEY_PASSWORD" >> "$GITHUB_ENV"
+          echo "ACTIVE_STORE_PASS=$ACTIVE_STORE_PASS" >> "$GITHUB_ENV"
+          echo "ACTIVE_KEY_PASS=$ACTIVE_KEY_PASS" >> "$GITHUB_ENV"
           echo "CERT_SHA1_COLON=$SHA1_COLON" >> "$GITHUB_ENV"
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: wrapper
-
-      - name: Run Non-Emulator Unit & Compose Tests
+      - name: Run Non-Emulator Unit & Robolectric Tests
         run: |
-          gradle :app:testDebugUnitTest \
+          gradle :app:testDebugUnitTest --no-daemon \
             --tests "com.example.ExampleUnitTest" \
             --tests "com.example.ExampleRobolectricTest" \
             --tests "com.example.domain.*" \
             --tests "com.example.data.repository.InventoryCodeHelperTest"
 
-      - name: Build Signed Release APK
+      - name: Build Signed Release APK & AAB
         env:
           KEYSTORE_PATH: ${{ env.KEYSTORE_PATH }}
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ env.EFFECTIVE_KEY_PASSWORD }}
-        run: gradle :app:assembleRelease --no-daemon
+          STORE_PASSWORD: ${{ env.ACTIVE_STORE_PASS }}
+          KEY_PASSWORD: ${{ env.ACTIVE_KEY_PASS }}
+        run: gradle :app:assembleRelease :app:bundleRelease --no-daemon
 
       - name: Verify Signed Release APK (Non-Debug & Valid Signature)
         id: verify_apk
         run: |
           APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          AAB_PATH="app/build/outputs/bundle/release/app-release.aab"
           if [ ! -f "$APK_PATH" ]; then
             echo "::error::APK release tidak ditemukan di $APK_PATH"
+            exit 1
+          fi
+          if [ ! -f "$AAB_PATH" ]; then
+            echo "::error::AAB release tidak ditemukan di $AAB_PATH"
             exit 1
           fi
 
@@ -220,10 +272,12 @@ jobs:
           fi
 
           mkdir -p dist-release
-          NAMED_APK="simlab-v${VERSION_NAME}-release.apk"
+          NAMED_APK="simlab-${TAG_NAME}-release.apk"
+          NAMED_AAB="simlab-${TAG_NAME}-release.aab"
           cp "$APK_PATH" "dist-release/${NAMED_APK}"
           cp "$APK_PATH" "dist-release/app-release.apk"
-          (cd dist-release && sha256sum "${NAMED_APK}" "app-release.apk" > SHA256SUMS.txt)
+          cp "$AAB_PATH" "dist-release/${NAMED_AAB}"
+          (cd dist-release && sha256sum "${NAMED_APK}" "app-release.apk" "${NAMED_AAB}" > SHA256SUMS.txt)
           SHA256_NAMED=$(sha256sum "dist-release/${NAMED_APK}" | awk '{print $1}')
           FILE_SIZE=$(wc -c < "dist-release/${NAMED_APK}")
 
@@ -231,20 +285,21 @@ jobs:
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
           echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
           echo "named_apk=${NAMED_APK}" >> "$GITHUB_OUTPUT"
+          echo "named_aab=${NAMED_AAB}" >> "$GITHUB_OUTPUT"
           echo "sha256=${SHA256_NAMED}" >> "$GITHUB_OUTPUT"
           echo "file_size=${FILE_SIZE}" >> "$GITHUB_OUTPUT"
 
-      - name: Upload Release APK Artifact
+      - name: Upload Release Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: simlab-${{ steps.verify_apk.outputs.tag_name }}-release-apk
+          name: simlab-${{ steps.verify_apk.outputs.tag_name }}-release
           path: |
             dist-release/${{ steps.verify_apk.outputs.named_apk }}
             dist-release/app-release.apk
+            dist-release/${{ steps.verify_apk.outputs.named_aab }}
             dist-release/SHA256SUMS.txt
 
       - name: Create Release Notes Summary
-        id: release_notes
         run: |
           cat <<EOF > dist-release/RELEASE_NOTES.md
           ### SIMLAB Android Release ${{ steps.verify_apk.outputs.tag_name }}
@@ -260,11 +315,16 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.verify_apk.outputs.tag_name }}
-          name: SIMLAB ${{ steps.verify_apk.outputs.tag_name }} (Release APK)
+          name: SIMLAB ${{ steps.verify_apk.outputs.tag_name }} (Signed Release)
           body_path: dist-release/RELEASE_NOTES.md
           generate_release_notes: true
           prerelease: ${{ inputs.prerelease || false }}
           files: |
             dist-release/${{ steps.verify_apk.outputs.named_apk }}
             dist-release/app-release.apk
+            dist-release/${{ steps.verify_apk.outputs.named_aab }}
             dist-release/SHA256SUMS.txt
+
+      - name: Cleanup temporary credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/simlab-release-upload.jks"

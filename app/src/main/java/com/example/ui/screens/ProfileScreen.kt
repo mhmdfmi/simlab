@@ -63,7 +63,6 @@ import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import com.example.BuildConfig
 import com.example.data.model.UserProfile
-import com.example.data.model.UserRole
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.AuthRepository
 import com.example.ui.components.BadgeVariant
@@ -271,8 +270,6 @@ fun ProfileScreen(
                 val labsDesc = when {
                     userProfile?.isPermanentCreatorWeb == true ->
                         "Akses Penuh Lintas Jurusan — Creator Web Permanen dapat memonitor dan mengelola seluruh laboratorium & ruang bersama."
-                    userProfile?.userRole == UserRole.KAPROG ->
-                        "Kaprog Jurusan $majorLabel — Mengawasi & menyetujui seluruh laboratorium milik jurusan $majorLabel serta Ruang Bersama."
                     userProfile?.assignedLabIds.isNullOrEmpty() ->
                         "Jurusan $majorLabel — Belum ada penugasan laboratorium spesifik (hubungi Creator Web Permanen)."
                     else ->

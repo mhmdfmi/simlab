@@ -1,21 +1,10 @@
 package com.example.worker
 
-import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.util.Log
-import androidx.core.app.ActivityCompat
-import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import com.example.MainActivity
-import com.example.R
+import com.example.application.ReminderSyncCoordinator
 import com.example.data.model.EquipmentLoan
 import com.example.data.model.Lab
 import com.example.data.model.LabBooking
@@ -23,9 +12,12 @@ import com.example.data.model.UserProfile
 import com.example.data.repository.FirestoreProvider
 import com.example.data.repository.ReminderPreferencesRepository
 import com.example.data.repository.SystemConfigRepository
+import com.example.domain.HistoryDeduplicator
 import com.example.domain.LabReminderEvaluator
+import com.example.domain.MultiMajorScopePolicy
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
 
 class LabReminderWorker(
@@ -37,7 +29,10 @@ class LabReminderWorker(
         val uid = Firebase.auth.currentUser?.uid ?: return Result.success()
         val prefsRepo = ReminderPreferencesRepository(applicationContext)
         val prefs = prefsRepo.getPreferencesOnce()
-        if (!prefs.remindersEnabled) return Result.success()
+        if (!prefs.remindersEnabled) {
+            ReminderSyncCoordinator.scheduleWindowWakeup(applicationContext, false, null)
+            return Result.success()
+        }
 
         return try {
             val db = FirestoreProvider.getFirestore(applicationContext)
@@ -48,10 +43,10 @@ class LabReminderWorker(
 
             val labs = db.collection("labs").get().await()
                 .documents.mapNotNull { doc -> doc.toObject(Lab::class.java)?.copy(id = doc.id) }
-            val loans = db.collection("equipment_loans").get().await()
-                .documents.mapNotNull { doc -> doc.toObject(EquipmentLoan::class.java)?.copy(id = doc.id) }
-            val bookings = db.collection("lab_bookings").get().await()
-                .documents.mapNotNull { doc -> doc.toObject(LabBooking::class.java)?.copy(id = doc.id) }
+            val allowedLabCodes = MultiMajorScopePolicy.scopedLabCodesForUser(userProfile, labs)
+
+            val loans = fetchScopedLoans(db, allowedLabCodes)
+            val bookings = fetchScopedBookings(db, userProfile, allowedLabCodes)
             val schoolHours = SystemConfigRepository(db).getSchoolOperationalHoursOnce()
 
             val summary = LabReminderEvaluator.evaluate(
@@ -62,39 +57,28 @@ class LabReminderWorker(
                 schoolHours = schoolHours,
                 preferences = prefs
             )
+            val nextDelayMs = LabReminderEvaluator.nextTriggerDelayMillis(
+                user = userProfile,
+                labs = labs,
+                loans = loans,
+                bookings = bookings,
+                schoolHours = schoolHours,
+                preferences = prefs
+            )
+            ReminderSyncCoordinator.scheduleWindowWakeup(
+                context = applicationContext,
+                enabled = prefs.remindersEnabled,
+                delayMillis = nextDelayMs
+            )
 
-            if (!summary.hasAnyAlert || !canPostNotifications()) {
-                return Result.success()
-            }
-
-            ensureNotificationChannels()
-            val newlySentKeys = mutableListOf<String>()
-
-            summary.kbmAlerts.filterNot { it.dedupeKey in prefs.sentReminderKeys }.take(2).forEach { alert ->
-                val labLabel = alert.booking.labName.ifBlank { alert.booking.labId }
-                val subj = alert.booking.subjectName.ifBlank { alert.booking.purpose }.ifBlank { "Jadwal KBM" }
-                postNotification(
-                    channelId = CHANNEL_KBM_UPCOMING,
-                    notificationId = alert.dedupeKey.hashCode(),
-                    title = "KBM Sebentar Lagi ($labLabel)",
-                    body = "$subj • ${alert.formattedStartCountdown()}"
+            if (summary.hasAnyAlert) {
+                val newlySent = LabReminderNotificationDispatcher.dispatchSummaryNotifications(
+                    context = applicationContext,
+                    summary = summary,
+                    sentKeys = prefs.sentReminderKeys
                 )
-                newlySentKeys.add(alert.dedupeKey)
+                prefsRepo.markRemindersSent(newlySent)
             }
-
-            summary.loanAlerts.filterNot { it.dedupeKey in prefs.sentReminderKeys }.take(2).forEach { alert ->
-                val labLabel = alert.loan.labName.ifBlank { alert.loan.labId }
-                val prefix = if (alert.isOverdue) "Terlambat" else "Jatuh Tempo"
-                postNotification(
-                    channelId = CHANNEL_LOAN_DUE,
-                    notificationId = alert.dedupeKey.hashCode(),
-                    title = "$prefix Pengembalian Alat ($labLabel)",
-                    body = "${alert.loan.borrowerName} (${alert.totalItemCount} item) • ${alert.formattedUrgency()}"
-                )
-                newlySentKeys.add(alert.dedupeKey)
-            }
-
-            prefsRepo.markRemindersSent(newlySentKeys)
             Result.success()
         } catch (e: Exception) {
             Log.w("LabReminderWorker", "Evaluasi pengingat dilewati: ${e.message}")
@@ -102,70 +86,80 @@ class LabReminderWorker(
         }
     }
 
-    private fun canPostNotifications(): Boolean {
-        if (!NotificationManagerCompat.from(applicationContext).areNotificationsEnabled()) return false
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ActivityCompat.checkSelfPermission(
-                applicationContext,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-        } else {
-            true
+    private suspend fun fetchScopedLoans(
+        db: FirebaseFirestore,
+        allowedLabCodes: List<String>?
+    ): List<EquipmentLoan> {
+        val collection = db.collection("equipment_loans")
+        if (allowedLabCodes == null) {
+            return runCatching {
+                collection.get().await().toObjects(EquipmentLoan::class.java)
+            }.getOrDefault(emptyList())
         }
+        if (allowedLabCodes.isEmpty()) return emptyList()
+
+        val collected = mutableListOf<EquipmentLoan>()
+        for (chunk in allowedLabCodes.chunked(10)) {
+            val snap = runCatching {
+                if (chunk.size == 1) {
+                    collection.whereEqualTo("labId", chunk.first()).get().await()
+                } else {
+                    collection.whereIn("labId", chunk).get().await()
+                }
+            }.getOrNull() ?: continue
+            collected.addAll(snap.toObjects(EquipmentLoan::class.java))
+        }
+        return HistoryDeduplicator.deduplicateAndSortLoans(collected)
     }
 
-    private fun ensureNotificationChannels() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val loanChannel = NotificationChannel(
-            CHANNEL_LOAN_DUE,
-            "Pengingat Peminjaman Alat",
-            NotificationManager.IMPORTANCE_DEFAULT
-        ).apply {
-            description = "Notifikasi alat lab yang mendekati jatuh tempo atau terlambat dikembalikan."
+    private suspend fun fetchScopedBookings(
+        db: FirebaseFirestore,
+        userProfile: UserProfile,
+        allowedLabCodes: List<String>?
+    ): List<LabBooking> {
+        val collection = db.collection("lab_bookings")
+        if (allowedLabCodes == null) {
+            return runCatching {
+                collection.get().await().toObjects(LabBooking::class.java)
+            }.getOrDefault(emptyList())
         }
-        val kbmChannel = NotificationChannel(
-            CHANNEL_KBM_UPCOMING,
-            "Pengingat Jadwal KBM Lab",
-            NotificationManager.IMPORTANCE_DEFAULT
-        ).apply {
-            description = "Notifikasi jadwal praktikum KBM tetap yang akan segera dimulai."
-        }
-        manager.createNotificationChannels(listOf(loanChannel, kbmChannel))
-    }
 
-    private fun postNotification(
-        channelId: String,
-        notificationId: Int,
-        title: String,
-        body: String
-    ) {
-        val intent = Intent(applicationContext, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        val collected = mutableListOf<LabBooking>()
+        for (chunk in allowedLabCodes.filter { it.isNotBlank() && it != "ALL" }.distinct().chunked(10)) {
+            val snap = runCatching {
+                if (chunk.size == 1) {
+                    collection.whereEqualTo("labId", chunk.first()).get().await()
+                } else {
+                    collection.whereIn("labId", chunk).get().await()
+                }
+            }.getOrNull() ?: continue
+            collected.addAll(snap.toObjects(LabBooking::class.java))
         }
-        val pendingIntent = PendingIntent.getActivity(
-            applicationContext,
-            notificationId,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val notification = NotificationCompat.Builder(applicationContext, channelId)
-            .setSmallIcon(R.mipmap.ic_launcher_round)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setAutoCancel(true)
-            .setContentIntent(pendingIntent)
-            .build()
 
-        if (canPostNotifications()) {
-            NotificationManagerCompat.from(applicationContext).notify(notificationId, notification)
+        runCatching {
+            collection
+                .whereEqualTo("labId", "ALL")
+                .whereEqualTo("scopeType", LabBooking.SCOPE_SHARED_GLOBAL)
+                .get()
+                .await()
+        }.getOrNull()?.let { collected.addAll(it.toObjects(LabBooking::class.java)) }
+
+        val cleanMajor = userProfile.assignedMajorId.trim()
+        if (cleanMajor.isNotBlank()) {
+            runCatching {
+                collection
+                    .whereEqualTo("labId", "ALL")
+                    .whereEqualTo("majorId", cleanMajor)
+                    .get()
+                    .await()
+            }.getOrNull()?.let { collected.addAll(it.toObjects(LabBooking::class.java)) }
         }
+
+        return HistoryDeduplicator.deduplicateAndSortBookings(collected)
     }
 
     companion object {
-        const val CHANNEL_LOAN_DUE = "simlab_loan_due"
-        const val CHANNEL_KBM_UPCOMING = "simlab_kbm_upcoming"
+        const val CHANNEL_LOAN_DUE = LabReminderNotificationDispatcher.CHANNEL_LOAN_DUE
+        const val CHANNEL_KBM_UPCOMING = LabReminderNotificationDispatcher.CHANNEL_KBM_UPCOMING
     }
 }

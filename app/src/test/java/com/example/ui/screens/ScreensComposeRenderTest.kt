@@ -56,6 +56,13 @@ import com.example.ui.components.AccessibleFolderCard
 import com.example.ui.components.DocumentItemCard
 import com.example.ui.components.SubjectCodeItemCard
 import com.example.ui.components.SubjectItemCard
+import android.app.NotificationManager
+import android.content.Context
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.repository.AuthRepository
+import com.example.data.repository.ReminderPreferences
+import com.example.worker.LabReminderNotificationDispatcher
 import com.example.ui.theme.SimlabTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -635,6 +642,52 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
         }
         composeRule.onNodeWithText("Dokumen di '$folderName' (1)").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithText(docTitle).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun settingsScreen_rendersNotificationPermissionBadgeAndTriggersManualReminderCheck() {
+        val profile = creatorProfile()
+        val authRepo = AuthRepository(firestore)
+        val auditRepo = AuditRepository(firestore)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        LabReminderNotificationDispatcher.ensureNotificationChannels(context)
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        assertTrue(nm.getNotificationChannel(LabReminderNotificationDispatcher.CHANNEL_LOAN_DUE) != null)
+        assertTrue(nm.getNotificationChannel(LabReminderNotificationDispatcher.CHANNEL_KBM_UPCOMING) != null)
+        assertTrue(LabReminderNotificationDispatcher.toPositiveNotificationId("negative_hash_key_test") >= 1001)
+
+        var checkTriggered = 0
+        composeRule.setContent {
+            SimlabTheme {
+                Box(modifier = Modifier.width(360.dp).height(780.dp)) {
+                    SettingsScreen(
+                        userProfile = profile,
+                        authRepository = authRepo,
+                        auditRepository = auditRepo,
+                        onOpenProfile = {},
+                        onOpenSystemSettings = {},
+                        onSignOutComplete = {},
+                        reminderPreferences = ReminderPreferences(
+                            remindersEnabled = true,
+                            loanReminderEnabled = true,
+                            kbmReminderEnabled = true,
+                            kbmLeadMinutes = 30
+                        ),
+                        onRunReminderCheckNow = { checkTriggered++ }
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("card_reminder_preferences").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_test_reminder_now").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_test_reminder_now").assertWidthIsAtLeast(100.dp)
+        composeRule.onNodeWithText("Uji & Cek Pengingat Sekarang").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_test_reminder_now").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, checkTriggered)
     }
 
     private fun <T> runWithMainLooperPumped(

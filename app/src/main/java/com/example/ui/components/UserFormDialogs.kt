@@ -18,10 +18,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -43,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -163,8 +165,12 @@ fun AddUserDialog(
                                 text = { Text("${roleEnum.shortName} (${roleEnum.displayName})") },
                                 onClick = {
                                     selectedRole = roleEnum.code
-                                    if (!currentIsPermanentCreator && roleEnum == UserRole.CREATOR_WEB) {
-                                        selectedLabs = emptySet()
+                                    if (roleEnum == UserRole.KAPROG && selectedLabs.isEmpty()) {
+                                        selectedLabs = MultiMajorScopePolicy.defaultLabCodesForRole(
+                                            role = roleEnum.code,
+                                            majorId = selectedMajorId,
+                                            allLabs = labs
+                                        ).toSet()
                                     }
                                     roleDropdownExpanded = false
                                 }
@@ -193,11 +199,20 @@ fun AddUserDialog(
                                 isSelected = selectedMajorId == major.id,
                                 onClick = {
                                     selectedMajorId = major.id
-                                    selectedLabs = MultiMajorScopePolicy.filterOutOfMajorLabCodes(
+                                    val filtered = MultiMajorScopePolicy.filterOutOfMajorLabCodes(
                                         selectedLabs.toList(),
                                         labs,
                                         major.id
                                     ).toSet()
+                                    selectedLabs = if (selectedRole == UserRole.KAPROG.code && filtered.isEmpty()) {
+                                        MultiMajorScopePolicy.defaultLabCodesForRole(
+                                            role = selectedRole,
+                                            majorId = major.id,
+                                            allLabs = labs
+                                        ).toSet()
+                                    } else {
+                                        filtered
+                                    }
                                 }
                             )
                         }
@@ -227,52 +242,45 @@ fun AddUserDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                val lockCreatorLabs = !currentIsPermanentCreator && selectedRole == UserRole.CREATOR_WEB.code
                 Text("Penugasan Laboratorium (${selectedMajor?.code ?: "-"} & Ruang Bersama):", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                if (lockCreatorLabs) {
-                    Box(
+                if (selectedRole == UserRole.KAPROG.code && compatibleLabs.isNotEmpty()) {
+                    AssistChip(
+                        onClick = {
+                            selectedLabs = MultiMajorScopePolicy.defaultLabCodesForRole(
+                                role = UserRole.KAPROG.code,
+                                majorId = selectedMajorId,
+                                allLabs = labs
+                            ).toSet()
+                        },
+                        label = { Text("Gunakan Default Jurusan", fontSize = 11.sp) },
+                        leadingIcon = { Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                        modifier = Modifier.testTag("btn_add_kaprog_default_labs")
+                    )
+                }
+                compatibleLabs.forEach { lab ->
+                    val isChecked = selectedLabs.contains(lab.code)
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0x1564748B))
-                            .padding(10.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable {
+                                selectedLabs = if (isChecked) selectedLabs - lab.code else selectedLabs + lab.code
+                            }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Lock, contentDescription = null, tint = Color(0xFF94A3B8), modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Penugasan lab untuk Super Admin hanya dapat diatur oleh Super Admin Permanen.",
-                                fontSize = 10.sp,
-                                color = Color(0xFF94A3B8)
-                            )
-                        }
-                    }
-                } else {
-                    compatibleLabs.forEach { lab ->
-                        val isChecked = selectedLabs.contains(lab.code)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable {
-                                    selectedLabs = if (isChecked) selectedLabs - lab.code else selectedLabs + lab.code
-                                }
-                                .padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Checkbox(
-                                checked = isChecked,
-                                onCheckedChange = { checked ->
-                                    selectedLabs = if (checked) selectedLabs + lab.code else selectedLabs - lab.code
-                                },
-                                colors = CheckboxDefaults.colors(checkedColor = TealDark)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "${lab.name} (${lab.code}) • ${lab.effectiveMajorCode()}",
-                                fontSize = 11.sp
-                            )
-                        }
+                        Checkbox(
+                            checked = isChecked,
+                            onCheckedChange = { checked ->
+                                selectedLabs = if (checked) selectedLabs + lab.code else selectedLabs - lab.code
+                            },
+                            colors = CheckboxDefaults.colors(checkedColor = TealDark)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "${lab.name} (${lab.code}) • ${lab.effectiveMajorCode()}",
+                            fontSize = 11.sp
+                        )
                     }
                 }
             }
@@ -281,11 +289,7 @@ fun AddUserDialog(
             Button(
                 onClick = {
                     val m = selectedMajor ?: return@Button
-                    val safeLabs = if (!currentIsPermanentCreator && selectedRole == UserRole.CREATOR_WEB.code) {
-                        emptyList()
-                    } else {
-                        MultiMajorScopePolicy.filterOutOfMajorLabCodes(selectedLabs.toList(), labs, m.id)
-                    }
+                    val safeLabs = MultiMajorScopePolicy.filterOutOfMajorLabCodes(selectedLabs.toList(), labs, m.id)
                     onSubmit(email, name, selectedRole, m.id, m.code, safeLabs, phone, position, nipNim, username, address)
                 },
                 enabled = name.isNotBlank() && email.isNotBlank() && selectedMajor != null,
@@ -352,14 +356,20 @@ fun AssignMajorAndLabsDialog(
     onDismiss: () -> Unit,
     onSubmit: (selectedMajor: SchoolMajor, selectedLabCodes: List<String>) -> Unit
 ) {
-    var selectedMajorId by remember(user, majors) {
-        mutableStateOf(
-            user.assignedMajorId.takeIf { id -> majors.any { it.id == id } }
-                ?: majors.firstOrNull { it.code.equals(user.assignedMajorCode, ignoreCase = true) }?.id
-                ?: majors.firstOrNull()?.id.orEmpty()
-        )
+    val initialMajorId = remember(user, majors) {
+        user.assignedMajorId.takeIf { id -> majors.any { it.id == id } }
+            ?: majors.firstOrNull { it.code.equals(user.assignedMajorCode, ignoreCase = true) }?.id
+            ?: majors.firstOrNull()?.id.orEmpty()
     }
-    var selectedLabs by remember(user) { mutableStateOf(user.assignedLabIds.toSet()) }
+    var selectedMajorId by remember(user, majors) { mutableStateOf(initialMajorId) }
+    var selectedLabs by remember(user, labs, initialMajorId) {
+        val initial = if (user.assignedLabIds.isEmpty() && user.userRole == UserRole.KAPROG) {
+            MultiMajorScopePolicy.defaultLabCodesForRole(UserRole.KAPROG.code, initialMajorId, labs)
+        } else {
+            user.assignedLabIds
+        }
+        mutableStateOf(initial.toSet())
+    }
     var strippedNotice by remember { mutableStateOf(false) }
 
     val selectedMajor = majors.firstOrNull { it.id == selectedMajorId }
@@ -414,6 +424,20 @@ fun AssignMajorAndLabsDialog(
                 }
 
                 Text("Pilih Ruangan (${selectedMajor?.code ?: "-"} & Ruang Bersama):", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                if (user.userRole == UserRole.KAPROG && compatibleLabs.isNotEmpty()) {
+                    AssistChip(
+                        onClick = {
+                            selectedLabs = MultiMajorScopePolicy.defaultLabCodesForRole(
+                                role = UserRole.KAPROG.code,
+                                majorId = selectedMajorId,
+                                allLabs = labs
+                            ).toSet()
+                        },
+                        label = { Text("Gunakan Default Jurusan", fontSize = 11.sp) },
+                        leadingIcon = { Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                        modifier = Modifier.testTag("btn_assign_kaprog_default_labs")
+                    )
+                }
                 compatibleLabs.forEach { lab ->
                     val isChecked = selectedLabs.contains(lab.code)
                     Row(

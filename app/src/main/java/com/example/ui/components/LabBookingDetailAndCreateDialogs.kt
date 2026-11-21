@@ -38,7 +38,6 @@ import com.example.data.model.SchoolClass
 import com.example.data.model.SchoolMajor
 import com.example.data.model.SchoolPersonnel
 import com.example.data.model.UserProfile
-import com.example.data.model.UserRole
 import com.example.data.repository.SchoolOperationalHours
 import com.example.domain.MultiMajorScopePolicy
 import com.example.ui.theme.TealDark
@@ -64,7 +63,7 @@ fun CreateBookingDialog(
     val tomorrowIso = remember {
         Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1) }.let { isoFormat.format(it.time) }
     }
-    val canApplyAllLabs = userProfile?.isPermanentCreatorWeb == true || userProfile?.userRole == UserRole.KAPROG
+    val canApplyAllLabs = userProfile?.isPermanentCreatorWeb == true
     val scopedClasses = remember(schoolClasses, userProfile) {
         MultiMajorScopePolicy.filterScopedClassesForUser(schoolClasses, userProfile)
     }

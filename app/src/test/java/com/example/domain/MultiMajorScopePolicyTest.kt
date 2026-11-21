@@ -177,4 +177,48 @@ class MultiMajorScopePolicyTest {
         assertEquals(listOf(majorTkj), MultiMajorScopePolicy.selectableMajorsForFilter(listOf(majorTkj, majorTkr), kaprogTkj))
         assertEquals(listOf(majorTkj, majorTkr), MultiMajorScopePolicy.selectableMajorsForFilter(listOf(majorTkj, majorTkr), permCreator))
     }
+
+    @Test
+    fun kaprogWithoutAssignedLabs_hasNoLabScope_andDefaultLabHelperIsExclusiveToKaprog() {
+        val kaprogNoLabs = kaprogTkj.copy(assignedLabIds = emptyList())
+        assertEquals(emptyList<String>(), MultiMajorScopePolicy.scopedLabCodesForUser(kaprogNoLabs, allLabs))
+        assertTrue(MultiMajorScopePolicy.scopedLabsForUser(kaprogNoLabs, allLabs).isEmpty())
+        assertFalse(MultiMajorScopePolicy.canUserApproveInLab(kaprogNoLabs, labTkj1))
+        assertFalse(MultiMajorScopePolicy.canUserApproveInLab(kaprogNoLabs, labTikShared))
+        assertTrue(
+            MultiMajorScopePolicy.filterScopedBookings(
+                listOf(LabBooking(id = "b1", labId = "TKJ1", majorId = "major_tkj")),
+                kaprogNoLabs,
+                allLabs
+            ).isEmpty()
+        )
+        assertTrue(
+            MultiMajorScopePolicy.filterScopedAssets(
+                listOf(Asset(id = "a1", labId = "TKJ1", majorId = "major_tkj")),
+                kaprogNoLabs,
+                allLabs
+            ).isEmpty()
+        )
+        assertTrue(
+            MultiMajorScopePolicy.filterScopedLoans(
+                listOf(EquipmentLoan(id = "l1", labId = "TKJ1", majorId = "major_tkj")),
+                kaprogNoLabs,
+                allLabs
+            ).isEmpty()
+        )
+
+        val kaprogDefaults = MultiMajorScopePolicy.defaultLabCodesForRole(
+            role = UserRole.KAPROG.code,
+            majorId = "major_tkj",
+            allLabs = allLabs
+        )
+        assertEquals(listOf("TKJ1", "TKJ2", "TIK"), kaprogDefaults)
+
+        val staffDefaults = MultiMajorScopePolicy.defaultLabCodesForRole(
+            role = UserRole.STAF_LAB.code,
+            majorId = "major_tkj",
+            allLabs = allLabs
+        )
+        assertEquals(emptyList<String>(), staffDefaults)
+    }
 }
