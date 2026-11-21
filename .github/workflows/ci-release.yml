@@ -122,14 +122,18 @@ jobs:
             ACTIVE_STORE_PASS="$STORE_PASSWORD"
             ACTIVE_KEY_PASS="${KEY_PASSWORD:-$STORE_PASSWORD}"
             SOURCE_DESC="GitHub Secret RELEASE_KEYSTORE_BASE64"
-          elif [ -f keystore/my-upload-keystore.jks ] && [ -n "$STORE_PASSWORD" ]; then
+          elif [ -f keystore/my-upload-keystore.jks ]; then
+            if [ -z "$STORE_PASSWORD" ]; then
+              echo "::error::keystore/my-upload-keystore.jks ditemukan di repo, tetapi secret STORE_PASSWORD (dan KEY_PASSWORD) belum diisi di GitHub → Settings → Secrets → Actions."
+              exit 1
+            fi
             cp keystore/my-upload-keystore.jks "$KEYSTORE_TMP"
             chmod u+w "$KEYSTORE_TMP"
             ACTIVE_STORE_PASS="$STORE_PASSWORD"
             ACTIVE_KEY_PASS="${KEY_PASSWORD:-$STORE_PASSWORD}"
             SOURCE_DESC="Committed keystore/my-upload-keystore.jks (custom crypto password secrets)"
           else
-            # Mode single-secret (hanya GOOGLE_SERVICES_JSON): pakai sertifikat terdaftar Firebase dari debug.keystore.base64
+            # Mode single-secret (hanya GOOGLE_SERVICES_JSON): pakai sertifikat terdaftar Firebase dari debug.keystore.base64 atau secret DEBUG_KEYSTORE_BASE64
             SOURCE_B64=""
             if [ -f debug.keystore.base64 ]; then
               SOURCE_B64=$(tr -d '[:space:]' < debug.keystore.base64)
@@ -137,7 +141,7 @@ jobs:
               SOURCE_B64=$(printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]')
             fi
             if [ -z "$SOURCE_B64" ]; then
-              echo "::error::Keystore sumber tidak ditemukan. Isi STORE_PASSWORD/KEY_PASSWORD atau pastikan debug.keystore.base64 tersedia."
+              echo "::error::Keystore sumber tidak ditemukan di GitHub! AI Studio Push-to-GitHub memfilter file keystore (*.jks & debug.keystore.base64). Silakan isi secret RELEASE_KEYSTORE_BASE64 + STORE_PASSWORD + KEY_PASSWORD (atau upload keystore/my-upload-keystore.jks ke repo GitHub)."
               exit 1
             fi
             printf '%s' "$SOURCE_B64" | base64 -d > "$KEYSTORE_TMP"
