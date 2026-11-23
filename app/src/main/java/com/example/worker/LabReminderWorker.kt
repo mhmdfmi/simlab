@@ -75,7 +75,8 @@ class LabReminderWorker(
                 val newlySent = LabReminderNotificationDispatcher.dispatchSummaryNotifications(
                     context = applicationContext,
                     summary = summary,
-                    sentKeys = prefs.sentReminderKeys
+                    sentKeys = prefs.sentReminderKeys,
+                    preferences = prefs
                 )
                 prefsRepo.markRemindersSent(newlySent)
             }

@@ -216,6 +216,10 @@ service cloud.firestore {
             resource.data.email.lower() == callerEmail()
           )
         );
+
+      match /fcmTokens/{tokenId} {
+        allow read, write: if isSignedIn() && request.auth.uid == userId;
+      }
     }
 
     // --- SYSTEM CONFIG (Hanya Creator Web Permanen yang boleh mengubah) ---
@@ -954,6 +958,97 @@ service cloud.firestore {
             get(/databases/$(database)/documents/documents/$(docId)).data.get('uploadedBy', '')
           );
       }
+    }
+
+    // --- LAB NOTIFICATIONS (Push & Real-Time Scoped per Lab + Jurusan) ---
+    function notifKeysForLabAt(labs, idx, userDept) {
+      return (labs is list && labs.size() > idx && labs[idx] is string && labs[idx] != '')
+        ? (
+            userDept != '' && userDept != 'ALL'
+              ? [
+                  'LAB_' + labs[idx].upper().replace('[^A-Z0-9]+', '_') + '_' + userDept,
+                  'LAB_' + labs[idx].upper().replace('[^A-Z0-9]+', '_') + '_UMUM'
+                ]
+              : [
+                  'LAB_' + labs[idx].upper().replace('[^A-Z0-9]+', '_') + '_UMUM'
+                ]
+          )
+        : [];
+    }
+
+    function userAllowedNotificationKeys(u) {
+      let labs = u.get('assignedLabIds', []);
+      let rawDept = u.get('assignedMajorCode', '').upper().replace('[^A-Z0-9]+', '_');
+      let majorIdDept = u.get('assignedMajorId', '').upper().replace('^MAJOR_', '').replace('[^A-Z0-9]+', '_');
+      let userDept = rawDept != '' ? rawDept : majorIdDept;
+      return []
+        .concat(notifKeysForLabAt(labs, 0, userDept))
+        .concat(notifKeysForLabAt(labs, 1, userDept))
+        .concat(notifKeysForLabAt(labs, 2, userDept))
+        .concat(notifKeysForLabAt(labs, 3, userDept))
+        .concat(notifKeysForLabAt(labs, 4, userDept))
+        .concat(notifKeysForLabAt(labs, 5, userDept))
+        .concat(notifKeysForLabAt(labs, 6, userDept))
+        .concat(notifKeysForLabAt(labs, 7, userDept))
+        .concat(notifKeysForLabAt(labs, 8, userDept))
+        .concat(notifKeysForLabAt(labs, 9, userDept))
+        .concat(notifKeysForLabAt(labs, 10, userDept))
+        .concat(notifKeysForLabAt(labs, 11, userDept))
+        .concat(notifKeysForLabAt(labs, 12, userDept))
+        .concat(notifKeysForLabAt(labs, 13, userDept))
+        .concat(notifKeysForLabAt(labs, 14, userDept))
+        .concat(notifKeysForLabAt(labs, 15, userDept));
+    }
+
+    function isValidLabNotification(data) {
+      return data.actorId is string &&
+        data.actorId == request.auth.uid &&
+        data.actorName is string &&
+        data.actorName.size() >= 1 &&
+        data.actorName.size() <= 100 &&
+        data.action in ['CREATE', 'UPDATE', 'DELETE'] &&
+        data.entityType is string &&
+        data.entityType.size() >= 1 &&
+        data.entityType.size() <= 60 &&
+        data.summary is string &&
+        data.summary.size() >= 1 &&
+        data.summary.size() <= 300 &&
+        data.labId is string &&
+        data.labId.size() >= 1 &&
+        data.labId.size() <= 30 &&
+        data.labId != 'ALL' &&
+        data.labId != 'GLOBAL' &&
+        data.targetKeys is list &&
+        data.targetKeys.size() >= 1 &&
+        data.targetKeys.size() <= 16;
+    }
+
+    function canListLabNotificationAsCaller() {
+      let u = callerUserData();
+      return u.get('banned', false) != true &&
+        resource.data.targetKeys.hasAny(userAllowedNotificationKeys(u));
+    }
+
+    function canGetLabNotificationAsCaller() {
+      let u = callerUserData();
+      return u.get('banned', false) != true &&
+        userHasLabScope(u, resource.data.labId) &&
+        resource.data.targetKeys.hasAny(userAllowedNotificationKeys(u));
+    }
+
+    match /lab_notifications/{notifId} {
+      allow get: if resource != null && (
+        isPermanentCreatorEmail() ||
+        (userExists() && canGetLabNotificationAsCaller())
+      );
+      allow list: if isPermanentCreatorEmail() || (
+        userExists() && canListLabNotificationAsCaller()
+      );
+      allow create: if isNotBanned() &&
+        isValidLabNotification(request.resource.data) &&
+        hasLabScope(request.resource.data.labId);
+      allow update: if false;
+      allow delete: if isPermanentCreatorEmail();
     }
 
     // --- AUDIT LOGS ---

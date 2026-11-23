@@ -2586,6 +2586,202 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
         assertFalse(docState.documents.any { it.folderId == restrictedFolderId })
     }
 
+    @Test
+    fun labNotification_scopedByLabAndMajor_and_excludesSelfActorAndCrossLabMembers() = runBlocking {
+        val permUid = signInTestUser(PERM_CREATOR_EMAIL)
+        val authRepo = AuthRepository(firestore)
+        val userRepo = UserRepository(firestore)
+        val labRepo = LabRepository(firestore)
+        val auditRepo = AuditRepository(firestore)
+        val notifRepo = LabNotificationRepository(firestore)
+        withTimeout(DEFAULT_TIMEOUT_MS) { authRepo.syncUserProfile() }
+
+        val suffix = System.currentTimeMillis().toString().takeLast(5)
+        val labTik = "TIK_$suffix"
+        val labTkj1 = "TKJ1_$suffix"
+        withTimeout(DEFAULT_TIMEOUT_MS) {
+            labRepo.addLab(
+                Lab(
+                    id = labTik,
+                    code = labTik,
+                    name = "Lab TIK $suffix",
+                    capacity = 24,
+                    majorId = "major_tkj",
+                    majorCode = "TKJ",
+                    isSharedRoom = false,
+                    isActive = true
+                )
+            ).getOrThrow()
+            labRepo.addLab(
+                Lab(
+                    id = labTkj1,
+                    code = labTkj1,
+                    name = "Lab TKJ 1 $suffix",
+                    capacity = 24,
+                    majorId = "major_tkj",
+                    majorCode = "TKJ",
+                    isSharedRoom = false,
+                    isActive = true
+                )
+            ).getOrThrow()
+        }
+
+        val emailA = "notifa_$suffix@school.sch.id"
+        val emailB = "notifb_$suffix@school.sch.id"
+        val emailC = "notifc_$suffix@school.sch.id"
+        val emailD = "notifd_$suffix@school.sch.id"
+
+        withTimeout(DEFAULT_TIMEOUT_MS) {
+            userRepo.createUser(
+                email = emailA,
+                name = "User A TIK",
+                role = UserRole.STAF_LAB.code,
+                assignedLabIds = listOf(labTik),
+                operatorUserId = permUid,
+                assignedMajorId = "major_tkj",
+                assignedMajorCode = "TKJ"
+            ).getOrThrow()
+            userRepo.createUser(
+                email = emailB,
+                name = "User B TIK",
+                role = UserRole.STAF_LAB.code,
+                assignedLabIds = listOf(labTik),
+                operatorUserId = permUid,
+                assignedMajorId = "major_tkj",
+                assignedMajorCode = "TKJ"
+            ).getOrThrow()
+            // User C sama jurusan TKJ tapi lab berbeda (TKJ1, bukan TIK)
+            userRepo.createUser(
+                email = emailC,
+                name = "User C TKJ1",
+                role = UserRole.STAF_LAB.code,
+                assignedLabIds = listOf(labTkj1),
+                operatorUserId = permUid,
+                assignedMajorId = "major_tkj",
+                assignedMajorCode = "TKJ"
+            ).getOrThrow()
+            // User D lab TIK tapi jurusan berbeda (TKR)
+            userRepo.createUser(
+                email = emailD,
+                name = "User D TKR",
+                role = UserRole.STAF_LAB.code,
+                assignedLabIds = listOf(labTik),
+                operatorUserId = permUid,
+                assignedMajorId = "major_tkr",
+                assignedMajorCode = "TKR"
+            ).getOrThrow()
+        }
+
+        // Hydrate semua user UID di emulator
+        signInTestUser(emailB)
+        val userB = withTimeout(DEFAULT_TIMEOUT_MS) { authRepo.syncUserProfile() }!!
+        signInTestUser(emailC)
+        val userC = withTimeout(DEFAULT_TIMEOUT_MS) { authRepo.syncUserProfile() }!!
+        signInTestUser(emailD)
+        val userD = withTimeout(DEFAULT_TIMEOUT_MS) { authRepo.syncUserProfile() }!!
+        signInTestUser(emailA)
+        val userA = withTimeout(DEFAULT_TIMEOUT_MS) { authRepo.syncUserProfile() }!!
+
+        val labs = withTimeout(DEFAULT_TIMEOUT_MS) { labRepo.getLabsOnce() }
+
+        // Verifikasi deterministik penamaan topic FCM (LAB_<LAB>_<JURUSAN>)
+        assertEquals(setOf("LAB_${labTik}_TKJ"), com.example.data.model.LabNotification.buildUserFcmTopics(userA, labs))
+        assertEquals(setOf("LAB_${labTik}_TKJ"), com.example.data.model.LabNotification.buildUserFcmTopics(userB, labs))
+        assertEquals(setOf("LAB_${labTkj1}_TKJ"), com.example.data.model.LabNotification.buildUserFcmTopics(userC, labs))
+        assertEquals(setOf("LAB_${labTik}_TKR"), com.example.data.model.LabNotification.buildUserFcmTopics(userD, labs))
+
+        // User A melakukan CREATE pada Lab TIK (TKJ) -> otomatis menerbitkan LabNotification
+        withTimeout(DEFAULT_TIMEOUT_MS) {
+            auditRepo.logActivity(
+                actorId = userA.id,
+                actorName = userA.name,
+                actorRole = userA.role,
+                action = "CREATE_ASSET",
+                entityType = "ASSET",
+                entityId = "asset_$suffix",
+                labId = labTik,
+                details = "Menambahkan 5 unit Mikrotik RB951 di $labTik",
+                majorId = "major_tkj",
+                majorCode = "TKJ"
+            )
+        }
+
+        // User A TIDAK menerima notifikasinya sendiri
+        val notifsForA = withTimeout(FLOW_TIMEOUT_MS) {
+            notifRepo.observeTeamNotifications(userA, labs).first()
+        }
+        assertFalse(notifsForA.any { it.entityId == "asset_$suffix" })
+
+        // Spoof actorId oleh User A harus ditolak rules
+        val spoofErr = runCatching {
+            withTimeout(DEFAULT_TIMEOUT_MS) {
+                firestore.collection("lab_notifications").add(
+                    mapOf(
+                        "actorId" to userB.id,
+                        "actorName" to "Spoofer",
+                        "actorRole" to "staf_lab",
+                        "action" to "CREATE",
+                        "entityType" to "ASSET",
+                        "labId" to labTik,
+                        "topicKey" to "LAB_${labTik}_TKJ",
+                        "targetKeys" to listOf("LAB_${labTik}_TKJ"),
+                        "summary" to "Spoof"
+                    )
+                ).await()
+            }
+        }.exceptionOrNull()?.unwrapFirestoreException()
+        assertEquals(FirebaseFirestoreException.Code.PERMISSION_DENIED, spoofErr?.code)
+
+        // User B (lab sama TIK & jurusan sama TKJ) HARUS menerima notifikasi tanpa PERMISSION_DENIED
+        signInTestUser(emailB)
+        val notifsForB = withTimeout(FLOW_TIMEOUT_MS) {
+            notifRepo.observeTeamNotifications(userB, labs)
+                .first { list -> list.any { it.entityId == "asset_$suffix" } }
+        }
+        val received = notifsForB.first { it.entityId == "asset_$suffix" }
+        assertEquals("CREATE", received.action)
+        assertEquals(userA.name, received.actorName)
+        assertEquals("LAB_${labTik}_TKJ", received.topicKey)
+
+        // User B TIDAK bisa mengubah atau menghapus notifikasi
+        val updateErr = runCatching {
+            withTimeout(DEFAULT_TIMEOUT_MS) {
+                firestore.collection("lab_notifications").document(received.id)
+                    .update("summary", "Tampered").await()
+            }
+        }.exceptionOrNull()?.unwrapFirestoreException()
+        assertEquals(FirebaseFirestoreException.Code.PERMISSION_DENIED, updateErr?.code)
+
+        // User C (jurusan sama TKJ tapi lab beda TKJ1) TIDAK bisa membaca notifikasi TIK
+        signInTestUser(emailC)
+        val notifsForC = withTimeout(FLOW_TIMEOUT_MS) {
+            notifRepo.observeTeamNotifications(userC, labs).first()
+        }
+        assertFalse(notifsForC.any { it.id == received.id })
+        val directReadC = runCatching {
+            withTimeout(DEFAULT_TIMEOUT_MS) {
+                firestore.collection("lab_notifications").document(received.id).get().await()
+            }
+        }.exceptionOrNull()?.unwrapFirestoreException()
+        assertEquals(FirebaseFirestoreException.Code.PERMISSION_DENIED, directReadC?.code)
+
+        // User D (lab TIK tapi jurusan beda TKR) TIDAK menerima notifikasi LAB_TIK_TKJ
+        signInTestUser(emailD)
+        val notifsForD = withTimeout(FLOW_TIMEOUT_MS) {
+            notifRepo.observeTeamNotifications(userD, labs).first()
+        }
+        assertFalse(notifsForD.any { it.id == received.id })
+
+        // Cleanup sebagai Creator permanen
+        signInTestUser(PERM_CREATOR_EMAIL)
+        withTimeout(DEFAULT_TIMEOUT_MS) {
+            firestore.collection("lab_notifications").document(received.id).delete().await()
+            labRepo.deleteLab(labTik)
+            labRepo.deleteLab(labTkj1)
+        }
+        assertTrue(permUid.isNotBlank())
+    }
+
     private companion object {
         const val PERM_CREATOR_EMAIL = "muhamadfahmi3240@gmail.com"
         const val DEFAULT_TIMEOUT_MS = 10000L

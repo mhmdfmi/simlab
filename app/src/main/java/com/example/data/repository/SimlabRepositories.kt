@@ -22,6 +22,7 @@ class SimlabRepositories(context: Context) {
     val schoolAcademicRepository = SchoolAcademicRepository(db)
     val schoolPersonnelRepository = SchoolPersonnelRepository(db)
     val reminderPreferencesRepository = ReminderPreferencesRepository(appContext)
+    val labNotificationRepository = LabNotificationRepository(db)
 
     val bootstrapCoordinator = SystemBootstrapCoordinator(
         db = db,

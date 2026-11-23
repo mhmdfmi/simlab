@@ -6,45 +6,18 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,28 +29,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.BuildConfig
 import com.example.application.ReminderSyncCoordinator
 import com.example.application.SimlabAppViewModel
 import com.example.application.SimlabAppViewModelFactory
 import com.example.data.model.UserProfile
 import com.example.data.repository.SimlabRepositories
-import com.example.ui.components.BadgeVariant
-import com.example.ui.components.LogoutConfirmDialog
-import com.example.ui.components.SchoolLogoImage
-import com.example.ui.components.SimlabStatusBadge
-import com.example.ui.theme.TealDark
+import com.example.worker.FcmTopicSyncManager
 import com.example.worker.LabReminderNotificationDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -86,6 +48,8 @@ import kotlinx.coroutines.launch
 fun SimlabAppShell(
     userId: String,
     justSignedIn: Boolean,
+    initialOpenNotifications: Boolean = false,
+    onConsumedInitialNotificationRoute: () -> Unit = {},
     onLoginLogged: () -> Unit,
     repositories: SimlabRepositories,
     onSignOutComplete: () -> Unit
@@ -109,18 +73,30 @@ fun SimlabAppShell(
             inventoryRepository = repositories.inventoryRepository,
             bookingRepository = repositories.bookingRepository,
             loanRepository = repositories.loanRepository,
-            reminderPreferencesRepository = repositories.reminderPreferencesRepository
+            reminderPreferencesRepository = repositories.reminderPreferencesRepository,
+            labNotificationRepository = repositories.labNotificationRepository
         )
     )
     val uiState by appViewModel.uiState.collectAsState()
 
-    var currentDestination by remember { mutableStateOf(SimlabNavDestination.DASHBOARD) }
+    var currentDestination by remember {
+        mutableStateOf(
+            if (initialOpenNotifications) SimlabNavDestination.NOTIFICATIONS else SimlabNavDestination.DASHBOARD
+        )
+    }
     var subScreenReturnTarget by remember { mutableStateOf(SimlabNavDestination.SETTINGS) }
     var selectedLabId by remember { mutableStateOf("ALL") }
     var showBannedLogoutConfirm by remember { mutableStateOf(false) }
     var requestedNotificationPerm by remember { mutableStateOf(false) }
     var notificationsPermitted by remember(context) {
         mutableStateOf(LabReminderNotificationDispatcher.canPostNotifications(context))
+    }
+
+    LaunchedEffect(initialOpenNotifications) {
+        if (initialOpenNotifications) {
+            currentDestination = SimlabNavDestination.NOTIFICATIONS
+            onConsumedInitialNotificationRoute()
+        }
     }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -138,11 +114,29 @@ fun SimlabAppShell(
             val sent = LabReminderNotificationDispatcher.dispatchSummaryNotifications(
                 context = context,
                 summary = uiState.reminderSummary,
-                sentKeys = uiState.reminderPreferences.sentReminderKeys
+                sentKeys = uiState.reminderPreferences.sentReminderKeys,
+                preferences = uiState.reminderPreferences
             )
             if (sent.isNotEmpty()) appViewModel.markRemindersSent(sent)
             ReminderSyncCoordinator.schedulePeriodicAndCheckNow(context, true)
         }
+    }
+
+    LaunchedEffect(uiState.reminderPreferences.channelVersion) {
+        LabReminderNotificationDispatcher.ensureNotificationChannels(
+            context = context,
+            preferences = uiState.reminderPreferences
+        )
+    }
+
+    LaunchedEffect(userProfile, uiState.allLabs) {
+        val profile = userProfile ?: return@LaunchedEffect
+        FcmTopicSyncManager.syncSubscriptions(
+            context = context,
+            user = profile,
+            labs = uiState.allLabs,
+            db = repositories.db
+        )
     }
 
     LaunchedEffect(uiState.reminderPreferences.remindersEnabled) {
@@ -182,10 +176,47 @@ fun SimlabAppShell(
             val sent = LabReminderNotificationDispatcher.dispatchSummaryNotifications(
                 context = context,
                 summary = uiState.reminderSummary,
-                sentKeys = uiState.reminderPreferences.sentReminderKeys
+                sentKeys = uiState.reminderPreferences.sentReminderKeys,
+                preferences = uiState.reminderPreferences
             )
             if (sent.isNotEmpty()) appViewModel.markRemindersSent(sent)
         }
+    }
+
+    // Stream push real-time untuk notifikasi baru saat aplikasi terbuka (tanpa polling)
+    LaunchedEffect(
+        notificationsPermitted,
+        uiState.teamNotifications,
+        uiState.reminderPreferences.remindersEnabled,
+        uiState.reminderPreferences.teamActivityEnabled,
+        uiState.reminderPreferences.dispatchedNotificationKeys
+    ) {
+        val prefs = uiState.reminderPreferences
+        if (!notificationsPermitted || !prefs.remindersEnabled || !prefs.teamActivityEnabled) {
+            return@LaunchedEffect
+        }
+        val nowMs = System.currentTimeMillis()
+        uiState.teamNotifications
+            .filter { notif ->
+                val createdMs = notif.createdAt?.toDate()?.time ?: return@filter false
+                val ageMs = nowMs - createdMs
+                notif.id.isNotBlank() &&
+                    notif.actorId != userId &&
+                    ageMs in -60_000L..90_000L &&
+                    notif.id !in prefs.dispatchedNotificationKeys &&
+                    notif.id !in prefs.readNotificationIds
+            }
+            .take(3)
+            .forEach { notif ->
+                val posted = LabReminderNotificationDispatcher.dispatchTeamActivityNotification(
+                    context = context,
+                    notification = notif,
+                    preferences = prefs
+                )
+                if (posted) {
+                    appViewModel.markNotificationDispatched(notif.id)
+                }
+            }
     }
 
     LaunchedEffect(userProfile, uiState.scopedLabs) {
@@ -222,6 +253,7 @@ fun SimlabAppShell(
                 repositories.authRepository.signOut(
                     credentialManager = credentialManager,
                     scope = coroutineScope,
+                    context = context,
                     onComplete = onSignOutComplete
                 )
             }
@@ -233,6 +265,7 @@ fun SimlabAppShell(
         currentDestination = when (currentDestination) {
             SimlabNavDestination.PROFILE,
             SimlabNavDestination.SYSTEM_SETTINGS -> SimlabNavDestination.SETTINGS
+            SimlabNavDestination.NOTIFICATIONS -> subScreenReturnTarget
             SimlabNavDestination.ROOMS,
             SimlabNavDestination.CATEGORIES,
             SimlabNavDestination.DOCUMENT_MANAGEMENT,
@@ -274,8 +307,15 @@ fun SimlabAppShell(
                     SimlabTopBar(
                         currentDestination = currentDestination,
                         userProfile = userProfile,
+                        unreadNotificationCount = uiState.unreadNotificationCount,
                         onBack = navigateBack,
                         onOpenDrawer = { coroutineScope.launch { drawerState.open() } },
+                        onOpenNotifications = {
+                            if (currentDestination != SimlabNavDestination.NOTIFICATIONS) {
+                                subScreenReturnTarget = currentDestination
+                                currentDestination = SimlabNavDestination.NOTIFICATIONS
+                            }
+                        },
                         onOpenSettings = { currentDestination = SimlabNavDestination.SETTINGS }
                     )
                 },

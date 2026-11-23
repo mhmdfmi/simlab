@@ -310,11 +310,20 @@ class AuthRepository(private val db: FirebaseFirestore) {
     fun signOut(
         credentialManager: CredentialManager,
         scope: CoroutineScope,
+        context: Context? = null,
         onComplete: () -> Unit
     ) {
         scope.launch {
             withContext(NonCancellable) {
                 try {
+                    if (context != null) {
+                        val uid = auth.currentUser?.uid
+                        com.example.worker.FcmTopicSyncManager.clearSubscriptionsBeforeSignOut(
+                            context = context.applicationContext,
+                            userId = uid,
+                            db = db
+                        )
+                    }
                     credentialManager.clearCredentialState(ClearCredentialStateRequest())
                 } catch (e: Exception) {
                     Log.w("Auth", "Gagal membersihkan credential state: ${e.message}")

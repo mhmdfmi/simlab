@@ -36,6 +36,7 @@ import com.example.data.model.DocumentCategory
 import com.example.data.model.DocumentFolder
 import com.example.data.model.Lab
 import com.example.data.model.LabDocument
+import com.example.data.model.LabNotification
 import com.example.data.model.PersonnelType
 import com.example.data.model.SchoolMajor
 import com.example.data.model.SchoolPersonnel
@@ -53,6 +54,8 @@ import com.example.domain.AnalyticsPeriod
 import com.example.domain.AnalyticsSummary
 import com.example.domain.AssetConditionSummary
 import com.example.domain.LabUtilizationStat
+import com.example.ui.navigation.SimlabNavDestination
+import com.example.ui.navigation.SimlabTopBar
 import com.example.domain.MajorComparisonStat
 import com.example.domain.WeekdayActivityPoint
 import com.example.ui.components.AccessibleFolderCard
@@ -687,10 +690,10 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
 
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("card_reminder_preferences").assertIsDisplayed()
-        composeRule.onNodeWithTag("btn_test_reminder_now").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_test_reminder_now").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("btn_test_reminder_now").assertWidthIsAtLeast(100.dp)
-        composeRule.onNodeWithText("Uji & Cek Pengingat Sekarang").assertIsDisplayed()
-        composeRule.onNodeWithTag("btn_test_reminder_now").performClick()
+        composeRule.onNodeWithText("Uji & Cek Pengingat Sekarang").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_test_reminder_now").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(1, checkTriggered)
     }
@@ -729,11 +732,145 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
 
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("documents_scroll_list").assertIsDisplayed()
-        composeRule.onNodeWithTag("documents_scroll_list").performScrollToKey("hdr_docs")
+        composeRule.onNodeWithTag("documents_scroll_list").performScrollToIndex(1)
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("documents_scroll_list").performScrollToKey("docs_header")
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Dokumen & SOP Laboratorium").assertIsDisplayed()
+    }
+
+    @Test
+    fun notificationCenter_and_topBarBell_renderAndRespond() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+        val customPrefs = ReminderPreferences(
+            remindersEnabled = true,
+            teamActivityEnabled = true,
+            soundEnabled = true,
+            vibrationEnabled = false,
+            soundUri = "content://settings/system/notification_sound",
+            soundLabel = "Chime Lab",
+            channelVersion = 2
+        )
+        LabReminderNotificationDispatcher.ensureNotificationChannels(context, customPrefs)
+        val versionedTeamChannel = nm.getNotificationChannel(
+            LabReminderNotificationDispatcher.channelIdForTeam(2)
+        )
+        assertTrue(versionedTeamChannel != null)
+        assertEquals(false, versionedTeamChannel?.shouldVibrate())
+
+        var markAllReadClicked = 0
+        var openBellClicked = 0
+
+        val sampleNotifs = listOf(
+            LabNotification(
+                id = "notif_1",
+                actorId = "uid_user_a",
+                actorName = "Budi Santoso",
+                actorRole = UserRole.STAF_LAB.code,
+                action = LabNotification.ACTION_CREATE,
+                entityType = "ASSET",
+                entityId = "asset_1",
+                summary = "Menambahkan 2 unit Switch Cisco di Lab TIK",
+                labId = "TIK",
+                labName = "Lab TIK Umum",
+                majorId = "major_tkj",
+                majorCode = "TKJ",
+                topicKey = "LAB_TIK_TKJ"
+            )
+        )
+
+        val profile = creatorProfile()
+
+        composeRule.setContent {
+            SimlabTheme {
+                androidx.compose.foundation.layout.Column(
+                    modifier = Modifier.width(380.dp).height(860.dp)
+                ) {
+                    SimlabTopBar(
+                        currentDestination = SimlabNavDestination.DASHBOARD,
+                        userProfile = profile,
+                        unreadNotificationCount = 3,
+                        onBack = {},
+                        onOpenDrawer = {},
+                        onOpenNotifications = { openBellClicked++ },
+                        onOpenSettings = {}
+                    )
+                    NotificationCenterScreen(
+                        teamNotifications = sampleNotifs,
+                        reminderSummary = com.example.domain.ReminderSummary(),
+                        preferences = customPrefs,
+                        unreadCount = 1,
+                        onMarkNotificationRead = {},
+                        onMarkAllRead = { markAllReadClicked++ },
+                        onOpenSettings = {},
+                        onNavigateEntity = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_topbar_notifications").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("3").assertIsDisplayed()
+        composeRule.onNodeWithText("Pusat Notifikasi").assertIsDisplayed()
+        composeRule.onNodeWithText("Tambah").assertIsDisplayed()
+        composeRule.onNodeWithText("Budi Santoso (Staf Lab)").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_mark_all_notifications_read").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, openBellClicked)
+        assertEquals(1, markAllReadClicked)
+    }
+
+    @Test
+    fun settingsScreen_notificationSoundAndVibrationControls_renderAndTriggerCallbacks() {
+        val customPrefs = ReminderPreferences(
+            remindersEnabled = true,
+            teamActivityEnabled = true,
+            soundEnabled = true,
+            vibrationEnabled = false,
+            soundUri = "content://settings/system/notification_sound",
+            soundLabel = "Chime Lab",
+            channelVersion = 2
+        )
+        var teamToggled = false
+        var soundToggled = false
+        var vibrationToggled = false
+        val profile = creatorProfile()
+        val authRepo = AuthRepository(firestore)
+        val auditRepo = AuditRepository(firestore)
+
+        composeRule.setContent {
+            SimlabTheme {
+                Box(modifier = Modifier.width(380.dp).height(900.dp)) {
+                    SettingsScreen(
+                        userProfile = profile,
+                        authRepository = authRepo,
+                        auditRepository = auditRepo,
+                        onOpenProfile = {},
+                        onOpenSystemSettings = {},
+                        onSignOutComplete = {},
+                        reminderPreferences = customPrefs,
+                        onToggleTeamActivity = { teamToggled = true },
+                        onToggleSound = { soundToggled = true },
+                        onToggleVibration = { vibrationToggled = true }
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("switch_team_notifications").performScrollTo().performClick()
+        composeRule.onNodeWithTag("switch_notification_sound").performScrollTo().performClick()
+        composeRule.onNodeWithTag("switch_notification_vibration").performScrollTo().performClick()
+        composeRule.onNodeWithTag("text_selected_sound_label").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Chime Lab").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_pick_notification_sound").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_test_sound_notification").performScrollTo().assertIsDisplayed()
+        composeRule.waitForIdle()
+        assertTrue(teamToggled)
+        assertTrue(soundToggled)
+        assertTrue(vibrationToggled)
     }
 
     private fun <T> runWithMainLooperPumped(

@@ -18,6 +18,7 @@ import com.example.ui.screens.DocumentsScreen
 import com.example.ui.screens.EquipmentLoanScreen
 import com.example.ui.screens.InventoryScreen
 import com.example.ui.screens.LabBookingScreen
+import com.example.ui.screens.NotificationCenterScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.RoomsManagementScreen
 import com.example.ui.screens.ScheduleScreen
@@ -27,6 +28,7 @@ import com.example.ui.screens.SchoolSubjectsManagementScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SystemSettingsScreen
 import com.example.ui.screens.UserManagementScreen
+import com.example.worker.LabReminderNotificationDispatcher
 
 @Composable
 fun SimlabNavRouter(
@@ -148,6 +150,22 @@ fun SimlabNavRouter(
                 reminderPreferences = uiState.reminderPreferences,
                 reminderSummary = uiState.reminderSummary,
                 onToggleReminders = { appViewModel.updateReminderEnabled(it) },
+                onToggleTeamActivity = { appViewModel.updateTeamActivityEnabled(it) },
+                onToggleSound = { enabled ->
+                    appViewModel.updateSoundEnabled(enabled) { updated ->
+                        LabReminderNotificationDispatcher.ensureNotificationChannels(ctx, updated)
+                    }
+                },
+                onToggleVibration = { enabled ->
+                    appViewModel.updateVibrationEnabled(enabled) { updated ->
+                        LabReminderNotificationDispatcher.ensureNotificationChannels(ctx, updated)
+                    }
+                },
+                onSelectCustomSound = { uri, label ->
+                    appViewModel.updateCustomSound(uri, label) { updated ->
+                        LabReminderNotificationDispatcher.ensureNotificationChannels(ctx, updated)
+                    }
+                },
                 onToggleLoanReminder = { appViewModel.updateLoanReminderEnabled(it) },
                 onToggleKbmReminder = { appViewModel.updateKbmReminderEnabled(it) },
                 onChangeKbmLeadMinutes = { appViewModel.updateKbmLeadMinutes(it) },
@@ -271,6 +289,26 @@ fun SimlabNavRouter(
                 LaunchedEffect(Unit) { onNavigate(SimlabNavDestination.DASHBOARD) }
             }
         }
+        SimlabNavDestination.NOTIFICATIONS -> NotificationCenterScreen(
+            teamNotifications = uiState.teamNotifications,
+            reminderSummary = uiState.reminderSummary,
+            preferences = uiState.reminderPreferences,
+            unreadCount = uiState.unreadNotificationCount,
+            onMarkNotificationRead = { id -> appViewModel.markNotificationsRead(listOf(id)) },
+            onMarkAllRead = { appViewModel.markAllNotificationsRead() },
+            onOpenSettings = { onNavigate(SimlabNavDestination.SETTINGS) },
+            onNavigateEntity = { entityType ->
+                val target = when (entityType.uppercase()) {
+                    "ASSET" -> SimlabNavDestination.INVENTORY
+                    "LAB_BOOKING" -> SimlabNavDestination.SCHEDULE
+                    "EQUIPMENT_LOAN" -> SimlabNavDestination.LOAN
+                    "DAMAGE_REPORT" -> SimlabNavDestination.REPORTS
+                    "DOCUMENT", "DOCUMENT_FOLDER" -> SimlabNavDestination.DOCUMENTS
+                    else -> null
+                }
+                if (target != null) onNavigate(target)
+            }
+        )
         SimlabNavDestination.PROFILE -> ProfileScreen(
             userProfile = userProfile,
             authRepository = repositories.authRepository,

@@ -15,6 +15,7 @@ class AuditRepository(private val db: FirebaseFirestore) {
     constructor(context: Context) : this(FirestoreProvider.getFirestore(context))
 
     private val auditCollection = db.collection("audit_logs")
+    private val labNotificationRepository by lazy { LabNotificationRepository(db) }
 
     fun observeAuditLogs(
         labIdFilter: String? = null,
@@ -93,6 +94,18 @@ class AuditRepository(private val db: FirebaseFirestore) {
                 "createdAt" to FieldValue.serverTimestamp()
             )
             docRef.set(payload).await()
+            labNotificationRepository.publishFromAudit(
+                actorId = actorId,
+                actorName = actorName,
+                actorRole = actorRole,
+                rawAction = action,
+                entityType = entityType,
+                entityId = entityId,
+                labId = labId,
+                details = details,
+                majorId = majorId,
+                majorCode = majorCode
+            )
         } catch (e: Exception) {
             Log.e("AuditRepo", "Gagal menyimpan log audit", e)
         }

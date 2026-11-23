@@ -22,7 +22,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -31,11 +34,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,8 +58,10 @@ import com.example.ui.theme.TealDark
 fun SimlabTopBar(
     currentDestination: SimlabNavDestination,
     userProfile: UserProfile?,
+    unreadNotificationCount: Int = 0,
     onBack: () -> Unit,
     onOpenDrawer: () -> Unit,
+    onOpenNotifications: () -> Unit = {},
     onOpenSettings: () -> Unit
 ) {
     Box(
@@ -109,13 +116,54 @@ fun SimlabTopBar(
                 }
             }
 
-            IconButton(onClick = onOpenSettings) {
-                Icon(
-                    imageVector = Icons.Default.Settings,
-                    contentDescription = "Pengaturan",
-                    tint = TealDark,
-                    modifier = Modifier.size(24.dp)
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = onOpenNotifications,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("btn_topbar_notifications")
+                ) {
+                    BadgedBox(
+                        badge = {
+                            if (unreadNotificationCount > 0) {
+                                Badge(
+                                    containerColor = Color(0xFFEF4444),
+                                    contentColor = Color.White
+                                ) {
+                                    Text(
+                                        text = if (unreadNotificationCount > 9) "9+" else unreadNotificationCount.toString(),
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Notifications,
+                            contentDescription = "Pusat Notifikasi",
+                            tint = if (currentDestination == SimlabNavDestination.NOTIFICATIONS) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                TealDark
+                            },
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = onOpenSettings,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("btn_topbar_settings")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = "Pengaturan",
+                        tint = TealDark,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
             }
         }
     }
@@ -219,8 +267,10 @@ fun SimlabDrawerContent(
             ) {
                 items(drawerItems) { dest ->
                     val isSelected = dest == currentDestination || (
-                        dest == SimlabNavDestination.SETTINGS && !currentDestination.inDrawer
-                    )
+                        dest == SimlabNavDestination.SETTINGS &&
+                            !currentDestination.inDrawer &&
+                            currentDestination != SimlabNavDestination.NOTIFICATIONS
+                        )
                     val isRestricted = when (dest) {
                         SimlabNavDestination.USERS -> userProfile?.canManageUsers != true
                         else -> dest.requiresCreatorWeb && userProfile?.isPermanentCreatorWeb != true

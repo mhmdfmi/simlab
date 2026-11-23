@@ -356,7 +356,7 @@ fun ProfileScreen(
                     if (userProfile != null) {
                         auditRepository.logActivity(userProfile.id, userProfile.name, userProfile.role, "LOGOUT", "AUTH", userProfile.id, "GLOBAL", "Keluar dari akun (${userProfile.email})")
                     }
-                    authRepository.signOut(credentialManager = credentialManager, scope = coroutineScope, onComplete = onSignOutComplete)
+                    authRepository.signOut(credentialManager = credentialManager, scope = coroutineScope, context = context, onComplete = onSignOutComplete)
                 }
             }
         )

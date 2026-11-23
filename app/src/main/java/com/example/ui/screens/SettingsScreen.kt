@@ -15,8 +15,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,19 +34,12 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -81,6 +72,7 @@ import com.example.data.repository.ReminderPreferences
 import com.example.domain.ReminderSummary
 import com.example.ui.components.BadgeVariant
 import com.example.ui.components.LogoutConfirmDialog
+import com.example.ui.components.NotificationSettingsCard
 import com.example.ui.components.SimlabStatusBadge
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.TealLight
@@ -98,6 +90,10 @@ fun SettingsScreen(
     reminderPreferences: ReminderPreferences = ReminderPreferences(),
     reminderSummary: ReminderSummary = ReminderSummary(),
     onToggleReminders: (Boolean) -> Unit = {},
+    onToggleTeamActivity: (Boolean) -> Unit = {},
+    onToggleSound: (Boolean) -> Unit = {},
+    onToggleVibration: (Boolean) -> Unit = {},
+    onSelectCustomSound: (uri: String, label: String) -> Unit = { _, _ -> },
     onToggleLoanReminder: (Boolean) -> Unit = {},
     onToggleKbmReminder: (Boolean) -> Unit = {},
     onChangeKbmLeadMinutes: (Int) -> Unit = {},
@@ -153,7 +149,7 @@ fun SettingsScreen(
     ) {
         Column {
             Text("Pengaturan", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            Text("Kelola profil akun, pengingat notifikasi, dan konfigurasi sistem", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Kelola profil akun, suara notifikasi tim, pengingat lab, dan konfigurasi sistem", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
         SettingsMenuCard(
@@ -183,7 +179,7 @@ fun SettingsScreen(
             onClick = onOpenProfile
         )
 
-        ReminderSettingsCard(
+        NotificationSettingsCard(
             preferences = reminderPreferences,
             hasNotificationPermission = hasNotificationPermission,
             onRequestNotificationPermission = {
@@ -192,14 +188,6 @@ fun SettingsScreen(
                 } else {
                     hasNotificationPermission = LabReminderNotificationDispatcher.canPostNotifications(context)
                 }
-            },
-            onTestReminderNow = {
-                onRunReminderCheckNow()
-                val statusMsg = LabReminderNotificationDispatcher.dispatchManualDiagnosticNotification(
-                    context = context,
-                    summary = reminderSummary
-                )
-                Toast.makeText(context, statusMsg, Toast.LENGTH_LONG).show()
             },
             onToggleMaster = { enabled ->
                 if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -214,9 +202,29 @@ fun SettingsScreen(
                     onToggleReminders(enabled)
                 }
             },
+            onToggleTeamActivity = onToggleTeamActivity,
+            onToggleSound = onToggleSound,
+            onToggleVibration = onToggleVibration,
+            onSelectCustomSound = onSelectCustomSound,
             onToggleLoan = onToggleLoanReminder,
             onToggleKbm = onToggleKbmReminder,
-            onSelectLeadMinutes = onChangeKbmLeadMinutes
+            onSelectLeadMinutes = onChangeKbmLeadMinutes,
+            onTestSoundNotification = {
+                val msg = LabReminderNotificationDispatcher.dispatchTestSoundNotification(
+                    context = context,
+                    preferences = reminderPreferences
+                )
+                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+            },
+            onTestReminderNow = {
+                onRunReminderCheckNow()
+                val statusMsg = LabReminderNotificationDispatcher.dispatchManualDiagnosticNotification(
+                    context = context,
+                    summary = reminderSummary,
+                    preferences = reminderPreferences
+                )
+                Toast.makeText(context, statusMsg, Toast.LENGTH_LONG).show()
+            }
         )
 
         if (userProfile?.canManageSystemSettings == true) {
@@ -246,6 +254,7 @@ fun SettingsScreen(
                 }
                 Text("• Otentikasi: Google Sign-In (Credential Manager SSO)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("• Enkripsi & Isolasi Multi-Jurusan: Firebase Firestore Rules", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("• Notifikasi Real-Time: Firebase Cloud Messaging (Scoped per Lab)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(6.dp))
@@ -278,110 +287,10 @@ fun SettingsScreen(
                     if (userProfile != null) {
                         auditRepository.logActivity(userProfile.id, userProfile.name, userProfile.role, "LOGOUT", "AUTH", userProfile.id, "GLOBAL", "Keluar dari akun (${userProfile.email})")
                     }
-                    authRepository.signOut(credentialManager = credentialManager, scope = coroutineScope, onComplete = onSignOutComplete)
+                    authRepository.signOut(credentialManager = credentialManager, scope = coroutineScope, context = context, onComplete = onSignOutComplete)
                 }
             }
         )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ReminderSettingsCard(
-    preferences: ReminderPreferences,
-    hasNotificationPermission: Boolean,
-    onRequestNotificationPermission: () -> Unit,
-    onTestReminderNow: () -> Unit,
-    onToggleMaster: (Boolean) -> Unit,
-    onToggleLoan: (Boolean) -> Unit,
-    onToggleKbm: (Boolean) -> Unit,
-    onSelectLeadMinutes: (Int) -> Unit
-) {
-    Box(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp)).padding(16.dp)
-            .testTag("card_reminder_preferences")
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = TealDark, modifier = Modifier.size(20.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Column {
-                        Text("Pengingat Otomatis Lab", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                        Text("Notifikasi jatuh tempo alat & jadwal KBM terdekat", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                Switch(
-                    checked = preferences.remindersEnabled,
-                    onCheckedChange = onToggleMaster,
-                    colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = TealDark),
-                    modifier = Modifier.testTag("switch_reminders_master")
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SimlabStatusBadge(
-                    text = if (hasNotificationPermission) "Izin Notifikasi: Aktif" else "Izin Notifikasi: Tidak Aktif",
-                    variant = if (hasNotificationPermission) BadgeVariant.SUCCESS else BadgeVariant.WARNING
-                )
-                if (!hasNotificationPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    TextButton(
-                        onClick = onRequestNotificationPermission,
-                        modifier = Modifier.testTag("btn_request_notification_perm")
-                    ) {
-                        Text("Aktifkan Izin", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TealDark)
-                    }
-                }
-            }
-
-            if (preferences.remindersEnabled) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Pengingat Jatuh Tempo Pinjam Alat", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-                    Switch(
-                        checked = preferences.loanReminderEnabled,
-                        onCheckedChange = onToggleLoan,
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = TealDark),
-                        modifier = Modifier.testTag("switch_reminders_loan")
-                    )
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Pengingat Jadwal KBM Tetap", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-                    Switch(
-                        checked = preferences.kbmReminderEnabled,
-                        onCheckedChange = onToggleKbm,
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = TealDark),
-                        modifier = Modifier.testTag("switch_reminders_kbm")
-                    )
-                }
-                if (preferences.kbmReminderEnabled) {
-                    Text("Waktu Pengingat Sebelum KBM Dimulai:", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(15, 30, 45).forEach { minutes ->
-                            FilterChip(
-                                selected = preferences.kbmLeadMinutes == minutes,
-                                onClick = { onSelectLeadMinutes(minutes) },
-                                label = { Text("$minutes Menit", fontSize = 11.sp) },
-                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = TealDark, selectedLabelColor = Color.White)
-                            )
-                        }
-                    }
-                }
-                OutlinedButton(
-                    onClick = onTestReminderNow,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth().testTag("btn_test_reminder_now")
-                ) {
-                    Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Uji & Cek Pengingat Sekarang", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TealDark)
-                }
-            }
-        }
     }
 }
 
