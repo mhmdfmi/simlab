@@ -21,13 +21,19 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 
+data class NotificationTapRoute(
+    val openNotifications: Boolean = false,
+    val notificationId: String = "",
+    val entityType: String = ""
+)
+
 class MainActivity : ComponentActivity() {
-    private var openNotificationsFromIntent by mutableStateOf(false)
+    private var notificationTapRoute by mutableStateOf(NotificationTapRoute())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        openNotificationsFromIntent = shouldOpenNotifications(intent)
+        notificationTapRoute = extractNotificationRoute(intent)
 
         val repositories = SimlabRepositories(this)
 
@@ -35,8 +41,8 @@ class MainActivity : ComponentActivity() {
             SimlabTheme {
                 SimlabApp(
                     repositories = repositories,
-                    openNotificationsFromIntent = openNotificationsFromIntent,
-                    onConsumedNotificationRoute = { openNotificationsFromIntent = false }
+                    notificationTapRoute = notificationTapRoute,
+                    onConsumedNotificationRoute = { notificationTapRoute = NotificationTapRoute() }
                 )
             }
         }
@@ -45,21 +51,36 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (shouldOpenNotifications(intent)) {
-            openNotificationsFromIntent = true
+        val parsed = extractNotificationRoute(intent)
+        if (parsed.openNotifications) {
+            notificationTapRoute = parsed
         }
     }
 
-    private fun shouldOpenNotifications(intent: Intent?): Boolean {
-        return intent?.getStringExtra(LabReminderNotificationDispatcher.EXTRA_NAVIGATE_DESTINATION) ==
-            LabReminderNotificationDispatcher.NAV_DEST_NOTIFICATIONS
+    private fun extractNotificationRoute(intent: Intent?): NotificationTapRoute {
+        if (intent == null) return NotificationTapRoute()
+        val navDest = intent.getStringExtra(LabReminderNotificationDispatcher.EXTRA_NAVIGATE_DESTINATION).orEmpty()
+        val notifId = intent.getStringExtra(LabReminderNotificationDispatcher.EXTRA_NOTIFICATION_ID).orEmpty()
+        val entityType = intent.getStringExtra(LabReminderNotificationDispatcher.EXTRA_ENTITY_TYPE).orEmpty()
+        val isFromNotification = navDest == LabReminderNotificationDispatcher.NAV_DEST_NOTIFICATIONS ||
+            notifId.isNotBlank() ||
+            intent.hasExtra("google.message_id")
+        return if (isFromNotification) {
+            NotificationTapRoute(
+                openNotifications = true,
+                notificationId = notifId,
+                entityType = entityType
+            )
+        } else {
+            NotificationTapRoute()
+        }
     }
 }
 
 @Composable
 fun SimlabApp(
     repositories: SimlabRepositories,
-    openNotificationsFromIntent: Boolean = false,
+    notificationTapRoute: NotificationTapRoute = NotificationTapRoute(),
     onConsumedNotificationRoute: () -> Unit = {}
 ) {
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
@@ -94,7 +115,7 @@ fun SimlabApp(
             SimlabAppShell(
                 userId = uid,
                 justSignedIn = justSignedIn,
-                initialOpenNotifications = openNotificationsFromIntent,
+                initialNotificationRoute = notificationTapRoute,
                 onConsumedInitialNotificationRoute = onConsumedNotificationRoute,
                 onLoginLogged = { justSignedIn = false },
                 repositories = repositories,

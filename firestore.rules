@@ -218,7 +218,19 @@ service cloud.firestore {
         );
 
       match /fcmTokens/{tokenId} {
-        allow read, write: if isSignedIn() && request.auth.uid == userId;
+        allow read: if isSignedIn() && request.auth.uid == userId;
+        allow create, update: if isSignedIn() &&
+          request.auth.uid == userId &&
+          (!userExists() || callerUserData().get('banned', false) != true) &&
+          request.resource.data.token is string &&
+          request.resource.data.token.size() >= 20 &&
+          request.resource.data.token.size() <= 4096 &&
+          request.resource.data.get('platform', 'android') == 'android' &&
+          (!('topics' in request.resource.data) || (
+            request.resource.data.topics is list &&
+            request.resource.data.topics.size() <= 32
+          ));
+        allow delete: if isSignedIn() && request.auth.uid == userId;
       }
     }
 
@@ -981,7 +993,7 @@ service cloud.firestore {
       let rawDept = u.get('assignedMajorCode', '').upper().replace('[^A-Z0-9]+', '_');
       let majorIdDept = u.get('assignedMajorId', '').upper().replace('^MAJOR_', '').replace('[^A-Z0-9]+', '_');
       let userDept = rawDept != '' ? rawDept : majorIdDept;
-      return []
+      return ['USER_' + request.auth.uid]
         .concat(notifKeysForLabAt(labs, 0, userDept))
         .concat(notifKeysForLabAt(labs, 1, userDept))
         .concat(notifKeysForLabAt(labs, 2, userDept))
@@ -1017,7 +1029,7 @@ service cloud.firestore {
         data.labId.size() >= 1 &&
         data.labId.size() <= 30 &&
         data.labId != 'ALL' &&
-        data.labId != 'GLOBAL' &&
+        (data.labId != 'GLOBAL' || (isPermanentCreatorEmail() && data.entityType == 'USER')) &&
         data.targetKeys is list &&
         data.targetKeys.size() >= 1 &&
         data.targetKeys.size() <= 16;
@@ -1032,8 +1044,10 @@ service cloud.firestore {
     function canGetLabNotificationAsCaller() {
       let u = callerUserData();
       return u.get('banned', false) != true &&
-        userHasLabScope(u, resource.data.labId) &&
-        resource.data.targetKeys.hasAny(userAllowedNotificationKeys(u));
+        resource.data.targetKeys.hasAny(userAllowedNotificationKeys(u)) && (
+          ('USER_' + request.auth.uid) in resource.data.targetKeys ||
+          (resource.data.labId != 'GLOBAL' && userHasLabScope(u, resource.data.labId))
+        );
     }
 
     match /lab_notifications/{notifId} {
@@ -1045,8 +1059,10 @@ service cloud.firestore {
         userExists() && canListLabNotificationAsCaller()
       );
       allow create: if isNotBanned() &&
-        isValidLabNotification(request.resource.data) &&
-        hasLabScope(request.resource.data.labId);
+        isValidLabNotification(request.resource.data) && (
+          hasLabScope(request.resource.data.labId) ||
+          (isPermanentCreatorEmail() && request.resource.data.entityType == 'USER' && request.resource.data.labId == 'GLOBAL')
+        );
       allow update: if false;
       allow delete: if isPermanentCreatorEmail();
     }

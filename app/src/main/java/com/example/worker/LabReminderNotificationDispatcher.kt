@@ -27,12 +27,21 @@ object LabReminderNotificationDispatcher {
     const val CHANNEL_KBM_UPCOMING = "simlab_kbm_upcoming_v2"
     const val CHANNEL_TEAM_ACTIVITY = "simlab_team_activity_v1"
     const val EXTRA_NAVIGATE_DESTINATION = "simlab_nav_dest"
+    const val EXTRA_ENTITY_TYPE = "simlab_entity_type"
+    const val EXTRA_NOTIFICATION_ID = "simlab_notif_id"
     const val NAV_DEST_NOTIFICATIONS = "notifications"
+
+    const val GROUP_TEAM_ACTIVITY = "simlab_group_team_activity"
+    const val GROUP_LOAN_DUE = "simlab_group_loan_due"
+    const val GROUP_KBM_UPCOMING = "simlab_group_kbm_upcoming"
 
     private const val LEGACY_CHANNEL_LOAN_DUE = "simlab_loan_due"
     private const val LEGACY_CHANNEL_KBM_UPCOMING = "simlab_kbm_upcoming"
     private const val NOTIFICATION_ID_TEST = 1000
     private const val NOTIFICATION_ID_TEST_SOUND = 1001
+    private const val SUMMARY_ID_TEAM = 9101
+    private const val SUMMARY_ID_LOAN = 9102
+    private const val SUMMARY_ID_KBM = 9103
 
     fun channelIdForLoan(channelVersion: Int): String =
         if (channelVersion <= 0) CHANNEL_LOAN_DUE else "${CHANNEL_LOAN_DUE}_c$channelVersion"
@@ -82,7 +91,6 @@ object LabReminderNotificationDispatcher {
         runCatching { manager.deleteNotificationChannel(LEGACY_CHANNEL_KBM_UPCOMING) }
 
         val version = preferences.channelVersion.coerceAtLeast(0)
-        // Hapus channel versi sebelumnya agar pengaturan suara/getar baru langsung aktif
         for (oldVersion in 0 until version) {
             runCatching { manager.deleteNotificationChannel(channelIdForLoan(oldVersion)) }
             runCatching { manager.deleteNotificationChannel(channelIdForKbm(oldVersion)) }
@@ -110,6 +118,7 @@ object LabReminderNotificationDispatcher {
             enableVibration(preferences.vibrationEnabled)
             this.vibrationPattern = vibrationPattern
             setSound(soundUri, audioAttributes)
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
         }
 
         val kbmChannel = NotificationChannel(
@@ -122,6 +131,7 @@ object LabReminderNotificationDispatcher {
             enableVibration(preferences.vibrationEnabled)
             this.vibrationPattern = vibrationPattern
             setSound(soundUri, audioAttributes)
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
         }
 
         val teamChannel = NotificationChannel(
@@ -134,6 +144,7 @@ object LabReminderNotificationDispatcher {
             enableVibration(preferences.vibrationEnabled)
             this.vibrationPattern = vibrationPattern
             setSound(soundUri, audioAttributes)
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
         }
 
         manager.createNotificationChannels(listOf(loanChannel, kbmChannel, teamChannel))
@@ -153,39 +164,65 @@ object LabReminderNotificationDispatcher {
         val kbmChannel = channelIdForKbm(preferences.channelVersion)
         val loanChannel = channelIdForLoan(preferences.channelVersion)
 
-        summary.kbmAlerts
-            .filterNot { it.dedupeKey in sentKeys }
-            .take(3)
-            .forEach { alert ->
-                val labLabel = alert.booking.labName.ifBlank { alert.booking.labId }
-                val subj = alert.booking.subjectName.ifBlank { alert.booking.purpose }.ifBlank { "Jadwal KBM" }
-                postNotification(
-                    context = context,
-                    channelId = kbmChannel,
-                    notificationId = toPositiveNotificationId(alert.dedupeKey),
-                    title = "KBM Sebentar Lagi ($labLabel)",
-                    body = "$subj • ${alert.formattedStartCountdown()}",
-                    preferences = preferences
-                )
-                newlySentKeys.add(alert.dedupeKey)
-            }
+        val kbmAlertsToPost = summary.kbmAlerts.filterNot { it.dedupeKey in sentKeys }.take(3)
+        kbmAlertsToPost.forEach { alert ->
+            val labLabel = alert.booking.labName.ifBlank { alert.booking.labId }
+            val subj = alert.booking.subjectName.ifBlank { alert.booking.purpose }.ifBlank { "Jadwal KBM" }
+            postNotification(
+                context = context,
+                channelId = kbmChannel,
+                notificationId = toPositiveNotificationId(alert.dedupeKey),
+                title = "KBM Sebentar Lagi ($labLabel)",
+                body = "$subj • ${alert.formattedStartCountdown()}",
+                publicTitle = "Pengingat Jadwal Lab SIMLAB",
+                publicBody = "Ada jadwal praktikum laboratorium yang segera dimulai. Buka kunci untuk detail.",
+                preferences = preferences,
+                navigateDestination = NAV_DEST_NOTIFICATIONS,
+                entityType = "LAB_BOOKING",
+                groupKey = GROUP_KBM_UPCOMING
+            )
+            newlySentKeys.add(alert.dedupeKey)
+        }
+        if (kbmAlertsToPost.isNotEmpty()) {
+            postGroupSummary(
+                context = context,
+                channelId = kbmChannel,
+                summaryId = SUMMARY_ID_KBM,
+                groupKey = GROUP_KBM_UPCOMING,
+                title = "Pengingat Jadwal KBM SIMLAB",
+                body = "${kbmAlertsToPost.size} jadwal lab terdekat memerlukan perhatian."
+            )
+        }
 
-        summary.loanAlerts
-            .filterNot { it.dedupeKey in sentKeys }
-            .take(3)
-            .forEach { alert ->
-                val labLabel = alert.loan.labName.ifBlank { alert.loan.labId }
-                val prefix = if (alert.isOverdue) "Terlambat" else "Jatuh Tempo"
-                postNotification(
-                    context = context,
-                    channelId = loanChannel,
-                    notificationId = toPositiveNotificationId(alert.dedupeKey),
-                    title = "$prefix Pengembalian Alat ($labLabel)",
-                    body = "${alert.loan.borrowerName} (${alert.totalItemCount} item) • ${alert.formattedUrgency()}",
-                    preferences = preferences
-                )
-                newlySentKeys.add(alert.dedupeKey)
-            }
+        val loanAlertsToPost = summary.loanAlerts.filterNot { it.dedupeKey in sentKeys }.take(3)
+        loanAlertsToPost.forEach { alert ->
+            val labLabel = alert.loan.labName.ifBlank { alert.loan.labId }
+            val prefix = if (alert.isOverdue) "Terlambat" else "Jatuh Tempo"
+            postNotification(
+                context = context,
+                channelId = loanChannel,
+                notificationId = toPositiveNotificationId(alert.dedupeKey),
+                title = "$prefix Pengembalian Alat ($labLabel)",
+                body = "${alert.loan.borrowerName} (${alert.totalItemCount} item) • ${alert.formattedUrgency()}",
+                publicTitle = "Pengingat Peminjaman SIMLAB",
+                publicBody = "Ada status pengembalian peralatan lab yang perlu diperiksa. Buka kunci untuk detail.",
+                preferences = preferences,
+                navigateDestination = NAV_DEST_NOTIFICATIONS,
+                entityType = "EQUIPMENT_LOAN",
+                groupKey = GROUP_LOAN_DUE
+            )
+            newlySentKeys.add(alert.dedupeKey)
+        }
+        if (loanAlertsToPost.isNotEmpty()) {
+            postGroupSummary(
+                context = context,
+                channelId = loanChannel,
+                summaryId = SUMMARY_ID_LOAN,
+                groupKey = GROUP_LOAN_DUE,
+                title = "Pengingat Peminjaman Alat SIMLAB",
+                body = "${loanAlertsToPost.size} peminjaman mendekati atau melewati jatuh tempo."
+            )
+        }
 
         return newlySentKeys
     }
@@ -204,6 +241,7 @@ object LabReminderNotificationDispatcher {
             actorRoleLabel = notification.actorRoleLabel,
             actionLabel = notification.actionLabel,
             entityLabel = notification.entityLabel,
+            entityType = notification.entityType,
             summary = notification.summary,
             labLabel = labLabel,
             preferences = preferences
@@ -220,7 +258,8 @@ object LabReminderNotificationDispatcher {
         entityLabel: String,
         summary: String,
         labLabel: String,
-        preferences: ReminderPreferences
+        preferences: ReminderPreferences,
+        entityType: String = ""
     ): Boolean {
         if (!preferences.remindersEnabled || !preferences.teamActivityEnabled) return false
         if (!canPostNotifications(context)) return false
@@ -231,15 +270,29 @@ object LabReminderNotificationDispatcher {
         val cleanRole = actorRoleLabel.ifBlank { "Staf" }
         val title = "[$actionLabel] $entityLabel • $cleanLab"
         val body = "$cleanActor ($cleanRole): ${summary.ifBlank { "$actionLabel $entityLabel di $cleanLab" }}"
+        val teamChannel = channelIdForTeam(preferences.channelVersion)
 
         postNotification(
             context = context,
-            channelId = channelIdForTeam(preferences.channelVersion),
+            channelId = teamChannel,
             notificationId = toPositiveNotificationId("team_$notificationKey"),
             title = title,
             body = body,
+            publicTitle = "Aktivitas Baru SIMLAB TKJ",
+            publicBody = "Ada pembaruan $entityLabel pada laboratorium terkait. Buka kunci untuk detail.",
             preferences = preferences,
-            navigateDestination = NAV_DEST_NOTIFICATIONS
+            navigateDestination = NAV_DEST_NOTIFICATIONS,
+            entityType = entityType.ifBlank { null },
+            notifDocId = notificationKey.takeIf { it.isNotBlank() },
+            groupKey = GROUP_TEAM_ACTIVITY
+        )
+        postGroupSummary(
+            context = context,
+            channelId = teamChannel,
+            summaryId = SUMMARY_ID_TEAM,
+            groupKey = GROUP_TEAM_ACTIVITY,
+            title = "Aktivitas Tim Laboratorium",
+            body = "Pembaruan terbaru pada lab & jurusan Anda."
         )
         return true
     }
@@ -265,7 +318,12 @@ object LabReminderNotificationDispatcher {
                 notificationId = toPositiveNotificationId(alert.dedupeKey),
                 title = "KBM Sebentar Lagi ($labLabel)",
                 body = "$subj • ${alert.formattedStartCountdown()}",
-                preferences = preferences
+                publicTitle = "Pengingat Jadwal Lab SIMLAB",
+                publicBody = "Ada jadwal praktikum laboratorium yang segera dimulai. Buka kunci untuk detail.",
+                preferences = preferences,
+                navigateDestination = NAV_DEST_NOTIFICATIONS,
+                entityType = "LAB_BOOKING",
+                groupKey = GROUP_KBM_UPCOMING
             )
             postedCount++
         }
@@ -279,7 +337,12 @@ object LabReminderNotificationDispatcher {
                 notificationId = toPositiveNotificationId(alert.dedupeKey),
                 title = "$prefix Pengembalian Alat ($labLabel)",
                 body = "${alert.loan.borrowerName} (${alert.totalItemCount} item) • ${alert.formattedUrgency()}",
-                preferences = preferences
+                publicTitle = "Pengingat Peminjaman SIMLAB",
+                publicBody = "Ada status pengembalian peralatan lab yang perlu diperiksa. Buka kunci untuk detail.",
+                preferences = preferences,
+                navigateDestination = NAV_DEST_NOTIFICATIONS,
+                entityType = "EQUIPMENT_LOAN",
+                groupKey = GROUP_LOAN_DUE
             )
             postedCount++
         }
@@ -294,7 +357,10 @@ object LabReminderNotificationDispatcher {
             notificationId = NOTIFICATION_ID_TEST,
             title = "SIMLAB: Sistem Pengingat Aktif",
             body = "Tidak ada KBM terdekat atau alat jatuh tempo saat ini. Notifikasi siap berjalan otomatis.",
-            preferences = preferences
+            publicTitle = "SIMLAB: Sistem Pengingat Aktif",
+            publicBody = "Layanan pengingat SIMLAB aktif di perangkat ini.",
+            preferences = preferences,
+            navigateDestination = NAV_DEST_NOTIFICATIONS
         )
         return "Notifikasi uji terkirim! Belum ada pengingat jatuh tempo/KBM aktif saat ini."
     }
@@ -316,27 +382,38 @@ object LabReminderNotificationDispatcher {
             notificationId = NOTIFICATION_ID_TEST_SOUND,
             title = "Uji Suara & Notifikasi Tim SIMLAB",
             body = "Nada: $soundDesc • $vibDesc. Perubahan tim lab akan muncul dengan profil ini.",
+            publicTitle = "Uji Notifikasi SIMLAB",
+            publicBody = "Notifikasi uji SIMLAB aktif dengan privasi lock screen.",
             preferences = preferences,
             navigateDestination = NAV_DEST_NOTIFICATIONS
         )
         return "Notifikasi uji dikirim ($soundDesc, $vibDesc)."
     }
 
-    @SuppressLint("MissingPermission")
-    private fun postNotification(
+    internal fun buildNotificationPairForTest(
         context: Context,
         channelId: String,
         notificationId: Int,
         title: String,
         body: String,
+        publicTitle: String,
+        publicBody: String,
         preferences: ReminderPreferences,
-        navigateDestination: String? = null
-    ) {
-        if (!canPostNotifications(context)) return
+        navigateDestination: String? = NAV_DEST_NOTIFICATIONS,
+        entityType: String? = null,
+        notifDocId: String? = null,
+        groupKey: String? = null
+    ): android.app.Notification {
         val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             if (!navigateDestination.isNullOrBlank()) {
                 putExtra(EXTRA_NAVIGATE_DESTINATION, navigateDestination)
+            }
+            if (!entityType.isNullOrBlank()) {
+                putExtra(EXTRA_ENTITY_TYPE, entityType)
+            }
+            if (!notifDocId.isNullOrBlank()) {
+                putExtra(EXTRA_NOTIFICATION_ID, notifDocId)
             }
         }
         val pendingIntent = PendingIntent.getActivity(
@@ -345,14 +422,30 @@ object LabReminderNotificationDispatcher {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+
+        val publicVersion = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(publicTitle)
+            .setContentText(publicBody)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .build()
+
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
+
+        if (!groupKey.isNullOrBlank()) {
+            builder.setGroup(groupKey)
+        }
 
         val soundUri = resolveSoundUri(preferences)
         if (soundUri != null) {
@@ -364,6 +457,84 @@ object LabReminderNotificationDispatcher {
             builder.setVibrate(longArrayOf(0L, 180L, 90L, 180L))
         }
 
-        NotificationManagerCompat.from(context).notify(notificationId, builder.build())
+        return builder.build()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun postNotification(
+        context: Context,
+        channelId: String,
+        notificationId: Int,
+        title: String,
+        body: String,
+        publicTitle: String,
+        publicBody: String,
+        preferences: ReminderPreferences,
+        navigateDestination: String? = null,
+        entityType: String? = null,
+        notifDocId: String? = null,
+        groupKey: String? = null
+    ) {
+        if (!canPostNotifications(context)) return
+        val notification = buildNotificationPairForTest(
+            context = context,
+            channelId = channelId,
+            notificationId = notificationId,
+            title = title,
+            body = body,
+            publicTitle = publicTitle,
+            publicBody = publicBody,
+            preferences = preferences,
+            navigateDestination = navigateDestination,
+            entityType = entityType,
+            notifDocId = notifDocId,
+            groupKey = groupKey
+        )
+        NotificationManagerCompat.from(context).notify(notificationId, notification)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun postGroupSummary(
+        context: Context,
+        channelId: String,
+        summaryId: Int,
+        groupKey: String,
+        title: String,
+        body: String
+    ) {
+        if (!canPostNotifications(context)) return
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_NAVIGATE_DESTINATION, NAV_DEST_NOTIFICATIONS)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            summaryId,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val publicSummary = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Notifikasi SIMLAB TKJ")
+            .setContentText("Buka kunci perangkat untuk melihat ringkasan notifikasi.")
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setSilent(true)
+            .build()
+
+        val summaryNotification = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setGroup(groupKey)
+            .setGroupSummary(true)
+            .setAutoCancel(true)
+            .setSilent(true)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicSummary)
+            .setContentIntent(pendingIntent)
+            .build()
+
+        NotificationManagerCompat.from(context).notify(summaryId, summaryNotification)
     }
 }

@@ -49,6 +49,7 @@ class LabNotificationRepository(private val db: FirebaseFirestore) {
         val queryKeys = LabNotification.buildUserFirestoreTargetKeys(userProfile, labs)
         if (queryKeys.isEmpty()) return flowOf(emptyList())
 
+        val personalKey = LabNotification.buildPersonalUserTopic(userProfile.id)
         val flows = queryKeys.chunked(10).map { chunk ->
             notifCollection
                 .whereArrayContainsAny("targetKeys", chunk)
@@ -63,8 +64,10 @@ class LabNotificationRepository(private val db: FirebaseFirestore) {
         return combine(flows) { arrays ->
             arrays.flatMap { it.asIterable() }
                 .filter { notif ->
-                    notif.actorId != userProfile.id &&
-                        userProfile.hasLabScope(notif.labId)
+                    notif.actorId != userProfile.id && (
+                        (personalKey != null && personalKey in notif.targetKeys) ||
+                            userProfile.hasLabScope(notif.labId)
+                        )
                 }
                 .distinctBy { it.id }
                 .sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
@@ -85,22 +88,42 @@ class LabNotificationRepository(private val db: FirebaseFirestore) {
         majorCode: String = ""
     ) {
         val cleanActorId = actorId.trim()
-        val cleanLab = LabNotification.sanitizeTopicSegment(labId)
+        val cleanEntityType = entityType.trim().uppercase().ifBlank { "DATA" }
         val normalizedAction = LabNotification.normalizeMutationAction(rawAction) ?: return
-        if (
-            cleanActorId.isBlank() ||
-            cleanActorId == "system-seed" ||
-            cleanLab.isBlank() ||
-            cleanLab == "ALL" ||
-            cleanLab == "GLOBAL"
-        ) {
+        val rawLabUpper = labId.trim().uppercase()
+        val cleanLab = LabNotification.sanitizeTopicSegment(labId)
+
+        if (cleanActorId.isBlank() || cleanActorId == "system-seed") return
+
+        val isPersonalUserMutation = cleanEntityType == "USER" &&
+            entityId.isNotBlank() &&
+            !entityId.contains("@") &&
+            !entityId.contains("/")
+
+        if (cleanLab.isBlank() || cleanLab == "ALL" || (cleanLab == "GLOBAL" && !isPersonalUserMutation)) {
             return
         }
 
+        val effectiveLabId = if (cleanLab == "GLOBAL") "GLOBAL" else cleanLab
+        val targetUserIds = if (isPersonalUserMutation && entityId.trim() != cleanActorId) {
+            listOf(entityId.trim())
+        } else {
+            emptyList()
+        }
+
         try {
-            val labSnap = runCatching { labsCollection.document(cleanLab).get().await() }.getOrNull()
-            val labObj = labSnap?.toObject(Lab::class.java)
-            val resolvedLabName = labObj?.name?.ifBlank { cleanLab } ?: cleanLab
+            val labObj = if (effectiveLabId != "GLOBAL") {
+                runCatching { labsCollection.document(effectiveLabId).get().await() }
+                    .getOrNull()
+                    ?.toObject(Lab::class.java)
+            } else {
+                null
+            }
+            val resolvedLabName = when {
+                effectiveLabId == "GLOBAL" -> "Administrasi Akun"
+                !labObj?.name.isNullOrBlank() -> labObj!!.name
+                else -> effectiveLabId
+            }
 
             var resolvedMajorId = majorId.trim()
             var resolvedMajorCode = majorCode.trim()
@@ -113,11 +136,14 @@ class LabNotificationRepository(private val db: FirebaseFirestore) {
             if (resolvedMajorCode.isBlank()) resolvedMajorCode = labObj?.effectiveMajorCode().orEmpty()
 
             val (topicKey, targetKeys) = LabNotification.resolveTargetTopicAndKeys(
-                labCode = cleanLab,
+                labCode = effectiveLabId,
                 lab = labObj,
                 actorMajorCode = resolvedMajorCode,
-                actorMajorId = resolvedMajorId
+                actorMajorId = resolvedMajorId,
+                entityType = cleanEntityType,
+                targetUserIds = targetUserIds
             )
+            if (targetKeys.isEmpty()) return
 
             val conciseSummary = details.trim().take(240).ifBlank {
                 "${normalizedAction.lowercase()} data pada $resolvedLabName"
@@ -130,16 +156,17 @@ class LabNotificationRepository(private val db: FirebaseFirestore) {
                     "actorName" to actorName.trim().ifBlank { "Pengelola Lab" }.take(100),
                     "actorRole" to actorRole.trim().ifBlank { "staf_lab" },
                     "action" to normalizedAction,
-                    "entityType" to entityType.trim().ifBlank { "DATA" }.take(60),
+                    "entityType" to cleanEntityType.take(60),
                     "entityId" to entityId.trim().take(128),
                     "entityTitle" to conciseSummary.take(100),
                     "summary" to conciseSummary,
-                    "labId" to cleanLab,
+                    "labId" to effectiveLabId,
                     "labName" to resolvedLabName.take(100),
                     "majorId" to resolvedMajorId.take(128),
                     "majorCode" to resolvedMajorCode.take(20),
                     "topicKey" to topicKey,
                     "targetKeys" to targetKeys,
+                    "targetUserIds" to targetUserIds,
                     "createdAt" to FieldValue.serverTimestamp()
                 )
             ).await()
@@ -148,11 +175,15 @@ class LabNotificationRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun registerFcmToken(userId: String, token: String, subscribedTopics: Set<String> = emptySet()) {
+    suspend fun registerFcmToken(
+        userId: String,
+        token: String,
+        subscribedTopics: Set<String> = emptySet()
+    ): Boolean {
         val cleanUid = userId.trim()
         val cleanToken = token.trim()
-        if (cleanUid.isBlank() || cleanToken.isBlank()) return
-        runCatching {
+        if (cleanUid.isBlank() || cleanToken.length < 20) return false
+        return runCatching {
             val tokenDocId = sha256Hex(cleanToken).take(32)
             db.collection("users")
                 .document(cleanUid)
@@ -161,16 +192,17 @@ class LabNotificationRepository(private val db: FirebaseFirestore) {
                 .set(
                     mapOf(
                         "token" to cleanToken,
-                        "topics" to subscribedTopics.toList(),
+                        "topics" to subscribedTopics.toList().take(32),
                         "platform" to "android",
                         "updatedAt" to FieldValue.serverTimestamp()
                     ),
                     SetOptions.merge()
                 )
                 .await()
+            true
         }.onFailure { e ->
             Log.w("LabNotifRepo", "Gagal mendaftarkan token FCM: ${e.message}")
-        }
+        }.getOrDefault(false)
     }
 
     suspend fun unregisterFcmToken(userId: String, token: String) {

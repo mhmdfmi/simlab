@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.provider.Settings
 import androidx.core.content.IntentCompat
 import com.example.data.repository.ReminderPreferences
 import com.example.ui.theme.TealDark
@@ -68,7 +69,8 @@ fun NotificationSettingsCard(
     onToggleKbm: (Boolean) -> Unit,
     onSelectLeadMinutes: (Int) -> Unit,
     onTestSoundNotification: () -> Unit,
-    onTestReminderNow: () -> Unit
+    onTestReminderNow: () -> Unit,
+    onSyncFcmNow: () -> Unit = {}
 ) {
     val context = LocalContext.current
 
@@ -351,6 +353,80 @@ fun NotificationSettingsCard(
                     Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Uji & Cek Pengingat Sekarang", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TealDark)
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+
+                val topicCount = preferences.subscribedFcmTopics.size
+                val syncVariant = when {
+                    preferences.fcmSyncPending -> BadgeVariant.WARNING
+                    topicCount > 0 -> BadgeVariant.SUCCESS
+                    else -> BadgeVariant.INFO
+                }
+                val syncLabel = when {
+                    preferences.fcmSyncPending -> "Push FCM: Menunggu Koneksi"
+                    topicCount > 0 -> "Push FCM: Aktif ($topicCount saluran)"
+                    else -> "Push FCM: Belum Tersinkron"
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.background)
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        SimlabStatusBadge(text = syncLabel, variant = syncVariant)
+                        SimlabStatusBadge(text = "Lock Screen: Detail Disamarkan", variant = BadgeVariant.INFO)
+                    }
+                    if (preferences.lastFcmSyncError.isNotBlank()) {
+                        Text(
+                            text = "Catatan sinkronisasi: ${preferences.lastFcmSyncError}",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    Text(
+                        text = "Catatan Android: Notifikasi background tetap aktif saat aplikasi ditutup, kecuali jika Anda melakukan Paksa Berhenti (Force Stop) atau membatasi baterai latar belakang secara ketat.",
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        TextButton(
+                            onClick = onSyncFcmNow,
+                            modifier = Modifier.testTag("btn_resync_fcm_topics")
+                        ) {
+                            Text("Sinkronkan Ulang FCM", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TealDark)
+                        }
+                        TextButton(
+                            onClick = {
+                                val intent = Intent().apply {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                        action = Settings.ACTION_APP_NOTIFICATION_SETTINGS
+                                        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                    } else {
+                                        action = Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+                                        data = Uri.fromParts("package", context.packageName, null)
+                                    }
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                runCatching { context.startActivity(intent) }
+                            },
+                            modifier = Modifier.testTag("btn_open_os_notification_settings")
+                        ) {
+                            Text("Pengaturan OS", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = TealDark)
+                        }
+                    }
                 }
             }
         }

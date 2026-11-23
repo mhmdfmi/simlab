@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.NotificationTapRoute
 import com.example.application.ReminderSyncCoordinator
 import com.example.application.SimlabAppViewModel
 import com.example.application.SimlabAppViewModelFactory
@@ -48,7 +49,7 @@ import kotlinx.coroutines.launch
 fun SimlabAppShell(
     userId: String,
     justSignedIn: Boolean,
-    initialOpenNotifications: Boolean = false,
+    initialNotificationRoute: NotificationTapRoute = NotificationTapRoute(),
     onConsumedInitialNotificationRoute: () -> Unit = {},
     onLoginLogged: () -> Unit,
     repositories: SimlabRepositories,
@@ -81,7 +82,7 @@ fun SimlabAppShell(
 
     var currentDestination by remember {
         mutableStateOf(
-            if (initialOpenNotifications) SimlabNavDestination.NOTIFICATIONS else SimlabNavDestination.DASHBOARD
+            if (initialNotificationRoute.openNotifications) SimlabNavDestination.NOTIFICATIONS else SimlabNavDestination.DASHBOARD
         )
     }
     var subScreenReturnTarget by remember { mutableStateOf(SimlabNavDestination.SETTINGS) }
@@ -92,8 +93,11 @@ fun SimlabAppShell(
         mutableStateOf(LabReminderNotificationDispatcher.canPostNotifications(context))
     }
 
-    LaunchedEffect(initialOpenNotifications) {
-        if (initialOpenNotifications) {
+    LaunchedEffect(initialNotificationRoute) {
+        if (initialNotificationRoute.openNotifications) {
+            if (initialNotificationRoute.notificationId.isNotBlank()) {
+                appViewModel.markNotificationsRead(listOf(initialNotificationRoute.notificationId))
+            }
             currentDestination = SimlabNavDestination.NOTIFICATIONS
             onConsumedInitialNotificationRoute()
         }
@@ -233,6 +237,7 @@ fun SimlabAppShell(
     }
 
     LaunchedEffect(userId) {
+        repositories.reminderPreferencesRepository.setActiveUserId(userId)
         val profile = repositories.authRepository.syncUserProfile()
         syncedProfile = profile
         if (profile != null && !profile.banned) {

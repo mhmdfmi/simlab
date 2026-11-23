@@ -5,23 +5,34 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.workDataOf
+import com.example.worker.FcmSyncWorker
 import com.example.worker.LabReminderReceiver
 import com.example.worker.LabReminderWorker
 import java.util.concurrent.TimeUnit
 
 object ReminderSyncCoordinator {
 
-    private const val UNIQUE_PERIODIC_WORK = "simlab_periodic_lab_reminders"
-    private const val UNIQUE_IMMEDIATE_WORK = "simlab_immediate_lab_reminder"
-    private const val UNIQUE_WINDOW_WORK = "simlab_window_lab_reminder"
+    const val UNIQUE_PERIODIC_WORK = "simlab_periodic_lab_reminders"
+    const val UNIQUE_IMMEDIATE_WORK = "simlab_immediate_lab_reminder"
+    const val UNIQUE_WINDOW_WORK = "simlab_window_lab_reminder"
+    const val UNIQUE_FCM_SYNC_WORK = "simlab_fcm_topic_token_sync"
+    const val UNIQUE_NETWORK_RECOVERY_WORK = "simlab_network_recovery_sync"
     private const val ALARM_REQUEST_CODE = 4201
     private const val MIN_DELAY_MS = 15_000L
+
+    private fun connectedConstraints(): Constraints = Constraints.Builder()
+        .setRequiredNetworkType(NetworkType.CONNECTED)
+        .build()
 
     fun schedulePeriodicAndCheckNow(context: Context, enabled: Boolean) {
         val appContext = context.applicationContext
@@ -35,28 +46,83 @@ object ReminderSyncCoordinator {
         }
 
         val periodicRequest = PeriodicWorkRequestBuilder<LabReminderWorker>(15, TimeUnit.MINUTES)
-            .setConstraints(Constraints.NONE)
+            .setConstraints(connectedConstraints())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
 
         workManager.enqueueUniquePeriodicWork(
             UNIQUE_PERIODIC_WORK,
-            ExistingPeriodicWorkPolicy.UPDATE,
+            ExistingPeriodicWorkPolicy.KEEP,
             periodicRequest
         )
 
-        runImmediateCheck(appContext)
+        runImmediateCheck(appContext, fromFcmSync = false, expedited = false)
     }
 
-    fun runImmediateCheck(context: Context) {
+    fun runImmediateCheck(
+        context: Context,
+        fromFcmSync: Boolean = false,
+        expedited: Boolean = false
+    ) {
         val appContext = context.applicationContext
         val workManager = WorkManager.getInstance(appContext)
-        val immediateCheck = OneTimeWorkRequestBuilder<LabReminderWorker>()
-            .setConstraints(Constraints.NONE)
-            .build()
+        val builder = OneTimeWorkRequestBuilder<LabReminderWorker>()
+            .setConstraints(connectedConstraints())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .setInputData(workDataOf(LabReminderWorker.KEY_FROM_FCM_SYNC to fromFcmSync))
+
+        if (expedited) {
+            builder.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+        }
+
         workManager.enqueueUniqueWork(
             UNIQUE_IMMEDIATE_WORK,
             ExistingWorkPolicy.REPLACE,
-            immediateCheck
+            builder.build()
+        )
+    }
+
+    fun scheduleFcmTopicSync(context: Context, expedited: Boolean = false) {
+        val appContext = context.applicationContext
+        val workManager = WorkManager.getInstance(appContext)
+        val builder = OneTimeWorkRequestBuilder<FcmSyncWorker>()
+            .setConstraints(connectedConstraints())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+
+        if (expedited) {
+            builder.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+        }
+
+        workManager.enqueueUniqueWork(
+            UNIQUE_FCM_SYNC_WORK,
+            ExistingWorkPolicy.REPLACE,
+            builder.build()
+        )
+    }
+
+    fun onNetworkRestored(context: Context) {
+        val appContext = context.applicationContext
+        val workManager = WorkManager.getInstance(appContext)
+
+        val fcmSync = OneTimeWorkRequestBuilder<FcmSyncWorker>()
+            .setConstraints(connectedConstraints())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+        workManager.enqueueUniqueWork(
+            UNIQUE_FCM_SYNC_WORK,
+            ExistingWorkPolicy.KEEP,
+            fcmSync
+        )
+
+        val dataSync = OneTimeWorkRequestBuilder<LabReminderWorker>()
+            .setConstraints(connectedConstraints())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .setInputData(workDataOf(LabReminderWorker.KEY_FROM_FCM_SYNC to true))
+            .build()
+        workManager.enqueueUniqueWork(
+            UNIQUE_NETWORK_RECOVERY_WORK,
+            ExistingWorkPolicy.KEEP,
+            dataSync
         )
     }
 
@@ -76,7 +142,8 @@ object ReminderSyncCoordinator {
         val safeDelayMs = delayMillis.coerceAtLeast(MIN_DELAY_MS)
         val delayedWork = OneTimeWorkRequestBuilder<LabReminderWorker>()
             .setInitialDelay(safeDelayMs, TimeUnit.MILLISECONDS)
-            .setConstraints(Constraints.NONE)
+            .setConstraints(connectedConstraints())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
         workManager.enqueueUniqueWork(
             UNIQUE_WINDOW_WORK,

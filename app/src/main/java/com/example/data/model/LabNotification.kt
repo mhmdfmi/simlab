@@ -22,6 +22,7 @@ data class LabNotification(
     val majorCode: String = "",
     val topicKey: String = "",
     val targetKeys: List<String> = emptyList(),
+    val targetUserIds: List<String> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null
 ) {
     val actionLabel: String
@@ -39,7 +40,9 @@ data class LabNotification(
             "DAMAGE_REPORT" -> "Laporan"
             "DOCUMENT" -> "Dokumen"
             "DOCUMENT_FOLDER" -> "Folder"
+            "DOCUMENT_POLICY" -> "Kebijakan Dokumen"
             "LAB" -> "Ruangan Lab"
+            "USER" -> "Akun Pengguna"
             else -> "Data Lab"
         }
 
@@ -51,6 +54,8 @@ data class LabNotification(
         const val ACTION_UPDATE = "UPDATE"
         const val ACTION_DELETE = "DELETE"
         const val CREATOR_GLOBAL_TOPIC = "SIMLAB_ALL_CREATOR"
+
+        private val VALID_FCM_TOPIC_REGEX = Regex("^[a-zA-Z0-9-_.~%]{1,900}$")
 
         fun sanitizeTopicSegment(raw: String?): String {
             return raw.orEmpty()
@@ -66,6 +71,13 @@ data class LabNotification(
             return "LAB_${cleanLab}_$cleanDept"
         }
 
+        fun buildPersonalUserTopic(userId: String): String? {
+            val cleanUid = userId.trim()
+            if (cleanUid.isBlank() || cleanUid.contains("@") || cleanUid.contains("/")) return null
+            val topic = "USER_$cleanUid"
+            return topic.takeIf { VALID_FCM_TOPIC_REGEX.matches(it) }
+        }
+
         fun normalizeMutationAction(rawAction: String): String? {
             val upper = rawAction.trim().uppercase()
             if (upper.isBlank()) return null
@@ -74,19 +86,30 @@ data class LabNotification(
                 upper == "LOGOUT" ||
                 upper.startsWith("SYSTEM_") ||
                 upper.startsWith("CLEANUP_") ||
-                upper.startsWith("BACKFILL_")
+                upper.startsWith("BACKFILL_") ||
+                upper.startsWith("SEED_")
             ) {
                 return null
             }
             return when {
-                upper.startsWith("CREATE") || upper.startsWith("ADD") -> ACTION_CREATE
-                upper.startsWith("DELETE") || upper.startsWith("REMOVE") -> ACTION_DELETE
+                upper.startsWith("CREATE") ||
+                    upper.startsWith("ADD") ||
+                    upper.startsWith("UPLOAD") -> ACTION_CREATE
+                upper.startsWith("DELETE") ||
+                    upper.startsWith("REMOVE") ||
+                    upper.startsWith("CLEAR") -> ACTION_DELETE
                 upper.startsWith("UPDATE") ||
                     upper.startsWith("EDIT") ||
                     upper.startsWith("SWAP") ||
                     upper.startsWith("RETURN") ||
                     upper.startsWith("APPROVE") ||
                     upper.startsWith("REJECT") ||
+                    upper.startsWith("COMPLETE") ||
+                    upper.startsWith("LOAN") ||
+                    upper.startsWith("TOGGLE") ||
+                    upper.startsWith("BAN") ||
+                    upper.startsWith("UNBAN") ||
+                    upper.startsWith("ASSIGN") ||
                     upper.startsWith("MOVE") -> ACTION_UPDATE
                 else -> null
             }
@@ -97,9 +120,14 @@ data class LabNotification(
             labs: List<Lab> = emptyList()
         ): Set<String> {
             if (user == null || user.banned) return emptySet()
+            val topics = linkedSetOf<String>()
+            buildPersonalUserTopic(user.id)?.let { topics.add(it) }
+
             if (user.isPermanentCreatorWeb) {
-                return setOf(CREATOR_GLOBAL_TOPIC)
+                topics.add(CREATOR_GLOBAL_TOPIC)
+                return topics
             }
+
             val userMajorDept = sanitizeTopicSegment(user.assignedMajorCode)
                 .ifBlank { sanitizeTopicSegment(user.assignedMajorId.removePrefix("major_")) }
             val labByCode = labs.associateBy { it.code.trim().uppercase() }
@@ -109,7 +137,6 @@ data class LabNotification(
                 .distinct()
                 .take(16)
 
-            val topics = linkedSetOf<String>()
             assignedLabs.forEach { labCode ->
                 val lab = labByCode[labCode]
                 val labDept = sanitizeTopicSegment(lab?.effectiveMajorCode())
@@ -141,21 +168,42 @@ data class LabNotification(
             labCode: String,
             lab: Lab?,
             actorMajorCode: String,
-            actorMajorId: String
+            actorMajorId: String,
+            entityType: String = "",
+            targetUserIds: List<String> = emptyList()
         ): Pair<String, List<String>> {
             val cleanLab = sanitizeTopicSegment(labCode)
+            val personalTopics = targetUserIds.mapNotNull { buildPersonalUserTopic(it) }
+
+            if (
+                entityType.equals("USER", ignoreCase = true) &&
+                (cleanLab.isBlank() || cleanLab == "ALL" || cleanLab == "GLOBAL")
+            ) {
+                val primaryTopic = personalTopics.firstOrNull() ?: CREATOR_GLOBAL_TOPIC
+                val targetKeys = (personalTopics + CREATOR_GLOBAL_TOPIC).distinct().take(16)
+                return primaryTopic to targetKeys
+            }
+
             val labDept = sanitizeTopicSegment(lab?.effectiveMajorCode())
                 .ifBlank { sanitizeTopicSegment(lab?.effectiveMajorId()?.removePrefix("major_")) }
             val actorDept = sanitizeTopicSegment(actorMajorCode)
                 .ifBlank { sanitizeTopicSegment(actorMajorId.removePrefix("major_")) }
 
+            val isSharedLab = lab?.isSharedRoom == true ||
+                lab?.effectiveMajorId().equals(Lab.SHARED_MAJOR_ID, ignoreCase = true) == true ||
+                labDept == "UMUM"
+
             val resolvedDept = when {
-                labDept.isNotBlank() && labDept != "UMUM" && labDept != "ALL" -> labDept
+                isSharedLab -> "UMUM"
+                labDept.isNotBlank() && labDept != "ALL" -> labDept
                 actorDept.isNotBlank() && actorDept != "UMUM" && actorDept != "ALL" -> actorDept
                 else -> "UMUM"
             }
+
             val primaryTopic = buildFcmTopic(cleanLab, resolvedDept)
-            val targetKeys = listOf(primaryTopic, CREATOR_GLOBAL_TOPIC).distinct()
+            val targetKeys = (listOf(primaryTopic, CREATOR_GLOBAL_TOPIC) + personalTopics)
+                .distinct()
+                .take(16)
             return primaryTopic to targetKeys
         }
     }

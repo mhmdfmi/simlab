@@ -94,18 +94,20 @@ class AuditRepository(private val db: FirebaseFirestore) {
                 "createdAt" to FieldValue.serverTimestamp()
             )
             docRef.set(payload).await()
-            labNotificationRepository.publishFromAudit(
-                actorId = actorId,
-                actorName = actorName,
-                actorRole = actorRole,
-                rawAction = action,
-                entityType = entityType,
-                entityId = entityId,
-                labId = labId,
-                details = details,
-                majorId = majorId,
-                majorCode = majorCode
-            )
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                labNotificationRepository.publishFromAudit(
+                    actorId = actorId,
+                    actorName = actorName,
+                    actorRole = actorRole,
+                    rawAction = action,
+                    entityType = entityType,
+                    entityId = entityId,
+                    labId = labId,
+                    details = details,
+                    majorId = majorId,
+                    majorCode = majorCode
+                )
+            }
         } catch (e: Exception) {
             Log.e("AuditRepo", "Gagal menyimpan log audit", e)
         }

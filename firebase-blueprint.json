@@ -331,12 +331,52 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["isDummyCleaned"]
+    },
+    "LabNotification": {
+      "title": "LabNotification",
+      "description": "Notifikasi aktivitas tim dan akun ter-scope lab, jurusan, serta user personal",
+      "type": "object",
+      "properties": {
+        "actorId": { "type": "string" },
+        "actorName": { "type": "string" },
+        "actorRole": { "type": "string" },
+        "action": { "type": "string", "enum": ["CREATE", "UPDATE", "DELETE"] },
+        "entityType": { "type": "string" },
+        "entityId": { "type": "string" },
+        "entityTitle": { "type": "string" },
+        "summary": { "type": "string" },
+        "labId": { "type": "string" },
+        "labName": { "type": "string" },
+        "majorId": { "type": "string" },
+        "majorCode": { "type": "string" },
+        "topicKey": { "type": "string" },
+        "targetKeys": { "type": "array" },
+        "targetUserIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorId", "actorName", "action", "entityType", "summary", "labId", "targetKeys"]
+    },
+    "UserFcmToken": {
+      "title": "UserFcmToken",
+      "description": "Registrasi token FCM perangkat pengguna untuk push notification background",
+      "type": "object",
+      "properties": {
+        "token": { "type": "string" },
+        "topics": { "type": "array" },
+        "platform": { "type": "string", "enum": ["android"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["token", "platform"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/User" },
       "description": "Profil pengguna dan perizinan role serta jurusan"
+    },
+    "/users/{userId}/fcmTokens/{tokenId}": {
+      "schema": { "$ref": "#/entities/UserFcmToken" },
+      "description": "Token FCM perangkat aktif milik pengguna"
     },
     "/labs/{labId}": {
       "schema": { "$ref": "#/entities/Lab" },
@@ -385,6 +425,10 @@
     "/documents/{docId}": {
       "schema": { "$ref": "#/entities/LabDocument" },
       "description": "Dokumen dan SOP laboratorium"
+    },
+    "/lab_notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/LabNotification" },
+      "description": "Event notifikasi tim & akun untuk fan-out FCM Cloud Functions"
     },
     "/audit_logs/{logId}": {
       "schema": { "$ref": "#/entities/AuditLog" },

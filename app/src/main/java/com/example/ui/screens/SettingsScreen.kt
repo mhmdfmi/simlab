@@ -224,6 +224,10 @@ fun SettingsScreen(
                     preferences = reminderPreferences
                 )
                 Toast.makeText(context, statusMsg, Toast.LENGTH_LONG).show()
+            },
+            onSyncFcmNow = {
+                com.example.application.ReminderSyncCoordinator.scheduleFcmTopicSync(context, expedited = true)
+                Toast.makeText(context, "Sinkronisasi ulang saluran FCM dijadwalkan.", Toast.LENGTH_SHORT).show()
             }
         )
 

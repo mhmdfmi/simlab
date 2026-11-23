@@ -1,6 +1,7 @@
 package com.example.worker
 
 import android.util.Log
+import com.example.application.ReminderSyncCoordinator
 import com.example.data.model.LabNotification
 import com.example.data.model.UserRole
 import com.example.data.repository.FirestoreProvider
@@ -10,30 +11,46 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 class SimlabFirebaseMessagingService : FirebaseMessagingService() {
-
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onNewToken(token: String) {
         super.onNewToken(token)
         val cleanToken = token.trim()
         if (cleanToken.isBlank()) return
-        serviceScope.launch {
-            val uid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull() ?: return@launch
-            val prefs = ReminderPreferencesRepository(applicationContext).getPreferencesOnce()
-            val db = FirestoreProvider.getFirestore(applicationContext)
-            LabNotificationRepository(db).registerFcmToken(
-                userId = uid,
-                token = cleanToken,
-                subscribedTopics = prefs.subscribedFcmTopics
-            )
+
+        runBlocking(Dispatchers.IO) {
+            try {
+                val prefsRepo = ReminderPreferencesRepository(applicationContext)
+                prefsRepo.savePendingFcmToken(cleanToken)
+                val prefs = prefsRepo.getPreferencesOnce()
+                val uid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
+                    ?.takeIf { it.isNotBlank() }
+                    ?: prefs.activeUserId.takeIf { it.isNotBlank() }
+
+                if (uid.isNullOrBlank()) {
+                    return@runBlocking
+                }
+
+                val db = FirestoreProvider.getFirestore(applicationContext)
+                val saved = LabNotificationRepository(db).registerFcmToken(
+                    userId = uid,
+                    token = cleanToken,
+                    subscribedTopics = prefs.subscribedFcmTopics
+                )
+                if (saved) {
+                    prefsRepo.clearPendingFcmTokenIfMatches(cleanToken)
+                    ReminderSyncCoordinator.scheduleFcmTopicSync(applicationContext)
+                } else {
+                    prefsRepo.markFcmSyncPending("Gagal mendaftarkan token FCM baru")
+                    ReminderSyncCoordinator.scheduleFcmTopicSync(applicationContext)
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Gagal memproses onNewToken: ${e.message}")
+                ReminderSyncCoordinator.scheduleFcmTopicSync(applicationContext)
+            }
         }
     }
 
@@ -46,17 +63,16 @@ class SimlabFirebaseMessagingService : FirebaseMessagingService() {
 
         runBlocking(Dispatchers.IO) {
             try {
-                val currentUid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull().orEmpty()
+                val prefsRepo = ReminderPreferencesRepository(applicationContext)
+                val prefs = prefsRepo.getPreferencesOnce()
+                val currentUid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
+                    ?.takeIf { it.isNotBlank() }
+                    ?: prefs.activeUserId.takeIf { it.isNotBlank() }
+                    .orEmpty()
                 if (currentUid.isBlank()) return@runBlocking
 
                 val actorId = data["actorId"].orEmpty().trim()
                 if (actorId.isNotBlank() && actorId == currentUid) {
-                    return@runBlocking
-                }
-
-                val prefsRepo = ReminderPreferencesRepository(applicationContext)
-                val prefs = prefsRepo.getPreferencesOnce()
-                if (!prefs.remindersEnabled || !prefs.teamActivityEnabled) {
                     return@runBlocking
                 }
 
@@ -88,33 +104,40 @@ class SimlabFirebaseMessagingService : FirebaseMessagingService() {
                 val dedupeKey = notifId.ifBlank {
                     "fcm_${actorId}_${data["labId"].orEmpty()}_${rawAction}_${summary.hashCode()}"
                 }
-                if (dedupeKey in prefs.dispatchedNotificationKeys) {
-                    return@runBlocking
+
+                if (
+                    prefs.remindersEnabled &&
+                    prefs.teamActivityEnabled &&
+                    dedupeKey !in prefs.dispatchedNotificationKeys &&
+                    (notifId.isBlank() || notifId !in prefs.readNotificationIds)
+                ) {
+                    val posted = LabReminderNotificationDispatcher.dispatchTeamActivityNotification(
+                        context = applicationContext,
+                        notificationKey = dedupeKey,
+                        actorName = actorName,
+                        actorRoleLabel = actorRoleLabel,
+                        actionLabel = actionLabel,
+                        entityLabel = entityLabel,
+                        summary = summary,
+                        labLabel = labLabel,
+                        preferences = prefs,
+                        entityType = entityType
+                    )
+                    if (posted) {
+                        prefsRepo.markNotificationDispatched(dedupeKey)
+                    }
                 }
 
-                val posted = LabReminderNotificationDispatcher.dispatchTeamActivityNotification(
+                // Trigger background data sync & reminder re-evaluation when FCM wakes the app
+                ReminderSyncCoordinator.runImmediateCheck(
                     context = applicationContext,
-                    notificationKey = dedupeKey,
-                    actorName = actorName,
-                    actorRoleLabel = actorRoleLabel,
-                    actionLabel = actionLabel,
-                    entityLabel = entityLabel,
-                    summary = summary,
-                    labLabel = labLabel,
-                    preferences = prefs
+                    fromFcmSync = true,
+                    expedited = true
                 )
-                if (posted) {
-                    prefsRepo.markNotificationDispatched(dedupeKey)
-                }
             } catch (e: Exception) {
                 Log.w(TAG, "Gagal memproses pesan FCM: ${e.message}")
             }
         }
-    }
-
-    override fun onDestroy() {
-        serviceScope.cancel()
-        super.onDestroy()
     }
 
     companion object {
