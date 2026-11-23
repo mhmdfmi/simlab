@@ -62,10 +62,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.model.UserProfile
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.PushDispatcherClient
 import com.example.data.repository.PushDispatcherConfig
+import com.example.data.repository.ReminderPreferences
 import com.example.data.repository.SystemConfigRepository
 import com.example.ui.components.BadgeVariant
 import com.example.ui.components.SchoolLogoImage
@@ -74,6 +76,7 @@ import com.example.ui.components.SimlabStatusBadge
 import com.example.ui.components.decodeLogoBitmapSafely
 import com.example.ui.components.encodeSchoolLogoFromUri
 import com.example.ui.theme.TealDark
+import com.google.firebase.FirebaseApp
 import kotlinx.coroutines.launch
 
 @Composable
@@ -82,6 +85,7 @@ fun SystemSettingsScreen(
     systemConfigRepository: SystemConfigRepository,
     auditRepository: AuditRepository,
     pushConfig: PushDispatcherConfig = PushDispatcherConfig(),
+    reminderPreferences: ReminderPreferences = ReminderPreferences(),
     onNavigateToRooms: () -> Unit,
     onNavigateToCategories: () -> Unit,
     onNavigateToDocumentManagement: () -> Unit,
@@ -105,6 +109,7 @@ fun SystemSettingsScreen(
     var pushEnabledInput by remember(pushConfig.enabled) { mutableStateOf(pushConfig.enabled) }
     var isSavingPushConfig by remember { mutableStateOf(false) }
     var isTestingPushHealth by remember { mutableStateOf(false) }
+    var isTestingSelfFcm by remember { mutableStateOf(false) }
     var pushHealthDiagnostic by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
 
     // Zero-permission Android Photo Picker (Play Policy compliant)
@@ -360,7 +365,7 @@ fun SystemSettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "2. Set Root Directory ke 'vercel-push-backend'.",
+                            text = "2. Set Root Directory ke 'vercel-push-backend'. Jangan isi Build/Start Command (tidak perlu node script.ts; fungsi api/*.js jalan otomatis).",
                             fontSize = 10.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -370,7 +375,7 @@ fun SystemSettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "4. Tempel URL .vercel.app Anda di bawah, lalu klik Simpan URL.",
+                            text = "4. Tempel URL .vercel.app di bawah -> Simpan URL -> Uji Koneksi -> Uji Push FCM.",
                             fontSize = 10.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -453,7 +458,7 @@ fun SystemSettingsScreen(
                                 }
                             }
                         },
-                        enabled = !isSavingPushConfig && !isTestingPushHealth,
+                        enabled = !isSavingPushConfig && !isTestingPushHealth && !isTestingSelfFcm,
                         colors = ButtonDefaults.buttonColors(containerColor = TealDark),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
@@ -472,7 +477,13 @@ fun SystemSettingsScreen(
                         onClick = {
                             coroutineScope.launch {
                                 isTestingPushHealth = true
-                                val res = PushDispatcherClient.checkHealth(pushUrlInput)
+                                val expectedProject = runCatching { FirebaseApp.getInstance().options.projectId.orEmpty() }.getOrDefault("")
+                                val expectedDb = runCatching { context.getString(R.string.firestore_database_id) }.getOrDefault("")
+                                val res = PushDispatcherClient.checkHealth(
+                                    baseUrl = pushUrlInput,
+                                    expectedProjectId = expectedProject,
+                                    expectedDatabaseId = expectedDb
+                                )
                                 isTestingPushHealth = false
                                 res.onSuccess { health ->
                                     val healthy = health.reachabilityOk && health.adminConfigured
@@ -491,7 +502,7 @@ fun SystemSettingsScreen(
                                 }
                             }
                         },
-                        enabled = !isSavingPushConfig && !isTestingPushHealth,
+                        enabled = !isSavingPushConfig && !isTestingPushHealth && !isTestingSelfFcm,
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -504,6 +515,50 @@ fun SystemSettingsScreen(
                             Text("Uji Koneksi", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TealDark)
                         }
                     }
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        coroutineScope.launch {
+                            isTestingSelfFcm = true
+                            val res = PushDispatcherClient.sendTestPushToSelf(
+                                context = context,
+                                rawUrlOverride = pushUrlInput
+                            )
+                            isTestingSelfFcm = false
+                            res.onSuccess { msg ->
+                                pushHealthDiagnostic = true to msg
+                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                            }.onFailure { err ->
+                                val msg = err.message ?: "Gagal mengirim uji push FCM."
+                                pushHealthDiagnostic = false to msg
+                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    },
+                    enabled = !isSavingPushConfig && !isTestingPushHealth && !isTestingSelfFcm,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("btn_test_self_fcm_push")
+                ) {
+                    if (isTestingSelfFcm) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = TealDark, strokeWidth = 2.dp)
+                    } else {
+                        Text("Uji Push FCM ke HP Ini (End-to-End)", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TealDark)
+                    }
+                }
+
+                if (reminderPreferences.lastPushDispatchDetail.isNotBlank()) {
+                    val lastOk = reminderPreferences.lastPushDispatchOk
+                    val noteColor = if (lastOk) TealDark else Color(0xFFEF4444)
+                    Text(
+                        text = "Log Push Terakhir: ${reminderPreferences.lastPushDispatchDetail}",
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp,
+                        color = noteColor
+                    )
                 }
 
                 pushHealthDiagnostic?.let { (healthy, message) ->

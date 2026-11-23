@@ -9,10 +9,13 @@ import com.example.data.repository.LabNotificationRepository
 import com.example.data.repository.ReminderPreferencesRepository
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
+import com.google.firebase.firestore.Source
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 
 class SimlabFirebaseMessagingService : FirebaseMessagingService() {
 
@@ -71,46 +74,74 @@ class SimlabFirebaseMessagingService : FirebaseMessagingService() {
                     .orEmpty()
                 if (currentUid.isBlank()) return@runBlocking
 
+                val rawAction = data["action"].orEmpty().ifBlank { LabNotification.ACTION_UPDATE }
+                val isTestPush = data["isTest"].equals("true", ignoreCase = true) ||
+                    rawAction.equals("TEST_PUSH", ignoreCase = true)
+
                 val actorId = data["actorId"].orEmpty().trim()
-                if (actorId.isNotBlank() && actorId == currentUid) {
+                if (!isTestPush && actorId.isNotBlank() && actorId == currentUid) {
                     return@runBlocking
                 }
 
                 val notifId = data["notifId"].orEmpty().trim()
-                val rawAction = data["action"].orEmpty().ifBlank { LabNotification.ACTION_UPDATE }
+                var fetchedDoc: LabNotification? = null
+                if (!isTestPush && notifId.isNotBlank() && data["summary"].isNullOrBlank()) {
+                    fetchedDoc = withTimeoutOrNull(3_500L) {
+                        runCatching {
+                            val db = FirestoreProvider.getFirestore(applicationContext)
+                            db.collection("lab_notifications")
+                                .document(notifId)
+                                .get(Source.SERVER)
+                                .await()
+                                .toObject(LabNotification::class.java)
+                        }.getOrNull()
+                    }
+                }
+
+                val effectiveAction = fetchedDoc?.action?.ifBlank { rawAction } ?: rawAction
                 val actionLabel = data["actionLabel"].orEmpty().ifBlank {
-                    when (rawAction.uppercase()) {
+                    when (effectiveAction.uppercase()) {
+                        "TEST_PUSH" -> "Uji FCM"
                         LabNotification.ACTION_CREATE -> "Tambah"
                         LabNotification.ACTION_DELETE -> "Hapus"
                         else -> "Ubah"
                     }
                 }
-                val entityType = data["entityType"].orEmpty()
+                val entityType = fetchedDoc?.entityType?.ifBlank { null } ?: data["entityType"].orEmpty()
                 val entityLabel = data["entityLabel"].orEmpty().ifBlank {
-                    LabNotification(entityType = entityType).entityLabel
+                    when {
+                        isTestPush -> "Koneksi Vercel -> FCM"
+                        else -> LabNotification(entityType = entityType).entityLabel
+                    }
                 }
-                val actorName = data["actorName"].orEmpty().ifBlank { "Pengelola Lab" }
+                val actorName = fetchedDoc?.actorName?.ifBlank { null }
+                    ?: data["actorName"].orEmpty().ifBlank { "Pengelola Lab" }
                 val actorRoleLabel = data["actorRoleLabel"].orEmpty().ifBlank {
-                    UserRole.fromCode(data["actorRole"].orEmpty()).shortName
+                    UserRole.fromCode(fetchedDoc?.actorRole?.ifBlank { null } ?: data["actorRole"].orEmpty()).shortName
                 }
-                val labLabel = data["labName"].orEmpty()
-                    .ifBlank { data["labId"].orEmpty() }
-                    .ifBlank { "Lab" }
-                val summary = data["summary"].orEmpty()
-                    .ifBlank { notifBody }
-                    .ifBlank { notifTitle }
-                    .ifBlank { "$actionLabel $entityLabel" }
+                val labLabel = fetchedDoc?.labName?.ifBlank { null }
+                    ?: fetchedDoc?.labId?.ifBlank { null }
+                    ?: data["labName"].orEmpty().ifBlank { data["labId"].orEmpty() }.ifBlank { "Lab" }
+                val summary = fetchedDoc?.summary?.ifBlank { null }
+                    ?: data["summary"].orEmpty()
+                        .ifBlank { notifBody }
+                        .ifBlank { notifTitle }
+                        .ifBlank { "$actionLabel $entityLabel" }
 
                 val dedupeKey = notifId.ifBlank {
-                    "fcm_${actorId}_${data["labId"].orEmpty()}_${rawAction}_${summary.hashCode()}"
+                    "fcm_${actorId}_${data["labId"].orEmpty()}_${effectiveAction}_${summary.hashCode()}"
                 }
 
-                if (
+                val shouldDispatch = if (isTestPush) {
+                    true
+                } else {
                     prefs.remindersEnabled &&
-                    prefs.teamActivityEnabled &&
-                    dedupeKey !in prefs.dispatchedNotificationKeys &&
-                    (notifId.isBlank() || notifId !in prefs.readNotificationIds)
-                ) {
+                        prefs.teamActivityEnabled &&
+                        dedupeKey !in prefs.dispatchedNotificationKeys &&
+                        (notifId.isBlank() || notifId !in prefs.readNotificationIds)
+                }
+
+                if (shouldDispatch) {
                     val posted = LabReminderNotificationDispatcher.dispatchTeamActivityNotification(
                         context = applicationContext,
                         notificationKey = dedupeKey,
@@ -121,19 +152,22 @@ class SimlabFirebaseMessagingService : FirebaseMessagingService() {
                         summary = summary,
                         labLabel = labLabel,
                         preferences = prefs,
-                        entityType = entityType
+                        entityType = entityType,
+                        bypassPreferencesGate = isTestPush
                     )
-                    if (posted) {
+                    if (posted && !isTestPush) {
                         prefsRepo.markNotificationDispatched(dedupeKey)
                     }
                 }
 
-                // Trigger background data sync & reminder re-evaluation when FCM wakes the app
-                ReminderSyncCoordinator.runImmediateCheck(
-                    context = applicationContext,
-                    fromFcmSync = true,
-                    expedited = true
-                )
+                // Trigger background data download & missed-notification sweep when FCM wakes the app
+                if (!isTestPush) {
+                    ReminderSyncCoordinator.runImmediateCheck(
+                        context = applicationContext,
+                        fromFcmSync = true,
+                        expedited = true
+                    )
+                }
             } catch (e: Exception) {
                 Log.w(TAG, "Gagal memproses pesan FCM: ${e.message}")
             }

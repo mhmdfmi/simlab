@@ -391,9 +391,29 @@ fun NotificationSettingsCard(
                         )
                         SimlabStatusBadge(text = "Lock Screen: Detail Disamarkan", variant = BadgeVariant.INFO)
                     }
+                    if (preferences.subscribedFcmTopics.isNotEmpty()) {
+                        val preview = preferences.subscribedFcmTopics.sorted().take(3).joinToString(", ")
+                        val suffix = if (preferences.subscribedFcmTopics.size > 3) {
+                            " (+${preferences.subscribedFcmTopics.size - 3} lainnya)"
+                        } else {
+                            ""
+                        }
+                        Text(
+                            text = "Saluran aktif: $preview$suffix",
+                            fontSize = 10.sp,
+                            color = TealDark
+                        )
+                    }
                     if (preferences.lastFcmSyncError.isNotBlank()) {
                         Text(
                             text = "Catatan sinkronisasi: ${preferences.lastFcmSyncError}",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    if (!preferences.lastPushDispatchOk && preferences.lastPushDispatchDetail.isNotBlank()) {
+                        Text(
+                            text = "Status kirim push terakhir: ${preferences.lastPushDispatchDetail}",
                             fontSize = 10.sp,
                             color = MaterialTheme.colorScheme.error
                         )

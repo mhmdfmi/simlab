@@ -43,4 +43,37 @@ class PushDispatcherConfigAndClientTest {
             httpResult.exceptionOrNull()?.message?.contains("https://", ignoreCase = true) == true
         )
     }
+
+    @Test
+    fun `pushDispatcherConfig strips pasted api endpoint paths cleanly`() {
+        val withHealthPath = PushDispatcherConfig(
+            endpointUrl = "https://simlab-push.vercel.app/api/health/",
+            enabled = true
+        )
+        assertEquals("https://simlab-push.vercel.app", withHealthPath.normalizedBaseUrl)
+
+        val withDispatchPath = PushDispatcherConfig(
+            endpointUrl = "https://simlab-push.vercel.app/api/dispatch-notification",
+            enabled = true
+        )
+        assertEquals("https://simlab-push.vercel.app", withDispatchPath.normalizedBaseUrl)
+    }
+
+    @Test
+    fun `resolveWithBuildDefault uses configured url first and falls back to normalized build default`() {
+        assertEquals(
+            "https://custom-relay.vercel.app",
+            PushDispatcherConfig.resolveWithBuildDefault(
+                configuredUrl = "https://custom-relay.vercel.app/api/health",
+                buildDefaultUrl = "https://default-relay.vercel.app"
+            )
+        )
+        assertEquals(
+            "https://default-relay.vercel.app",
+            PushDispatcherConfig.resolveWithBuildDefault(
+                configuredUrl = "   ",
+                buildDefaultUrl = "https://default-relay.vercel.app/"
+            )
+        )
+    }
 }

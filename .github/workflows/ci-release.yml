@@ -5,12 +5,16 @@ on:
     branches:
       - main
       - master
+    paths-ignore:
+      - "vercel-push-backend/**"
+      - ".github/workflows/deploy-vercel-push.yml"
+      - "**.md"
     tags:
       - "v*"
   workflow_dispatch:
     inputs:
       tag_name:
-        description: "Tag rilis GitHub (kosongkan untuk memakai v<versionName>, mis. v3.2)"
+        description: "Tag rilis GitHub (kosongkan untuk memakai v<versionName>, mis. v3.3)"
         required: false
         default: ""
       prerelease:
@@ -20,6 +24,11 @@ on:
         default: false
       skip_firebase_sha1_check:
         description: "Lewati validasi kecocokan SHA-1 keystore terhadap google-services.json (tidak disarankan)"
+        type: boolean
+        required: false
+        default: false
+      require_release_keystore:
+        description: "Wajibkan secret RELEASE_KEYSTORE_BASE64 (gagalkan build jika memakai fallback debug)"
         type: boolean
         required: false
         default: false
@@ -53,7 +62,12 @@ jobs:
         with:
           gradle-version: "9.3.1"
 
-      - name: Decode google-services.json from GitHub Secret
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Prepare google-services.json (Prefer GitHub Secret)
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
@@ -61,14 +75,13 @@ jobs:
           python3 - <<'PY'
           import base64, json, os, sys
 
-          if os.path.exists("app/google-services.json"):
-              print("app/google-services.json sudah tersedia di workspace.")
-              sys.exit(0)
-
           raw = (os.environ.get("GOOGLE_SERVICES_JSON") or "").strip()
           b64 = (os.environ.get("GOOGLE_SERVICES_JSON_BASE64") or "").strip()
 
           if not raw and not b64:
+              if os.path.exists("app/google-services.json"):
+                  print("Memakai app/google-services.json dari repo (disarankan memindahkannya ke GitHub Secret GOOGLE_SERVICES_JSON).")
+                  sys.exit(0)
               print("::error::Secret GOOGLE_SERVICES_JSON atau GOOGLE_SERVICES_JSON_BASE64 belum diisi di GitHub Repository Secrets.")
               sys.exit(1)
 
@@ -97,10 +110,10 @@ jobs:
               json.dump(parsed, f, indent=2)
               f.write("\n")
 
-          print("google-services.json berhasil disiapkan ke app/google-services.json")
+          print("google-services.json berhasil disiapkan dari GitHub Secret ke app/google-services.json")
           PY
 
-      - name: Prepare Release Keystore & Verify Registered Firebase SHA-1
+      - name: Prepare Release Keystore from Secret & Verify Registered Firebase SHA-1
         id: creds
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
@@ -109,46 +122,78 @@ jobs:
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
           SKIP_SHA1_CHECK: ${{ inputs.skip_firebase_sha1_check || 'false' }}
+          REQUIRE_RELEASE_KEYSTORE: ${{ inputs.require_release_keystore || 'false' }}
+          GITHUB_REF_NAME_VAL: ${{ github.ref }}
         run: |
+          if [ -n "$STORE_PASSWORD" ]; then echo "::add-mask::$STORE_PASSWORD"; fi
+          if [ -n "$KEY_PASSWORD" ]; then echo "::add-mask::$KEY_PASSWORD"; fi
+
           KEYSTORE_TMP="$RUNNER_TEMP/simlab-release-upload.jks"
           rm -f "$KEYSTORE_TMP"
 
           if [ -n "$RELEASE_KEYSTORE_BASE64" ]; then
             if [ -z "$STORE_PASSWORD" ]; then
-              echo "::error::RELEASE_KEYSTORE_BASE64 terisi, tetapi STORE_PASSWORD belum diisi."
+              echo "::error::RELEASE_KEYSTORE_BASE64 terisi, tetapi secret STORE_PASSWORD belum diisi di GitHub Actions Secrets."
               exit 1
             fi
-            printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KEYSTORE_TMP"
+            python3 - "$KEYSTORE_TMP" <<'PY'
+          import base64, os, sys
+
+          out_path = sys.argv[1]
+          raw = os.environ.get("RELEASE_KEYSTORE_BASE64", "")
+          cleaned = "".join(raw.split())
+          try:
+              data = base64.b64decode(cleaned, validate=True)
+          except Exception:
+              data = base64.b64decode(cleaned, validate=False)
+          if len(data) < 64:
+              raise SystemExit("::error::RELEASE_KEYSTORE_BASE64 terlalu pendek / tidak valid.")
+          with open(out_path, "wb") as f:
+              f.write(data)
+          PY
+            chmod 600 "$KEYSTORE_TMP"
             ACTIVE_STORE_PASS="$STORE_PASSWORD"
             ACTIVE_KEY_PASS="${KEY_PASSWORD:-$STORE_PASSWORD}"
             SOURCE_DESC="GitHub Secret RELEASE_KEYSTORE_BASE64"
-          elif [ -f keystore/my-upload-keystore.jks ]; then
-            if [ -z "$STORE_PASSWORD" ]; then
-              echo "::error::keystore/my-upload-keystore.jks ditemukan di repo, tetapi secret STORE_PASSWORD (dan KEY_PASSWORD) belum diisi di GitHub → Settings → Secrets → Actions."
-              exit 1
-            fi
-            cp keystore/my-upload-keystore.jks "$KEYSTORE_TMP"
-            chmod u+w "$KEYSTORE_TMP"
-            ACTIVE_STORE_PASS="$STORE_PASSWORD"
-            ACTIVE_KEY_PASS="${KEY_PASSWORD:-$STORE_PASSWORD}"
-            SOURCE_DESC="Committed keystore/my-upload-keystore.jks (custom crypto password secrets)"
           else
-            # Mode single-secret (hanya GOOGLE_SERVICES_JSON): pakai sertifikat terdaftar Firebase dari debug.keystore.base64 atau secret DEBUG_KEYSTORE_BASE64
-            SOURCE_B64=""
-            if [ -f debug.keystore.base64 ]; then
-              SOURCE_B64=$(tr -d '[:space:]' < debug.keystore.base64)
-            elif [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
-              SOURCE_B64=$(printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]')
-            fi
-            if [ -z "$SOURCE_B64" ]; then
-              echo "::error::Keystore sumber tidak ditemukan di GitHub! AI Studio Push-to-GitHub memfilter file keystore (*.jks & debug.keystore.base64). Silakan isi secret RELEASE_KEYSTORE_BASE64 + STORE_PASSWORD + KEY_PASSWORD (atau upload keystore/my-upload-keystore.jks ke repo GitHub)."
+            if [ "$REQUIRE_RELEASE_KEYSTORE" = "true" ] || [[ "$GITHUB_REF_NAME_VAL" == refs/tags/v* ]]; then
+              echo "::error::Tag rilis atau mode strict mewajibkan secret RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, dan KEY_PASSWORD di GitHub Repository Secrets!"
               exit 1
             fi
-            printf '%s' "$SOURCE_B64" | base64 -d > "$KEYSTORE_TMP"
-            chmod u+w "$KEYSTORE_TMP"
-            ACTIVE_STORE_PASS="android"
-            ACTIVE_KEY_PASS="android"
-            SOURCE_DESC="Firebase-registered keystore from debug.keystore.base64 (single-secret CI mode)"
+
+            if [ -f keystore/my-upload-keystore.jks ]; then
+              echo "::warning::File keystore/my-upload-keystore.jks masih terdeteksi di repo GitHub. Segera hapus file .jks dari repo dan pindahkan ke secret RELEASE_KEYSTORE_BASE64."
+              if [ -n "$STORE_PASSWORD" ]; then
+                cp keystore/my-upload-keystore.jks "$KEYSTORE_TMP"
+                chmod 600 "$KEYSTORE_TMP"
+                ACTIVE_STORE_PASS="$STORE_PASSWORD"
+                ACTIVE_KEY_PASS="${KEY_PASSWORD:-$STORE_PASSWORD}"
+                SOURCE_DESC="Legacy repo keystore/my-upload-keystore.jks (migrasi ke RELEASE_KEYSTORE_BASE64 disarankan)"
+              fi
+            fi
+
+            if [ ! -f "$KEYSTORE_TMP" ]; then
+              SOURCE_B64=""
+              if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+                SOURCE_B64=$(printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]')
+              elif [ -f debug.keystore.base64 ]; then
+                SOURCE_B64=$(tr -d '[:space:]' < debug.keystore.base64)
+              fi
+              if [ -z "$SOURCE_B64" ]; then
+                echo "::error::RELEASE_KEYSTORE_BASE64 belum diisi di GitHub Secrets! Silakan tambahkan RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, dan KEY_PASSWORD."
+                exit 1
+              fi
+              echo "::warning::Secret RELEASE_KEYSTORE_BASE64 belum diisi — memakai fallback keystore debug. Tambahkan RELEASE_KEYSTORE_BASE64 + STORE_PASSWORD + KEY_PASSWORD untuk tanda tangan rilis produksi."
+              python3 - "$KEYSTORE_TMP" "$SOURCE_B64" <<'PY'
+          import base64, sys
+          with open(sys.argv[1], "wb") as f:
+              f.write(base64.b64decode("".join(sys.argv[2].split())))
+          PY
+              chmod 600 "$KEYSTORE_TMP"
+              ACTIVE_STORE_PASS="android"
+              ACTIVE_KEY_PASS="android"
+              SOURCE_DESC="Fallback debug keystore (RELEASE_KEYSTORE_BASE64 belum diset)"
+            fi
           fi
 
           echo "Using keystore source: $SOURCE_DESC"
@@ -160,7 +205,7 @@ jobs:
               SOURCE_ALIAS=$(keytool -list -keystore "$KEYSTORE_TMP" -storepass "$ACTIVE_STORE_PASS" | awk -F',' '/PrivateKeyEntry/{print $1; exit}' | xargs)
             fi
             if [ -z "$SOURCE_ALIAS" ]; then
-              echo "::error::Alias key tidak ditemukan di keystore. Set secret RELEASE_KEY_ALIAS atau gunakan alias 'upload'."
+              echo "::error::Alias key tidak ditemukan di keystore atau STORE_PASSWORD salah. Cek secret RELEASE_KEY_ALIAS / STORE_PASSWORD."
               exit 1
             fi
             echo "Menormalisasi alias '$SOURCE_ALIAS' -> 'upload' pada keystore sementara..."
@@ -218,19 +263,28 @@ jobs:
           echo "ACTIVE_KEY_PASS=$ACTIVE_KEY_PASS" >> "$GITHUB_ENV"
           echo "CERT_SHA1_COLON=$SHA1_COLON" >> "$GITHUB_ENV"
 
-      - name: Run Non-Emulator Unit & Robolectric Tests
+      - name: Run Non-Emulator Unit, Worker & Robolectric Tests
+        env:
+          VERCEL_BACKEND_URL: ${{ secrets.VERCEL_BACKEND_URL }}
         run: |
+          node -c vercel-push-backend/api/*.js vercel-push-backend/lib/*.js
+          node --test vercel-push-backend/tests/*.test.js
           gradle :app:testDebugUnitTest --no-daemon \
             --tests "com.example.ExampleUnitTest" \
             --tests "com.example.ExampleRobolectricTest" \
             --tests "com.example.domain.*" \
-            --tests "com.example.data.repository.InventoryCodeHelperTest"
+            --tests "com.example.util.*" \
+            --tests "com.example.data.repository.InventoryCodeHelperTest" \
+            --tests "com.example.worker.PushDispatcherConfigAndClientTest" \
+            --tests "com.example.worker.FcmTopicSyncManagerTest" \
+            --tests "com.example.worker.LabNotificationPolicyTest"
 
       - name: Build Signed Release APK & AAB
         env:
           KEYSTORE_PATH: ${{ env.KEYSTORE_PATH }}
           STORE_PASSWORD: ${{ env.ACTIVE_STORE_PASS }}
           KEY_PASSWORD: ${{ env.ACTIVE_KEY_PASS }}
+          VERCEL_BACKEND_URL: ${{ secrets.VERCEL_BACKEND_URL }}
         run: gradle :app:assembleRelease :app:bundleRelease --no-daemon
 
       - name: Verify Signed Release APK (Non-Debug & Valid Signature)
@@ -329,4 +383,4 @@ jobs:
 
       - name: Cleanup temporary credentials
         if: always()
-        run: rm -f "$RUNNER_TEMP/simlab-release-upload.jks"
+        run: rm -f "$RUNNER_TEMP/simlab-release-upload.jks" app/google-services.json

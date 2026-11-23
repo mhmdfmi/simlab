@@ -21,6 +21,12 @@ android {
     versionName = "3.3"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    val envVercelUrl = (System.getenv("VERCEL_BACKEND_URL") ?: "")
+      .trim()
+      .trimEnd('/')
+      .replace("\\", "\\\\")
+      .replace("\"", "\\\"")
+    buildConfigField("String", "DEFAULT_VERCEL_BACKEND_URL", "\"$envVercelUrl\"")
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -76,7 +82,27 @@ android {
 secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
-  ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
+  ignoreList.addAll(
+    listOf(
+      "FIREBASE_APPCHECK_DEBUG_TOKEN",
+      "FIREBASE_SERVICE_ACCOUNT_JSON",
+      "FIREBASE_CLIENT_EMAIL",
+      "FIREBASE_PRIVATE_KEY",
+      "FIREBASE_PROJECT_ID",
+      "VERCEL_TOKEN",
+      "VERCEL_PROJECT_ID",
+      "VERCEL_USER_ID",
+      "VERCEL_ORG_ID",
+      "VERCEL_BACKEND_URL",
+      "RELEASE_KEYSTORE_BASE64",
+      "STORE_PASSWORD",
+      "KEY_PASSWORD",
+      "RELEASE_KEY_ALIAS",
+      "GOOGLE_SERVICES_JSON",
+      "GOOGLE_SERVICES_JSON_BASE64",
+      "DEBUG_KEYSTORE_BASE64"
+    )
+  )
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }

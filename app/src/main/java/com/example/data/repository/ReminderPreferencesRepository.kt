@@ -34,6 +34,9 @@ data class ReminderPreferences(
     val fcmSyncPending: Boolean = false,
     val lastFcmSyncAtMs: Long = 0L,
     val lastFcmSyncError: String = "",
+    val lastPushDispatchAtMs: Long = 0L,
+    val lastPushDispatchOk: Boolean = true,
+    val lastPushDispatchDetail: String = "",
     val sentReminderKeys: Set<String> = emptySet(),
     val dispatchedNotificationKeys: Set<String> = emptySet(),
     val readNotificationIds: Set<String> = emptySet(),
@@ -216,6 +219,14 @@ class ReminderPreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun recordPushDispatchOutcome(ok: Boolean, detail: String) {
+        context.reminderDataStore.edit { prefs ->
+            prefs[KEY_LAST_PUSH_DISPATCH_MS] = System.currentTimeMillis()
+            prefs[KEY_LAST_PUSH_DISPATCH_OK] = ok
+            prefs[KEY_LAST_PUSH_DISPATCH_DETAIL] = detail.trim().take(240)
+        }
+    }
+
     suspend fun clearSentHistory() {
         context.reminderDataStore.edit { prefs ->
             prefs.remove(KEY_SENT_REMINDER_KEYS)
@@ -241,6 +252,9 @@ class ReminderPreferencesRepository(private val context: Context) {
             fcmSyncPending = this[KEY_FCM_SYNC_PENDING] ?: false,
             lastFcmSyncAtMs = this[KEY_LAST_FCM_SYNC_MS] ?: 0L,
             lastFcmSyncError = this[KEY_LAST_FCM_SYNC_ERROR].orEmpty(),
+            lastPushDispatchAtMs = this[KEY_LAST_PUSH_DISPATCH_MS] ?: 0L,
+            lastPushDispatchOk = this[KEY_LAST_PUSH_DISPATCH_OK] ?: true,
+            lastPushDispatchDetail = this[KEY_LAST_PUSH_DISPATCH_DETAIL].orEmpty(),
             sentReminderKeys = this[KEY_SENT_REMINDER_KEYS].orEmpty(),
             dispatchedNotificationKeys = this[KEY_DISPATCHED_NOTIF_KEYS].orEmpty(),
             readNotificationIds = this[KEY_READ_NOTIF_IDS].orEmpty(),
@@ -267,6 +281,9 @@ class ReminderPreferencesRepository(private val context: Context) {
         private val KEY_FCM_SYNC_PENDING = booleanPreferencesKey("fcm_sync_pending")
         private val KEY_LAST_FCM_SYNC_MS = longPreferencesKey("last_fcm_sync_ms")
         private val KEY_LAST_FCM_SYNC_ERROR = stringPreferencesKey("last_fcm_sync_error")
+        private val KEY_LAST_PUSH_DISPATCH_MS = longPreferencesKey("last_push_dispatch_ms")
+        private val KEY_LAST_PUSH_DISPATCH_OK = booleanPreferencesKey("last_push_dispatch_ok")
+        private val KEY_LAST_PUSH_DISPATCH_DETAIL = stringPreferencesKey("last_push_dispatch_detail")
         private val KEY_SENT_REMINDER_KEYS = stringSetPreferencesKey("sent_reminder_keys")
         private val KEY_DISPATCHED_NOTIF_KEYS = stringSetPreferencesKey("dispatched_notif_keys")
         private val KEY_READ_NOTIF_IDS = stringSetPreferencesKey("read_notif_ids")

@@ -54,6 +54,7 @@ class LabReminderWorker(
         return try {
             val db = FirestoreProvider.getFirestore(applicationContext)
             val source = if (fromFcmSync) Source.SERVER else Source.DEFAULT
+            val sysConfigRepo = SystemConfigRepository(db)
 
             val (userSnap, labsSnap, schoolHours) = coroutineScope {
                 val userDeferred = async {
@@ -71,9 +72,18 @@ class LabReminderWorker(
                     }
                 }
                 val hoursDeferred = async {
-                    SystemConfigRepository(db).getSchoolOperationalHoursOnce()
+                    sysConfigRepo.getSchoolOperationalHoursOnce()
                 }
-                Triple(userDeferred.await(), labsDeferred.await(), hoursDeferred.await())
+                val pushRefreshDeferred = if (fromFcmSync) {
+                    async { runCatching { sysConfigRepo.refreshPushDispatcherConfigFromServer(applicationContext) } }
+                } else {
+                    null
+                }
+                val u = userDeferred.await()
+                val l = labsDeferred.await()
+                val h = hoursDeferred.await()
+                pushRefreshDeferred?.await()
+                Triple(u, l, h)
             }
 
             val userProfile = userSnap.toObject(UserProfile::class.java)?.copy(id = userSnap.id)
@@ -85,18 +95,51 @@ class LabReminderWorker(
             }
             val allowedLabCodes = MultiMajorScopePolicy.scopedLabCodesForUser(userProfile, labs)
 
-            val (loansResult, bookingsResult) = coroutineScope {
+            val (loansResult, bookingsResult, downloadedNotifications) = coroutineScope {
                 val loansDeferred = async { fetchScopedLoans(db, allowedLabCodes, source) }
                 val bookingsDeferred = async { fetchScopedBookings(db, allowedLabCodes, source) }
-                val warmCacheDeferred = if (fromFcmSync) {
-                    async { warmTeamNotificationsCache(db, userProfile, labs) }
+                val teamNotifsDeferred = if (fromFcmSync) {
+                    async { fetchLatestTeamNotifications(db, userProfile, labs) }
+                } else {
+                    null
+                }
+                val operationalWarmDeferred = if (fromFcmSync) {
+                    async { warmOperationalOfflineCaches(db, allowedLabCodes) }
                 } else {
                     null
                 }
                 val loans = loansDeferred.await()
                 val bookings = bookingsDeferred.await()
-                warmCacheDeferred?.await()
-                Pair(loans, bookings)
+                val teamNotifs = teamNotifsDeferred?.await().orEmpty()
+                operationalWarmDeferred?.await()
+                Triple(loans, bookings, teamNotifs)
+            }
+
+            if (fromFcmSync && downloadedNotifications.isNotEmpty() && prefs.remindersEnabled && prefs.teamActivityEnabled) {
+                val nowMs = System.currentTimeMillis()
+                val cutoffMs = maxOf(nowMs - TEAM_NOTIF_MAX_AGE_MS, prefs.markAllReadBeforeMs)
+                val pendingNotifs = downloadedNotifications
+                    .filter { notif ->
+                        val createdMs = notif.createdAt?.toDate()?.time ?: nowMs
+                        notif.id.isNotBlank() &&
+                            notif.actorId != uid &&
+                            createdMs > cutoffMs &&
+                            notif.id !in prefs.dispatchedNotificationKeys &&
+                            notif.id !in prefs.readNotificationIds
+                    }
+                    .sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
+                    .take(5)
+
+                pendingNotifs.forEach { notif ->
+                    val posted = LabReminderNotificationDispatcher.dispatchTeamActivityNotification(
+                        context = applicationContext,
+                        notification = notif,
+                        preferences = prefs
+                    )
+                    if (posted) {
+                        prefsRepo.markNotificationDispatched(notif.id)
+                    }
+                }
             }
 
             if (loansResult.hadError || bookingsResult.hadError) {
@@ -147,24 +190,25 @@ class LabReminderWorker(
         }
     }
 
-    private suspend fun warmTeamNotificationsCache(
+    private suspend fun fetchLatestTeamNotifications(
         db: FirebaseFirestore,
         userProfile: UserProfile,
         labs: List<Lab>
-    ) {
+    ): List<LabNotification> {
         val notifCollection = db.collection("lab_notifications")
         if (userProfile.isPermanentCreatorWeb) {
-            runCatching {
+            return runCatching {
                 notifCollection
                     .orderBy("createdAt", Query.Direction.DESCENDING)
                     .limit(25)
                     .get(Source.SERVER)
                     .await()
-            }
-            return
+                    .toObjects(LabNotification::class.java)
+            }.getOrDefault(emptyList())
         }
         val queryKeys = LabNotification.buildUserFirestoreTargetKeys(userProfile, labs)
-        coroutineScope {
+        if (queryKeys.isEmpty()) return emptyList()
+        return coroutineScope {
             queryKeys.chunked(10).map { chunk ->
                 async {
                     runCatching {
@@ -172,6 +216,36 @@ class LabReminderWorker(
                             .whereArrayContainsAny("targetKeys", chunk)
                             .get(Source.SERVER)
                             .await()
+                            .toObjects(LabNotification::class.java)
+                    }.getOrDefault(emptyList())
+                }
+            }.awaitAll().flatten().distinctBy { it.id }
+        }
+    }
+
+    private suspend fun warmOperationalOfflineCaches(
+        db: FirebaseFirestore,
+        allowedLabCodes: List<String>?
+    ) {
+        coroutineScope {
+            val collections = listOf("assets", "damage_reports", "documents")
+            collections.map { colName ->
+                async {
+                    val col = db.collection(colName)
+                    if (allowedLabCodes == null) {
+                        runCatching { col.limit(80).get(Source.SERVER).await() }
+                    } else {
+                        val validLabs = allowedLabCodes.filter { it.isNotBlank() && it != "ALL" }.distinct()
+                        for (chunk in validLabs.chunked(10)) {
+                            runCatching {
+                                val q = if (chunk.size == 1) {
+                                    col.whereEqualTo("labId", chunk.first())
+                                } else {
+                                    col.whereIn("labId", chunk)
+                                }
+                                q.limit(60).get(Source.SERVER).await()
+                            }
+                        }
                     }
                 }
             }.awaitAll()
@@ -271,6 +345,7 @@ class LabReminderWorker(
     companion object {
         private const val TAG = "LabReminderWorker"
         private const val MAX_RETRY_ATTEMPTS = 4
+        private const val TEAM_NOTIF_MAX_AGE_MS = 24L * 60L * 60L * 1000L
         const val KEY_FROM_FCM_SYNC = "from_fcm_sync"
         const val CHANNEL_LOAN_DUE = LabReminderNotificationDispatcher.CHANNEL_LOAN_DUE
         const val CHANNEL_KBM_UPCOMING = LabReminderNotificationDispatcher.CHANNEL_KBM_UPCOMING

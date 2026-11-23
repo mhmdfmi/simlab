@@ -231,7 +231,8 @@ object LabReminderNotificationDispatcher {
     fun dispatchTeamActivityNotification(
         context: Context,
         notification: LabNotification,
-        preferences: ReminderPreferences
+        preferences: ReminderPreferences,
+        bypassPreferencesGate: Boolean = false
     ): Boolean {
         val labLabel = notification.labName.ifBlank { notification.labId }.ifBlank { "Lab" }
         return dispatchTeamActivityNotification(
@@ -244,7 +245,8 @@ object LabReminderNotificationDispatcher {
             entityType = notification.entityType,
             summary = notification.summary,
             labLabel = labLabel,
-            preferences = preferences
+            preferences = preferences,
+            bypassPreferencesGate = bypassPreferencesGate
         )
     }
 
@@ -259,9 +261,10 @@ object LabReminderNotificationDispatcher {
         summary: String,
         labLabel: String,
         preferences: ReminderPreferences,
-        entityType: String = ""
+        entityType: String = "",
+        bypassPreferencesGate: Boolean = false
     ): Boolean {
-        if (!preferences.remindersEnabled || !preferences.teamActivityEnabled) return false
+        if (!bypassPreferencesGate && (!preferences.remindersEnabled || !preferences.teamActivityEnabled)) return false
         if (!canPostNotifications(context)) return false
         ensureNotificationChannels(context, preferences)
 

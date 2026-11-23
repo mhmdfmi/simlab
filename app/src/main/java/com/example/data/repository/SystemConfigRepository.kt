@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import android.content.Context
 import android.util.Log
+import com.example.BuildConfig
 import com.example.util.ScheduleTimeUtils
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -26,10 +27,36 @@ data class PushDispatcherConfig(
     val updatedByName: String = ""
 ) {
     val normalizedBaseUrl: String
-        get() = endpointUrl.trim().trimEnd('/')
+        get() = normalizeUrl(endpointUrl)
 
     val isConfigured: Boolean
         get() = enabled && normalizedBaseUrl.startsWith("https://", ignoreCase = true)
+
+    companion object {
+        fun normalizeUrl(raw: String): String {
+            var clean = raw.trim().trimEnd('/')
+            val suffixes = listOf(
+                "/api/dispatch-notification",
+                "/api/health",
+                "/api"
+            )
+            for (suffix in suffixes) {
+                if (clean.endsWith(suffix, ignoreCase = true)) {
+                    clean = clean.dropLast(suffix.length).trimEnd('/')
+                }
+            }
+            return clean
+        }
+
+        fun resolveWithBuildDefault(
+            configuredUrl: String,
+            buildDefaultUrl: String = BuildConfig.DEFAULT_VERCEL_BACKEND_URL
+        ): String {
+            val primary = normalizeUrl(configuredUrl)
+            if (primary.isNotBlank()) return primary
+            return normalizeUrl(buildDefaultUrl)
+        }
+    }
 }
 
 data class SystemAppState(
@@ -250,20 +277,31 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
         return runCatching {
             val prefs = context.getSharedPreferences(BRANDING_PREFS, Context.MODE_PRIVATE)
             PushDispatcherConfig(
-                endpointUrl = prefs.getString(KEY_CACHED_PUSH_URL, "").orEmpty(),
+                endpointUrl = PushDispatcherConfig.resolveWithBuildDefault(
+                    prefs.getString(KEY_CACHED_PUSH_URL, "").orEmpty()
+                ),
                 enabled = prefs.getBoolean(KEY_CACHED_PUSH_ENABLED, true)
             )
-        }.getOrDefault(PushDispatcherConfig())
+        }.getOrDefault(
+            PushDispatcherConfig(endpointUrl = PushDispatcherConfig.resolveWithBuildDefault(""))
+        )
     }
 
-    private fun saveCachedPushDispatcherConfig(context: Context?, config: PushDispatcherConfig) {
+    private fun saveCachedPushDispatcherConfig(
+        context: Context?,
+        config: PushDispatcherConfig,
+        syncedNow: Boolean = true
+    ) {
         if (context == null) return
         runCatching {
-            context.getSharedPreferences(BRANDING_PREFS, Context.MODE_PRIVATE)
+            val editor = context.getSharedPreferences(BRANDING_PREFS, Context.MODE_PRIVATE)
                 .edit()
                 .putString(KEY_CACHED_PUSH_URL, config.normalizedBaseUrl)
                 .putBoolean(KEY_CACHED_PUSH_ENABLED, config.enabled)
-                .apply()
+            if (syncedNow) {
+                editor.putLong(KEY_CACHED_PUSH_SYNC_MS, System.currentTimeMillis())
+            }
+            editor.apply()
         }
     }
 
@@ -271,34 +309,55 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
         return pushDispatcherDoc.snapshots()
             .map { snapshot ->
                 val cfg = PushDispatcherConfig(
-                    endpointUrl = snapshot.getString("endpointUrl").orEmpty().trim().trimEnd('/'),
+                    endpointUrl = PushDispatcherConfig.resolveWithBuildDefault(
+                        snapshot.getString("endpointUrl").orEmpty()
+                    ),
                     enabled = snapshot.getBoolean("enabled") ?: true,
                     updatedByName = snapshot.getString("updatedByName").orEmpty()
                 )
-                saveCachedPushDispatcherConfig(context, cfg)
+                saveCachedPushDispatcherConfig(context, cfg, syncedNow = true)
                 cfg
             }
             .catch { error ->
                 Log.w("SystemConfigRepo", "Gagal memantau konfigurasi server push: ${error.message}")
-                emit(context?.let { getCachedPushDispatcherConfig(it) } ?: PushDispatcherConfig())
+                emit(
+                    context?.let { getCachedPushDispatcherConfig(it) }
+                        ?: PushDispatcherConfig(endpointUrl = PushDispatcherConfig.resolveWithBuildDefault(""))
+                )
             }
     }
 
-    suspend fun getPushDispatcherConfigFast(context: Context): PushDispatcherConfig {
+    suspend fun refreshPushDispatcherConfigFromServer(context: Context): PushDispatcherConfig {
         val cached = getCachedPushDispatcherConfig(context)
-        if (cached.normalizedBaseUrl.isNotBlank() || !cached.enabled) {
-            return cached
-        }
         return runCatching {
-            val snap = pushDispatcherDoc.get().await()
+            val snap = runCatching {
+                pushDispatcherDoc.get(Source.SERVER).await()
+            }.getOrElse {
+                pushDispatcherDoc.get().await()
+            }
             val cfg = PushDispatcherConfig(
-                endpointUrl = snap.getString("endpointUrl").orEmpty().trim().trimEnd('/'),
+                endpointUrl = PushDispatcherConfig.resolveWithBuildDefault(
+                    snap.getString("endpointUrl").orEmpty()
+                ),
                 enabled = snap.getBoolean("enabled") ?: true,
                 updatedByName = snap.getString("updatedByName").orEmpty()
             )
-            saveCachedPushDispatcherConfig(context, cfg)
+            saveCachedPushDispatcherConfig(context, cfg, syncedNow = true)
             cfg
         }.getOrDefault(cached)
+    }
+
+    suspend fun getPushDispatcherConfigFast(context: Context): PushDispatcherConfig {
+        val prefs = runCatching {
+            context.getSharedPreferences(BRANDING_PREFS, Context.MODE_PRIVATE)
+        }.getOrNull()
+        val cached = getCachedPushDispatcherConfig(context)
+        val lastSyncMs = prefs?.getLong(KEY_CACHED_PUSH_SYNC_MS, 0L) ?: 0L
+        val isFresh = lastSyncMs > 0L && (System.currentTimeMillis() - lastSyncMs) < PUSH_CONFIG_TTL_MS
+        if (cached.normalizedBaseUrl.isNotBlank() && isFresh) {
+            return cached
+        }
+        return refreshPushDispatcherConfigFromServer(context)
     }
 
     suspend fun updatePushDispatcherConfig(
@@ -309,7 +368,7 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
         context: Context? = null
     ): Result<PushDispatcherConfig> {
         return try {
-            val cleanUrl = endpointUrl.trim().trimEnd('/')
+            val cleanUrl = PushDispatcherConfig.normalizeUrl(endpointUrl)
             if (cleanUrl.isNotEmpty() && !cleanUrl.startsWith("https://", ignoreCase = true)) {
                 return Result.failure(
                     IllegalArgumentException("URL server push harus diawali https:// (contoh: https://simlab-push.vercel.app)")
@@ -331,7 +390,7 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
                 enabled = enabled,
                 updatedByName = actorName
             )
-            saveCachedPushDispatcherConfig(context, saved)
+            saveCachedPushDispatcherConfig(context, saved, syncedNow = true)
             Result.success(saved)
         } catch (e: Exception) {
             Log.e("SystemConfigRepo", "Gagal menyimpan konfigurasi server push", e)
@@ -344,6 +403,8 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
         private const val KEY_CACHED_SCHOOL_LOGO = "school_logo_base64"
         private const val KEY_CACHED_PUSH_URL = "push_dispatcher_url"
         private const val KEY_CACHED_PUSH_ENABLED = "push_dispatcher_enabled"
+        private const val KEY_CACHED_PUSH_SYNC_MS = "push_dispatcher_sync_ms"
+        private const val PUSH_CONFIG_TTL_MS = 5L * 60L * 1000L
         const val MAX_LOGO_BASE64_CHARS = 750_000
     }
 }

@@ -196,6 +196,7 @@ fun SimlabNavRouter(
                     systemConfigRepository = repositories.systemConfigRepository,
                     auditRepository = repositories.auditRepository,
                     pushConfig = uiState.pushConfig,
+                    reminderPreferences = uiState.reminderPreferences,
                     onNavigateToRooms = {
                         onNavigateWithReturn(SimlabNavDestination.ROOMS, SimlabNavDestination.SYSTEM_SETTINGS)
                     },

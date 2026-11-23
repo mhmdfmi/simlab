@@ -1,0 +1,306 @@
+name: Deploy Vercel Push Backend (SIMLAB)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - "vercel-push-backend/**"
+      - ".github/workflows/deploy-vercel-push.yml"
+  workflow_dispatch:
+    inputs:
+      target_environment:
+        description: "Target deployment Vercel"
+        type: choice
+        required: true
+        default: "production"
+        options:
+          - production
+          - preview
+      sync_firebase_env:
+        description: "Sinkronkan secret FIREBASE_SERVICE_ACCOUNT_JSON ke Vercel Environment Variables sebelum deploy"
+        type: boolean
+        required: false
+        default: true
+      verify_health:
+        description: "Verifikasi endpoint /api/health setelah deploy selesai"
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vercel-push-deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-backend:
+    name: Verify Syntax & Run Node Unit Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Syntax-check & Run Push Backend Tests
+        working-directory: vercel-push-backend
+        run: |
+          node -c api/*.js lib/*.js
+          npm test
+
+  deploy-vercel:
+    name: Sync Env & Deploy to Vercel
+    needs: test-backend
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Vercel CLI
+        run: npm install --global vercel@latest
+
+      - name: Validate & Mask Vercel Secrets
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_USER_ID: ${{ secrets.VERCEL_USER_ID }}
+          VERCEL_BACKEND_URL: ${{ secrets.VERCEL_BACKEND_URL }}
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          TARGET_ENV: ${{ inputs.target_environment || 'production' }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::error::Secret VERCEL_TOKEN belum diisi di GitHub → Settings → Secrets and variables → Actions. Buat token di Vercel Account Settings → Tokens."
+            exit 1
+          fi
+          if [ -z "$VERCEL_PROJECT_ID" ]; then
+            echo "::error::Secret VERCEL_PROJECT_ID belum diisi di GitHub Repository Secrets."
+            exit 1
+          fi
+
+          ACTIVE_ORG_ID="${VERCEL_ORG_ID:-$VERCEL_USER_ID}"
+          if [ -z "$ACTIVE_ORG_ID" ]; then
+            echo "::error::Secret VERCEL_USER_ID atau VERCEL_ORG_ID belum diisi di GitHub Repository Secrets."
+            exit 1
+          fi
+
+          echo "::add-mask::$VERCEL_TOKEN"
+          echo "::add-mask::$VERCEL_PROJECT_ID"
+          echo "::add-mask::$ACTIVE_ORG_ID"
+          if [ -n "$FIREBASE_SERVICE_ACCOUNT_JSON" ]; then
+            echo "::add-mask::$FIREBASE_SERVICE_ACCOUNT_JSON"
+          fi
+
+          echo "VERCEL_ORG_ID=$ACTIVE_ORG_ID" >> "$GITHUB_ENV"
+          echo "VERCEL_PROJECT_ID=$VERCEL_PROJECT_ID" >> "$GITHUB_ENV"
+          echo "VERCEL_TARGET_ENV=$TARGET_ENV" >> "$GITHUB_ENV"
+
+      - name: Link Vercel Project & Inspect Root Directory
+        id: vercel_link
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          vercel pull --yes --environment="$VERCEL_TARGET_ENV" --token="$VERCEL_TOKEN"
+          python3 - <<'PY'
+          import json, os, shutil
+
+          proj_path = ".vercel/project.json"
+          if not os.path.exists(proj_path):
+              raise SystemExit("::error::Gagal membuat .vercel/project.json via vercel pull.")
+
+          with open(proj_path, "r", encoding="utf-8") as f:
+              data = json.load(f)
+
+          settings = data.get("settings") or {}
+          root_dir = (settings.get("rootDirectory") or "").strip().strip("/")
+          print(f"Configured Vercel project rootDirectory: '{root_dir or '<repo-root>'}'")
+
+          if root_dir == "vercel-push-backend":
+              deploy_cwd = "."
+          elif root_dir in ("", "."):
+              # Dashboard Root Directory belum diset ke vercel-push-backend; deploy langsung dari subfolder
+              os.makedirs("vercel-push-backend/.vercel", exist_ok=True)
+              shutil.copyfile(proj_path, "vercel-push-backend/.vercel/project.json")
+              deploy_cwd = "vercel-push-backend"
+          else:
+              print(f"::warning::rootDirectory di Vercel bernilai '{root_dir}'. Mencoba deploy dari subfolder vercel-push-backend.")
+              os.makedirs("vercel-push-backend/.vercel", exist_ok=True)
+              shutil.copyfile(proj_path, "vercel-push-backend/.vercel/project.json")
+              deploy_cwd = "vercel-push-backend"
+
+          env_out = os.environ["GITHUB_OUTPUT"]
+          with open(env_out, "a", encoding="utf-8") as out:
+              out.write(f"deploy_cwd={deploy_cwd}\n")
+              out.write(f"root_dir={root_dir}\n")
+          PY
+
+      - name: Sync FIREBASE_SERVICE_ACCOUNT_JSON to Vercel Environment Variables
+        if: ${{ inputs.sync_firebase_env != false }}
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT_JSON" ]; then
+            echo "::warning::Secret FIREBASE_SERVICE_ACCOUNT_JSON kosong di GitHub Secrets; melewati sinkronisasi env ke Vercel."
+            exit 0
+          fi
+
+          python3 - <<'PY'
+          import base64, json, os, re, subprocess, sys
+
+          raw = os.environ.get("FIREBASE_SERVICE_ACCOUNT_JSON", "").strip()
+          if (raw.startswith('"') and raw.endswith('"')) or (raw.startswith("'") and raw.endswith("'")):
+              raw = raw[1:-1].strip()
+
+          def try_parse(candidate):
+              try:
+                  return json.loads(candidate)
+              except Exception:
+                  # Perbaiki newline mentah di private_key dari clipboard
+                  fixed = re.sub(
+                      r'("private_key"\s*:\s*")([\s\S]*?)(")',
+                      lambda m: m.group(1) + m.group(2).replace("\r\n", "\n").replace("\n", "\\n") + m.group(3),
+                      candidate,
+                  )
+                  return json.loads(fixed)
+
+          parsed = None
+          try:
+              parsed = try_parse(raw)
+          except Exception:
+              try:
+                  decoded = base64.b64decode("".join(raw.split())).decode("utf-8")
+                  parsed = try_parse(decoded)
+              except Exception as exc:
+                  print(f"::error::FIREBASE_SERVICE_ACCOUNT_JSON tidak valid (bukan JSON Service Account maupun Base64): {exc}")
+                  sys.exit(1)
+
+          for required_field in ("project_id", "client_email", "private_key"):
+              if not parsed.get(required_field):
+                  print(f"::error::FIREBASE_SERVICE_ACCOUNT_JSON tidak memiliki field wajib '{required_field}'.")
+                  sys.exit(1)
+
+          parsed["private_key"] = str(parsed["private_key"]).replace("\\n", "\n")
+          if parsed["project_id"] != "gen-lang-client-0379675393":
+              print(f"::warning::project_id Service Account adalah '{parsed['project_id']}', sedangkan app SIMLAB menggunakan 'gen-lang-client-0379675393'.")
+
+          compact_json = json.dumps(parsed, separators=(",", ":"))
+          print(f"::add-mask::{compact_json}")
+
+          target_env = os.environ.get("VERCEL_TARGET_ENV", "production")
+          token = os.environ["VERCEL_TOKEN"]
+
+          # Hapus nilai lama (abaikan jika belum ada), lalu tambah nilai terenkripsi baru via stdin
+          subprocess.run(
+              ["vercel", "env", "rm", "FIREBASE_SERVICE_ACCOUNT_JSON", target_env, "--yes", f"--token={token}"],
+              check=False,
+              stdout=subprocess.DEVNULL,
+              stderr=subprocess.DEVNULL,
+          )
+          add_proc = subprocess.run(
+              ["vercel", "env", "add", "FIREBASE_SERVICE_ACCOUNT_JSON", target_env, f"--token={token}"],
+              input=compact_json,
+              text=True,
+              check=False,
+          )
+          if add_proc.returncode != 0:
+              print("::error::Gagal menyinkronkan FIREBASE_SERVICE_ACCOUNT_JSON ke Vercel.")
+              sys.exit(add_proc.returncode)
+
+          print(f"FIREBASE_SERVICE_ACCOUNT_JSON berhasil disinkronkan ke environment '{target_env}' Vercel (project_id={parsed['project_id']}).")
+          PY
+
+      - name: Deploy Push Backend to Vercel
+        id: vercel_deploy
+        working-directory: ${{ steps.vercel_link.outputs.deploy_cwd }}
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          if [ "$VERCEL_TARGET_ENV" = "production" ]; then
+            DEPLOY_URL=$(vercel deploy --prod --yes --token="$VERCEL_TOKEN" | tail -n 1 | tr -d '[:space:]')
+          else
+            DEPLOY_URL=$(vercel deploy --yes --token="$VERCEL_TOKEN" | tail -n 1 | tr -d '[:space:]')
+          fi
+
+          if [ -z "$DEPLOY_URL" ]; then
+            echo "::error::Vercel CLI tidak mengembalikan URL hasil deployment."
+            exit 1
+          fi
+
+          echo "Deployed URL: $DEPLOY_URL"
+          echo "deployed_url=$DEPLOY_URL" >> "$GITHUB_OUTPUT"
+
+      - name: Verify Live Health Endpoint
+        if: ${{ inputs.verify_health != false }}
+        env:
+          DEPLOYED_URL: ${{ steps.vercel_deploy.outputs.deployed_url }}
+          VERCEL_BACKEND_URL: ${{ secrets.VERCEL_BACKEND_URL }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, time, urllib.request, urllib.error
+
+          def check_url(base_url, label):
+              base = base_url.strip().rstrip("/")
+              for suffix in ("/api/dispatch-notification", "/api/health", "/api"):
+                  if base.lower().endswith(suffix):
+                      base = base[:-len(suffix)].rstrip("/")
+              health_url = f"{base}/api/health"
+              print(f"Memeriksa {label}: {health_url}")
+
+              last_err = None
+              for attempt in range(1, 5):
+                  try:
+                      req = urllib.request.Request(health_url, headers={"Accept": "application/json"})
+                      with urllib.request.urlopen(req, timeout=15) as resp:
+                          body = json.loads(resp.read().decode("utf-8"))
+                          print(f"Response ({resp.status}): {json.dumps(body)}")
+                          if resp.status == 200 and body.get("ok") and body.get("firestoreOk"):
+                              return True, body
+                          last_err = f"Health check belum siap: {body}"
+                  except urllib.error.HTTPError as e:
+                      raw = e.read().decode("utf-8", errors="ignore")
+                      if e.code in (401, 403):
+                          last_err = f"HTTP {e.code} (Pastikan Vercel Deployment Protection / Authentication dimatikan agar aplikasi Android bisa mengakses /api/*): {raw[:200]}"
+                      else:
+                          last_err = f"HTTP {e.code}: {raw[:300]}"
+                  except Exception as e:
+                      last_err = str(e)
+                  time.sleep(3)
+              return False, last_err
+
+          deployed = os.environ.get("DEPLOYED_URL", "")
+          ok_dep, res_dep = check_url(deployed, "Deployment URL")
+          if not ok_dep:
+              print(f"::error::Endpoint baru gagal health check: {res_dep}")
+              sys.exit(1)
+
+          configured = os.environ.get("VERCEL_BACKEND_URL", "").strip()
+          if configured and os.environ.get("VERCEL_TARGET_ENV") == "production":
+              ok_cfg, res_cfg = check_url(configured, "VERCEL_BACKEND_URL")
+              if not ok_cfg:
+                  print(f"::warning::VERCEL_BACKEND_URL ({configured}) gagal dicek: {res_cfg}. Pastikan domain produksi pada Vercel Project mengarah ke deployment terbaru.")
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as s:
+                  s.write("### Deploy Vercel Push Backend (SIMLAB)\n")
+                  s.write(f"- **Environment:** `{os.environ.get('VERCEL_TARGET_ENV')}`\n")
+                  s.write(f"- **Deployment URL:** `{deployed}`\n")
+                  if configured:
+                      s.write(f"- **Configured `VERCEL_BACKEND_URL`:** `{configured}`\n")
+                  s.write(f"- **Status:** `ok=true`, `firestoreOk=true` (`projectId={res_dep.get('projectId')}`)\n")
+          PY
