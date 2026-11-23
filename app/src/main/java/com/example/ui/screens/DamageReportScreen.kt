@@ -35,7 +35,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +49,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.DamageReport
 import com.example.data.model.DamageReportStatus
 import com.example.data.model.Lab
@@ -69,6 +69,7 @@ import com.example.ui.components.computeAdaptiveColumns
 import com.example.ui.theme.TealDark
 import com.example.util.RecordSortOrder
 import com.example.util.RecordSortUtils
+import kotlinx.coroutines.flow.emptyFlow
 
 enum class ReportViewMode {
     TABLE,
@@ -81,7 +82,8 @@ fun DamageReportScreen(
     labs: List<Lab>,
     selectedLabId: String,
     damageReportRepository: DamageReportRepository,
-    auditRepository: AuditRepository
+    auditRepository: AuditRepository,
+    sharedReports: List<DamageReport>? = null
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -104,9 +106,16 @@ fun DamageReportScreen(
     var reportToDelete by remember { mutableStateOf<DamageReport?>(null) }
     var showExportCategoryDialog by remember { mutableStateOf(false) }
 
-    val rawReports by damageReportRepository.observeReports(selectedLabId, allowedLabIds).collectAsState(initial = emptyList())
-    val reports = remember(rawReports, userProfile, labs) {
-        MultiMajorScopePolicy.filterScopedReports(rawReports, userProfile, labs)
+    val reportsFallbackFlow = remember(sharedReports == null, selectedLabId, allowedLabIds, damageReportRepository) {
+        if (sharedReports != null) emptyFlow() else damageReportRepository.observeReports(selectedLabId, allowedLabIds)
+    }
+    val observedReports by reportsFallbackFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val reports = remember(sharedReports, observedReports, selectedLabId, userProfile, labs) {
+        val base = if (sharedReports != null) {
+            if (selectedLabId.isBlank() || selectedLabId == "ALL") sharedReports
+            else sharedReports.filter { it.labId.equals(selectedLabId, ignoreCase = true) }
+        } else observedReports
+        MultiMajorScopePolicy.filterScopedReports(base, userProfile, labs)
     }
 
     val filteredReports = remember(reports, searchQuery, selectedStatusFilter, sortOrder) {

@@ -20,6 +20,18 @@ data class SchoolOperationalHours(
     val updatedByName: String = ""
 )
 
+data class PushDispatcherConfig(
+    val endpointUrl: String = "",
+    val enabled: Boolean = true,
+    val updatedByName: String = ""
+) {
+    val normalizedBaseUrl: String
+        get() = endpointUrl.trim().trimEnd('/')
+
+    val isConfigured: Boolean
+        get() = enabled && normalizedBaseUrl.startsWith("https://", ignoreCase = true)
+}
+
 data class SystemAppState(
     val isDummyCleaned: Boolean = false,
     val operationalHours: SchoolOperationalHours = SchoolOperationalHours()
@@ -30,6 +42,7 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
 
     private val appStateDoc = db.collection("system_config").document("app_state")
     private val brandingDoc = db.collection("system_config").document("branding")
+    private val pushDispatcherDoc = db.collection("system_config").document("push_dispatcher")
 
     fun observeIsDummyCleaned(): Flow<Boolean> {
         return appStateDoc.snapshots()
@@ -233,9 +246,104 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    fun getCachedPushDispatcherConfig(context: Context): PushDispatcherConfig {
+        return runCatching {
+            val prefs = context.getSharedPreferences(BRANDING_PREFS, Context.MODE_PRIVATE)
+            PushDispatcherConfig(
+                endpointUrl = prefs.getString(KEY_CACHED_PUSH_URL, "").orEmpty(),
+                enabled = prefs.getBoolean(KEY_CACHED_PUSH_ENABLED, true)
+            )
+        }.getOrDefault(PushDispatcherConfig())
+    }
+
+    private fun saveCachedPushDispatcherConfig(context: Context?, config: PushDispatcherConfig) {
+        if (context == null) return
+        runCatching {
+            context.getSharedPreferences(BRANDING_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_CACHED_PUSH_URL, config.normalizedBaseUrl)
+                .putBoolean(KEY_CACHED_PUSH_ENABLED, config.enabled)
+                .apply()
+        }
+    }
+
+    fun observePushDispatcherConfig(context: Context? = null): Flow<PushDispatcherConfig> {
+        return pushDispatcherDoc.snapshots()
+            .map { snapshot ->
+                val cfg = PushDispatcherConfig(
+                    endpointUrl = snapshot.getString("endpointUrl").orEmpty().trim().trimEnd('/'),
+                    enabled = snapshot.getBoolean("enabled") ?: true,
+                    updatedByName = snapshot.getString("updatedByName").orEmpty()
+                )
+                saveCachedPushDispatcherConfig(context, cfg)
+                cfg
+            }
+            .catch { error ->
+                Log.w("SystemConfigRepo", "Gagal memantau konfigurasi server push: ${error.message}")
+                emit(context?.let { getCachedPushDispatcherConfig(it) } ?: PushDispatcherConfig())
+            }
+    }
+
+    suspend fun getPushDispatcherConfigFast(context: Context): PushDispatcherConfig {
+        val cached = getCachedPushDispatcherConfig(context)
+        if (cached.normalizedBaseUrl.isNotBlank() || !cached.enabled) {
+            return cached
+        }
+        return runCatching {
+            val snap = pushDispatcherDoc.get().await()
+            val cfg = PushDispatcherConfig(
+                endpointUrl = snap.getString("endpointUrl").orEmpty().trim().trimEnd('/'),
+                enabled = snap.getBoolean("enabled") ?: true,
+                updatedByName = snap.getString("updatedByName").orEmpty()
+            )
+            saveCachedPushDispatcherConfig(context, cfg)
+            cfg
+        }.getOrDefault(cached)
+    }
+
+    suspend fun updatePushDispatcherConfig(
+        endpointUrl: String,
+        enabled: Boolean,
+        actorId: String,
+        actorName: String,
+        context: Context? = null
+    ): Result<PushDispatcherConfig> {
+        return try {
+            val cleanUrl = endpointUrl.trim().trimEnd('/')
+            if (cleanUrl.isNotEmpty() && !cleanUrl.startsWith("https://", ignoreCase = true)) {
+                return Result.failure(
+                    IllegalArgumentException("URL server push harus diawali https:// (contoh: https://simlab-push.vercel.app)")
+                )
+            }
+            if (cleanUrl.length > 300) {
+                return Result.failure(IllegalArgumentException("URL terlalu panjang (maksimal 300 karakter)."))
+            }
+            val payload = mapOf(
+                "endpointUrl" to cleanUrl,
+                "enabled" to enabled,
+                "updatedBy" to actorId,
+                "updatedByName" to actorName,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            pushDispatcherDoc.set(payload, SetOptions.merge()).await()
+            val saved = PushDispatcherConfig(
+                endpointUrl = cleanUrl,
+                enabled = enabled,
+                updatedByName = actorName
+            )
+            saveCachedPushDispatcherConfig(context, saved)
+            Result.success(saved)
+        } catch (e: Exception) {
+            Log.e("SystemConfigRepo", "Gagal menyimpan konfigurasi server push", e)
+            Result.failure(e)
+        }
+    }
+
     companion object {
         private const val BRANDING_PREFS = "simlab_branding_prefs"
         private const val KEY_CACHED_SCHOOL_LOGO = "school_logo_base64"
+        private const val KEY_CACHED_PUSH_URL = "push_dispatcher_url"
+        private const val KEY_CACHED_PUSH_ENABLED = "push_dispatcher_enabled"
         const val MAX_LOGO_BASE64_CHARS = 750_000
     }
 }

@@ -21,6 +21,9 @@ import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.Source
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.tasks.await
 
 private data class ScopedFetchResult<T>(
@@ -52,34 +55,48 @@ class LabReminderWorker(
             val db = FirestoreProvider.getFirestore(applicationContext)
             val source = if (fromFcmSync) Source.SERVER else Source.DEFAULT
 
-            val userSnap = runCatching {
-                db.collection("users").document(uid).get(source).await()
-            }.getOrElse { serverErr ->
-                if (fromFcmSync) {
-                    db.collection("users").document(uid).get().await()
-                } else {
-                    throw serverErr
+            val (userSnap, labsSnap, schoolHours) = coroutineScope {
+                val userDeferred = async {
+                    runCatching {
+                        db.collection("users").document(uid).get(source).await()
+                    }.getOrElse { serverErr ->
+                        if (fromFcmSync) db.collection("users").document(uid).get().await() else throw serverErr
+                    }
                 }
+                val labsDeferred = async {
+                    runCatching {
+                        db.collection("labs").get(source).await()
+                    }.getOrElse { serverErr ->
+                        if (fromFcmSync) db.collection("labs").get().await() else throw serverErr
+                    }
+                }
+                val hoursDeferred = async {
+                    SystemConfigRepository(db).getSchoolOperationalHoursOnce()
+                }
+                Triple(userDeferred.await(), labsDeferred.await(), hoursDeferred.await())
             }
+
             val userProfile = userSnap.toObject(UserProfile::class.java)?.copy(id = userSnap.id)
                 ?: return Result.success()
             if (userProfile.banned) return Result.success()
 
-            val labsSnap = runCatching {
-                db.collection("labs").get(source).await()
-            }.getOrElse { serverErr ->
-                if (fromFcmSync) db.collection("labs").get().await() else throw serverErr
-            }
             val labs = labsSnap.documents.mapNotNull { doc ->
                 doc.toObject(Lab::class.java)?.copy(id = doc.id)
             }
             val allowedLabCodes = MultiMajorScopePolicy.scopedLabCodesForUser(userProfile, labs)
 
-            val loansResult = fetchScopedLoans(db, allowedLabCodes, source)
-            val bookingsResult = fetchScopedBookings(db, allowedLabCodes, source)
-
-            if (fromFcmSync) {
-                warmTeamNotificationsCache(db, userProfile, labs)
+            val (loansResult, bookingsResult) = coroutineScope {
+                val loansDeferred = async { fetchScopedLoans(db, allowedLabCodes, source) }
+                val bookingsDeferred = async { fetchScopedBookings(db, allowedLabCodes, source) }
+                val warmCacheDeferred = if (fromFcmSync) {
+                    async { warmTeamNotificationsCache(db, userProfile, labs) }
+                } else {
+                    null
+                }
+                val loans = loansDeferred.await()
+                val bookings = bookingsDeferred.await()
+                warmCacheDeferred?.await()
+                Pair(loans, bookings)
             }
 
             if (loansResult.hadError || bookingsResult.hadError) {
@@ -92,7 +109,6 @@ class LabReminderWorker(
                 return Result.success()
             }
 
-            val schoolHours = SystemConfigRepository(db).getSchoolOperationalHoursOnce()
             val summary = LabReminderEvaluator.evaluate(
                 user = userProfile,
                 labs = labs,
@@ -148,13 +164,17 @@ class LabReminderWorker(
             return
         }
         val queryKeys = LabNotification.buildUserFirestoreTargetKeys(userProfile, labs)
-        queryKeys.chunked(10).forEach { chunk ->
-            runCatching {
-                notifCollection
-                    .whereArrayContainsAny("targetKeys", chunk)
-                    .get(Source.SERVER)
-                    .await()
-            }
+        coroutineScope {
+            queryKeys.chunked(10).map { chunk ->
+                async {
+                    runCatching {
+                        notifCollection
+                            .whereArrayContainsAny("targetKeys", chunk)
+                            .get(Source.SERVER)
+                            .await()
+                    }
+                }
+            }.awaitAll()
         }
     }
 

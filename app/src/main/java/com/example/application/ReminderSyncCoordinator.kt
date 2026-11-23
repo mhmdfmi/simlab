@@ -18,6 +18,7 @@ import androidx.work.workDataOf
 import com.example.worker.FcmSyncWorker
 import com.example.worker.LabReminderReceiver
 import com.example.worker.LabReminderWorker
+import com.example.worker.PushDispatchWorker
 import java.util.concurrent.TimeUnit
 
 object ReminderSyncCoordinator {
@@ -82,6 +83,25 @@ object ReminderSyncCoordinator {
         )
     }
 
+    fun enqueuePushDispatch(context: Context, notifId: String) {
+        val cleanId = notifId.trim()
+        if (cleanId.isBlank()) return
+        val appContext = context.applicationContext
+        val workManager = WorkManager.getInstance(appContext)
+        val request = OneTimeWorkRequestBuilder<PushDispatchWorker>()
+            .setConstraints(connectedConstraints())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            .setInputData(workDataOf(PushDispatchWorker.KEY_NOTIF_ID to cleanId))
+            .build()
+
+        workManager.enqueueUniqueWork(
+            "simlab_push_dispatch_$cleanId",
+            ExistingWorkPolicy.KEEP,
+            request
+        )
+    }
+
     fun scheduleFcmTopicSync(context: Context, expedited: Boolean = false) {
         val appContext = context.applicationContext
         val workManager = WorkManager.getInstance(appContext)
@@ -121,7 +141,7 @@ object ReminderSyncCoordinator {
             .build()
         workManager.enqueueUniqueWork(
             UNIQUE_NETWORK_RECOVERY_WORK,
-            ExistingWorkPolicy.KEEP,
+            ExistingWorkPolicy.REPLACE,
             dataSync
         )
     }

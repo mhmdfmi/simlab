@@ -1,0 +1,12 @@
+{
+  "name": "simlab-vercel-push-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Serverless FCM HTTP v1 push relay gratis di Vercel untuk aplikasi Android SIMLAB TKJ (Firebase Spark)",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.2.0"
+  }
+}

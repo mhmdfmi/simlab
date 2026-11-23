@@ -14,7 +14,7 @@ class SimlabRepositories(context: Context) {
     val bookingRepository = BookingRepository(db)
     val loanRepository = LoanRepository(db)
     val damageReportRepository = DamageReportRepository(db)
-    val auditRepository = AuditRepository(db)
+    val auditRepository = AuditRepository(db, appContext)
     val userRepository = UserRepository(db)
     val documentRepository = DocumentRepository(db)
     val documentPolicyRepository = DocumentPolicyRepository(db)
@@ -22,7 +22,7 @@ class SimlabRepositories(context: Context) {
     val schoolAcademicRepository = SchoolAcademicRepository(db)
     val schoolPersonnelRepository = SchoolPersonnelRepository(db)
     val reminderPreferencesRepository = ReminderPreferencesRepository(appContext)
-    val labNotificationRepository = LabNotificationRepository(db)
+    val labNotificationRepository = LabNotificationRepository(db, appContext)
 
     val bootstrapCoordinator = SystemBootstrapCoordinator(
         db = db,

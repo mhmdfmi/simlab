@@ -2,27 +2,45 @@ package com.example.data.repository
 
 import android.content.Context
 import android.util.Log
+import com.example.application.ReminderSyncCoordinator
 import com.example.data.model.Lab
 import com.example.data.model.LabNotification
 import com.example.data.model.UserProfile
+import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 
-class LabNotificationRepository(private val db: FirebaseFirestore) {
-    constructor(context: Context) : this(FirestoreProvider.getFirestore(context))
+class LabNotificationRepository(
+    private val db: FirebaseFirestore,
+    context: Context? = null
+) {
+    constructor(context: Context) : this(FirestoreProvider.getFirestore(context), context.applicationContext)
 
+    private val appContext: Context? = context?.applicationContext
     private val notifCollection = db.collection("lab_notifications")
     private val labsCollection = db.collection("labs")
+
+    private suspend fun getDocCacheFirst(ref: DocumentReference): DocumentSnapshot? {
+        val cached = runCatching { ref.get(Source.CACHE).await() }.getOrNull()
+        if (cached != null && cached.exists()) return cached
+        return runCatching { ref.get().await() }.getOrNull()
+    }
 
     fun observeTeamNotifications(
         userProfile: UserProfile?,
@@ -90,7 +108,6 @@ class LabNotificationRepository(private val db: FirebaseFirestore) {
         val cleanActorId = actorId.trim()
         val cleanEntityType = entityType.trim().uppercase().ifBlank { "DATA" }
         val normalizedAction = LabNotification.normalizeMutationAction(rawAction) ?: return
-        val rawLabUpper = labId.trim().uppercase()
         val cleanLab = LabNotification.sanitizeTopicSegment(labId)
 
         if (cleanActorId.isBlank() || cleanActorId == "system-seed") return
@@ -112,13 +129,20 @@ class LabNotificationRepository(private val db: FirebaseFirestore) {
         }
 
         try {
-            val labObj = if (effectiveLabId != "GLOBAL") {
-                runCatching { labsCollection.document(effectiveLabId).get().await() }
-                    .getOrNull()
-                    ?.toObject(Lab::class.java)
-            } else {
-                null
+            val (labObj, actorSnap) = coroutineScope {
+                val labDeferred = if (effectiveLabId != "GLOBAL") {
+                    async { getDocCacheFirst(labsCollection.document(effectiveLabId))?.toObject(Lab::class.java) }
+                } else {
+                    null
+                }
+                val actorDeferred = if (majorId.isBlank() && majorCode.isBlank()) {
+                    async { getDocCacheFirst(db.collection("users").document(cleanActorId)) }
+                } else {
+                    null
+                }
+                Pair(labDeferred?.await(), actorDeferred?.await())
             }
+
             val resolvedLabName = when {
                 effectiveLabId == "GLOBAL" -> "Administrasi Akun"
                 !labObj?.name.isNullOrBlank() -> labObj!!.name
@@ -128,7 +152,6 @@ class LabNotificationRepository(private val db: FirebaseFirestore) {
             var resolvedMajorId = majorId.trim()
             var resolvedMajorCode = majorCode.trim()
             if (resolvedMajorId.isBlank() && resolvedMajorCode.isBlank()) {
-                val actorSnap = runCatching { db.collection("users").document(cleanActorId).get().await() }.getOrNull()
                 resolvedMajorId = actorSnap?.getString("assignedMajorId").orEmpty()
                 resolvedMajorCode = actorSnap?.getString("assignedMajorCode").orEmpty()
             }
@@ -150,6 +173,7 @@ class LabNotificationRepository(private val db: FirebaseFirestore) {
             }
 
             val ref = notifCollection.document()
+            val notifId = ref.id
             ref.set(
                 mapOf(
                     "actorId" to cleanActorId,
@@ -170,6 +194,15 @@ class LabNotificationRepository(private val db: FirebaseFirestore) {
                     "createdAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+
+            appContext?.let { ctx ->
+                withContext(NonCancellable) {
+                    val outcome = PushDispatcherClient.dispatchNotification(ctx, notifId, db)
+                    if (outcome is PushDispatchResult.RetryableFailure) {
+                        ReminderSyncCoordinator.enqueuePushDispatch(ctx, notifId)
+                    }
+                }
+            }
         } catch (e: Exception) {
             Log.w("LabNotifRepo", "Lewati publikasi notifikasi tim (${e.message})")
         }

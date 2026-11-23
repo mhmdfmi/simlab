@@ -1,10 +1,13 @@
 package com.example.application
 
+import android.content.Context
 import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.model.Asset
+import com.example.data.model.AssetCategory
+import com.example.data.model.DamageReport
 import com.example.data.model.EquipmentLoan
 import com.example.data.model.Lab
 import com.example.data.model.LabBooking
@@ -15,15 +18,19 @@ import com.example.data.model.SchoolPersonnel
 import com.example.data.model.SchoolSubject
 import com.example.data.model.UserProfile
 import com.example.data.repository.BookingRepository
+import com.example.data.repository.CategoryRepository
+import com.example.data.repository.DamageReportRepository
 import com.example.data.repository.InventoryRepository
 import com.example.data.repository.LabNotificationRepository
 import com.example.data.repository.LabRepository
 import com.example.data.repository.LoanRepository
+import com.example.data.repository.PushDispatcherConfig
 import com.example.data.repository.ReminderPreferences
 import com.example.data.repository.ReminderPreferencesRepository
 import com.example.data.repository.SchoolAcademicRepository
 import com.example.data.repository.SchoolOperationalHours
 import com.example.data.repository.SchoolPersonnelRepository
+import com.example.data.repository.SystemAppState
 import com.example.data.repository.SystemConfigRepository
 import com.example.domain.AnalyticsCalculator
 import com.example.domain.AnalyticsPeriod
@@ -31,13 +38,17 @@ import com.example.domain.AnalyticsSummary
 import com.example.domain.LabReminderEvaluator
 import com.example.domain.MultiMajorScopePolicy
 import com.example.domain.ReminderSummary
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -50,7 +61,14 @@ data class SimlabAppUiState(
     val classes: List<SchoolClass> = emptyList(),
     val subjects: List<SchoolSubject> = emptyList(),
     val personnel: List<SchoolPersonnel> = emptyList(),
+    val categories: List<AssetCategory> = emptyList(),
+    val sharedAssets: List<Asset> = emptyList(),
+    val sharedBookings: List<LabBooking> = emptyList(),
+    val sharedLoans: List<EquipmentLoan> = emptyList(),
+    val sharedReports: List<DamageReport> = emptyList(),
+    val isDummyCleaned: Boolean = true,
     val operationalHours: SchoolOperationalHours = SchoolOperationalHours(),
+    val pushConfig: PushDispatcherConfig = PushDispatcherConfig(),
     val reminderPreferences: ReminderPreferences = ReminderPreferences(),
     val reminderSummary: ReminderSummary = ReminderSummary(),
     val nextReminderTriggerDelayMs: Long? = null,
@@ -65,11 +83,32 @@ private data class ScopedOperationalBundle(
     val assets: List<Asset> = emptyList(),
     val bookings: List<LabBooking> = emptyList(),
     val loans: List<EquipmentLoan> = emptyList(),
+    val reports: List<DamageReport> = emptyList(),
     val teamNotifications: List<LabNotification> = emptyList()
+)
+
+private data class MasterMetadataBundle(
+    val labs: List<Lab> = emptyList(),
+    val scopedLabs: List<Lab> = emptyList(),
+    val majors: List<SchoolMajor> = emptyList(),
+    val classes: List<SchoolClass> = emptyList(),
+    val subjects: List<SchoolSubject> = emptyList(),
+    val personnel: List<SchoolPersonnel> = emptyList(),
+    val categories: List<AssetCategory> = emptyList(),
+    val appState: SystemAppState = SystemAppState(),
+    val hasLoadedAppState: Boolean = false,
+    val pushConfig: PushDispatcherConfig = PushDispatcherConfig()
+)
+
+private data class ReminderEvalOutput(
+    val summary: ReminderSummary = ReminderSummary(),
+    val nextDelayMs: Long? = null,
+    val unreadCount: Int = 0
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SimlabAppViewModel(
+    appContext: Context,
     private val userProfileFlow: StateFlow<UserProfile?>,
     labRepository: LabRepository,
     schoolAcademicRepository: SchoolAcademicRepository,
@@ -78,6 +117,8 @@ class SimlabAppViewModel(
     inventoryRepository: InventoryRepository,
     bookingRepository: BookingRepository,
     loanRepository: LoanRepository,
+    damageReportRepository: DamageReportRepository,
+    categoryRepository: CategoryRepository,
     private val reminderPreferencesRepository: ReminderPreferencesRepository,
     private val labNotificationRepository: LabNotificationRepository
 ) : ViewModel() {
@@ -95,8 +136,17 @@ class SimlabAppViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     private val personnelFlow = schoolPersonnelRepository.observePersonnel()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    private val categoriesFlow = categoryRepository.observeCategories()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     private val appStateFlow = systemConfigRepository.observeAppState()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), com.example.data.repository.SystemAppState())
+        .map<SystemAppState, SystemAppState?> { it }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    private val pushConfigFlow = systemConfigRepository.observePushDispatcherConfig(appContext)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            systemConfigRepository.getCachedPushDispatcherConfig(appContext)
+        )
     private val reminderPrefsFlow = reminderPreferencesRepository.observePreferences()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReminderPreferences())
 
@@ -113,30 +163,30 @@ class SimlabAppViewModel(
                 inventoryRepository.observeAssets(labIdFilter = "ALL", allowedLabIds = allowedLabCodes),
                 bookingRepository.observeAllBookings(labIdFilter = "ALL", allowedLabIds = allowedLabCodes),
                 loanRepository.observeAllLoans(labIdFilter = "ALL", allowedLabIds = allowedLabCodes),
+                damageReportRepository.observeReports(labIdFilter = "ALL", allowedLabIds = allowedLabCodes),
                 labNotificationRepository.observeTeamNotifications(profile, labs)
-            ) { assets, bookings, loans, teamNotifications ->
+            ) { assets, bookings, loans, reports, teamNotifications ->
                 ScopedOperationalBundle(
                     assets = assets,
                     bookings = bookings,
                     loans = loans,
+                    reports = reports,
                     teamNotifications = teamNotifications
                 )
             }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ScopedOperationalBundle())
 
-    val uiState: StateFlow<SimlabAppUiState> = combine(
+    private val masterMetadataFlow = combine(
         userProfileFlow,
         labsFlow,
         majorsFlow,
         classesFlow,
         subjectsFlow,
         personnelFlow,
+        categoriesFlow,
         appStateFlow,
-        reminderPrefsFlow,
-        scopedDataFlow,
-        analyticsPeriodState,
-        analyticsMajorFilterState
+        pushConfigFlow
     ) { values ->
         val profile = values[0] as UserProfile?
         @Suppress("UNCHECKED_CAST")
@@ -149,30 +199,48 @@ class SimlabAppViewModel(
         val subjects = values[4] as List<SchoolSubject>
         @Suppress("UNCHECKED_CAST")
         val personnel = values[5] as List<SchoolPersonnel>
-        val appState = values[6] as com.example.data.repository.SystemAppState
-        val remPrefs = values[7] as ReminderPreferences
-        val bundle = values[8] as ScopedOperationalBundle
-        val period = values[9] as AnalyticsPeriod
-        val majorFilter = values[10] as String
+        @Suppress("UNCHECKED_CAST")
+        val categories = values[6] as List<AssetCategory>
+        val rawAppState = values[7] as SystemAppState?
+        val pushConfig = values[8] as PushDispatcherConfig
 
-        val scopedLabs = MultiMajorScopePolicy.scopedLabsForUser(profile, labs)
-        val reminderSummary = LabReminderEvaluator.evaluate(
-            user = profile,
+        MasterMetadataBundle(
             labs = labs,
-            loans = bundle.loans,
-            bookings = bundle.bookings,
-            schoolHours = appState.operationalHours,
-            preferences = remPrefs
+            scopedLabs = MultiMajorScopePolicy.scopedLabsForUser(profile, labs),
+            majors = majors,
+            classes = classes,
+            subjects = subjects,
+            personnel = personnel,
+            categories = categories,
+            appState = rawAppState ?: SystemAppState(),
+            hasLoadedAppState = rawAppState != null,
+            pushConfig = pushConfig
         )
-        val nextReminderDelayMs = LabReminderEvaluator.nextTriggerDelayMillis(
-            user = profile,
-            labs = labs,
-            loans = bundle.loans,
-            bookings = bundle.bookings,
-            schoolHours = appState.operationalHours,
-            preferences = remPrefs
-        )
-        val analyticsSummary = AnalyticsCalculator.calculate(
+    }.flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MasterMetadataBundle())
+
+    // Analytics calculation decoupled from ReminderPreferences and moved off Main thread
+    private val analyticsSummaryFlow: StateFlow<AnalyticsSummary> = combine(
+        userProfileFlow,
+        labsFlow,
+        majorsFlow,
+        appStateFlow,
+        scopedDataFlow,
+        analyticsPeriodState,
+        analyticsMajorFilterState
+    ) { values ->
+        val profile = values[0] as UserProfile?
+        @Suppress("UNCHECKED_CAST")
+        val labs = values[1] as List<Lab>
+        @Suppress("UNCHECKED_CAST")
+        val majors = values[2] as List<SchoolMajor>
+        val appState = (values[3] as SystemAppState?) ?: SystemAppState()
+        val bundle = values[4] as ScopedOperationalBundle
+        val period = values[5] as AnalyticsPeriod
+        val majorFilter = values[6] as String
+
+        AnalyticsCalculator.calculate(
             user = profile,
             labs = labs,
             majors = majors,
@@ -183,31 +251,94 @@ class SimlabAppViewModel(
             period = period,
             selectedMajorId = majorFilter
         )
+    }.flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AnalyticsSummary())
 
+    // Reminder evaluation moved off Main thread and isolated cleanly
+    private val reminderEvalFlow: StateFlow<ReminderEvalOutput> = combine(
+        userProfileFlow,
+        labsFlow,
+        appStateFlow,
+        reminderPrefsFlow,
+        scopedDataFlow
+    ) { profile, labs, rawAppState, remPrefs, bundle ->
+        val hours = (rawAppState ?: SystemAppState()).operationalHours
+        val summary = LabReminderEvaluator.evaluate(
+            user = profile,
+            labs = labs,
+            loans = bundle.loans,
+            bookings = bundle.bookings,
+            schoolHours = hours,
+            preferences = remPrefs
+        )
+        val nextDelayMs = LabReminderEvaluator.nextTriggerDelayMillis(
+            user = profile,
+            labs = labs,
+            loans = bundle.loans,
+            bookings = bundle.bookings,
+            schoolHours = hours,
+            preferences = remPrefs
+        )
         val unreadTeamCount = bundle.teamNotifications.count { notif ->
             notif.id !in remPrefs.readNotificationIds &&
                 (remPrefs.markAllReadBeforeMs <= 0L ||
                     (notif.createdAt?.toDate()?.time ?: Long.MAX_VALUE) > remPrefs.markAllReadBeforeMs)
         }
         val unreadAlertCount =
-            reminderSummary.kbmAlerts.count { "rem_${it.dedupeKey}" !in remPrefs.readNotificationIds } +
-                reminderSummary.loanAlerts.count { "rem_${it.dedupeKey}" !in remPrefs.readNotificationIds }
+            summary.kbmAlerts.count { "rem_${it.dedupeKey}" !in remPrefs.readNotificationIds } +
+                summary.loanAlerts.count { "rem_${it.dedupeKey}" !in remPrefs.readNotificationIds }
+
+        ReminderEvalOutput(
+            summary = summary,
+            nextDelayMs = nextDelayMs,
+            unreadCount = unreadTeamCount + unreadAlertCount
+        )
+    }.flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReminderEvalOutput())
+
+    val uiState: StateFlow<SimlabAppUiState> = combine(
+        userProfileFlow,
+        masterMetadataFlow,
+        reminderPrefsFlow,
+        scopedDataFlow,
+        reminderEvalFlow,
+        analyticsSummaryFlow,
+        analyticsPeriodState,
+        analyticsMajorFilterState
+    ) { values ->
+        val profile = values[0] as UserProfile?
+        val meta = values[1] as MasterMetadataBundle
+        val remPrefs = values[2] as ReminderPreferences
+        val bundle = values[3] as ScopedOperationalBundle
+        val remEval = values[4] as ReminderEvalOutput
+        val analytics = values[5] as AnalyticsSummary
+        val period = values[6] as AnalyticsPeriod
+        val majorFilter = values[7] as String
 
         SimlabAppUiState(
             userProfile = profile,
-            allLabs = labs,
-            scopedLabs = scopedLabs,
-            majors = majors,
-            classes = classes,
-            subjects = subjects,
-            personnel = personnel,
-            operationalHours = appState.operationalHours,
+            allLabs = meta.labs,
+            scopedLabs = meta.scopedLabs,
+            majors = meta.majors,
+            classes = meta.classes,
+            subjects = meta.subjects,
+            personnel = meta.personnel,
+            categories = meta.categories,
+            sharedAssets = bundle.assets,
+            sharedBookings = bundle.bookings,
+            sharedLoans = bundle.loans,
+            sharedReports = bundle.reports,
+            isDummyCleaned = if (meta.hasLoadedAppState) meta.appState.isDummyCleaned else true,
+            operationalHours = meta.appState.operationalHours,
+            pushConfig = meta.pushConfig,
             reminderPreferences = remPrefs,
-            reminderSummary = reminderSummary,
-            nextReminderTriggerDelayMs = nextReminderDelayMs,
+            reminderSummary = remEval.summary,
+            nextReminderTriggerDelayMs = remEval.nextDelayMs,
             teamNotifications = bundle.teamNotifications,
-            unreadNotificationCount = unreadTeamCount + unreadAlertCount,
-            analyticsSummary = analyticsSummary,
+            unreadNotificationCount = remEval.unreadCount,
+            analyticsSummary = analytics,
             analyticsPeriod = period,
             analyticsMajorFilterId = majorFilter
         )
@@ -294,6 +425,7 @@ class SimlabAppViewModel(
 }
 
 class SimlabAppViewModelFactory(
+    private val appContext: Context,
     private val userProfileFlow: StateFlow<UserProfile?>,
     private val labRepository: LabRepository,
     private val schoolAcademicRepository: SchoolAcademicRepository,
@@ -302,12 +434,15 @@ class SimlabAppViewModelFactory(
     private val inventoryRepository: InventoryRepository,
     private val bookingRepository: BookingRepository,
     private val loanRepository: LoanRepository,
+    private val damageReportRepository: DamageReportRepository,
+    private val categoryRepository: CategoryRepository,
     private val reminderPreferencesRepository: ReminderPreferencesRepository,
     private val labNotificationRepository: LabNotificationRepository
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         return SimlabAppViewModel(
+            appContext = appContext.applicationContext,
             userProfileFlow = userProfileFlow,
             labRepository = labRepository,
             schoolAcademicRepository = schoolAcademicRepository,
@@ -316,6 +451,8 @@ class SimlabAppViewModelFactory(
             inventoryRepository = inventoryRepository,
             bookingRepository = bookingRepository,
             loanRepository = loanRepository,
+            damageReportRepository = damageReportRepository,
+            categoryRepository = categoryRepository,
             reminderPreferencesRepository = reminderPreferencesRepository,
             labNotificationRepository = labNotificationRepository
         ) as T

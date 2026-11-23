@@ -405,6 +405,10 @@ private fun ReminderFeedCard(
     }
 }
 
+private val NOTIF_DATE_FORMAT = object : ThreadLocal<SimpleDateFormat>() {
+    override fun initialValue(): SimpleDateFormat = SimpleDateFormat("dd MMM HH:mm", Locale.forLanguageTag("id-ID"))
+}
+
 private fun formatNotificationTime(millis: Long?): String {
     if (millis == null || millis <= 0L) return "Baru saja"
     val diffMs = (System.currentTimeMillis() - millis).coerceAtLeast(0L)
@@ -413,6 +417,6 @@ private fun formatNotificationTime(millis: Long?): String {
         diffMin < 1L -> "Baru saja"
         diffMin < 60L -> "$diffMin mnt lalu"
         diffMin < 24L * 60L -> "${diffMin / 60L} jam lalu"
-        else -> SimpleDateFormat("dd MMM HH:mm", Locale("id", "ID")).format(Date(millis))
+        else -> NOTIF_DATE_FORMAT.get()?.format(Date(millis)) ?: "Baru saja"
     }
 }

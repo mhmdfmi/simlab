@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.provider.Settings
 import androidx.core.content.IntentCompat
+import com.example.data.repository.PushDispatcherConfig
 import com.example.data.repository.ReminderPreferences
 import com.example.ui.theme.TealDark
 
@@ -59,6 +60,7 @@ import com.example.ui.theme.TealDark
 fun NotificationSettingsCard(
     preferences: ReminderPreferences,
     hasNotificationPermission: Boolean,
+    pushConfig: PushDispatcherConfig = PushDispatcherConfig(),
     onRequestNotificationPermission: () -> Unit,
     onToggleMaster: (Boolean) -> Unit,
     onToggleTeamActivity: (Boolean) -> Unit,
@@ -383,6 +385,10 @@ fun NotificationSettingsCard(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         SimlabStatusBadge(text = syncLabel, variant = syncVariant)
+                        SimlabStatusBadge(
+                            text = if (pushConfig.isConfigured) "Server Push Vercel: Aktif" else "Server Push Vercel: Belum Diatur",
+                            variant = if (pushConfig.isConfigured) BadgeVariant.SUCCESS else BadgeVariant.WARNING
+                        )
                         SimlabStatusBadge(text = "Lock Screen: Detail Disamarkan", variant = BadgeVariant.INFO)
                     }
                     if (preferences.lastFcmSyncError.isNotBlank()) {
@@ -393,7 +399,7 @@ fun NotificationSettingsCard(
                         )
                     }
                     Text(
-                        text = "Catatan Android: Notifikasi background tetap aktif saat aplikasi ditutup, kecuali jika Anda melakukan Paksa Berhenti (Force Stop) atau membatasi baterai latar belakang secara ketat.",
+                        text = "Agar notifikasi cepat masuk saat aplikasi ditutup: atur Baterai SIMLAB ke 'Tanpa pembatasan', aktifkan Mulai Otomatis (Xiaomi/OPPO/vivo/Samsung), dan jangan Paksa Berhenti (Force Stop).",
                         fontSize = 10.sp,
                         lineHeight = 14.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -425,6 +431,24 @@ fun NotificationSettingsCard(
                             modifier = Modifier.testTag("btn_open_os_notification_settings")
                         ) {
                             Text("Pengaturan OS", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = TealDark)
+                        }
+                        TextButton(
+                            onClick = {
+                                val batteryIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                val launched = runCatching { context.startActivity(batteryIntent) }.isSuccess
+                                if (!launched) {
+                                    val fallbackIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                        data = Uri.fromParts("package", context.packageName, null)
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                    runCatching { context.startActivity(fallbackIntent) }
+                                }
+                            },
+                            modifier = Modifier.testTag("btn_open_battery_settings")
+                        ) {
+                            Text("Pengaturan Baterai", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = TealDark)
                         }
                     }
                 }

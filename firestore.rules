@@ -252,6 +252,16 @@ service cloud.firestore {
           request.resource.data.schoolLogoBase64 is string &&
           request.resource.data.schoolLogoBase64.size() <= 750000
         )
+      ) && (
+        configId != 'push_dispatcher' || (
+          request.resource.data.endpointUrl is string &&
+          request.resource.data.endpointUrl.size() <= 300 &&
+          (
+            request.resource.data.endpointUrl == '' ||
+            request.resource.data.endpointUrl.matches('^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?(/.*)?$')
+          ) &&
+          request.resource.data.get('enabled', true) is bool
+        )
       );
       allow delete: if isPermanentCreatorEmail();
     }

@@ -41,7 +41,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +55,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.BookingStatus
 import com.example.data.model.Lab
 import com.example.data.model.LabBooking
@@ -65,6 +65,7 @@ import com.example.data.model.SchoolPersonnel
 import com.example.data.model.UserProfile
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.BookingRepository
+import com.example.data.repository.SchoolOperationalHours
 import com.example.data.repository.SystemAppState
 import com.example.data.repository.SystemConfigRepository
 import com.example.domain.HistoryDeduplicator
@@ -90,6 +91,7 @@ import com.example.ui.theme.TealLight
 import com.example.util.ExcelExportHelper
 import com.example.util.RecordSortOrder
 import com.example.util.RecordSortUtils
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 
 enum class BookingViewMode {
@@ -107,12 +109,17 @@ fun LabBookingScreen(
     auditRepository: AuditRepository,
     schoolPersonnel: List<SchoolPersonnel> = emptyList(),
     schoolClasses: List<SchoolClass> = emptyList(),
-    schoolMajors: List<SchoolMajor> = emptyList()
+    schoolMajors: List<SchoolMajor> = emptyList(),
+    sharedBookings: List<LabBooking>? = null,
+    sharedOperationalHours: SchoolOperationalHours? = null
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val appState by systemConfigRepository.observeAppState().collectAsState(initial = SystemAppState())
-    val operationalHours = appState.operationalHours
+    val appStateFlow = remember(sharedOperationalHours == null, systemConfigRepository) {
+        if (sharedOperationalHours != null) emptyFlow() else systemConfigRepository.observeAppState()
+    }
+    val appState by appStateFlow.collectAsStateWithLifecycle(initialValue = SystemAppState())
+    val operationalHours = sharedOperationalHours ?: appState.operationalHours
 
     val scopedLabs = remember(labs, userProfile) {
         MultiMajorScopePolicy.scopedLabsForUser(userProfile, labs)
@@ -135,11 +142,31 @@ fun LabBookingScreen(
     var bookingToDelete by remember { mutableStateOf<LabBooking?>(null) }
     var showExportCategoryDialog by remember { mutableStateOf(false) }
 
-    val activeBookings by bookingRepository.observeActiveBookings(selectedLabId, allowedLabIds).collectAsState(initial = emptyList())
-    val archivedBookings by bookingRepository.observeArchivedBookings(selectedLabId, allowedLabIds).collectAsState(initial = emptyList())
+    val activeBookingsFlow = remember(sharedBookings == null, selectedLabId, allowedLabIds, bookingRepository) {
+        if (sharedBookings != null) emptyFlow() else bookingRepository.observeActiveBookings(selectedLabId, allowedLabIds)
+    }
+    val archivedBookingsFlow = remember(sharedBookings == null, selectedLabId, allowedLabIds, bookingRepository) {
+        if (sharedBookings != null) emptyFlow() else bookingRepository.observeArchivedBookings(selectedLabId, allowedLabIds)
+    }
 
-    val allBookings = remember(activeBookings, archivedBookings, userProfile, labs) {
-        val merged = HistoryDeduplicator.deduplicateAndSortBookings(activeBookings + archivedBookings, RecordSortOrder.NEWEST)
+    val activeBookings by activeBookingsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val archivedBookings by archivedBookingsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+
+    val allBookings = remember(sharedBookings, activeBookings, archivedBookings, selectedLabId, userProfile, labs) {
+        val merged = if (sharedBookings != null) {
+            val filteredByLab = if (selectedLabId.isBlank() || selectedLabId == "ALL") {
+                sharedBookings
+            } else {
+                sharedBookings.filter { b ->
+                    b.labId.equals(selectedLabId, ignoreCase = true) ||
+                        b.labId.equals("ALL", ignoreCase = true) ||
+                        b.applyToAllLabs
+                }
+            }
+            HistoryDeduplicator.deduplicateAndSortBookings(filteredByLab, RecordSortOrder.NEWEST)
+        } else {
+            HistoryDeduplicator.deduplicateAndSortBookings(activeBookings + archivedBookings, RecordSortOrder.NEWEST)
+        }
         MultiMajorScopePolicy.filterScopedBookings(merged, userProfile, labs)
     }
 

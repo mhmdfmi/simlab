@@ -35,7 +35,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +49,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.model.Asset
 import com.example.data.model.EquipmentLoan
 import com.example.data.model.Lab
 import com.example.data.model.LoanStatus
@@ -75,6 +76,7 @@ import com.example.ui.theme.TealDark
 import com.example.ui.theme.TealLight
 import com.example.util.RecordSortOrder
 import com.example.util.RecordSortUtils
+import kotlinx.coroutines.flow.emptyFlow
 
 enum class LoanViewMode {
     TABLE,
@@ -91,7 +93,9 @@ fun EquipmentLoanScreen(
     auditRepository: AuditRepository,
     schoolPersonnel: List<SchoolPersonnel> = emptyList(),
     schoolClasses: List<SchoolClass> = emptyList(),
-    schoolMajors: List<SchoolMajor> = emptyList()
+    schoolMajors: List<SchoolMajor> = emptyList(),
+    sharedLoans: List<EquipmentLoan>? = null,
+    sharedAssets: List<Asset>? = null
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -114,15 +118,35 @@ fun EquipmentLoanScreen(
     var loanToDelete by remember { mutableStateOf<EquipmentLoan?>(null) }
     var showExportCategoryDialog by remember { mutableStateOf(false) }
 
-    val activeLoans by loanRepository.observeActiveLoans(selectedLabId, allowedLabIds).collectAsState(initial = emptyList())
-    val archivedLoans by loanRepository.observeArchivedLoans(selectedLabId, allowedLabIds).collectAsState(initial = emptyList())
-    val rawAssets by inventoryRepository.observeAssets("ALL", allowedLabIds).collectAsState(initial = emptyList())
-
-    val allSystemAssets = remember(rawAssets, userProfile, labs) {
-        MultiMajorScopePolicy.filterScopedAssets(rawAssets, userProfile, labs)
+    val activeLoansFlow = remember(sharedLoans == null, selectedLabId, allowedLabIds, loanRepository) {
+        if (sharedLoans != null) emptyFlow() else loanRepository.observeActiveLoans(selectedLabId, allowedLabIds)
     }
-    val allLoans = remember(activeLoans, archivedLoans, userProfile, labs) {
-        val merged = HistoryDeduplicator.deduplicateAndSortLoans(activeLoans + archivedLoans, RecordSortOrder.NEWEST)
+    val archivedLoansFlow = remember(sharedLoans == null, selectedLabId, allowedLabIds, loanRepository) {
+        if (sharedLoans != null) emptyFlow() else loanRepository.observeArchivedLoans(selectedLabId, allowedLabIds)
+    }
+    val assetsFallbackFlow = remember(sharedAssets == null, allowedLabIds, inventoryRepository) {
+        if (sharedAssets != null) emptyFlow() else inventoryRepository.observeAssets("ALL", allowedLabIds)
+    }
+
+    val activeLoans by activeLoansFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val archivedLoans by archivedLoansFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val observedAssets by assetsFallbackFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+
+    val allSystemAssets = remember(sharedAssets, observedAssets, userProfile, labs) {
+        val raw = sharedAssets ?: observedAssets
+        MultiMajorScopePolicy.filterScopedAssets(raw, userProfile, labs)
+    }
+    val allLoans = remember(sharedLoans, activeLoans, archivedLoans, selectedLabId, userProfile, labs) {
+        val merged = if (sharedLoans != null) {
+            val filteredByLab = if (selectedLabId.isBlank() || selectedLabId == "ALL") {
+                sharedLoans
+            } else {
+                sharedLoans.filter { it.labId.equals(selectedLabId, ignoreCase = true) }
+            }
+            HistoryDeduplicator.deduplicateAndSortLoans(filteredByLab, RecordSortOrder.NEWEST)
+        } else {
+            HistoryDeduplicator.deduplicateAndSortLoans(activeLoans + archivedLoans, RecordSortOrder.NEWEST)
+        }
         MultiMajorScopePolicy.filterScopedLoans(merged, userProfile, labs)
     }
 

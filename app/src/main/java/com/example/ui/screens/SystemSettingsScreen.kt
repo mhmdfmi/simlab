@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Class
+import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.Domain
 import androidx.compose.material.icons.filled.FolderShared
 import androidx.compose.material.icons.filled.Group
@@ -38,6 +39,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -60,6 +64,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.UserProfile
 import com.example.data.repository.AuditRepository
+import com.example.data.repository.PushDispatcherClient
+import com.example.data.repository.PushDispatcherConfig
 import com.example.data.repository.SystemConfigRepository
 import com.example.ui.components.BadgeVariant
 import com.example.ui.components.SchoolLogoImage
@@ -75,6 +81,7 @@ fun SystemSettingsScreen(
     currentUserProfile: UserProfile?,
     systemConfigRepository: SystemConfigRepository,
     auditRepository: AuditRepository,
+    pushConfig: PushDispatcherConfig = PushDispatcherConfig(),
     onNavigateToRooms: () -> Unit,
     onNavigateToCategories: () -> Unit,
     onNavigateToDocumentManagement: () -> Unit,
@@ -93,6 +100,12 @@ fun SystemSettingsScreen(
     var pendingLogoBase64 by remember { mutableStateOf<String?>(null) }
     var isProcessingLogo by remember { mutableStateOf(false) }
     var showResetLogoConfirm by remember { mutableStateOf(false) }
+
+    var pushUrlInput by remember(pushConfig.endpointUrl) { mutableStateOf(pushConfig.endpointUrl) }
+    var pushEnabledInput by remember(pushConfig.enabled) { mutableStateOf(pushConfig.enabled) }
+    var isSavingPushConfig by remember { mutableStateOf(false) }
+    var isTestingPushHealth by remember { mutableStateOf(false) }
+    var pushHealthDiagnostic by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
 
     // Zero-permission Android Photo Picker (Play Policy compliant)
     val logoPickerLauncher = rememberLauncherForActivityResult(
@@ -278,6 +291,237 @@ fun SystemSettingsScreen(
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Reset", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
+                    }
+                }
+            }
+        }
+
+        // Section 1B: Free Vercel Push Notification Dispatcher (Creator Web Only)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
+                .padding(16.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(
+                            imageVector = Icons.Default.CloudQueue,
+                            contentDescription = null,
+                            tint = TealDark,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Server Push Notifikasi (Vercel Gratis)",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    SimlabStatusBadge(
+                        text = if (pushConfig.isConfigured) "Aktif" else "Belum Diatur",
+                        variant = if (pushConfig.isConfigured) BadgeVariant.SUCCESS else BadgeVariant.WARNING
+                    )
+                }
+
+                Text(
+                    text = "Mengirim notifikasi real-time FCM HTTP v1 saat aplikasi ditutup tanpa langganan Firebase Blaze. Semua HP langsung sinkron setelah URL disimpan di sini.",
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.background)
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                        .padding(10.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "Panduan Deploy dari HP (Tanpa PC/Node.js):",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TealDark
+                        )
+                        Text(
+                            text = "1. Push repo ke GitHub, buka vercel.com di browser HP -> Import GitHub.",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "2. Set Root Directory ke 'vercel-push-backend'.",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "3. Tambahkan Env Var: FIREBASE_SERVICE_ACCOUNT_JSON (dari Firebase Console -> Project Settings -> Service accounts), lalu klik Deploy.",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "4. Tempel URL .vercel.app Anda di bawah, lalu klik Simpan URL.",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = pushUrlInput,
+                    onValueChange = {
+                        pushUrlInput = it
+                        pushHealthDiagnostic = null
+                    },
+                    label = { Text("URL Server Push Vercel (HTTPS)", fontSize = 12.sp) },
+                    placeholder = { Text("https://simlab-push.vercel.app", fontSize = 12.sp) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("input_vercel_push_url")
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Aktifkan Pengiriman Push Otomatis",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = pushEnabledInput,
+                        onCheckedChange = { pushEnabledInput = it },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = TealDark),
+                        modifier = Modifier.testTag("switch_vercel_push_enabled")
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            coroutineScope.launch {
+                                isSavingPushConfig = true
+                                val res = systemConfigRepository.updatePushDispatcherConfig(
+                                    endpointUrl = pushUrlInput,
+                                    enabled = pushEnabledInput,
+                                    actorId = currentUserProfile.id,
+                                    actorName = currentUserProfile.name.ifBlank { currentUserProfile.email },
+                                    context = context
+                                )
+                                isSavingPushConfig = false
+                                res.onSuccess { saved ->
+                                    pushUrlInput = saved.normalizedBaseUrl
+                                    auditRepository.logActivity(
+                                        actorId = currentUserProfile.id,
+                                        actorName = currentUserProfile.name.ifBlank { "Creator Web" },
+                                        actorRole = currentUserProfile.role,
+                                        action = "UPDATE_PUSH_DISPATCHER",
+                                        entityType = "SYSTEM_CONFIG",
+                                        entityId = "push_dispatcher",
+                                        labId = "GLOBAL",
+                                        details = if (saved.isConfigured) {
+                                            "Mengaktifkan server push Vercel (${saved.normalizedBaseUrl})"
+                                        } else {
+                                            "Memperbarui konfigurasi server push Vercel (nonaktif/kosong)"
+                                        }
+                                    )
+                                    Toast.makeText(context, "Konfigurasi server push tersimpan!", Toast.LENGTH_SHORT).show()
+                                }.onFailure { err ->
+                                    Toast.makeText(
+                                        context,
+                                        err.message ?: "Gagal menyimpan URL server push.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            }
+                        },
+                        enabled = !isSavingPushConfig && !isTestingPushHealth,
+                        colors = ButtonDefaults.buttonColors(containerColor = TealDark),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("btn_save_vercel_push")
+                    ) {
+                        if (isSavingPushConfig) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                        } else {
+                            Text("Simpan URL", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            coroutineScope.launch {
+                                isTestingPushHealth = true
+                                val res = PushDispatcherClient.checkHealth(pushUrlInput)
+                                isTestingPushHealth = false
+                                res.onSuccess { health ->
+                                    val healthy = health.reachabilityOk && health.adminConfigured
+                                    val detail = buildString {
+                                        append(health.message)
+                                        if (health.projectId.isNotBlank()) {
+                                            append(" (Project: ${health.projectId}, DB: ${health.databaseId.ifBlank { "(default)" }})")
+                                        }
+                                    }
+                                    pushHealthDiagnostic = healthy to detail
+                                    Toast.makeText(context, detail, Toast.LENGTH_LONG).show()
+                                }.onFailure { err ->
+                                    val msg = err.message ?: "Gagal menghubungi server Vercel."
+                                    pushHealthDiagnostic = false to msg
+                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        },
+                        enabled = !isSavingPushConfig && !isTestingPushHealth,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("btn_test_vercel_push")
+                    ) {
+                        if (isTestingPushHealth) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = TealDark, strokeWidth = 2.dp)
+                        } else {
+                            Text("Uji Koneksi", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TealDark)
+                        }
+                    }
+                }
+
+                pushHealthDiagnostic?.let { (healthy, message) ->
+                    val statusColor = if (healthy) Color(0xFF10B981) else Color(0xFFEF4444)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(statusColor.copy(alpha = 0.1f))
+                            .border(1.dp, statusColor.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                            .padding(10.dp)
+                    ) {
+                        Text(
+                            text = if (healthy) "Terhubung & Siap: $message" else "Perlu Periksa: $message",
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                     }
                 }
             }

@@ -1,0 +1,92 @@
+package com.example.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
+import com.example.data.repository.PushDispatcherConfig
+import com.example.data.repository.ReminderPreferences
+import com.example.ui.components.NotificationSettingsCard
+import com.example.ui.theme.SimlabTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w410dp-h900dp")
+class NotificationSettingsCardTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun notificationSettingsCard_displaysVercelPushStatusAndBatterySettingsButton() {
+        composeRule.setContent {
+            SimlabTheme {
+                Box(modifier = Modifier.width(380.dp)) {
+                    NotificationSettingsCard(
+                        preferences = ReminderPreferences(remindersEnabled = true),
+                        hasNotificationPermission = true,
+                        pushConfig = PushDispatcherConfig(
+                            endpointUrl = "https://simlab-push.vercel.app",
+                            enabled = true
+                        ),
+                        onRequestNotificationPermission = {},
+                        onToggleMaster = {},
+                        onToggleTeamActivity = {},
+                        onToggleSound = {},
+                        onToggleVibration = {},
+                        onSelectCustomSound = { _, _ -> },
+                        onToggleLoan = {},
+                        onToggleKbm = {},
+                        onSelectLeadMinutes = {},
+                        onTestSoundNotification = {},
+                        onTestReminderNow = {},
+                        onSyncFcmNow = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Server Push Vercel: Aktif").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_open_battery_settings").assertIsDisplayed()
+        composeRule.onNodeWithText("Pengaturan Baterai").assertIsDisplayed()
+    }
+
+    @Test
+    fun notificationSettingsCard_displaysUnconfiguredBadgeWhenVercelUrlBlank() {
+        composeRule.setContent {
+            SimlabTheme {
+                Box(modifier = Modifier.width(380.dp)) {
+                    NotificationSettingsCard(
+                        preferences = ReminderPreferences(remindersEnabled = true),
+                        hasNotificationPermission = true,
+                        pushConfig = PushDispatcherConfig(endpointUrl = "", enabled = true),
+                        onRequestNotificationPermission = {},
+                        onToggleMaster = {},
+                        onToggleTeamActivity = {},
+                        onToggleSound = {},
+                        onToggleVibration = {},
+                        onSelectCustomSound = { _, _ -> },
+                        onToggleLoan = {},
+                        onToggleKbm = {},
+                        onSelectLeadMinutes = {},
+                        onTestSoundNotification = {},
+                        onTestReminderNow = {},
+                        onSyncFcmNow = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Server Push Vercel: Belum Diatur").assertIsDisplayed()
+    }
+}

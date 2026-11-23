@@ -53,9 +53,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.model.Asset
 import com.example.data.model.BookingStatus
+import com.example.data.model.DamageReport
 import com.example.data.model.DamageReportStatus
+import com.example.data.model.EquipmentLoan
 import com.example.data.model.Lab
+import com.example.data.model.LabBooking
 import com.example.data.model.UserProfile
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.BookingRepository
@@ -81,6 +86,7 @@ import com.example.ui.components.SimlabStatChip
 import com.example.ui.components.SimlabStatusBadge
 import com.example.ui.navigation.SimlabNavDestination
 import com.example.ui.theme.TealDark
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -99,17 +105,27 @@ fun DashboardScreen(
     auditRepository: AuditRepository,
     systemConfigRepository: SystemConfigRepository,
     onNavigate: (SimlabNavDestination) -> Unit,
-    reminderSummary: ReminderSummary = ReminderSummary()
+    reminderSummary: ReminderSummary = ReminderSummary(),
+    sharedAssets: List<Asset>? = null,
+    sharedBookings: List<LabBooking>? = null,
+    sharedLoans: List<EquipmentLoan>? = null,
+    sharedReports: List<DamageReport>? = null,
+    sharedIsDummyCleaned: Boolean? = null,
+    sharedOperationalHours: SchoolOperationalHours? = null
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val appState by systemConfigRepository.observeAppState()
-        .map<SystemAppState, SystemAppState?> { it }
-        .collectAsState(initial = null)
-    val isDummyCleaned = appState?.isDummyCleaned ?: true
-    val operationalHours = appState?.operationalHours ?: SchoolOperationalHours()
+    val hasSharedAppState = sharedIsDummyCleaned != null && sharedOperationalHours != null
+    val appStateFlow = remember(hasSharedAppState, systemConfigRepository) {
+        if (hasSharedAppState) emptyFlow()
+        else systemConfigRepository.observeAppState().map<SystemAppState, SystemAppState?> { it }
+    }
+    val appState by appStateFlow.collectAsStateWithLifecycle(initialValue = null)
+    val isDummyCleaned = sharedIsDummyCleaned ?: appState?.isDummyCleaned ?: true
+    val operationalHours = sharedOperationalHours ?: appState?.operationalHours ?: SchoolOperationalHours()
     val cachedSchoolLogo = remember { systemConfigRepository.getCachedSchoolLogoBase64(context) }
-    val schoolLogoBase64 by systemConfigRepository.observeSchoolLogoBase64(context).collectAsState(initial = cachedSchoolLogo)
+    val schoolLogoBase64 by systemConfigRepository.observeSchoolLogoBase64(context)
+        .collectAsStateWithLifecycle(initialValue = cachedSchoolLogo)
     var showClearDummyDialog by remember { mutableStateOf(false) }
     var isCleaningDummy by remember { mutableStateOf(false) }
 
@@ -120,15 +136,64 @@ fun DashboardScreen(
         MultiMajorScopePolicy.scopedLabsForUser(userProfile, labs)
     }
 
-    val rawAssets by inventoryRepository.observeAssets(selectedLabId, allowedLabIds).collectAsState(initial = emptyList())
-    val rawBookings by bookingRepository.observeActiveBookings(selectedLabId, allowedLabIds).collectAsState(initial = emptyList())
-    val rawLoans by loanRepository.observeActiveLoans(selectedLabId, allowedLabIds).collectAsState(initial = emptyList())
-    val rawReports by damageReportRepository.observeReports(selectedLabId, allowedLabIds).collectAsState(initial = emptyList())
+    val assetsFallbackFlow = remember(sharedAssets == null, selectedLabId, allowedLabIds, inventoryRepository) {
+        if (sharedAssets != null) emptyFlow() else inventoryRepository.observeAssets(selectedLabId, allowedLabIds)
+    }
+    val bookingsFallbackFlow = remember(sharedBookings == null, selectedLabId, allowedLabIds, bookingRepository) {
+        if (sharedBookings != null) emptyFlow() else bookingRepository.observeActiveBookings(selectedLabId, allowedLabIds)
+    }
+    val loansFallbackFlow = remember(sharedLoans == null, selectedLabId, allowedLabIds, loanRepository) {
+        if (sharedLoans != null) emptyFlow() else loanRepository.observeActiveLoans(selectedLabId, allowedLabIds)
+    }
+    val reportsFallbackFlow = remember(sharedReports == null, selectedLabId, allowedLabIds, damageReportRepository) {
+        if (sharedReports != null) emptyFlow() else damageReportRepository.observeReports(selectedLabId, allowedLabIds)
+    }
 
-    val assets = remember(rawAssets, userProfile, labs) { MultiMajorScopePolicy.filterScopedAssets(rawAssets, userProfile, labs) }
-    val activeBookings = remember(rawBookings, userProfile, labs) { MultiMajorScopePolicy.filterScopedBookings(rawBookings, userProfile, labs) }
-    val activeLoans = remember(rawLoans, userProfile, labs) { MultiMajorScopePolicy.filterScopedLoans(rawLoans, userProfile, labs) }
-    val damageReports = remember(rawReports, userProfile, labs) { MultiMajorScopePolicy.filterScopedReports(rawReports, userProfile, labs) }
+    val observedAssets by assetsFallbackFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val observedBookings by bookingsFallbackFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val observedLoans by loansFallbackFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val observedReports by reportsFallbackFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+
+    val assets = remember(sharedAssets, observedAssets, selectedLabId, userProfile, labs) {
+        val base = if (sharedAssets != null) {
+            if (selectedLabId.isBlank() || selectedLabId == "ALL") sharedAssets
+            else sharedAssets.filter { it.labId.equals(selectedLabId, ignoreCase = true) }
+        } else observedAssets
+        MultiMajorScopePolicy.filterScopedAssets(base, userProfile, labs)
+    }
+    val activeBookings = remember(sharedBookings, observedBookings, selectedLabId, userProfile, labs) {
+        val base = if (sharedBookings != null) {
+            sharedBookings.filter { b ->
+                val isActive = b.status == BookingStatus.PENDING.code || b.status == BookingStatus.APPROVED.code
+                val matchesLab = selectedLabId.isBlank() || selectedLabId == "ALL" ||
+                    b.labId.equals(selectedLabId, ignoreCase = true) ||
+                    b.labId.equals("ALL", ignoreCase = true) ||
+                    b.applyToAllLabs
+                isActive && matchesLab
+            }.sortedByDescending { it.startTime?.seconds ?: it.createdAt?.seconds ?: 0L }
+        } else observedBookings
+        MultiMajorScopePolicy.filterScopedBookings(base, userProfile, labs)
+    }
+    val activeLoans = remember(sharedLoans, observedLoans, selectedLabId, userProfile, labs) {
+        val base = if (sharedLoans != null) {
+            sharedLoans.filter { l ->
+                val isActive = l.status == com.example.data.model.LoanStatus.BORROWED.code ||
+                    l.status == com.example.data.model.LoanStatus.OVERDUE.code ||
+                    l.status == com.example.data.model.LoanStatus.PARTIALLY_RETURNED.code
+                val matchesLab = selectedLabId.isBlank() || selectedLabId == "ALL" ||
+                    l.labId.equals(selectedLabId, ignoreCase = true)
+                isActive && matchesLab
+            }.sortedByDescending { it.loanDate?.seconds ?: 0L }
+        } else observedLoans
+        MultiMajorScopePolicy.filterScopedLoans(base, userProfile, labs)
+    }
+    val damageReports = remember(sharedReports, observedReports, selectedLabId, userProfile, labs) {
+        val base = if (sharedReports != null) {
+            if (selectedLabId.isBlank() || selectedLabId == "ALL") sharedReports
+            else sharedReports.filter { it.labId.equals(selectedLabId, ignoreCase = true) }
+        } else observedReports
+        MultiMajorScopePolicy.filterScopedReports(base, userProfile, labs)
+    }
 
     val totalAssetsCount = assets.sumOf { it.totalStock }
     val loanedItemsCount = activeLoans.sumOf { loan -> loan.items.sumOf { it.quantity } }

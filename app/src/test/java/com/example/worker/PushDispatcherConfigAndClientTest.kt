@@ -1,0 +1,46 @@
+package com.example.worker
+
+import com.example.data.repository.PushDispatcherClient
+import com.example.data.repository.PushDispatcherConfig
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PushDispatcherConfigAndClientTest {
+
+    @Test
+    fun `pushDispatcherConfig normalizes trailing slash and enforces https and enabled flag`() {
+        val active = PushDispatcherConfig(
+            endpointUrl = "  https://simlab-push.vercel.app/  ",
+            enabled = true
+        )
+        assertEquals("https://simlab-push.vercel.app", active.normalizedBaseUrl)
+        assertTrue(active.isConfigured)
+
+        val disabled = active.copy(enabled = false)
+        assertFalse(disabled.isConfigured)
+
+        val insecure = PushDispatcherConfig(
+            endpointUrl = "http://simlab-push.vercel.app",
+            enabled = true
+        )
+        assertFalse(insecure.isConfigured)
+
+        val blank = PushDispatcherConfig(endpointUrl = "   ", enabled = true)
+        assertFalse(blank.isConfigured)
+    }
+
+    @Test
+    fun `checkHealth fails fast when base url is not https`() = runTest {
+        val blankResult = PushDispatcherClient.checkHealth("")
+        assertTrue(blankResult.isFailure)
+
+        val httpResult = PushDispatcherClient.checkHealth("http://simlab-push.vercel.app")
+        assertTrue(httpResult.isFailure)
+        assertTrue(
+            httpResult.exceptionOrNull()?.message?.contains("https://", ignoreCase = true) == true
+        )
+    }
+}

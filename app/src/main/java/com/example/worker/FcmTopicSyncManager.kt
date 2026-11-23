@@ -34,6 +34,7 @@ data class FcmSyncOutcome(
 object FcmTopicSyncManager {
 
     private const val TAG = "FcmTopicSync"
+    private const val SIX_HOURS_MS = 6L * 60L * 60L * 1000L
 
     suspend fun syncSubscriptions(
         context: Context,
@@ -45,14 +46,13 @@ object FcmTopicSyncManager {
         val prefsRepo = ReminderPreferencesRepository(appContext)
         val prefs = prefsRepo.getPreferencesOnce()
 
-        if (user != null && !user.banned) {
-            prefsRepo.setActiveUserId(user.id)
-        } else {
-            prefsRepo.setActiveUserId("")
+        val targetActiveUid = if (user != null && !user.banned) user.id else ""
+        if (prefs.activeUserId != targetActiveUid) {
+            prefsRepo.setActiveUserId(targetActiveUid)
         }
 
         val messaging = runCatching { FirebaseMessaging.getInstance() }.getOrNull()
-        val notifRepo = LabNotificationRepository(db)
+        val notifRepo = LabNotificationRepository(db, appContext)
 
         val gateway = object : FcmGateway {
             override suspend fun subscribeToTopic(topic: String): Result<Unit> {
@@ -97,12 +97,22 @@ object FcmTopicSyncManager {
             gateway = gateway
         )
 
-        prefsRepo.updateFcmSyncState(
-            subscribedTopics = outcome.activeTopics,
-            syncPending = !outcome.fullySynced,
-            lastSyncAtMs = if (outcome.fullySynced) System.currentTimeMillis() else null,
-            errorMessage = if (outcome.fullySynced) "" else outcome.lastError
-        )
+        val nowMs = System.currentTimeMillis()
+        val nextSyncPending = !outcome.fullySynced
+        val nextError = if (outcome.fullySynced) "" else outcome.lastError
+        val syncStateChanged = prefs.subscribedFcmTopics != outcome.activeTopics ||
+            prefs.fcmSyncPending != nextSyncPending ||
+            prefs.lastFcmSyncError != nextError ||
+            (outcome.fullySynced && (prefs.lastFcmSyncAtMs <= 0L || nowMs - prefs.lastFcmSyncAtMs > SIX_HOURS_MS))
+
+        if (syncStateChanged) {
+            prefsRepo.updateFcmSyncState(
+                subscribedTopics = outcome.activeTopics,
+                syncPending = nextSyncPending,
+                lastSyncAtMs = if (outcome.fullySynced) nowMs else null,
+                errorMessage = nextError
+            )
+        }
 
         if (outcome.tokenRegistered && prefs.pendingFcmToken.isNotBlank()) {
             prefsRepo.clearPendingFcmTokenIfMatches(prefs.pendingFcmToken)

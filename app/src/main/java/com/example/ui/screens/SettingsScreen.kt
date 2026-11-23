@@ -68,6 +68,7 @@ import com.example.BuildConfig
 import com.example.data.model.UserProfile
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.AuthRepository
+import com.example.data.repository.PushDispatcherConfig
 import com.example.data.repository.ReminderPreferences
 import com.example.domain.ReminderSummary
 import com.example.ui.components.BadgeVariant
@@ -89,6 +90,7 @@ fun SettingsScreen(
     onSignOutComplete: () -> Unit,
     reminderPreferences: ReminderPreferences = ReminderPreferences(),
     reminderSummary: ReminderSummary = ReminderSummary(),
+    pushConfig: PushDispatcherConfig = PushDispatcherConfig(),
     onToggleReminders: (Boolean) -> Unit = {},
     onToggleTeamActivity: (Boolean) -> Unit = {},
     onToggleSound: (Boolean) -> Unit = {},
@@ -182,6 +184,7 @@ fun SettingsScreen(
         NotificationSettingsCard(
             preferences = reminderPreferences,
             hasNotificationPermission = hasNotificationPermission,
+            pushConfig = pushConfig,
             onRequestNotificationPermission = {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)

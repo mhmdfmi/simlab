@@ -58,7 +58,13 @@ fun SimlabNavRouter(
             auditRepository = repositories.auditRepository,
             systemConfigRepository = repositories.systemConfigRepository,
             onNavigate = onNavigate,
-            reminderSummary = uiState.reminderSummary
+            reminderSummary = uiState.reminderSummary,
+            sharedAssets = uiState.sharedAssets,
+            sharedBookings = uiState.sharedBookings,
+            sharedLoans = uiState.sharedLoans,
+            sharedReports = uiState.sharedReports,
+            sharedIsDummyCleaned = uiState.isDummyCleaned,
+            sharedOperationalHours = uiState.operationalHours
         )
         SimlabNavDestination.ANALYTICS -> AnalyticsScreen(
             userProfile = userProfile,
@@ -79,7 +85,10 @@ fun SimlabNavRouter(
             loanRepository = repositories.loanRepository,
             onNavigateToCategories = {
                 onNavigateWithReturn(SimlabNavDestination.CATEGORIES, SimlabNavDestination.INVENTORY)
-            }
+            },
+            sharedAssets = uiState.sharedAssets,
+            sharedLoans = uiState.sharedLoans,
+            sharedCategories = uiState.categories
         )
         SimlabNavDestination.BOOKING -> LabBookingScreen(
             userProfile = userProfile,
@@ -90,7 +99,9 @@ fun SimlabNavRouter(
             auditRepository = repositories.auditRepository,
             schoolPersonnel = uiState.personnel,
             schoolClasses = uiState.classes,
-            schoolMajors = uiState.majors
+            schoolMajors = uiState.majors,
+            sharedBookings = uiState.sharedBookings,
+            sharedOperationalHours = uiState.operationalHours
         )
         SimlabNavDestination.SCHEDULE -> ScheduleScreen(
             userProfile = userProfile,
@@ -101,7 +112,9 @@ fun SimlabNavRouter(
             auditRepository = repositories.auditRepository,
             schoolPersonnel = uiState.personnel,
             schoolClasses = uiState.classes,
-            schoolSubjects = uiState.subjects
+            schoolSubjects = uiState.subjects,
+            sharedBookings = uiState.sharedBookings,
+            sharedOperationalHours = uiState.operationalHours
         )
         SimlabNavDestination.LOAN -> EquipmentLoanScreen(
             userProfile = userProfile,
@@ -112,7 +125,9 @@ fun SimlabNavRouter(
             auditRepository = repositories.auditRepository,
             schoolPersonnel = uiState.personnel,
             schoolClasses = uiState.classes,
-            schoolMajors = uiState.majors
+            schoolMajors = uiState.majors,
+            sharedLoans = uiState.sharedLoans,
+            sharedAssets = uiState.sharedAssets
         )
         SimlabNavDestination.DOCUMENTS -> DocumentsScreen(
             userProfile = userProfile,
@@ -131,7 +146,8 @@ fun SimlabNavRouter(
             labs = uiState.allLabs,
             selectedLabId = selectedLabId,
             damageReportRepository = repositories.damageReportRepository,
-            auditRepository = repositories.auditRepository
+            auditRepository = repositories.auditRepository,
+            sharedReports = uiState.sharedReports
         )
         SimlabNavDestination.AUDIT -> AuditTrailScreen(
             selectedLabId = selectedLabId,
@@ -149,6 +165,7 @@ fun SimlabNavRouter(
                 onSignOutComplete = onSignOutComplete,
                 reminderPreferences = uiState.reminderPreferences,
                 reminderSummary = uiState.reminderSummary,
+                pushConfig = uiState.pushConfig,
                 onToggleReminders = { appViewModel.updateReminderEnabled(it) },
                 onToggleTeamActivity = { appViewModel.updateTeamActivityEnabled(it) },
                 onToggleSound = { enabled ->
@@ -178,6 +195,7 @@ fun SimlabNavRouter(
                     currentUserProfile = userProfile,
                     systemConfigRepository = repositories.systemConfigRepository,
                     auditRepository = repositories.auditRepository,
+                    pushConfig = uiState.pushConfig,
                     onNavigateToRooms = {
                         onNavigateWithReturn(SimlabNavDestination.ROOMS, SimlabNavDestination.SYSTEM_SETTINGS)
                     },

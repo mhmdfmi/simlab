@@ -7,15 +7,23 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
-class AuditRepository(private val db: FirebaseFirestore) {
-    constructor(context: Context) : this(FirestoreProvider.getFirestore(context))
+class AuditRepository(
+    private val db: FirebaseFirestore,
+    context: Context? = null
+) {
+    constructor(context: Context) : this(FirestoreProvider.getFirestore(context), context.applicationContext)
 
     private val auditCollection = db.collection("audit_logs")
-    private val labNotificationRepository by lazy { LabNotificationRepository(db) }
+    private val labNotificationRepository by lazy { LabNotificationRepository(db, context?.applicationContext) }
+    private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun observeAuditLogs(
         labIdFilter: String? = null,
@@ -94,7 +102,7 @@ class AuditRepository(private val db: FirebaseFirestore) {
                 "createdAt" to FieldValue.serverTimestamp()
             )
             docRef.set(payload).await()
-            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+            backgroundScope.launch {
                 labNotificationRepository.publishFromAudit(
                     actorId = actorId,
                     actorName = actorName,

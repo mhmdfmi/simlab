@@ -34,7 +34,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +49,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.Lab
 import com.example.data.model.LabBooking
 import com.example.data.model.SchoolClass
@@ -58,6 +58,7 @@ import com.example.data.model.SchoolSubject
 import com.example.data.model.UserProfile
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.BookingRepository
+import com.example.data.repository.SchoolOperationalHours
 import com.example.data.repository.SystemAppState
 import com.example.data.repository.SystemConfigRepository
 import com.example.domain.HistoryDeduplicator
@@ -78,6 +79,7 @@ import com.example.ui.theme.TealDark
 import com.example.util.DayScheduleResolution
 import com.example.util.RecordSortOrder
 import com.example.util.ScheduleTimeUtils
+import kotlinx.coroutines.flow.emptyFlow
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -92,7 +94,9 @@ fun ScheduleScreen(
     auditRepository: AuditRepository,
     schoolPersonnel: List<SchoolPersonnel> = emptyList(),
     schoolClasses: List<SchoolClass> = emptyList(),
-    schoolSubjects: List<SchoolSubject> = emptyList()
+    schoolSubjects: List<SchoolSubject> = emptyList(),
+    sharedBookings: List<LabBooking>? = null,
+    sharedOperationalHours: SchoolOperationalHours? = null
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -138,11 +142,29 @@ fun ScheduleScreen(
     var showExportCategoryDialog by remember { mutableStateOf(false) }
     var bookingToDelete by remember { mutableStateOf<LabBooking?>(null) }
 
-    val appState by systemConfigRepository.observeAppState().collectAsState(initial = SystemAppState())
-    val operationalHours = appState.operationalHours
-    val rawBookings by bookingRepository.observeAllBookings(activeLabFilter, allowedLabIds).collectAsState(initial = emptyList())
-    val allBookings = remember(rawBookings, userProfile, labs) {
-        val dedup = HistoryDeduplicator.deduplicateAndSortBookings(rawBookings, RecordSortOrder.NEWEST)
+    val appStateFlow = remember(sharedOperationalHours == null, systemConfigRepository) {
+        if (sharedOperationalHours != null) emptyFlow() else systemConfigRepository.observeAppState()
+    }
+    val appState by appStateFlow.collectAsStateWithLifecycle(initialValue = SystemAppState())
+    val operationalHours = sharedOperationalHours ?: appState.operationalHours
+
+    val bookingsFallbackFlow = remember(sharedBookings == null, activeLabFilter, allowedLabIds, bookingRepository) {
+        if (sharedBookings != null) emptyFlow() else bookingRepository.observeAllBookings(activeLabFilter, allowedLabIds)
+    }
+    val observedBookings by bookingsFallbackFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val allBookings = remember(sharedBookings, observedBookings, activeLabFilter, userProfile, labs) {
+        val raw = if (sharedBookings != null) {
+            when {
+                activeLabFilter == "__NO_LAB__" -> emptyList()
+                activeLabFilter.isBlank() || activeLabFilter == "ALL" -> sharedBookings
+                else -> sharedBookings.filter { b ->
+                    b.labId.equals(activeLabFilter, ignoreCase = true) ||
+                        b.labId.equals("ALL", ignoreCase = true) ||
+                        b.applyToAllLabs
+                }
+            }
+        } else observedBookings
+        val dedup = HistoryDeduplicator.deduplicateAndSortBookings(raw, RecordSortOrder.NEWEST)
         MultiMajorScopePolicy.filterScopedBookings(dedup, userProfile, labs)
     }
 

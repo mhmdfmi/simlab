@@ -35,7 +35,7 @@ class SimlabFirebaseMessagingService : FirebaseMessagingService() {
                 }
 
                 val db = FirestoreProvider.getFirestore(applicationContext)
-                val saved = LabNotificationRepository(db).registerFcmToken(
+                val saved = LabNotificationRepository(db, applicationContext).registerFcmToken(
                     userId = uid,
                     token = cleanToken,
                     subscribedTopics = prefs.subscribedFcmTopics

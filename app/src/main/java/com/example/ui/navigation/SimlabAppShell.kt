@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.NotificationTapRoute
 import com.example.application.ReminderSyncCoordinator
@@ -57,7 +58,8 @@ fun SimlabAppShell(
 ) {
     val context = LocalContext.current
     var syncedProfile by remember { mutableStateOf<UserProfile?>(null) }
-    val observedProfile by repositories.authRepository.observeUserProfile(userId).collectAsState(initial = null)
+    val observedProfile by repositories.authRepository.observeUserProfile(userId)
+        .collectAsStateWithLifecycle(initialValue = null)
     val userProfile = observedProfile ?: syncedProfile
 
     val profileStateFlow = remember { MutableStateFlow<UserProfile?>(null) }
@@ -66,6 +68,7 @@ fun SimlabAppShell(
     val appViewModel: SimlabAppViewModel = viewModel(
         key = "simlab_vm_$userId",
         factory = SimlabAppViewModelFactory(
+            appContext = context.applicationContext,
             userProfileFlow = profileStateFlow,
             labRepository = repositories.labRepository,
             schoolAcademicRepository = repositories.schoolAcademicRepository,
@@ -74,11 +77,13 @@ fun SimlabAppShell(
             inventoryRepository = repositories.inventoryRepository,
             bookingRepository = repositories.bookingRepository,
             loanRepository = repositories.loanRepository,
+            damageReportRepository = repositories.damageReportRepository,
+            categoryRepository = repositories.categoryRepository,
             reminderPreferencesRepository = repositories.reminderPreferencesRepository,
             labNotificationRepository = repositories.labNotificationRepository
         )
     )
-    val uiState by appViewModel.uiState.collectAsState()
+    val uiState by appViewModel.uiState.collectAsStateWithLifecycle()
 
     var currentDestination by remember {
         mutableStateOf(
@@ -108,7 +113,7 @@ fun SimlabAppShell(
     val credentialManager = remember { CredentialManager.create(context) }
     val cachedSchoolLogo = remember { repositories.systemConfigRepository.getCachedSchoolLogoBase64(context) }
     val schoolLogoBase64 by repositories.systemConfigRepository.observeSchoolLogoBase64(context)
-        .collectAsState(initial = cachedSchoolLogo)
+        .collectAsStateWithLifecycle(initialValue = cachedSchoolLogo)
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -133,7 +138,16 @@ fun SimlabAppShell(
         )
     }
 
-    LaunchedEffect(userProfile, uiState.allLabs) {
+    val fcmSyncSignature = remember(userProfile, uiState.allLabs) {
+        if (userProfile == null) {
+            null
+        } else {
+            val labsSig = uiState.allLabs.joinToString("|") { "${it.id}:${it.majorId}:${it.isSharedRoom}" }
+            "${userProfile.id}:${userProfile.role}:${userProfile.assignedMajorId}:${userProfile.assignedMajorCode}:${userProfile.assignedLabIds.joinToString(",")}:${userProfile.banned}:$labsSig"
+        }
+    }
+    LaunchedEffect(fcmSyncSignature) {
+        if (fcmSyncSignature == null) return@LaunchedEffect
         val profile = userProfile ?: return@LaunchedEffect
         FcmTopicSyncManager.syncSubscriptions(
             context = context,
@@ -206,7 +220,7 @@ fun SimlabAppShell(
                 val ageMs = nowMs - createdMs
                 notif.id.isNotBlank() &&
                     notif.actorId != userId &&
-                    ageMs in -60_000L..90_000L &&
+                    ageMs in -60_000L..900_000L &&
                     notif.id !in prefs.dispatchedNotificationKeys &&
                     notif.id !in prefs.readNotificationIds
             }

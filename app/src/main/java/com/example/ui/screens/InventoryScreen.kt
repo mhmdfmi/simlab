@@ -40,7 +40,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,11 +54,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.Asset
+import com.example.data.model.AssetCategory
 import com.example.data.model.AssetCondition
 import com.example.data.model.AssetStatus
 import com.example.data.model.EquipmentLoan
 import com.example.data.model.Lab
+import com.example.data.model.LoanStatus
 import com.example.data.model.UserProfile
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.CategoryRepository
@@ -86,6 +88,7 @@ import com.example.ui.theme.TealLight
 import com.example.util.ExcelExportHelper
 import com.example.util.RecordSortOrder
 import com.example.util.RecordSortUtils
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 
 enum class InventoryViewMode {
@@ -102,7 +105,10 @@ fun InventoryScreen(
     categoryRepository: CategoryRepository,
     auditRepository: AuditRepository,
     loanRepository: LoanRepository? = null,
-    onNavigateToCategories: () -> Unit = {}
+    onNavigateToCategories: () -> Unit = {},
+    sharedAssets: List<Asset>? = null,
+    sharedLoans: List<EquipmentLoan>? = null,
+    sharedCategories: List<AssetCategory>? = null
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -114,20 +120,45 @@ fun InventoryScreen(
     val scopedLabs = remember(labs, userProfile) {
         MultiMajorScopePolicy.scopedLabsForUser(userProfile, labs)
     }
-    val rawAssets by inventoryRepository.observeAssets(selectedLabId, allowedLabIds).collectAsState(initial = emptyList())
-    val assets = remember(rawAssets, userProfile, labs) {
-        MultiMajorScopePolicy.filterScopedAssets(rawAssets, userProfile, labs)
+
+    val assetsFallbackFlow = remember(sharedAssets == null, selectedLabId, allowedLabIds, inventoryRepository) {
+        if (sharedAssets != null) emptyFlow() else inventoryRepository.observeAssets(selectedLabId, allowedLabIds)
     }
-    val rawActiveLoans by (
-        loanRepository?.observeActiveLoans(selectedLabId, allowedLabIds)?.collectAsState(initial = emptyList())
-            ?: remember { mutableStateOf(emptyList<EquipmentLoan>()) }
-    )
-    val activeLoans = remember(rawActiveLoans, userProfile, labs) {
-        MultiMajorScopePolicy.filterScopedLoans(rawActiveLoans, userProfile, labs)
+    val loansFallbackFlow = remember(sharedLoans == null, selectedLabId, allowedLabIds, loanRepository) {
+        if (sharedLoans != null || loanRepository == null) emptyFlow()
+        else loanRepository.observeActiveLoans(selectedLabId, allowedLabIds)
     }
-    val observedCategories by categoryRepository.observeCategories().collectAsState(initial = emptyList())
-    val categoryOptions = remember(observedCategories) {
-        if (observedCategories.isNotEmpty()) observedCategories else CategoryRepository.DEFAULT_CATEGORIES
+    val categoriesFallbackFlow = remember(sharedCategories == null, categoryRepository) {
+        if (sharedCategories != null) emptyFlow() else categoryRepository.observeCategories()
+    }
+
+    val observedAssets by assetsFallbackFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val observedLoans by loansFallbackFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val observedCategories by categoriesFallbackFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+
+    val assets = remember(sharedAssets, observedAssets, selectedLabId, userProfile, labs) {
+        val base = if (sharedAssets != null) {
+            if (selectedLabId.isBlank() || selectedLabId == "ALL") sharedAssets
+            else sharedAssets.filter { it.labId.equals(selectedLabId, ignoreCase = true) }
+        } else observedAssets
+        MultiMajorScopePolicy.filterScopedAssets(base, userProfile, labs)
+    }
+    val activeLoans = remember(sharedLoans, observedLoans, selectedLabId, userProfile, labs) {
+        val base = if (sharedLoans != null) {
+            sharedLoans.filter { l ->
+                val isActive = l.status == LoanStatus.BORROWED.code ||
+                    l.status == LoanStatus.OVERDUE.code ||
+                    l.status == LoanStatus.PARTIALLY_RETURNED.code
+                val matchesLab = selectedLabId.isBlank() || selectedLabId == "ALL" ||
+                    l.labId.equals(selectedLabId, ignoreCase = true)
+                isActive && matchesLab
+            }
+        } else observedLoans
+        MultiMajorScopePolicy.filterScopedLoans(base, userProfile, labs)
+    }
+    val categoryOptions = remember(sharedCategories, observedCategories) {
+        val raw = sharedCategories ?: observedCategories
+        if (raw.isNotEmpty()) raw else CategoryRepository.DEFAULT_CATEGORIES
     }
 
     var searchQuery by remember { mutableStateOf("") }
