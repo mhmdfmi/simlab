@@ -47,7 +47,6 @@ import com.example.data.model.Lab
 import com.example.data.model.LabBooking
 import com.example.data.model.UserProfile
 import com.example.domain.MultiMajorScopePolicy
-import com.example.ui.theme.TealLight
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -175,6 +174,7 @@ fun BookingDataTable(
 
                     Row(
                         modifier = Modifier
+                            .animateItem()
                             .background(rowBg)
                             .border(width = 0.5.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
                             .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -203,7 +203,7 @@ fun BookingDataTable(
                                     booking.labId == "ALL" || booking.applyToAllLabs -> "Semua Lab"
                                     else -> booking.labName.ifBlank { booking.labId }
                                 }
-                                Text(labLabel, color = TealLight, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(labLabel, color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
 
@@ -280,7 +280,7 @@ fun BookingDataTable(
                                     modifier = Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x2014B8A6)).clickable { onEdit(booking) },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Default.Edit, contentDescription = "Edit", tint = TealLight, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Edit, contentDescription = "Edit", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                                 }
                             }
                             if (canDeleteRow) {

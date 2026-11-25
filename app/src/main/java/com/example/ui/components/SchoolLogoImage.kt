@@ -7,10 +7,15 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import android.util.Base64
+import android.util.LruCache
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -22,6 +27,63 @@ import java.nio.ByteBuffer
 import kotlin.math.max
 import kotlin.math.roundToInt
 
+/**
+ * Cache in-memory ringan untuk menghindari decode Base64 -> Bitmap berulang di Main thread
+ * ketika navigasi atau scroll antar item yang memiliki gambar Base64 (logo sekolah, avatar, foto bukti).
+ */
+object Base64ImageMemoryCache {
+    private val cache = object : LruCache<String, ImageBitmap>(36) {}
+
+    private fun keyFor(base64: String): String {
+        val len = base64.length
+        val prefix = base64.take(24)
+        val suffix = base64.takeLast(24)
+        return "${len}_${prefix}_${suffix}_${base64.hashCode()}"
+    }
+
+    fun get(base64: String): ImageBitmap? {
+        if (base64.isBlank()) return null
+        return synchronized(cache) {
+            cache.get(keyFor(base64))
+        }
+    }
+
+    fun put(base64: String, bitmap: ImageBitmap) {
+        if (base64.isBlank()) return
+        synchronized(cache) {
+            cache.put(keyFor(base64), bitmap)
+        }
+    }
+}
+
+/**
+ * Mendekode Base64 gambar secara asinkron di background thread dengan dukungan memory cache.
+ * Jika sudah ada di cache, langsung dikembalikan tanpa frame delay.
+ */
+@Composable
+fun rememberAsyncBase64ImageBitmap(base64: String): ImageBitmap? {
+    val cached = Base64ImageMemoryCache.get(base64)
+    val imageBitmap by produceState(initialValue = cached, key1 = base64) {
+        if (base64.isBlank()) {
+            value = null
+            return@produceState
+        }
+        val hit = Base64ImageMemoryCache.get(base64)
+        if (hit != null) {
+            value = hit
+            return@produceState
+        }
+        val decoded = withContext(Dispatchers.Default) {
+            decodeLogoBitmapSafely(base64)?.asImageBitmap()
+        }
+        if (decoded != null) {
+            Base64ImageMemoryCache.put(base64, decoded)
+        }
+        value = decoded
+    }
+    return imageBitmap
+}
+
 @Composable
 fun SchoolLogoImage(
     logoBase64: String,
@@ -29,24 +91,28 @@ fun SchoolLogoImage(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop
 ) {
-    val customBitmap = remember(logoBase64) {
-        decodeLogoBitmapSafely(logoBase64)
-    }
+    val customBitmap = rememberAsyncBase64ImageBitmap(logoBase64)
 
-    if (customBitmap != null) {
-        Image(
-            bitmap = customBitmap.asImageBitmap(),
-            contentDescription = contentDescription,
-            modifier = modifier,
-            contentScale = contentScale
-        )
-    } else {
-        Image(
-            painter = painterResource(id = R.drawable.simlab_icon_1794245945925),
-            contentDescription = contentDescription,
-            modifier = modifier,
-            contentScale = contentScale
-        )
+    Crossfade(
+        targetState = customBitmap,
+        animationSpec = tween(durationMillis = 180),
+        label = "school_logo_crossfade"
+    ) { bitmap ->
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = contentDescription,
+                modifier = modifier,
+                contentScale = contentScale
+            )
+        } else {
+            Image(
+                painter = painterResource(id = R.drawable.simlab_icon_1794245945925),
+                contentDescription = contentDescription,
+                modifier = modifier,
+                contentScale = contentScale
+            )
+        }
     }
 }
 

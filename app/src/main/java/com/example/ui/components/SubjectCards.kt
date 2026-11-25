@@ -38,7 +38,6 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.SchoolPersonnel
 import com.example.data.model.SchoolSubject
 import com.example.data.model.SchoolSubjectCode
-import com.example.ui.theme.TealLight
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -93,7 +92,7 @@ internal fun SubjectItemCard(
                             onClick = onEdit,
                             modifier = Modifier.size(48.dp).testTag("btn_edit_subject_${subject.id}")
                         ) {
-                            Icon(Icons.Default.Edit, contentDescription = "Ubah Mata Pelajaran", tint = TealLight, modifier = Modifier.size(19.dp))
+                            Icon(Icons.Default.Edit, contentDescription = "Ubah Mata Pelajaran", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
                         }
                         IconButton(
                             onClick = onDelete,
@@ -143,14 +142,16 @@ internal fun SubjectItemCard(
                     )
                 }
 
-                Text(
-                    text = subject.description.ifBlank { "Tidak ada keterangan mapel" },
-                    fontSize = bodyFont,
-                    lineHeight = (bodyFont.value + 3).sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (subject.description.isNotBlank()) {
+                    Text(
+                        text = subject.description,
+                        fontSize = bodyFont,
+                        lineHeight = (bodyFont.value + 3).sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -158,7 +159,7 @@ internal fun SubjectItemCard(
             Text(
                 text = if (teachers.isEmpty()) "Pengampu: Belum ditetapkan" else "Pengampu: ${teachers.joinToString(", ") { it.name }}",
                 fontSize = metaFont,
-                color = if (teachers.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else TealLight,
+                color = if (teachers.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -217,7 +218,7 @@ internal fun SubjectCodeItemCard(
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onEdit, modifier = Modifier.size(48.dp).testTag("btn_edit_subject_code_${subjectCode.id}")) {
-                        Icon(Icons.Default.Edit, contentDescription = "Ubah Kode Mapel", tint = TealLight, modifier = Modifier.size(19.dp))
+                        Icon(Icons.Default.Edit, contentDescription = "Ubah Kode Mapel", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
                     }
                     IconButton(onClick = onDelete, modifier = Modifier.size(48.dp).testTag("btn_delete_subject_code_${subjectCode.id}")) {
                         Icon(Icons.Default.Delete, contentDescription = "Hapus Kode Mapel", tint = Color(0xFFEF4444), modifier = Modifier.size(19.dp))
@@ -225,15 +226,17 @@ internal fun SubjectCodeItemCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = subjectCode.description.ifBlank { "Tidak ada deskripsi tambahan" },
-                fontSize = bodyFont,
-                lineHeight = (bodyFont.value + 3).sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+            if (subjectCode.description.isNotBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = subjectCode.description,
+                    fontSize = bodyFont,
+                    lineHeight = (bodyFont.value + 3).sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

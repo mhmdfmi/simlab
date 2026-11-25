@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
-import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,13 +15,14 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,17 +34,11 @@ import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.MeetingRoom
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.ViewAgenda
-import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,28 +70,21 @@ import com.example.data.repository.SystemConfigRepository
 import com.example.domain.HistoryDeduplicator
 import com.example.domain.MultiMajorScopePolicy
 import com.example.ui.components.BookingDataTable
-import com.example.ui.components.BookingDetailDialog
 import com.example.ui.components.BookingItemCard
-import com.example.ui.components.BookingStatMiniCard
 import com.example.ui.components.ConditionFilterChip
-import com.example.ui.components.CreateBookingDialog
-import com.example.ui.components.EditBookingDialog
-import com.example.ui.components.ExcelCategoryExportDialog
-import com.example.ui.components.ExcelExportCategoryOption
 import com.example.ui.components.LabBookingDialogHost
-import com.example.ui.components.RejectBookingDialog
-import com.example.ui.components.SimlabConfirmDialog
-import com.example.ui.components.SimlabEqualHeightRow
+import com.example.ui.components.SimlabEmptyState
+import com.example.ui.components.SimlabMiniStatItem
+import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabSearchFilterBar
 import com.example.ui.components.SimlabSortToggleChip
+import com.example.ui.components.SimlabUniformStatGrid
+import com.example.ui.components.SimlabViewModeToggle
 import com.example.ui.components.computeAdaptiveColumns
-import com.example.ui.theme.TealDark
-import com.example.ui.theme.TealLight
-import com.example.util.ExcelExportHelper
+import com.example.ui.components.simlabAdaptiveGridRows
 import com.example.util.RecordSortOrder
 import com.example.util.RecordSortUtils
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.launch
 
 enum class BookingViewMode {
     TABLE,
@@ -185,17 +177,28 @@ fun LabBookingScreen(
     }
 
     val totalCount = allBookings.size
-    val pendingCount = allBookings.count { it.status == BookingStatus.PENDING.code }
-    val approvedCount = allBookings.count { it.status == BookingStatus.APPROVED.code }
-    val completedCount = allBookings.count { it.status == BookingStatus.COMPLETED.code }
+    val pendingCount = remember(allBookings) { allBookings.count { it.status == BookingStatus.PENDING.code } }
+    val approvedCount = remember(allBookings) { allBookings.count { it.status == BookingStatus.APPROVED.code } }
+    val completedCount = remember(allBookings) { allBookings.count { it.status == BookingStatus.COMPLETED.code } }
+
+    val primary = MaterialTheme.colorScheme.primary
+    val statItems = remember(totalCount, pendingCount, approvedCount, completedCount, primary) {
+        listOf(
+            SimlabMiniStatItem("Total Pengajuan", totalCount.toString(), "Semua", Icons.Default.CalendarMonth, primary),
+            SimlabMiniStatItem("Menunggu", pendingCount.toString(), "Verifikasi", Icons.Default.HourglassTop, Color(0xFF0284C7)),
+            SimlabMiniStatItem("Disetujui", approvedCount.toString(), "Terjadwal", Icons.Default.CheckCircle, Color(0xFF10B981)),
+            SimlabMiniStatItem("Selesai", completedCount.toString(), "Arsip", Icons.Default.DoneAll, Color(0xFF8B5CF6))
+        )
+    }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
         floatingActionButton = {
             if (scopedLabs.isNotEmpty() && userProfile?.banned != true) {
                 FloatingActionButton(
                     onClick = { showCreateDialog = true },
-                    containerColor = TealDark,
-                    contentColor = Color.White,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.testTag("fab_add_booking")
                 ) {
@@ -211,28 +214,20 @@ fun LabBookingScreen(
                 .padding(innerPadding)
                 .padding(horizontal = 16.dp)
         ) {
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            Text("Peminjaman Ruangan Lab", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            Text("Pencatatan pemakaian ruang lab atas nama guru/siswa dengan validasi bentrok jadwal", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SimlabPageHeader(
+                title = "Peminjaman Ruang Lab",
+                leadingIcon = Icons.Default.MeetingRoom
+            )
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                BookingStatMiniCard("Total Pengajuan", totalCount.toString(), Icons.Default.CalendarMonth, TealLight, Color(0x2014B8A6))
-                BookingStatMiniCard("Menunggu Persetujuan", pendingCount.toString(), Icons.Default.HourglassTop, Color(0xFF0284C7), Color(0x200284C7))
-                BookingStatMiniCard("Disetujui Mendatang", approvedCount.toString(), Icons.Default.CheckCircle, Color(0xFF10B981), Color(0x2010B981))
-                BookingStatMiniCard("Selesai / Arsip", completedCount.toString(), Icons.Default.DoneAll, Color(0xFF8B5CF6), Color(0x208B5CF6))
-            }
+            SimlabUniformStatGrid(stats = statItems)
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            SimlabSearchFilterBar(query = searchQuery, onQueryChanged = { searchQuery = it }, placeholder = "Cari nama peminjam, kelas, keperluan, atau ID...")
+            SimlabSearchFilterBar(query = searchQuery, onQueryChanged = { searchQuery = it }, placeholder = "Cari peminjam atau keperluan...")
 
             Spacer(modifier = Modifier.height(10.dp))
 
@@ -275,8 +270,8 @@ fun LabBookingScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(modifier = Modifier.size(6.dp).background(TealDark, CircleShape))
-                    Text("Menampilkan ${filteredBookings.size} Pengajuan", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Box(modifier = Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+                    Text("${filteredBookings.size} Pengajuan", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
 
                 SimlabSortToggleChip(sortOrder = sortOrder, onToggle = { sortOrder = sortOrder.toggled() }, testTag = "btn_sort_booking")
@@ -291,11 +286,13 @@ fun LabBookingScreen(
             ) {
                 Box(
                     modifier = Modifier
+                        .heightIn(min = 38.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(Color(0x1810B981))
                         .border(1.dp, Color(0xFF10B981).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
                         .clickable { showExportCategoryDialog = true }
-                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(Icons.Default.Share, contentDescription = "Ekspor Excel", tint = Color(0xFF10B981), modifier = Modifier.size(15.dp))
@@ -303,40 +300,57 @@ fun LabBookingScreen(
                     }
                 }
 
-                BookingViewModeSwitcher(viewMode = viewMode, onModeChange = { viewMode = it })
+                SimlabViewModeToggle(
+                    isTableMode = viewMode == BookingViewMode.TABLE,
+                    onModeChange = { isTable -> viewMode = if (isTable) BookingViewMode.TABLE else BookingViewMode.CARD }
+                )
             }
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            if (filteredBookings.isEmpty()) {
-                Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.MeetingRoom, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.size(48.dp))
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text("Tidak ada pengajuan peminjaman yang sesuai filter.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+            val contentState = when {
+                filteredBookings.isEmpty() -> 0
+                viewMode == BookingViewMode.TABLE -> 1
+                else -> 2
+            }
+
+            AnimatedContent(
+                targetState = contentState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+                label = "booking_view_mode"
+            ) { state ->
+                when (state) {
+                    0 -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        SimlabEmptyState(
+                            icon = Icons.Default.MeetingRoom,
+                            title = "Tidak Ada Pengajuan",
+                            subtitle = "Ubah filter atau kata kunci pencarian."
+                        )
                     }
-                }
-            } else if (viewMode == BookingViewMode.TABLE) {
-                BookingDataTable(
-                    bookings = filteredBookings,
-                    labs = labs,
-                    userProfile = userProfile,
-                    modifier = Modifier.weight(1f),
-                    onViewDetail = { bookingToViewDetail = it },
-                    onEdit = { bookingToEdit = it },
-                    onDelete = { bookingToDelete = it },
-                    onApprove = { bookingToApprove = it },
-                    onRejectPrompt = { bookingToReject = it },
-                    onComplete = { bookingToComplete = it }
-                )
-            } else {
-                BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    val isCompact = maxWidth < 380.dp
-                    val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 3)
-                    val rows = remember(filteredBookings, columns) { filteredBookings.chunked(columns) }
-                    LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(rows, key = { row -> row.joinToString("|") { it.id } }) { rowBookings ->
-                            SimlabEqualHeightRow(rowItems = rowBookings, columns = columns, isCompact = isCompact) { booking, compact ->
+                    1 -> BookingDataTable(
+                        bookings = filteredBookings,
+                        labs = labs,
+                        userProfile = userProfile,
+                        modifier = Modifier.fillMaxSize(),
+                        onViewDetail = { bookingToViewDetail = it },
+                        onEdit = { bookingToEdit = it },
+                        onDelete = { bookingToDelete = it },
+                        onApprove = { bookingToApprove = it },
+                        onRejectPrompt = { bookingToReject = it },
+                        onComplete = { bookingToComplete = it }
+                    )
+                    else -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val isCompact = maxWidth < 380.dp
+                        val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 3)
+                        LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            simlabAdaptiveGridRows(
+                                items = filteredBookings,
+                                columns = columns,
+                                isCompact = isCompact,
+                                keyPrefix = "book",
+                                keySelector = { it.id }
+                            ) { booking, compact ->
                                 BookingItemCard(
                                     booking = booking,
                                     labs = labs,
@@ -350,8 +364,8 @@ fun LabBookingScreen(
                                     onDelete = { bookingToDelete = booking }
                                 )
                             }
+                            item(key = "book_bottom_spacer") { Spacer(modifier = Modifier.height(84.dp)) }
                         }
-                        item { Spacer(modifier = Modifier.height(84.dp)) }
                     }
                 }
             }
@@ -389,36 +403,4 @@ fun LabBookingScreen(
         onDismissDelete = { bookingToDelete = null },
         onDismissExport = { showExportCategoryDialog = false }
     )
-}
-
-@Composable
-private fun BookingViewModeSwitcher(viewMode: BookingViewMode, onModeChange: (BookingViewMode) -> Unit) {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-            .padding(2.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        listOf(
-            Triple(BookingViewMode.TABLE, Icons.AutoMirrored.Filled.ViewList, "Tabel"),
-            Triple(BookingViewMode.CARD, Icons.Default.ViewAgenda, "Kartu")
-        ).forEach { (mode, icon, label) ->
-            val selected = viewMode == mode
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (selected) TealDark else Color.Transparent)
-                    .clickable { onModeChange(mode) }
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(icon, contentDescription = "Mode $label", tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
-                    Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-    }
 }

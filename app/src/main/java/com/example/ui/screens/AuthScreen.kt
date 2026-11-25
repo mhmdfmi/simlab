@@ -3,7 +3,11 @@ package com.example.ui.screens
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import androidx.compose.foundation.Image
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -15,10 +19,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Security
@@ -26,10 +33,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +74,9 @@ fun AuthScreen(
     val credentialManager = remember { CredentialManager.create(context) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var contentVisible by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) { contentVisible = true }
 
     val cachedLogo = remember(systemConfigRepository) {
         systemConfigRepository?.getCachedSchoolLogoBase64(context).orEmpty()
@@ -75,13 +85,15 @@ fun AuthScreen(
         systemConfigRepository?.observeSchoolLogoBase64(context) ?: flowOf(cachedLogo)
     }.collectAsState(initial = cachedLogo)
 
-    val backgroundGradient = Brush.verticalGradient(
-        colors = listOf(
-            Color(0xFF0F2A2E),
-            Color(0xFF0B1C21),
-            Color(0xFF09151A)
+    val backgroundGradient = remember {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color(0xFF0F2A2E),
+                Color(0xFF0B1C21),
+                Color(0xFF09151A)
+            )
         )
-    )
+    }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -91,206 +103,200 @@ fun AuthScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .background(backgroundGradient)
+                .safeDrawingPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp),
             contentAlignment = Alignment.Center
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+            AnimatedVisibility(
+                visible = contentVisible,
+                enter = fadeIn(tween(280)) +
+                    slideInVertically(initialOffsetY = { it / 12 }, animationSpec = tween(280)) +
+                    scaleIn(initialScale = 0.96f, animationSpec = tween(280))
             ) {
-                // App Logo Card
-                Box(
-                    modifier = Modifier
-                        .size(90.dp)
-                        .shadow(16.dp, RoundedCornerShape(24.dp), ambientColor = TealLight)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(TealDark)
-                        .border(2.dp, Color(0x332DD4BF), RoundedCornerShape(24.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    SchoolLogoImage(
-                        logoBase64 = schoolLogoBase64,
-                        contentDescription = "SIMLAB Logo",
-                        modifier = Modifier
-                            .size(80.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                Text(
-                    text = "SIMLAB",
-                    color = Color.White,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp
-                )
-
-                Text(
-                    text = "SMK Muhammadiyah 2 Cileungsi",
-                    color = TealLight,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text(
-                    text = "Panel Administrator & Pengelolaan Laboratorium Multi-Jurusan Terpadu",
-                    color = Color(0xFF94A3B8),
-                    fontSize = 12.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                )
-
-                Spacer(modifier = Modifier.height(36.dp))
-
-                // Sign-In Card
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xFF111D22))
-                        .border(1.dp, Color(0xFF1E333C), RoundedCornerShape(20.dp))
-                        .padding(20.dp)
+                        .widthIn(max = 440.dp)
+                        .padding(horizontal = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Security,
-                                contentDescription = null,
-                                tint = TealLight,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Otentikasi Akun Pengelola",
-                                color = Color(0xFFE2E8F0),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        Text(
-                            text = "Silakan masuk menggunakan akun Google resmi yang terdaftar sebagai Creator Web, Kaprog, Kepala Lab, atau Staf Lab.",
-                            color = Color(0xFF94A3B8),
-                            fontSize = 12.sp,
-                            textAlign = TextAlign.Center,
-                            lineHeight = 18.sp
+                    // App Logo Card
+                    Box(
+                        modifier = Modifier
+                            .size(92.dp)
+                            .shadow(16.dp, RoundedCornerShape(24.dp), ambientColor = TealLight)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(TealDark)
+                            .border(2.dp, Color(0x332DD4BF), RoundedCornerShape(24.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        SchoolLogoImage(
+                            logoBase64 = schoolLogoBase64,
+                            contentDescription = "SIMLAB Logo",
+                            modifier = Modifier
+                                .size(80.dp)
+                                .clip(RoundedCornerShape(18.dp))
                         )
+                    }
 
-                        Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(20.dp))
 
-                        if (errorMessage != null) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0x26EF4444))
-                                    .border(1.dp, Color(0x55EF4444), RoundedCornerShape(10.dp))
-                                    .padding(10.dp)
+                    Text(
+                        text = "SIMLAB",
+                        color = Color.White,
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp
+                    )
+
+                    Text(
+                        text = "SMK Muhammadiyah 2 Cileungsi",
+                        color = TealLight,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+
+                    Spacer(modifier = Modifier.height(28.dp))
+
+                    // Sign-In Card
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Color(0xFF111D22))
+                            .border(1.dp, Color(0xFF1E333C), RoundedCornerShape(20.dp))
+                            .padding(20.dp)
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Center
                             ) {
+                                Icon(
+                                    imageVector = Icons.Default.Security,
+                                    contentDescription = null,
+                                    tint = TealLight,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = errorMessage!!,
-                                    color = Color(0xFFEF4444),
-                                    fontSize = 12.sp,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth()
+                                    text = "Masuk Akun Pengelola",
+                                    color = Color(0xFFE2E8F0),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
-                            Spacer(modifier = Modifier.height(14.dp))
-                        }
 
-                        Button(
-                            onClick = {
-                                val activity = context.findActivity()
-                                if (activity == null) {
-                                    isLoading = false
-                                    errorMessage = "Konteks layar tidak siap untuk membuka popup Google Sign-In."
-                                    return@Button
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Text(
+                                text = "Gunakan akun Google terdaftar.",
+                                color = Color(0xFF94A3B8),
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.Center
+                            )
+
+                            Spacer(modifier = Modifier.height(18.dp))
+
+                            AnimatedVisibility(visible = errorMessage != null) {
+                                Column {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Color(0x26EF4444))
+                                            .border(1.dp, Color(0x55EF4444), RoundedCornerShape(10.dp))
+                                            .padding(10.dp)
+                                    ) {
+                                        Text(
+                                            text = errorMessage.orEmpty(),
+                                            color = Color(0xFFEF4444),
+                                            fontSize = 12.sp,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(14.dp))
                                 }
-                                isLoading = true
-                                errorMessage = null
-                                authRepository.signInWithGoogle(
-                                    activity = activity,
-                                    credentialManager = credentialManager,
-                                    onSuccess = {
+                            }
+
+                            Button(
+                                onClick = {
+                                    val activity = context.findActivity()
+                                    if (activity == null) {
                                         isLoading = false
-                                        onAuthSuccess()
-                                    },
-                                    onError = { err ->
-                                        isLoading = false
-                                        errorMessage = err
-                                        android.widget.Toast.makeText(context, "Gagal login: $err", android.widget.Toast.LENGTH_LONG).show()
-                                    },
-                                    onCancelled = { detail ->
-                                        isLoading = false
-                                        if (!detail.isNullOrBlank()) {
-                                            errorMessage = "Login Google dibatalkan sistem: $detail"
-                                        }
-                                        android.widget.Toast.makeText(
-                                            context,
-                                            if (detail.isNullOrBlank()) "Pemilihan akun dibatalkan" else "Login dibatalkan: $detail",
-                                            android.widget.Toast.LENGTH_LONG
-                                        ).show()
-                                    },
-                                    scope = coroutineScope
-                                )
-                            },
-                            enabled = !isLoading,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = TealDark,
-                                contentColor = Color.White
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("btn_google_signin")
-                        ) {
-                            if (isLoading) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(22.dp),
-                                    color = Color.White,
-                                    strokeWidth = 2.dp
-                                )
-                            } else {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Default.Lock,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
+                                        errorMessage = "Konteks layar tidak siap untuk membuka popup Google Sign-In."
+                                        return@Button
+                                    }
+                                    isLoading = true
+                                    errorMessage = null
+                                    authRepository.signInWithGoogle(
+                                        activity = activity,
+                                        credentialManager = credentialManager,
+                                        onSuccess = {
+                                            isLoading = false
+                                            onAuthSuccess()
+                                        },
+                                        onError = { err ->
+                                            isLoading = false
+                                            errorMessage = err
+                                            android.widget.Toast.makeText(context, "Gagal login: $err", android.widget.Toast.LENGTH_LONG).show()
+                                        },
+                                        onCancelled = { detail ->
+                                            isLoading = false
+                                            if (!detail.isNullOrBlank()) {
+                                                errorMessage = "Login Google dibatalkan sistem: $detail"
+                                            }
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                if (detail.isNullOrBlank()) "Pemilihan akun dibatalkan" else "Login dibatalkan: $detail",
+                                                android.widget.Toast.LENGTH_LONG
+                                            ).show()
+                                        },
+                                        scope = coroutineScope
                                     )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "Masuk dengan Google",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp
+                                },
+                                enabled = !isLoading,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = TealDark,
+                                    contentColor = Color.White
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("btn_google_signin")
+                            ) {
+                                if (isLoading) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(22.dp),
+                                        color = Color.White,
+                                        strokeWidth = 2.dp
                                     )
+                                } else {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = Icons.Default.Lock,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "Masuk dengan Google",
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
+
+                    Spacer(modifier = Modifier.height(20.dp))
                 }
-
-                Spacer(modifier = Modifier.height(28.dp))
-
-                Text(
-                    text = "© 2026 SIMLAB Terpadu • SMK Muhammadiyah 2 Cileungsi",
-                    color = Color(0xFF64748B),
-                    fontSize = 11.sp,
-                    textAlign = TextAlign.Center
-                )
             }
         }
     }

@@ -5,9 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -55,11 +57,13 @@ import com.example.data.model.UserProfile
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.CategoryRepository
 import com.example.ui.components.BadgeVariant
-import com.example.ui.components.SimlabAdaptiveCardGrid
-import com.example.ui.components.SimlabStatChip
+import com.example.ui.components.SimlabEmptyState
+import com.example.ui.components.SimlabMiniStatItem
+import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabStatusBadge
-import com.example.ui.theme.TealDark
-import com.example.ui.theme.TealLight
+import com.example.ui.components.SimlabUniformStatGrid
+import com.example.ui.components.computeAdaptiveColumns
+import com.example.ui.components.simlabAdaptiveGridRows
 import kotlinx.coroutines.launch
 
 @Composable
@@ -102,7 +106,7 @@ fun CategoriesManagementScreen(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "Menu CRUD Kategori Aset hanya dapat diakses oleh pengguna dengan peran Creator Web.",
+                    text = "Menu ini khusus Creator Web.",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -111,12 +115,16 @@ fun CategoriesManagementScreen(
         return
     }
 
+    val primary = MaterialTheme.colorScheme.primary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
+
     Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { showAddDialog = true },
-                containerColor = TealDark,
-                contentColor = Color.White,
+                containerColor = primary,
+                contentColor = onPrimary,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.testTag("fab_add_category")
             ) {
@@ -133,87 +141,72 @@ fun CategoriesManagementScreen(
         ) {
             Spacer(modifier = Modifier.height(14.dp))
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Category, contentDescription = null, tint = TealDark, modifier = Modifier.size(24.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Column {
-                    Text(
-                        text = "Kelola Kategori Inventaris",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Opsi dropdown kategori aset inventaris lab (Khusus Creator Web)",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
+            SimlabPageHeader(
+                title = "Kelola Kategori Inventaris",
+                leadingIcon = Icons.Default.Category
+            )
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                SimlabStatChip(
-                    title = "TOTAL KATEGORI",
-                    value = "${categories.size}",
-                    subtitle = "Aktif di Dropdown",
-                    icon = Icons.Default.Category,
-                    iconTint = TealDark,
-                    iconBgColor = Color(0x200F766E),
-                    modifier = Modifier.weight(1f)
-                )
-                SimlabStatChip(
-                    title = "HAK AKSES CRUD",
-                    value = "Creator Web",
-                    subtitle = "Tersinkron Cloud",
-                    icon = Icons.Default.Lock,
-                    iconTint = Color(0xFF0284C7),
-                    iconBgColor = Color(0x200284C7),
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            BoxWithConstraints(modifier = Modifier.weight(1f)) {
+                val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 290.dp, maxColumns = 2)
+                val isCompact = (if (columns > 1) (maxWidth - 10.dp) / columns else maxWidth) < 340.dp
 
-            Spacer(modifier = Modifier.height(14.dp))
-
-            if (categories.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Default.Category,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                            modifier = Modifier.size(48.dp)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Belum ada kategori inventaris terdaftar.",
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    item(key = "categories_stats") {
+                        val stats = remember(categories.size, primary) {
+                            listOf(
+                                SimlabMiniStatItem(
+                                    title = "KATEGORI",
+                                    value = "${categories.size}",
+                                    subtitle = "Aktif",
+                                    icon = Icons.Default.Category,
+                                    accentColor = primary
+                                ),
+                                SimlabMiniStatItem(
+                                    title = "AKSES",
+                                    value = "Creator Web",
+                                    subtitle = "Cloud",
+                                    icon = Icons.Default.Lock,
+                                    accentColor = Color(0xFF0284C7)
+                                )
+                            )
+                        }
+                        SimlabUniformStatGrid(stats = stats)
                     }
-                }
-            } else {
-                SimlabAdaptiveCardGrid(
-                    items = categories,
-                    key = { it.id.ifBlank { it.name } },
-                    modifier = Modifier.weight(1f),
-                    bottomPadding = 84.dp
-                ) { category, _ ->
-                    CategoryItemCard(
-                        category = category,
-                        onEdit = { categoryToEdit = category },
-                        onDelete = { categoryToDelete = category },
-                        modifier = Modifier.fillMaxSize()
-                    )
+
+                    if (categories.isEmpty()) {
+                        item(key = "categories_empty") {
+                            SimlabEmptyState(
+                                icon = Icons.Default.Category,
+                                title = "Belum Ada Kategori",
+                                subtitle = "Belum ada kategori inventaris.",
+                                actionLabel = "Tambah Kategori",
+                                onActionClick = { showAddDialog = true }
+                            )
+                        }
+                    } else {
+                        simlabAdaptiveGridRows(
+                            items = categories,
+                            columns = columns,
+                            isCompact = isCompact,
+                            keyPrefix = "cat",
+                            keySelector = { it.id.ifBlank { it.name } },
+                            contentType = "category_card"
+                        ) { category, _ ->
+                            CategoryItemCard(
+                                category = category,
+                                onEdit = { categoryToEdit = category },
+                                onDelete = { categoryToDelete = category },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+
+                    item(key = "categories_bottom_spacer") { Spacer(modifier = Modifier.height(84.dp)) }
                 }
             }
         }
@@ -337,11 +330,13 @@ private fun CategoryItemCard(
                     text = category.name.uppercase(),
                     variant = BadgeVariant.INFO
                 )
-                Text(
-                    text = category.description.ifBlank { "Kategori perangkat & aset laboratorium" },
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                if (category.description.isNotBlank()) {
+                    Text(
+                        text = category.description,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -351,7 +346,7 @@ private fun CategoryItemCard(
                         .size(48.dp)
                         .testTag("btn_edit_category_${category.name}")
                 ) {
-                    Icon(Icons.Default.Edit, contentDescription = "Ubah Kategori", tint = TealLight)
+                    Icon(Icons.Default.Edit, contentDescription = "Ubah Kategori", tint = MaterialTheme.colorScheme.primary)
                 }
                 IconButton(
                     onClick = onDelete,
@@ -436,7 +431,10 @@ private fun AddEditCategoryDialog(
                     }
                     onSave(trimmed, description)
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = TealDark),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
                 modifier = Modifier.testTag("btn_save_category")
             ) {
                 Text(if (isEdit) "Simpan Perubahan" else "Simpan Kategori")

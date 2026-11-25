@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,7 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -64,14 +65,15 @@ import com.example.ui.components.AccessRestrictedCreatorBox
 import com.example.ui.components.AddEditPersonnelDialog
 import com.example.ui.components.BadgeVariant
 import com.example.ui.components.ConditionFilterChip
-import com.example.ui.components.SimlabAdaptiveCardGrid
 import com.example.ui.components.SimlabConfirmDialog
+import com.example.ui.components.SimlabEmptyState
 import com.example.ui.components.SimlabEqualHeightRow
+import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabSearchFilterBar
 import com.example.ui.components.SimlabStatMiniCard
 import com.example.ui.components.SimlabStatusBadge
-import com.example.ui.theme.TealDark
-import com.example.ui.theme.TealLight
+import com.example.ui.components.computeAdaptiveColumns
+import com.example.ui.components.simlabAdaptiveGridRows
 import kotlinx.coroutines.launch
 
 @Composable
@@ -118,12 +120,16 @@ fun SchoolPersonnelManagementScreen(
         }
     }
 
+    val primary = MaterialTheme.colorScheme.primary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
+
     Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { showAddDialog = true },
-                containerColor = TealDark,
-                contentColor = Color.White,
+                containerColor = primary,
+                contentColor = onPrimary,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.testTag("fab_add_personnel")
             ) {
@@ -135,14 +141,10 @@ fun SchoolPersonnelManagementScreen(
             modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(innerPadding).padding(horizontal = 16.dp)
         ) {
             Spacer(modifier = Modifier.height(14.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Group, contentDescription = null, tint = TealDark, modifier = Modifier.size(24.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Column {
-                    Text("Management Guru & Staff", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                    Text("Guru mengampu >= 1 Mapel & opsional Wali Kelas; Staff tanpa Mapel & Wali Kelas", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+            SimlabPageHeader(
+                title = "Management Guru & Staff",
+                leadingIcon = Icons.Default.Group
+            )
 
             Spacer(modifier = Modifier.height(12.dp))
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -154,7 +156,7 @@ fun SchoolPersonnelManagementScreen(
                         value = "${personnelList.size}",
                         subtitle = "Personil",
                         icon = Icons.Default.Group,
-                        accentColor = TealDark,
+                        accentColor = primary,
                         isCompact = isCompactStats,
                         modifier = Modifier
                             .weight(1f)
@@ -186,7 +188,7 @@ fun SchoolPersonnelManagementScreen(
             }
 
             Spacer(modifier = Modifier.height(12.dp))
-            SimlabSearchFilterBar(query = searchQuery, onQueryChanged = { searchQuery = it }, placeholder = "Cari nama, NIP, mapel, atau wali kelas...")
+            SimlabSearchFilterBar(query = searchQuery, onQueryChanged = { searchQuery = it }, placeholder = "Cari nama, NIP, atau mapel...")
             Spacer(modifier = Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ConditionFilterChip(label = "Semua", count = personnelList.size, isSelected = typeFilter == "ALL", onClick = { typeFilter = "ALL" })
@@ -197,28 +199,50 @@ fun SchoolPersonnelManagementScreen(
 
             if (filteredPersonnel.isEmpty()) {
                 Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.Group, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.size(48.dp))
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(if (personnelList.isEmpty()) "Belum ada data Guru / Staff." else "Tidak ada data yang cocok.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    SimlabEmptyState(
+                        icon = Icons.Default.Group,
+                        title = if (personnelList.isEmpty()) "Belum Ada Guru / Staff" else "Data Tidak Ditemukan",
+                        subtitle = if (personnelList.isEmpty()) {
+                            "Ketuk + untuk menambah personil."
+                        } else {
+                            "Tidak ada data yang cocok."
+                        },
+                        actionLabel = if (searchQuery.isNotBlank() || typeFilter != "ALL") "Reset Filter" else null,
+                        onActionClick = {
+                            searchQuery = ""
+                            typeFilter = "ALL"
+                        }
+                    )
                 }
             } else {
-                SimlabAdaptiveCardGrid(
-                    items = filteredPersonnel,
-                    key = { it.id.ifBlank { it.name } },
-                    modifier = Modifier.weight(1f),
-                    bottomPadding = 84.dp
-                ) { person, compact ->
-                    PersonnelItemCard(
-                        person = person,
-                        subjects = subjects,
-                        classes = classes,
-                        isCompact = compact,
-                        onEdit = { personnelToEdit = person },
-                        onDelete = { personnelToDelete = person },
-                        modifier = Modifier.fillMaxSize()
-                    )
+                BoxWithConstraints(modifier = Modifier.weight(1f)) {
+                    val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 290.dp, maxColumns = 2)
+                    val isCompactCard = (if (columns > 1) (maxWidth - 10.dp) / columns else maxWidth) < 340.dp
+
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        simlabAdaptiveGridRows(
+                            items = filteredPersonnel,
+                            columns = columns,
+                            isCompact = isCompactCard,
+                            keyPrefix = "personnel",
+                            keySelector = { it.id.ifBlank { it.name } },
+                            contentType = "personnel_card"
+                        ) { person, compact ->
+                            PersonnelItemCard(
+                                person = person,
+                                subjects = subjects,
+                                classes = classes,
+                                isCompact = compact,
+                                onEdit = { personnelToEdit = person },
+                                onDelete = { personnelToDelete = person },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        item(key = "personnel_bottom_spacer") { Spacer(modifier = Modifier.height(84.dp)) }
+                    }
                 }
             }
         }
@@ -291,6 +315,7 @@ private fun PersonnelItemCard(
         if (person.homeroomClassId.isBlank()) "" else classes.firstOrNull { it.id == person.homeroomClassId }?.name ?: person.homeroomClassName
     }
 
+    val primary = MaterialTheme.colorScheme.primary
     Box(
         modifier = modifier.fillMaxWidth().heightIn(min = 122.dp).clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surface).border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp)).padding(if (isCompact) 12.dp else 14.dp)
@@ -301,7 +326,7 @@ private fun PersonnelItemCard(
                     Text(person.name, fontSize = if (isCompact) 14.sp else 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         IconButton(onClick = onEdit, modifier = Modifier.size(48.dp).testTag("btn_edit_personnel_${person.id}")) {
-                            Icon(Icons.Default.Edit, contentDescription = "Ubah Personil", tint = TealLight)
+                            Icon(Icons.Default.Edit, contentDescription = "Ubah Personil", tint = primary)
                         }
                         IconButton(onClick = onDelete, modifier = Modifier.size(48.dp).testTag("btn_delete_personnel_${person.id}")) {
                             Icon(Icons.Default.Delete, contentDescription = "Hapus Personil", tint = Color(0xFFEF4444))
@@ -318,10 +343,10 @@ private fun PersonnelItemCard(
             if (person.isTeacher) {
                 Text(
                     text = if (resolvedSubjectNames.isNotEmpty()) "Mapel (${resolvedSubjectNames.size}): ${resolvedSubjectNames.joinToString(", ")}" else "Mapel: -",
-                    fontSize = 11.sp, color = TealDark, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis
+                    fontSize = 11.sp, color = primary, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis
                 )
             } else {
-                Text("Staff (Data Wali Kelas & Mata Pelajaran dikosongkan)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Staff", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

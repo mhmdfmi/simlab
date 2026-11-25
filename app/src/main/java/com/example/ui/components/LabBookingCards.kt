@@ -133,7 +133,7 @@ fun BookingItemCard(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Text(
-                    text = "Peminjam: ${booking.borrowerName} (${booking.borrowerTypeEnum.displayName} • ${booking.borrowerClass})",
+                    text = "${booking.borrowerName} • ${booking.borrowerClass}",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp,
                     maxLines = 2,
@@ -142,9 +142,9 @@ fun BookingItemCard(
 
                 Text(
                     text = if (booking.dateString.isNotBlank() && booking.lessonHour.isNotBlank()) {
-                        "Jadwal: ${booking.dateString} • ${booking.lessonHour} WIB"
+                        "${booking.dateString} • ${booking.lessonHour} WIB"
                     } else {
-                        "Jadwal: $startStr - $endStr WIB"
+                        "$startStr - $endStr WIB"
                     },
                     color = MaterialTheme.colorScheme.primary,
                     fontSize = 11.sp,
@@ -155,7 +155,7 @@ fun BookingItemCard(
 
                 if (booking.decidedByName.isNotBlank()) {
                     Text(
-                        text = "Disetujui oleh: ${booking.decidedByName}",
+                        text = "Oleh: ${booking.decidedByName}",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 10.sp,
                         maxLines = 1,

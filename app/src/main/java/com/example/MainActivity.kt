@@ -5,6 +5,12 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -100,30 +106,38 @@ fun SimlabApp(
         }
     }
 
-    if (currentUser == null) {
-        AuthScreen(
-            authRepository = repositories.authRepository,
-            systemConfigRepository = repositories.systemConfigRepository,
-            onAuthSuccess = {
-                justSignedIn = true
-                currentUser = Firebase.auth.currentUser
-            }
-        )
-    } else {
-        val uid = currentUser!!.uid
-        key(uid) {
-            SimlabAppShell(
-                userId = uid,
-                justSignedIn = justSignedIn,
-                initialNotificationRoute = notificationTapRoute,
-                onConsumedInitialNotificationRoute = onConsumedNotificationRoute,
-                onLoginLogged = { justSignedIn = false },
-                repositories = repositories,
-                onSignOutComplete = {
-                    justSignedIn = false
-                    currentUser = null
+    AnimatedContent(
+        targetState = currentUser?.uid,
+        transitionSpec = {
+            (fadeIn(tween(260)) + scaleIn(initialScale = 0.98f, animationSpec = tween(260))) togetherWith
+                fadeOut(tween(180))
+        },
+        label = "auth_shell_transition"
+    ) { uid ->
+        if (uid == null) {
+            AuthScreen(
+                authRepository = repositories.authRepository,
+                systemConfigRepository = repositories.systemConfigRepository,
+                onAuthSuccess = {
+                    justSignedIn = true
+                    currentUser = Firebase.auth.currentUser
                 }
             )
+        } else {
+            key(uid) {
+                SimlabAppShell(
+                    userId = uid,
+                    justSignedIn = justSignedIn,
+                    initialNotificationRoute = notificationTapRoute,
+                    onConsumedInitialNotificationRoute = onConsumedNotificationRoute,
+                    onLoginLogged = { justSignedIn = false },
+                    repositories = repositories,
+                    onSignOutComplete = {
+                        justSignedIn = false
+                        currentUser = null
+                    }
+                )
+            }
         }
     }
 }

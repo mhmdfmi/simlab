@@ -45,7 +45,6 @@ import com.example.data.model.EquipmentLoan
 import com.example.data.model.Lab
 import com.example.data.model.UserProfile
 import com.example.domain.MultiMajorScopePolicy
-import com.example.ui.theme.TealLight
 
 @Composable
 fun InventoryStatMiniCard(
@@ -147,6 +146,7 @@ fun InventoryDataTable(
 
                     Row(
                         modifier = Modifier
+                            .animateItem()
                             .background(rowBg)
                             .border(width = 0.5.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
                             .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -200,7 +200,7 @@ fun InventoryDataTable(
                             ) {
                                 Text(
                                     text = asset.labId,
-                                    color = TealLight,
+                                    color = MaterialTheme.colorScheme.primary,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1
@@ -295,8 +295,8 @@ fun InventoryDataTable(
                                         .padding(horizontal = 8.dp, vertical = 6.dp)
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Icon(Icons.Default.Edit, contentDescription = "Edit Aset", tint = TealLight, modifier = Modifier.size(14.dp))
-                                        Text(text = "Ubah", color = TealLight, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Icon(Icons.Default.Edit, contentDescription = "Edit Aset", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+                                        Text(text = "Ubah", color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }

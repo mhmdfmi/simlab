@@ -15,11 +15,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -57,12 +57,12 @@ import com.example.ui.components.ConditionFilterChip
 import com.example.ui.components.DetailRow
 import com.example.ui.components.ExcelCategoryExportDialog
 import com.example.ui.components.ExcelExportCategoryOption
-import com.example.ui.components.SimlabEqualHeightRow
+import com.example.ui.components.SimlabEmptyState
+import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabSortToggleChip
 import com.example.ui.components.SimlabStatusBadge
 import com.example.ui.components.computeAdaptiveColumns
-import com.example.ui.theme.TealDark
-import com.example.ui.theme.TealLight
+import com.example.ui.components.simlabAdaptiveGridRows
 import com.example.util.ExcelExportHelper
 import com.example.util.RecordSortOrder
 import com.example.util.RecordSortUtils
@@ -99,48 +99,37 @@ fun AuditTrailScreen(
         RecordSortUtils.sortByTimestamp(filtered, sortOrder) { it.createdAt?.seconds ?: 0L }
     }
 
+    val actionFilters = remember { listOf("LOGIN", "LOGOUT", "CREATE", "UPDATE", "DELETE", "APPROVE", "REJECT", "RETURN", "CLEAR") }
+    val actionCounts = remember(auditLogs, actionFilters) {
+        actionFilters.associateWith { action ->
+            auditLogs.count { it.action.contains(action, ignoreCase = true) }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .padding(horizontal = 16.dp)
     ) {
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Riwayat Aktivitas & Audit Trail",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = if (userProfile?.isPermanentCreatorWeb == true) {
-                        "Rekam jejak seluruh aktivitas pengelola laboratorium secara global (Creator Web Permanen)"
-                    } else {
-                        "Rekam jejak aktivitas pribadi akun ${userProfile?.name ?: "Pengelola Lab"}"
-                    },
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        SimlabPageHeader(
+            title = "Riwayat Aktivitas & Audit",
+            leadingIcon = Icons.Default.History,
+            trailingContent = {
+                OutlinedButton(
+                    onClick = { showExportCategoryDialog = true },
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF10B981)),
+                    modifier = Modifier.heightIn(min = 40.dp).testTag("btn_export_audit_excel")
+                ) {
+                    Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Ekspor", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
             }
-
-            OutlinedButton(
-                onClick = { showExportCategoryDialog = true },
-                shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF10B981)),
-                modifier = Modifier.testTag("btn_export_audit_excel")
-            ) {
-                Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Ekspor Excel", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            }
-        }
+        )
 
         Spacer(modifier = Modifier.height(12.dp))
 
@@ -156,13 +145,12 @@ fun AuditTrailScreen(
                 isSelected = selectedActionFilter == null,
                 onClick = { selectedActionFilter = null }
             )
-            listOf("LOGIN", "LOGOUT", "CREATE", "UPDATE", "DELETE", "APPROVE", "REJECT", "RETURN", "CLEAR").forEach { action ->
-                val count = auditLogs.count { it.action.contains(action, ignoreCase = true) }
+            actionFilters.forEach { action ->
                 ConditionFilterChip(
                     label = action,
-                    count = count,
+                    count = actionCounts[action] ?: 0,
                     isSelected = selectedActionFilter == action,
-                    onClick = { selectedActionFilter = action }
+                    onClick = { selectedActionFilter = if (selectedActionFilter == action) null else action }
                 )
             }
         }
@@ -175,7 +163,7 @@ fun AuditTrailScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Menampilkan ${filteredLogs.size} Log Aktivitas",
+                text = "${filteredLogs.size} Log",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold
@@ -196,40 +184,34 @@ fun AuditTrailScreen(
                     .weight(1f),
                 contentAlignment = Alignment.Center
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        imageVector = Icons.Default.History,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                        modifier = Modifier.size(48.dp)
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Belum ada catatan aktivitas pada kategori ini.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 13.sp
-                    )
-                }
+                SimlabEmptyState(
+                    icon = Icons.Default.History,
+                    title = "Belum Ada Log",
+                    subtitle = "Belum ada aktivitas pada filter ini."
+                )
             }
         } else {
             BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 val isCompact = maxWidth < 380.dp
                 val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 3)
-                val rows = remember(filteredLogs, columns) { filteredLogs.chunked(columns) }
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    items(rows, key = { row -> row.joinToString("|") { it.id } }) { rowLogs ->
-                        SimlabEqualHeightRow(rowItems = rowLogs, columns = columns, isCompact = isCompact) { log, _ ->
-                            AuditItemCard(
-                                log = log,
-                                dateFormat = dateFormat,
-                                onClick = { selectedLogForDetail = log }
-                            )
-                        }
+                    simlabAdaptiveGridRows(
+                        items = filteredLogs,
+                        columns = columns,
+                        isCompact = isCompact,
+                        keyPrefix = "audit",
+                        keySelector = { it.id }
+                    ) { log, _ ->
+                        AuditItemCard(
+                            log = log,
+                            dateFormat = dateFormat,
+                            onClick = { selectedLogForDetail = log }
+                        )
                     }
-                    item { Spacer(modifier = Modifier.height(60.dp)) }
+                    item(key = "audit_bottom_spacer") { Spacer(modifier = Modifier.height(60.dp)) }
                 }
             }
         }
@@ -253,7 +235,7 @@ fun AuditTrailScreen(
                 }
             },
             confirmButton = {
-                Button(onClick = { selectedLogForDetail = null }, colors = ButtonDefaults.buttonColors(containerColor = TealDark)) {
+                Button(onClick = { selectedLogForDetail = null }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)) {
                     Text("Tutup")
                 }
             }
@@ -371,7 +353,7 @@ fun AuditItemCard(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Default.Person, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = log.actorName,
@@ -390,10 +372,10 @@ fun AuditItemCard(
                         Spacer(modifier = Modifier.width(6.dp))
                         Box(
                             modifier = Modifier
-                                .background(Color(0x200F766E), RoundedCornerShape(6.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
-                            Text(text = log.labId, color = TealLight, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(text = log.labId, color = MaterialTheme.colorScheme.primary, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
                     }
                 }

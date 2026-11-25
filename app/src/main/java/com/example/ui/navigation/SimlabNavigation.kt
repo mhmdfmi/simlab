@@ -1,5 +1,11 @@
 package com.example.ui.navigation
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -7,12 +13,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.BarChart
@@ -28,7 +39,6 @@ import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.MeetingRoom
-import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.Settings
@@ -39,16 +49,19 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.TealDark
-import com.example.ui.theme.TealLight
 
 enum class SimlabNavDestination(
     val route: String,
@@ -86,7 +99,11 @@ fun SimlabNavigationRail(
     onNavigate: (SimlabNavDestination) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val railItems = SimlabNavDestination.entries.filter { it.inBottomNav || it == SimlabNavDestination.ANALYTICS }
+    val railItems = remember {
+        SimlabNavDestination.entries.filter { it.inBottomNav || it == SimlabNavDestination.ANALYTICS }
+    }
+    val activeColor = MaterialTheme.colorScheme.primary
+
     NavigationRail(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.surface
@@ -107,13 +124,16 @@ fun SimlabNavigationRail(
                     Text(
                         text = destination.title,
                         fontSize = 10.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                        maxLines = 1
                     )
                 },
                 colors = NavigationRailItemDefaults.colors(
-                    selectedIconColor = TealDark,
-                    selectedTextColor = TealDark,
-                    indicatorColor = TealDark.copy(alpha = 0.14f)
+                    selectedIconColor = activeColor,
+                    selectedTextColor = activeColor,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    indicatorColor = activeColor.copy(alpha = 0.14f)
                 )
             )
         }
@@ -126,7 +146,8 @@ fun SimlabBottomNavBar(
     onNavigate: (SimlabNavDestination) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val bottomItems = SimlabNavDestination.entries.filter { it.inBottomNav }
+    val bottomItems = remember { SimlabNavDestination.entries.filter { it.inBottomNav } }
+    val activeColor = MaterialTheme.colorScheme.primary
 
     Box(
         modifier = modifier
@@ -134,47 +155,75 @@ fun SimlabBottomNavBar(
             .background(MaterialTheme.colorScheme.surface)
             .border(
                 width = 1.dp,
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
             )
             .navigationBarsPadding()
             .padding(horizontal = 4.dp, vertical = 6.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceAround,
+            horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
             bottomItems.forEach { destination ->
                 val isSelected = destination == currentDestination
-                val activeColor = if (MaterialTheme.colorScheme.background.value == 0xFF0A1013UL) TealLight else TealDark
+                val pillWidth by animateDpAsState(
+                    targetValue = if (isSelected) 52.dp else 36.dp,
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    label = "nav_pill_w"
+                )
+                val pillBg by animateColorAsState(
+                    targetValue = if (isSelected) activeColor.copy(alpha = 0.16f) else Color.Transparent,
+                    animationSpec = tween(durationMillis = 180),
+                    label = "nav_pill_bg"
+                )
+                val itemColor by animateColorAsState(
+                    targetValue = if (isSelected) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                    animationSpec = tween(durationMillis = 180),
+                    label = "nav_item_color"
+                )
+                val iconScale by animateFloatAsState(
+                    targetValue = if (isSelected) 1.08f else 0.96f,
+                    animationSpec = spring(stiffness = Spring.StiffnessMedium),
+                    label = "nav_icon_scale"
+                )
 
                 Column(
                     modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .clickable { onNavigate(destination) }
-                        .padding(horizontal = 6.dp, vertical = 6.dp)
+                        .padding(horizontal = 2.dp, vertical = 4.dp)
                         .testTag("nav_item_${destination.route}"),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
                     Box(
                         modifier = Modifier
+                            .width(pillWidth)
+                            .height(28.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(if (isSelected) activeColor.copy(alpha = 0.15f) else androidx.compose.ui.graphics.Color.Transparent)
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                            .background(pillBg),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = destination.icon,
                             contentDescription = destination.title,
-                            tint = if (isSelected) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
+                            tint = itemColor,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .scale(iconScale)
                         )
                     }
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = destination.title,
-                        color = if (isSelected) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = itemColor,
                         fontSize = 10.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

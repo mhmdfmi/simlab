@@ -1,11 +1,9 @@
 package com.example.ui.screens
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
-import android.util.Base64
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -21,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,10 +34,9 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MeetingRoom
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -53,7 +51,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -70,11 +67,13 @@ import com.example.ui.components.DetailRow
 import com.example.ui.components.EditFullProfileDialog
 import com.example.ui.components.JurusanBadge
 import com.example.ui.components.LogoutConfirmDialog
+import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabStatusBadge
+import com.example.ui.components.encodeSchoolLogoFromUri
+import com.example.ui.components.rememberAsyncBase64ImageBitmap
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.TealLight
 import kotlinx.coroutines.launch
-import java.io.ByteArrayOutputStream
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -89,62 +88,59 @@ fun ProfileScreen(
     val credentialManager = remember { CredentialManager.create(context) }
     var showEditProfileDialog by remember { mutableStateOf(false) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
+    var isUploadingAvatar by remember { mutableStateOf(false) }
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         if (uri != null && userProfile != null) {
+            isUploadingAvatar = true
             coroutineScope.launch {
                 try {
-                    val inputStream = context.contentResolver.openInputStream(uri)
-                    val originalBitmap = BitmapFactory.decodeStream(inputStream)
-                    inputStream?.close()
-                    if (originalBitmap != null) {
-                        val scaledBitmap = Bitmap.createScaledBitmap(originalBitmap, 256, 256, true)
-                        val outputStream = ByteArrayOutputStream()
-                        scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 80, outputStream)
-                        val base64String = Base64.encodeToString(outputStream.toByteArray(), Base64.NO_WRAP)
-                        val res = authRepository.updateUserProfile(
-                            userId = userProfile.id,
-                            name = userProfile.name,
-                            phone = userProfile.phone,
-                            position = userProfile.position,
-                            nipNim = userProfile.nipNim,
-                            username = userProfile.username,
-                            address = userProfile.address,
-                            avatarBase64 = base64String
-                        )
-                        if (res.isSuccess) {
-                            auditRepository.logActivity(
-                                actorId = userProfile.id,
-                                actorName = userProfile.name,
-                                actorRole = userProfile.role,
-                                action = "UPDATE_AVATAR",
-                                entityType = "USER",
-                                entityId = userProfile.id,
-                                labId = "GLOBAL",
-                                details = "Memperbarui foto profil pengguna ${userProfile.name}"
-                            )
-                            Toast.makeText(context, "Foto profil berhasil diperbarui!", Toast.LENGTH_SHORT).show()
-                        } else {
-                            Toast.makeText(context, "Gagal mengunggah foto profil", Toast.LENGTH_SHORT).show()
-                        }
+                    val encodedRes = encodeSchoolLogoFromUri(
+                        context = context,
+                        uri = uri,
+                        maxDimensionPx = 256,
+                        maxBase64Chars = 250_000
+                    )
+                    val base64String = encodedRes.getOrElse { err ->
+                        Toast.makeText(context, "Gagal memproses gambar: ${err.message}", Toast.LENGTH_SHORT).show()
+                        return@launch
                     }
-                } catch (e: Exception) {
-                    Toast.makeText(context, "Gagal memproses gambar: ${e.message}", Toast.LENGTH_SHORT).show()
+                    val res = authRepository.updateUserProfile(
+                        userId = userProfile.id,
+                        name = userProfile.name,
+                        phone = userProfile.phone,
+                        position = userProfile.position,
+                        nipNim = userProfile.nipNim,
+                        username = userProfile.username,
+                        address = userProfile.address,
+                        avatarBase64 = base64String
+                    )
+                    if (res.isSuccess) {
+                        auditRepository.logActivity(
+                            actorId = userProfile.id,
+                            actorName = userProfile.name,
+                            actorRole = userProfile.role,
+                            action = "UPDATE_AVATAR",
+                            entityType = "USER",
+                            entityId = userProfile.id,
+                            labId = "GLOBAL",
+                            details = "Memperbarui foto profil pengguna ${userProfile.name}"
+                        )
+                        Toast.makeText(context, "Foto profil berhasil diperbarui!", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(context, "Gagal mengunggah foto profil", Toast.LENGTH_SHORT).show()
+                    }
+                } finally {
+                    isUploadingAvatar = false
                 }
             }
         }
     }
 
-    val avatarBitmap = remember(userProfile?.avatarBase64) {
-        if (!userProfile?.avatarBase64.isNullOrBlank()) {
-            runCatching {
-                val decodedBytes = Base64.decode(userProfile!!.avatarBase64, Base64.DEFAULT)
-                BitmapFactory.decodeByteArray(decodedBytes, 0, decodedBytes.size)
-            }.getOrNull()
-        } else null
-    }
+    val avatarBitmap = rememberAsyncBase64ImageBitmap(userProfile?.avatarBase64.orEmpty())
+    val accentColor = MaterialTheme.colorScheme.primary
 
     Column(
         modifier = Modifier
@@ -154,55 +150,69 @@ fun ProfileScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Profil & Pengaturan Akun", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                Text("Kelola biodata pengelola & pengaturan keamanan", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SimlabPageHeader(
+            title = "Profil Akun",
+            trailingContent = {
+                OutlinedButton(
+                    onClick = { showEditProfileDialog = true },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.heightIn(min = 44.dp)
+                ) {
+                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Edit Profil", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                }
             }
-            OutlinedButton(onClick = { showEditProfileDialog = true }, shape = RoundedCornerShape(10.dp)) {
-                Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Edit Profil", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            }
-        }
+        )
 
         // Profile Card
         Box(
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surface)
-                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(20.dp)).padding(18.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
+                .padding(18.dp)
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                 Box(contentAlignment = Alignment.BottomEnd) {
                     Box(
-                        modifier = Modifier.size(76.dp).clip(CircleShape).background(TealDark.copy(alpha = 0.2f))
-                            .border(2.dp, TealLight, CircleShape),
+                        modifier = Modifier
+                            .size(80.dp)
+                            .clip(CircleShape)
+                            .background(TealDark.copy(alpha = 0.2f))
+                            .border(2.dp, accentColor, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (avatarBitmap != null) {
-                            Image(bitmap = avatarBitmap.asImageBitmap(), contentDescription = "Foto Profil", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        if (isUploadingAvatar) {
+                            CircularProgressIndicator(modifier = Modifier.size(26.dp), strokeWidth = 2.dp, color = accentColor)
+                        } else if (avatarBitmap != null) {
+                            Image(bitmap = avatarBitmap, contentDescription = "Foto Profil", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                         } else {
-                            Icon(Icons.Default.AccountCircle, contentDescription = "Avatar", tint = TealLight, modifier = Modifier.size(60.dp))
+                            Icon(Icons.Default.AccountCircle, contentDescription = "Avatar", tint = accentColor, modifier = Modifier.size(60.dp))
                         }
                     }
                     Box(
-                        modifier = Modifier.size(28.dp).clip(CircleShape).background(TealDark).border(1.5.dp, Color.White, CircleShape)
-                            .clickable { imagePickerLauncher.launch("image/*") },
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(TealDark)
+                            .border(1.5.dp, Color.White, CircleShape)
+                            .clickable(enabled = !isUploadingAvatar) {
+                                imagePickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.CameraAlt, contentDescription = "Ganti Foto", tint = Color.White, modifier = Modifier.size(14.dp))
+                        Icon(Icons.Default.CameraAlt, contentDescription = "Ganti Foto", tint = Color.White, modifier = Modifier.size(15.dp))
                     }
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(userProfile?.name?.ifBlank { "Pengelola Lab" } ?: "Pengelola Lab", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 if (!userProfile?.username.isNullOrBlank()) {
-                    Text("@${userProfile!!.username}", fontSize = 12.sp, color = TealLight, fontWeight = FontWeight.SemiBold)
+                    Text("@${userProfile!!.username}", fontSize = 12.sp, color = accentColor, fontWeight = FontWeight.SemiBold)
                 }
                 Text(userProfile?.email ?: "", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(modifier = Modifier.height(8.dp))
@@ -219,103 +229,77 @@ fun ProfileScreen(
 
         // Biodata Card
         Box(
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface)
-                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp)).padding(16.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                .padding(16.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Info, contentDescription = null, tint = TealDark, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Info, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Informasi Biodata & Kontak", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Biodata & Kontak", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }
-                DetailRow(label = "Jurusan Utama", value = userProfile?.effectiveMajorLabel() ?: "Belum Diatur")
-                DetailRow(label = "NIP / NIM", value = userProfile?.nipNim?.ifBlank { "Belum diisi" } ?: "Belum diisi")
-                DetailRow(label = "Jabatan / Unit", value = userProfile?.position?.ifBlank { "Tenaga Pendidik / Staf" } ?: "Tenaga Pendidik / Staf")
-                DetailRow(label = "WhatsApp / Telepon", value = userProfile?.phone?.ifBlank { "Belum diisi" } ?: "Belum diisi")
-                DetailRow(label = "Alamat Domisili", value = userProfile?.address?.ifBlank { "Belum diisi" } ?: "Belum diisi")
-            }
-        }
-
-        // Security Card
-        Box(
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface)
-                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp)).padding(16.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Security, contentDescription = null, tint = Color(0xFF10B981), modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Pengaturan Keamanan & Sesi", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                }
-                Text("• Mode Otentikasi: Google Cloud Identity (Single Sign-On SSO)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("• Status Akun: Aktif & Terverifikasi (Email Validated)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("• Isolasi Jurusan: Data terfilter otomatis sesuai jurusan utama & ruang bersama", fontSize = 11.sp, color = TealLight, fontWeight = FontWeight.SemiBold)
-                Text("• Keamanan Sesi: Enkripsi End-to-End dengan Firebase Firestore Rules", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                DetailRow(label = "Jurusan", value = userProfile?.effectiveMajorLabel() ?: "-")
+                DetailRow(label = "NIP / NIM", value = userProfile?.nipNim?.ifBlank { "-" } ?: "-")
+                DetailRow(label = "Jabatan", value = userProfile?.position?.ifBlank { "-" } ?: "-")
+                DetailRow(label = "Telepon", value = userProfile?.phone?.ifBlank { "-" } ?: "-")
+                DetailRow(label = "Alamat", value = userProfile?.address?.ifBlank { "-" } ?: "-")
             }
         }
 
         // Assigned Labs Scope
         Box(
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface)
-                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp)).padding(16.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                .padding(16.dp)
         ) {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.MeetingRoom, contentDescription = null, tint = TealDark, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.MeetingRoom, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Cakupan Tanggung Jawab Laboratorium", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Akses Laboratorium", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                val majorLabel = userProfile?.effectiveMajorLabel() ?: "Belum Diatur"
+                Spacer(modifier = Modifier.height(6.dp))
+                val majorLabel = userProfile?.effectiveMajorLabel() ?: "-"
                 val labsDesc = when {
                     userProfile?.isPermanentCreatorWeb == true ->
-                        "Akses Penuh Lintas Jurusan — Creator Web Permanen dapat memonitor dan mengelola seluruh laboratorium & ruang bersama."
+                        "Semua laboratorium & jurusan"
                     userProfile?.assignedLabIds.isNullOrEmpty() ->
-                        "Jurusan $majorLabel — Belum ada penugasan laboratorium spesifik (hubungi Creator Web Permanen)."
+                        "Jurusan $majorLabel • Belum ada penugasan lab"
                     else ->
-                        "Jurusan $majorLabel — Terbatas pada lab penugasan: ${userProfile!!.assignedLabIds.joinToString(", ")}"
+                        "Jurusan $majorLabel • ${userProfile!!.assignedLabIds.joinToString(", ")}"
                 }
                 Text(labsDesc, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 18.sp)
             }
         }
 
-        if (userProfile?.isProgramAdmin == true) {
-            Box(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp)).padding(16.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Tune, contentDescription = null, tint = TealDark, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Parameter Sistem Operasional Lab", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                    }
-                    Text("• Jam Operasional Lab: Mengikuti konfigurasi jam kerja sekolah pada Pengaturan Sistem", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("• Batas Maksimal Pinjam Alat: 7 Hari Kalender", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("• Pengingat Otomatis: Jatuh tempo peminjaman & jadwal KBM terdekat", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(4.dp))
         Button(
             onClick = { showLogoutConfirm = true },
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
             shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("btn_sign_out")
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .testTag("btn_sign_out")
         ) {
             Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
             Text("Keluar dari Akun", fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }
-        Spacer(modifier = Modifier.height(10.dp))
         Text(
-            text = "Versi Aplikasi v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+            text = "SIMLAB v${BuildConfig.VERSION_NAME}",
             fontSize = 11.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(16.dp))
     }
 
     if (showEditProfileDialog && userProfile != null) {

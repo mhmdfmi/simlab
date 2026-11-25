@@ -6,12 +6,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,13 +25,12 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.PersonSearch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,10 +59,13 @@ import com.example.ui.components.AddUserDialog
 import com.example.ui.components.AssignMajorAndLabsDialog
 import com.example.ui.components.ConditionFilterChip
 import com.example.ui.components.EditUserDetailsDialog
-import com.example.ui.components.SimlabAdaptiveCardGrid
 import com.example.ui.components.SimlabConfirmDialog
+import com.example.ui.components.SimlabEmptyState
+import com.example.ui.components.SimlabPageHeader
+import com.example.ui.components.SimlabSearchFilterBar
 import com.example.ui.components.UserCardItem
-import com.example.ui.theme.TealDark
+import com.example.ui.components.computeAdaptiveColumns
+import com.example.ui.components.simlabAdaptiveGridRows
 import kotlinx.coroutines.launch
 
 @Composable
@@ -89,7 +93,13 @@ fun UserManagementScreen(
     var pendingRoleChange by remember { mutableStateOf<Pair<UserProfile, String>?>(null) }
     var pendingBanAction by remember { mutableStateOf<Pair<UserProfile, Boolean>?>(null) }
 
+    val primary = MaterialTheme.colorScheme.primary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
     val isCreator = currentUserProfile?.canManageUsers == true
+
+    val roleCounts = remember(allUsers) {
+        allUsers.groupingBy { it.role.lowercase() }.eachCount()
+    }
 
     val filteredUsers = remember(allUsers, searchQuery, selectedRoleFilter) {
         allUsers.filter { user ->
@@ -113,41 +123,26 @@ fun UserManagementScreen(
     ) {
         Spacer(modifier = Modifier.height(14.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = TealDark, modifier = Modifier.size(24.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Column {
-                    Text(
-                        text = "Manajemen Pengguna",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Kelola akun pengelola, role, jurusan utama & penugasan lab",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+        SimlabPageHeader(
+            title = "Manajemen Pengguna",
+            leadingIcon = Icons.Default.AdminPanelSettings,
+            trailingContent = if (isCreator) {
+                {
+                    Button(
+                        onClick = { showAddUserDialog = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = primary, contentColor = onPrimary),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.heightIn(min = 44.dp)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Tambah", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
+            } else {
+                null
             }
-
-            if (isCreator) {
-                Button(
-                    onClick = { showAddUserDialog = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = TealDark),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Tambah", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
+        )
 
         Spacer(modifier = Modifier.height(14.dp))
 
@@ -162,21 +157,17 @@ fun UserManagementScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Akses Terbatas: Menu Manajemen Pengguna hanya dapat diakses oleh akun Creator Web Permanen.",
+                    text = "Menu ini khusus Creator Web Permanen.",
                     color = Color(0xFFEF4444),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold
                 )
             }
         } else {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                label = { Text("Cari nama, email, jurusan, NIP...") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
+            SimlabSearchFilterBar(
+                query = searchQuery,
+                onQueryChanged = { searchQuery = it },
+                placeholder = "Cari nama, email, jurusan, NIP..."
             )
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -188,14 +179,16 @@ fun UserManagementScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 ConditionFilterChip(
-                    label = "Semua (${allUsers.size})",
+                    label = "Semua",
+                    count = allUsers.size,
                     isSelected = selectedRoleFilter == "ALL",
                     onClick = { selectedRoleFilter = "ALL" }
                 )
                 UserRole.entries.forEach { roleEnum ->
-                    val count = allUsers.count { it.role.equals(roleEnum.code, ignoreCase = true) }
+                    val count = roleCounts[roleEnum.code.lowercase()] ?: 0
                     ConditionFilterChip(
-                        label = "${roleEnum.shortName} ($count)",
+                        label = roleEnum.shortName,
+                        count = count,
                         isSelected = selectedRoleFilter == roleEnum.code,
                         onClick = { selectedRoleFilter = roleEnum.code }
                     )
@@ -204,41 +197,45 @@ fun UserManagementScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (filteredUsers.isEmpty()) {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(MaterialTheme.colorScheme.surface)
-                                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
-                                .padding(24.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "Tidak ditemukan pengguna sesuai pencarian/filter.",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 12.sp
+            BoxWithConstraints(modifier = Modifier.weight(1f)) {
+                val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 2)
+                val isCompact = (if (columns > 1) (maxWidth - 10.dp) / columns else maxWidth) < 340.dp
+
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (filteredUsers.isEmpty()) {
+                        item(key = "users_empty") {
+                            SimlabEmptyState(
+                                icon = Icons.Default.PersonSearch,
+                                title = "Pengguna Tidak Ditemukan",
+                                subtitle = if (allUsers.isEmpty()) {
+                                    "Belum ada pengguna."
+                                } else {
+                                    "Tidak ada akun yang cocok."
+                                },
+                                actionLabel = if (searchQuery.isNotBlank() || selectedRoleFilter != "ALL") "Reset Filter" else null,
+                                onActionClick = {
+                                    searchQuery = ""
+                                    selectedRoleFilter = "ALL"
+                                }
                             )
                         }
-                    }
-                } else {
-                    item {
-                        SimlabAdaptiveCardGrid(
+                    } else {
+                        simlabAdaptiveGridRows(
                             items = filteredUsers,
-                            minCardWidth = 300.dp,
-                            maxColumns = 2,
-                            keySelector = { it.id }
-                        ) { user, isCompact ->
+                            columns = columns,
+                            isCompact = isCompact,
+                            keyPrefix = "users",
+                            keySelector = { it.id },
+                            contentType = "user_card"
+                        ) { user, cardCompact ->
                             UserCardItem(
                                 user = user,
                                 currentUser = currentUserProfile,
                                 labs = labs,
-                                isCompact = isCompact,
+                                isCompact = cardCompact,
                                 onRoleChange = { newRole ->
                                     if (!newRole.equals(user.role, ignoreCase = true)) {
                                         pendingRoleChange = user to newRole
@@ -251,8 +248,8 @@ fun UserManagementScreen(
                             )
                         }
                     }
+                    item(key = "users_bottom_spacer") { Spacer(modifier = Modifier.height(60.dp)) }
                 }
-                item { Spacer(modifier = Modifier.height(60.dp)) }
             }
         }
     }
@@ -413,7 +410,7 @@ fun UserManagementScreen(
             title = "Konfirmasi Ubah Role",
             message = "Ubah role '${targetUser.name}' (${targetUser.email}) menjadi ${nextRoleEnum.shortName}?",
             confirmText = "Ya, Ubah Role",
-            accentColor = TealDark,
+            accentColor = primary,
             confirmButtonTag = "btn_confirm_role_change",
             onConfirm = {
                 pendingRoleChange = null

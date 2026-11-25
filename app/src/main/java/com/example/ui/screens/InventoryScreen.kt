@@ -1,6 +1,11 @@
 package com.example.ui.screens
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,14 +16,14 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,8 +34,6 @@ import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.ViewAgenda
-import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -68,28 +71,22 @@ import com.example.data.repository.CategoryRepository
 import com.example.data.repository.InventoryRepository
 import com.example.data.repository.LoanRepository
 import com.example.domain.MultiMajorScopePolicy
-import com.example.ui.components.AddAssetDialog
-import com.example.ui.components.AssetDetailDialog
 import com.example.ui.components.AssetItemCardWithActions
 import com.example.ui.components.ConditionFilterChip
-import com.example.ui.components.DeleteAssetConfirmDialog
-import com.example.ui.components.EditAssetDialog
-import com.example.ui.components.ExcelCategoryExportDialog
-import com.example.ui.components.ExcelExportCategoryOption
 import com.example.ui.components.InventoryDataTable
 import com.example.ui.components.InventoryDialogHost
-import com.example.ui.components.InventoryStatMiniCard
-import com.example.ui.components.SimlabEqualHeightRow
+import com.example.ui.components.SimlabEmptyState
+import com.example.ui.components.SimlabMiniStatItem
+import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabSearchFilterBar
 import com.example.ui.components.SimlabSortToggleChip
+import com.example.ui.components.SimlabUniformStatGrid
+import com.example.ui.components.SimlabViewModeToggle
 import com.example.ui.components.computeAdaptiveColumns
-import com.example.ui.theme.TealDark
-import com.example.ui.theme.TealLight
-import com.example.util.ExcelExportHelper
+import com.example.ui.components.simlabAdaptiveGridRows
 import com.example.util.RecordSortOrder
 import com.example.util.RecordSortUtils
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.launch
 
 enum class InventoryViewMode {
     TABLE,
@@ -188,24 +185,39 @@ fun InventoryScreen(
     }
 
     val totalCount = assets.size
-    val goodCount = assets.count { it.condition == AssetCondition.GOOD.code }
-    val repairCount = assets.count {
-        it.condition == AssetCondition.MINOR_DAMAGE.code ||
-            it.condition == AssetCondition.HEAVY_DAMAGE.code ||
-            it.status == AssetStatus.UNDER_REPAIR.code
+    val goodCount = remember(assets) { assets.count { it.condition == AssetCondition.GOOD.code } }
+    val repairCount = remember(assets) {
+        assets.count {
+            it.condition == AssetCondition.MINOR_DAMAGE.code ||
+                it.condition == AssetCondition.HEAVY_DAMAGE.code ||
+                it.status == AssetStatus.UNDER_REPAIR.code
+        }
     }
-    val lostOrDisposedCount = assets.count {
-        it.condition == AssetCondition.LOST.code || it.status == AssetStatus.DISPOSED.code
+    val lostOrDisposedCount = remember(assets) {
+        assets.count {
+            it.condition == AssetCondition.LOST.code || it.status == AssetStatus.DISPOSED.code
+        }
+    }
+
+    val primary = MaterialTheme.colorScheme.primary
+    val statItems = remember(totalCount, goodCount, repairCount, lostOrDisposedCount, primary) {
+        listOf(
+            SimlabMiniStatItem("Total Aset", totalCount.toString(), "Unit", Icons.Default.Inventory2, primary),
+            SimlabMiniStatItem("Kondisi Baik", goodCount.toString(), "Siap", Icons.Default.CheckCircle, Color(0xFF10B981)),
+            SimlabMiniStatItem("Perlu Servis", repairCount.toString(), "Perbaikan", Icons.Default.Build, Color(0xFFF59E0B)),
+            SimlabMiniStatItem("Hilang / Nonaktif", lostOrDisposedCount.toString(), "Arsip", Icons.Default.Warning, Color(0xFFEF4444))
+        )
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
             if (scopedLabs.isNotEmpty() && userProfile?.banned != true) {
                 FloatingActionButton(
                     onClick = { showAddDialog = true },
-                    containerColor = TealDark,
-                    contentColor = Color.White,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.testTag("fab_add_asset")
                 ) {
@@ -221,40 +233,23 @@ fun InventoryScreen(
                 .padding(innerPadding)
                 .padding(horizontal = 16.dp)
         ) {
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            Text(
-                text = "Inventaris & Sarana Lab",
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = "Tabel pengelolaan aset, kondisi fisik, dan status maintenance",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            SimlabPageHeader(
+                title = "Inventaris Lab",
+                leadingIcon = Icons.Default.Inventory2
             )
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                InventoryStatMiniCard("Total Aset", totalCount.toString(), Icons.Default.Inventory2, TealLight, Color(0x2014B8A6))
-                InventoryStatMiniCard("Kondisi Baik", goodCount.toString(), Icons.Default.CheckCircle, Color(0xFF10B981), Color(0x2010B981))
-                InventoryStatMiniCard("Perlu Perbaikan", repairCount.toString(), Icons.Default.Build, Color(0xFFF59E0B), Color(0x20F59E0B))
-                InventoryStatMiniCard("Hilang / Nonaktif", lostOrDisposedCount.toString(), Icons.Default.Warning, Color(0xFFEF4444), Color(0x20EF4444))
-            }
+            SimlabUniformStatGrid(stats = statItems)
 
             Spacer(modifier = Modifier.height(12.dp))
 
             SimlabSearchFilterBar(
                 query = searchQuery,
                 onQueryChanged = { searchQuery = it },
-                placeholder = "Cari nama alat, kode, merk, atau kategori..."
+                placeholder = "Cari aset..."
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -320,9 +315,9 @@ fun InventoryScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(modifier = Modifier.size(6.dp).background(TealDark, CircleShape))
+                    Box(modifier = Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
                     Text(
-                        text = "Menampilkan ${filteredAssets.size} Aset",
+                        text = "${filteredAssets.size} Aset",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -342,16 +337,18 @@ fun InventoryScreen(
                     if (userProfile?.canManageCategories == true) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(TealDark.copy(alpha = 0.14f))
-                                .border(1.dp, TealDark.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                                .heightIn(min = 36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
                                 .clickable { onNavigateToCategories() }
                                 .padding(horizontal = 10.dp, vertical = 6.dp)
-                                .testTag("btn_manage_categories")
+                                .testTag("btn_manage_categories"),
+                            contentAlignment = Alignment.Center
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Icon(Icons.Default.Category, contentDescription = "Kelola Kategori", tint = TealLight, modifier = Modifier.size(13.dp))
-                                Text("Kategori", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TealLight, maxLines = 1, softWrap = false)
+                                Icon(Icons.Default.Category, contentDescription = "Kelola Kategori", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+                                Text("Kategori", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -367,11 +364,13 @@ fun InventoryScreen(
             ) {
                 Box(
                     modifier = Modifier
+                        .heightIn(min = 38.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(Color(0x1810B981))
                         .border(1.dp, Color(0xFF10B981).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
                         .clickable { showExportCategoryDialog = true }
-                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(Icons.Default.Share, contentDescription = "Ekspor Excel", tint = Color(0xFF10B981), modifier = Modifier.size(15.dp))
@@ -379,55 +378,61 @@ fun InventoryScreen(
                     }
                 }
 
-                InventoryViewModeSwitcher(viewMode = viewMode, onModeChange = { viewMode = it })
+                SimlabViewModeToggle(
+                    isTableMode = viewMode == InventoryViewMode.TABLE,
+                    onModeChange = { isTable -> viewMode = if (isTable) InventoryViewMode.TABLE else InventoryViewMode.CARD }
+                )
             }
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            if (filteredAssets.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Default.Inventory2,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                            modifier = Modifier.size(48.dp)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Tidak ada aset yang sesuai kriteria pencarian.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 13.sp
+            val contentState = when {
+                filteredAssets.isEmpty() -> 0
+                viewMode == InventoryViewMode.TABLE -> 1
+                else -> 2
+            }
+
+            AnimatedContent(
+                targetState = contentState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+                label = "inventory_view_mode"
+            ) { state ->
+                when (state) {
+                    0 -> Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        SimlabEmptyState(
+                            icon = Icons.Default.Inventory2,
+                            title = "Tidak Ada Aset",
+                            subtitle = "Ubah filter atau kata kunci pencarian."
                         )
                     }
-                }
-            } else if (viewMode == InventoryViewMode.TABLE) {
-                InventoryDataTable(
-                    assets = filteredAssets,
-                    activeLoans = activeLoans,
-                    labs = labs,
-                    userProfile = userProfile,
-                    modifier = Modifier.weight(1f),
-                    onEditAsset = { assetToEdit = it },
-                    onViewDetail = { assetToViewDetail = it },
-                    onDeleteAsset = { assetToDelete = it }
-                )
-            } else {
-                BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    val isCompact = maxWidth < 380.dp
-                    val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 3)
-                    val rows = remember(filteredAssets, columns) { filteredAssets.chunked(columns) }
-                    LazyColumn(
+                    1 -> InventoryDataTable(
+                        assets = filteredAssets,
+                        activeLoans = activeLoans,
+                        labs = labs,
+                        userProfile = userProfile,
                         modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        items(rows, key = { row -> row.joinToString("|") { it.id.ifBlank { it.code } } }) { rowAssets ->
-                            SimlabEqualHeightRow(rowItems = rowAssets, columns = columns, isCompact = isCompact) { asset, compact ->
+                        onEditAsset = { assetToEdit = it },
+                        onViewDetail = { assetToViewDetail = it },
+                        onDeleteAsset = { assetToDelete = it }
+                    )
+                    else -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val isCompact = maxWidth < 380.dp
+                        val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 3)
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            simlabAdaptiveGridRows(
+                                items = filteredAssets,
+                                columns = columns,
+                                isCompact = isCompact,
+                                keyPrefix = "inv",
+                                keySelector = { it.id.ifBlank { it.code } }
+                            ) { asset, compact ->
                                 val matchedLab = labs.firstOrNull { it.code.equals(asset.labId, ignoreCase = true) }
                                 val canEdit = if (matchedLab != null) userProfile?.hasLabScope(matchedLab) == true else userProfile?.hasLabScope(asset.labId) == true
                                 val canDelete = if (matchedLab != null) MultiMajorScopePolicy.canUserApproveInLab(userProfile, matchedLab) else userProfile?.canAdminLab(asset.labId) == true
@@ -442,8 +447,8 @@ fun InventoryScreen(
                                     onDelete = { assetToDelete = asset }
                                 )
                             }
+                            item(key = "inv_bottom_spacer") { Spacer(modifier = Modifier.height(84.dp)) }
                         }
-                        item { Spacer(modifier = Modifier.height(84.dp)) }
                     }
                 }
             }
@@ -478,49 +483,4 @@ fun InventoryScreen(
         onDismissDelete = { assetToDelete = null },
         onDismissExport = { showExportCategoryDialog = false }
     )
-}
-
-@Composable
-private fun InventoryViewModeSwitcher(
-    viewMode: InventoryViewMode,
-    onModeChange: (InventoryViewMode) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-            .padding(2.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        listOf(
-            Triple(InventoryViewMode.TABLE, Icons.AutoMirrored.Filled.ViewList, "Tabel"),
-            Triple(InventoryViewMode.CARD, Icons.Default.ViewAgenda, "Kartu")
-        ).forEach { (mode, icon, label) ->
-            val selected = viewMode == mode
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (selected) TealDark else Color.Transparent)
-                    .clickable { onModeChange(mode) }
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = "Mode $label",
-                        tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = label,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-    }
 }

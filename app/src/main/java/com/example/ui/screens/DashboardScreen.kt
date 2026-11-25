@@ -6,22 +6,29 @@ import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -37,8 +44,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -82,6 +89,7 @@ import com.example.ui.components.DashboardOperationalKbmCard
 import com.example.ui.components.DashboardReminderBannerCard
 import com.example.ui.components.SimlabEqualHeightRow
 import com.example.ui.components.SimlabHeroCard
+import com.example.ui.components.SimlabSectionHeader
 import com.example.ui.components.SimlabStatChip
 import com.example.ui.components.SimlabStatusBadge
 import com.example.ui.navigation.SimlabNavDestination
@@ -195,14 +203,18 @@ fun DashboardScreen(
         MultiMajorScopePolicy.filterScopedReports(base, userProfile, labs)
     }
 
-    val totalAssetsCount = assets.sumOf { it.totalStock }
-    val loanedItemsCount = activeLoans.sumOf { loan -> loan.items.sumOf { it.quantity } }
-    val pendingReports = damageReports.filter {
-        it.status == DamageReportStatus.PENDING.code ||
-            it.status == DamageReportStatus.VERIFIED.code ||
-            it.status == DamageReportStatus.IN_REPAIR.code
+    val totalAssetsCount = remember(assets) { assets.sumOf { it.totalStock } }
+    val loanedItemsCount = remember(activeLoans) { activeLoans.sumOf { loan -> loan.items.sumOf { it.quantity } } }
+    val pendingReports = remember(damageReports) {
+        damageReports.filter {
+            it.status == DamageReportStatus.PENDING.code ||
+                it.status == DamageReportStatus.VERIFIED.code ||
+                it.status == DamageReportStatus.IN_REPAIR.code
+        }
     }
-    val totalCapacity = scopedLabs.sumOf { it.capacity }
+    val recentBookings = remember(activeBookings) { activeBookings.take(3) }
+    val topPendingReports = remember(pendingReports) { pendingReports.take(2) }
+    val totalCapacity = remember(scopedLabs) { scopedLabs.sumOf { it.capacity } }
     val isServerAdmin = userProfile?.isProgramAdmin == true
     val canClearDummy = userProfile?.canClearDummyData == true
 
@@ -236,12 +248,11 @@ fun DashboardScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 16.dp),
+            .background(MaterialTheme.colorScheme.background),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item {
-            Spacer(modifier = Modifier.height(10.dp))
+        item(key = "hero") {
             SimlabHeroCard(
                 userProfile = userProfile,
                 labs = labs,
@@ -251,8 +262,12 @@ fun DashboardScreen(
             )
         }
 
-        if (reminderSummary.hasAnyAlert) {
-            item {
+        item(key = "reminder_banner") {
+            AnimatedVisibility(
+                visible = reminderSummary.hasAnyAlert,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
                 DashboardReminderBannerCard(
                     reminderSummary = reminderSummary,
                     onNavigate = onNavigate
@@ -261,7 +276,7 @@ fun DashboardScreen(
         }
 
         if (isServerAdmin) {
-            item {
+            item(key = "infra_monitor") {
                 DashboardInfrastructureMonitorSection(
                     deviceModel = deviceModel,
                     androidVersion = androidVersion,
@@ -271,22 +286,22 @@ fun DashboardScreen(
             }
         }
 
-        item {
+        item(key = "kpi_grid") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SimlabEqualHeightRow(horizontalSpacing = 10.dp) {
                     SimlabStatChip(
-                        title = "TOTAL ASET",
+                        title = "Total Aset",
                         value = "$totalAssetsCount Unit",
-                        subtitle = "${assets.size} Macam Barang",
+                        subtitle = "${assets.size} jenis",
                         icon = Icons.Default.Inventory2,
                         iconTint = Color(0xFF0F766E),
                         iconBgColor = Color(0x2614B8A6),
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                     SimlabStatChip(
-                        title = "RUANGAN LAB",
+                        title = "Ruang Lab",
                         value = "${scopedLabs.size} Lab",
-                        subtitle = "Kapasitas $totalCapacity Siswa",
+                        subtitle = "$totalCapacity kursi",
                         icon = Icons.Default.MeetingRoom,
                         iconTint = Color(0xFF0284C7),
                         iconBgColor = Color(0x260284C7),
@@ -296,18 +311,18 @@ fun DashboardScreen(
 
                 SimlabEqualHeightRow(horizontalSpacing = 10.dp) {
                     SimlabStatChip(
-                        title = "PINJAM LAB AKTIF",
+                        title = "Pinjam Lab",
                         value = "${activeBookings.size} Jadwal",
-                        subtitle = if (activeBookings.isEmpty()) "Ruangan Kosong" else "Sedang Dipakai",
+                        subtitle = if (activeBookings.isEmpty()) "Kosong" else "Aktif",
                         icon = Icons.Default.CalendarToday,
                         iconTint = Color(0xFFF59E0B),
                         iconBgColor = Color(0x26F59E0B),
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                     SimlabStatChip(
-                        title = "ALAT TERPINJAM",
+                        title = "Alat Dipinjam",
                         value = "$loanedItemsCount Item",
-                        subtitle = "${activeLoans.size} Peminjam",
+                        subtitle = "${activeLoans.size} peminjam",
                         icon = Icons.Default.Handyman,
                         iconTint = Color(0xFF10B981),
                         iconBgColor = Color(0x2610B981),
@@ -317,15 +332,15 @@ fun DashboardScreen(
             }
         }
 
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Aksi Cepat Pengelola", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        item(key = "quick_actions") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Aksi Cepat", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = { onNavigate(SimlabNavDestination.BOOKING) },
                         colors = ButtonDefaults.buttonColors(containerColor = TealDark),
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
@@ -334,7 +349,7 @@ fun DashboardScreen(
                     OutlinedButton(
                         onClick = { onNavigate(SimlabNavDestination.LOAN) },
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
@@ -343,7 +358,7 @@ fun DashboardScreen(
                     OutlinedButton(
                         onClick = { onNavigate(SimlabNavDestination.SCHEDULE) },
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                     ) {
                         Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
@@ -357,32 +372,46 @@ fun DashboardScreen(
         }
 
         if (canClearDummy && !isDummyCleaned) {
-            item { ClearDummyPromptCard(onClickClear = { showClearDummyDialog = true }) }
-        }
-
-        item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Peminjaman Ruangan Terkini", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Text("Lihat Semua", color = TealDark, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { onNavigate(SimlabNavDestination.BOOKING) })
+            item(key = "clear_dummy") {
+                ClearDummyPromptCard(onClickClear = { showClearDummyDialog = true })
             }
         }
 
-        if (activeBookings.isEmpty()) {
-            item {
+        item(key = "recent_bookings_header") {
+            SimlabSectionHeader(
+                title = "Peminjaman Ruangan",
+                actionLabel = "Lihat Semua",
+                onActionClick = { onNavigate(SimlabNavDestination.BOOKING) }
+            )
+        }
+
+        if (recentBookings.isEmpty()) {
+            item(key = "recent_bookings_empty") {
                 Box(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surface)
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(14.dp)).padding(20.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                        .padding(20.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("Tidak ada peminjaman ruangan lab yang sedang berjalan.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    Text("Belum ada peminjaman aktif", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 }
             }
         } else {
-            items(activeBookings.take(3).size) { index ->
-                val booking = activeBookings[index]
+            items(
+                items = recentBookings,
+                key = { b -> "dash_bk_${b.id.ifBlank { "${b.labId}_${b.borrowerName}_${b.dateString}" }}" }
+            ) { booking ->
                 Box(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surface)
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(14.dp)).padding(14.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateItem()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                        .padding(14.dp)
                 ) {
                     Column {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -404,10 +433,14 @@ fun DashboardScreen(
             }
         }
 
-        item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        item(key = "pending_reports_header") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Laporan Kerusakan & Masalah", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text("Laporan Kerusakan", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     if (pendingReports.isNotEmpty()) {
                         Spacer(modifier = Modifier.width(6.dp))
                         Box(modifier = Modifier.size(18.dp).background(Color(0xFFEF4444), CircleShape), contentAlignment = Alignment.Center) {
@@ -415,26 +448,42 @@ fun DashboardScreen(
                         }
                     }
                 }
-                Text("Lihat Semua", color = TealDark, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { onNavigate(SimlabNavDestination.REPORTS) })
+                TextButton(
+                    onClick = { onNavigate(SimlabNavDestination.REPORTS) },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Lihat Semua", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
 
-        if (pendingReports.isEmpty()) {
-            item {
+        if (topPendingReports.isEmpty()) {
+            item(key = "pending_reports_empty") {
                 Box(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surface)
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(14.dp)).padding(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                        .padding(16.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("Semua sarana & alat lab dalam kondisi baik. Tidak ada kendala aktif.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    Text("Tidak ada kendala aktif", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 }
             }
         } else {
-            items(pendingReports.take(2).size) { idx ->
-                val rep = pendingReports[idx]
+            items(
+                items = topPendingReports,
+                key = { rep -> "dash_rep_${rep.id.ifBlank { "${rep.assetName}_${rep.reporterName}" }}" }
+            ) { rep ->
                 Box(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surface)
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(14.dp)).padding(12.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateItem()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                        .padding(12.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(modifier = Modifier.size(36.dp).background(Color(0x20EF4444), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
@@ -453,7 +502,7 @@ fun DashboardScreen(
             }
         }
 
-        item { Spacer(modifier = Modifier.height(20.dp)) }
+        item(key = "bottom_spacer") { Spacer(modifier = Modifier.height(12.dp)) }
     }
 
     if (showClearDummyDialog) {
@@ -502,4 +551,3 @@ fun DashboardScreen(
         )
     }
 }
-

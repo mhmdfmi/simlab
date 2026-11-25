@@ -20,24 +20,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -55,8 +53,6 @@ import com.example.data.model.Lab
 import com.example.data.model.LabDocument
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
-import com.example.ui.theme.TealDark
-import com.example.ui.theme.TealLight
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -73,42 +69,53 @@ fun FolderAccessManagementTab(
 ) {
     if (folders.isEmpty()) {
         Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Default.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.size(48.dp))
-                Spacer(modifier = Modifier.height(8.dp))
-                Text("Belum ada folder dokumen. Ketuk tombol + untuk membuat folder baru.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            SimlabEmptyState(
+                icon = Icons.Default.Folder,
+                title = "Belum Ada Folder",
+                subtitle = "Ketuk + untuk membuat folder baru."
+            )
         }
         return
     }
 
     val folderById = remember(folders) { folders.associateBy { it.id } }
+    val docCountByFolder = remember(docs) {
+        docs.filter { it.folderId.isNotBlank() }.groupingBy { it.folderId }.eachCount()
+    }
+    val subCountByFolder = remember(folders) {
+        folders.filter { it.parentFolderId.isNotBlank() }.groupingBy { it.parentFolderId }.eachCount()
+    }
+
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 310.dp, maxColumns = 2)
         val isCompactCard = (if (columns > 1) (maxWidth - 10.dp) / columns else maxWidth) < 340.dp
-        val rows = remember(folders, columns) { folders.chunked(columns) }
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            itemsIndexed(rows, key = { idx, row -> "adm_fld_row_${idx}_" + row.joinToString("_") { it.id.ifBlank { it.name } } }) { _, rowFolders ->
-                SimlabEqualHeightRow(rowItems = rowFolders, columns = columns, isCompact = isCompactCard) { folder, compact ->
-                    AdminFolderCard(
-                        folder = folder,
-                        folderById = folderById,
-                        canModifyFolder = folder.canUserModify(currentUserProfile, labs),
-                        fileCount = docs.count { it.folderId == folder.id },
-                        subCount = folders.count { it.parentFolderId == folder.id },
-                        users = users,
-                        isCompact = compact,
-                        onOpen = { onOpenFolderFiles(folder) },
-                        onEdit = { onEditFolder(folder) },
-                        onDelete = { onDeleteFolder(folder) }
-                    )
-                }
+            simlabAdaptiveGridRows(
+                items = folders,
+                columns = columns,
+                isCompact = isCompactCard,
+                keyPrefix = "adm_fld",
+                keySelector = { it.id.ifBlank { it.name } },
+                contentType = "admin_folder_card"
+            ) { folder, compact ->
+                AdminFolderCard(
+                    folder = folder,
+                    folderById = folderById,
+                    canModifyFolder = folder.canUserModify(currentUserProfile, labs),
+                    fileCount = docCountByFolder[folder.id] ?: 0,
+                    subCount = subCountByFolder[folder.id] ?: 0,
+                    users = users,
+                    isCompact = compact,
+                    onOpen = { onOpenFolderFiles(folder) },
+                    onEdit = { onEditFolder(folder) },
+                    onDelete = { onDeleteFolder(folder) }
+                )
             }
-            item { Spacer(modifier = Modifier.height(84.dp)) }
+            item(key = "adm_fld_bottom_spacer") { Spacer(modifier = Modifier.height(84.dp)) }
         }
     }
 }
@@ -127,11 +134,14 @@ private fun AdminFolderCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val pathLabel = buildFolderPathLabel(folder, folderById)
-    val roleLabels = folder.allowedRoles.map { UserRole.fromCode(it).shortName }
-    val specialUserNames = folder.allowedUserIds.mapNotNull { uidOrEmail ->
-        users.firstOrNull { it.id == uidOrEmail || it.email.equals(uidOrEmail, ignoreCase = true) }?.name
-            ?: uidOrEmail.takeIf { it.contains("@") }
+    val primary = MaterialTheme.colorScheme.primary
+    val pathLabel = remember(folder, folderById) { buildFolderPathLabel(folder, folderById) }
+    val roleLabels = remember(folder.allowedRoles) { folder.allowedRoles.map { UserRole.fromCode(it).shortName } }
+    val specialUserNames = remember(folder.allowedUserIds, users) {
+        folder.allowedUserIds.mapNotNull { uidOrEmail ->
+            users.firstOrNull { it.id == uidOrEmail || it.email.equals(uidOrEmail, ignoreCase = true) }?.name
+                ?: uidOrEmail.takeIf { it.contains("@") }
+        }
     }
 
     Box(
@@ -163,10 +173,10 @@ private fun AdminFolderCard(
                             modifier = Modifier
                                 .size(38.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0x200F766E)),
+                                .background(primary.copy(alpha = 0.14f)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Default.Folder, contentDescription = null, tint = TealDark, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Default.Folder, contentDescription = null, tint = primary, modifier = Modifier.size(20.dp))
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -180,7 +190,7 @@ private fun AdminFolderCard(
                             Text(
                                 text = "$subCount sub • $fileCount file • Oleh ${folder.createdByName.ifBlank { "Creator" }}",
                                 fontSize = 10.5.sp,
-                                color = TealDark,
+                                color = primary,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -193,15 +203,15 @@ private fun AdminFolderCard(
                             IconButton(
                                 onClick = onEdit,
                                 modifier = Modifier
-                                    .size(38.dp)
+                                    .size(44.dp)
                                     .testTag("btn_edit_folder_${folder.name}")
                             ) {
-                                Icon(Icons.Default.Edit, contentDescription = "Ubah Folder & Akses", tint = TealLight, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Edit, contentDescription = "Ubah Folder & Akses", tint = primary, modifier = Modifier.size(18.dp))
                             }
                             IconButton(
                                 onClick = onDelete,
                                 modifier = Modifier
-                                    .size(38.dp)
+                                    .size(44.dp)
                                     .testTag("btn_delete_folder_${folder.name}")
                             ) {
                                 Icon(Icons.Default.Delete, contentDescription = "Hapus Folder", tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
@@ -281,6 +291,11 @@ fun FileManagementTab(
     onDelete: (LabDocument) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val docCountByFolder = remember(docs) {
+        docs.filter { it.folderId.isNotBlank() }.groupingBy { it.folderId }.eachCount()
+    }
+    val unfiledCount = remember(docs) { docs.count { it.folderId.isBlank() } }
+
     val filteredDocs = remember(docs, selectedFolderFilter, searchQuery) {
         docs.filter { doc ->
             val matchFolder = when (selectedFolderFilter) {
@@ -298,14 +313,10 @@ fun FileManagementTab(
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = onSearchQueryChanged,
-            placeholder = { Text("Cari nama file, judul dokumen, atau folder...", fontSize = 12.sp) },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            singleLine = true,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth()
+        SimlabSearchFilterBar(
+            query = searchQuery,
+            onQueryChanged = onSearchQueryChanged,
+            placeholder = "Cari file, judul, atau folder..."
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -317,9 +328,9 @@ fun FileManagementTab(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             ConditionFilterChip(label = "Semua Folder", count = docs.size, isSelected = selectedFolderFilter == null, onClick = { onFolderFilterChanged(null) })
-            ConditionFilterChip(label = "Umum (Tanpa Folder)", count = docs.count { it.folderId.isBlank() }, isSelected = selectedFolderFilter == "", onClick = { onFolderFilterChanged("") })
+            ConditionFilterChip(label = "Umum", count = unfiledCount, isSelected = selectedFolderFilter == "", onClick = { onFolderFilterChanged("") })
             folders.forEach { folder ->
-                ConditionFilterChip(label = folder.name, count = docs.count { it.folderId == folder.id }, isSelected = selectedFolderFilter == folder.id, onClick = { onFolderFilterChanged(folder.id) })
+                ConditionFilterChip(label = folder.name, count = docCountByFolder[folder.id] ?: 0, isSelected = selectedFolderFilter == folder.id, onClick = { onFolderFilterChanged(folder.id) })
             }
         }
 
@@ -327,31 +338,44 @@ fun FileManagementTab(
 
         if (filteredDocs.isEmpty()) {
             Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                Text("Tidak ada berkas di folder ini.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SimlabEmptyState(
+                    icon = Icons.Default.FolderOpen,
+                    title = "Berkas Kosong",
+                    subtitle = "Tidak ada berkas yang cocok.",
+                    actionLabel = if (selectedFolderFilter != null || searchQuery.isNotBlank()) "Reset Filter" else null,
+                    onActionClick = {
+                        onFolderFilterChanged(null)
+                        onSearchQueryChanged("")
+                    }
+                )
             }
         } else {
             BoxWithConstraints(modifier = Modifier.weight(1f)) {
                 val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 2)
                 val isCompactCard = (if (columns > 1) (maxWidth - 10.dp) / columns else maxWidth) < 340.dp
-                val rows = remember(filteredDocs, columns) { filteredDocs.chunked(columns) }
 
                 LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    itemsIndexed(rows, key = { idx, row -> "adm_file_row_${idx}_" + row.joinToString("_") { it.id.ifBlank { it.title + it.fileName } } }) { _, rowDocs ->
-                        SimlabEqualHeightRow(rowItems = rowDocs, columns = columns, isCompact = isCompactCard) { doc, compact ->
-                            AdminFileCard(
-                                doc = doc,
-                                canModifyDoc = doc.canUserModify(currentUserProfile, labs),
-                                isDownloading = isDownloadingId == doc.id,
-                                anyDownloading = isDownloadingId != null,
-                                isCompact = compact,
-                                onDownload = { onDownload(doc) },
-                                onMoveFolder = { onMoveFolder(doc) },
-                                onEdit = { onEdit(doc) },
-                                onDelete = { onDelete(doc) }
-                            )
-                        }
+                    simlabAdaptiveGridRows(
+                        items = filteredDocs,
+                        columns = columns,
+                        isCompact = isCompactCard,
+                        keyPrefix = "adm_file",
+                        keySelector = { it.id.ifBlank { it.title + it.fileName } },
+                        contentType = "admin_file_card"
+                    ) { doc, compact ->
+                        AdminFileCard(
+                            doc = doc,
+                            canModifyDoc = doc.canUserModify(currentUserProfile, labs),
+                            isDownloading = isDownloadingId == doc.id,
+                            anyDownloading = isDownloadingId != null,
+                            isCompact = compact,
+                            onDownload = { onDownload(doc) },
+                            onMoveFolder = { onMoveFolder(doc) },
+                            onEdit = { onEdit(doc) },
+                            onDelete = { onDelete(doc) }
+                        )
                     }
-                    item { Spacer(modifier = Modifier.height(84.dp)) }
+                    item(key = "adm_file_bottom_spacer") { Spacer(modifier = Modifier.height(84.dp)) }
                 }
             }
         }
@@ -371,6 +395,7 @@ private fun AdminFileCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val primary = MaterialTheme.colorScheme.primary
     val extBadge = doc.fileExtension.uppercase().ifBlank { "FILE" }
     Box(
         modifier = Modifier
@@ -406,25 +431,25 @@ private fun AdminFileCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (canModifyDoc) {
-                    OutlinedButton(onClick = onMoveFolder, shape = RoundedCornerShape(8.dp), modifier = Modifier.height(34.dp)) {
+                    OutlinedButton(onClick = onMoveFolder, shape = RoundedCornerShape(8.dp), modifier = Modifier.height(36.dp)) {
                         Icon(Icons.AutoMirrored.Filled.DriveFileMove, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Pindah Folder", fontSize = 11.sp)
+                        Text("Pindah", fontSize = 11.sp)
                     }
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                 }
-                IconButton(onClick = onDownload, enabled = !anyDownloading, modifier = Modifier.size(34.dp)) {
+                IconButton(onClick = onDownload, enabled = !anyDownloading, modifier = Modifier.size(44.dp)) {
                     if (isDownloading) {
-                        CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp, color = TealDark)
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = primary)
                     } else {
-                        Icon(Icons.Default.Download, contentDescription = "Unduh", tint = TealDark, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Download, contentDescription = "Unduh", tint = primary, modifier = Modifier.size(18.dp))
                     }
                 }
                 if (canModifyDoc) {
-                    IconButton(onClick = onEdit, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Default.Edit, contentDescription = "Edit File", tint = TealLight, modifier = Modifier.size(18.dp))
+                    IconButton(onClick = onEdit, modifier = Modifier.size(44.dp)) {
+                        Icon(Icons.Default.Edit, contentDescription = "Edit File", tint = primary, modifier = Modifier.size(18.dp))
                     }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
+                    IconButton(onClick = onDelete, modifier = Modifier.size(44.dp)) {
                         Icon(Icons.Default.Delete, contentDescription = "Hapus File", tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
                     }
                 }

@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,10 +34,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.Lab
@@ -51,29 +56,38 @@ fun SimlabHeroCard(
     modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
-
-    val gradientBrush = Brush.linearGradient(
-        colors = listOf(
-            Color(0xFF0F766E),
-            Color(0xFF0E7490),
-            Color(0xFF155E75)
-        )
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(durationMillis = 200),
+        label = "lab_dropdown_chevron"
     )
+
+    val gradientBrush = remember {
+        Brush.linearGradient(
+            colors = listOf(
+                Color(0xFF0F766E),
+                Color(0xFF0E7490),
+                Color(0xFF155E75)
+            )
+        )
+    }
 
     val hasGlobalAccess = userProfile?.hasGlobalLabAccess == true
     val scopedLabs = remember(labs, userProfile) {
         if (hasGlobalAccess) labs else labs.filter { userProfile?.hasLabScope(it) == true }
     }
 
-    val selectedLabName = when {
-        !hasGlobalAccess && scopedLabs.isEmpty() -> "Belum ada lab ditugaskan"
-        selectedLabId == "ALL" || selectedLabId.isBlank() -> {
-            if (hasGlobalAccess) "Semua Laboratorium (Global)"
-            else scopedLabs.firstOrNull()?.let { "${it.name} (${it.code})" } ?: "Belum ada lab ditugaskan"
+    val selectedLabName = remember(selectedLabId, scopedLabs, labs, hasGlobalAccess) {
+        when {
+            !hasGlobalAccess && scopedLabs.isEmpty() -> "Belum ada lab ditugaskan"
+            selectedLabId == "ALL" || selectedLabId.isBlank() -> {
+                if (hasGlobalAccess) "Semua Lab"
+                else scopedLabs.firstOrNull()?.let { "${it.name} (${it.code})" } ?: "Belum ada lab ditugaskan"
+            }
+            else -> scopedLabs.firstOrNull { it.code == selectedLabId }?.name
+                ?: labs.firstOrNull { it.code == selectedLabId }?.name
+                ?: selectedLabId
         }
-        else -> scopedLabs.firstOrNull { it.code == selectedLabId }?.name
-            ?: labs.firstOrNull { it.code == selectedLabId }?.name
-            ?: selectedLabId
     }
 
     Box(
@@ -104,7 +118,9 @@ fun SimlabHeroCard(
                         text = "SMK Muhammadiyah 2 Cileungsi",
                         color = Color(0xFFE2E8F0),
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -121,7 +137,8 @@ fun SimlabHeroCard(
                             text = userProfile?.effectiveMajorLabel() ?: "Jurusan",
                             color = Color(0xFFA7F3D0),
                             fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
                         )
                     }
                     Box(
@@ -134,13 +151,14 @@ fun SimlabHeroCard(
                             text = userProfile?.userRole?.shortName ?: "Pengelola Lab",
                             color = TealLight,
                             fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -157,22 +175,18 @@ fun SimlabHeroCard(
                     SchoolLogoImage(
                         logoBase64 = schoolLogoBase64,
                         contentDescription = "Logo Sekolah",
-                        modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp))
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(10.dp))
                     )
                 }
                 Column {
                     Text(
-                        text = "SIMLAB Terpadu",
+                        text = "SIMLAB",
                         color = Color.White,
                         fontSize = 21.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.4.sp
-                    )
-
-                    Text(
-                        text = "Manajemen Laboratorium Multi-Jurusan & Aset",
-                        color = Color(0xFFCCFBF1),
-                        fontSize = 12.sp
                     )
                 }
             }
@@ -184,6 +198,7 @@ fun SimlabHeroCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(Color(0xFFFFFFFF))
                         .clickable { expanded = true }
@@ -203,13 +218,16 @@ fun SimlabHeroCard(
                             text = selectedLabName,
                             color = Color(0xFF0F172A),
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Icon(
                         imageVector = Icons.Default.ArrowDropDown,
                         contentDescription = "Buka menu lab",
-                        tint = Color(0xFF64748B)
+                        tint = Color(0xFF64748B),
+                        modifier = Modifier.rotate(chevronRotation)
                     )
                 }
 
@@ -222,8 +240,8 @@ fun SimlabHeroCard(
                         DropdownMenuItem(
                             text = {
                                 Text(
-                                    "Semua Laboratorium (Global)",
-                                    color = if (selectedLabId == "ALL") Color(0xFF0F766E) else MaterialTheme.colorScheme.onSurface,
+                                    "Semua Lab",
+                                    color = if (selectedLabId == "ALL") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                     fontWeight = if (selectedLabId == "ALL") FontWeight.Bold else FontWeight.Normal
                                 )
                             },
@@ -251,11 +269,12 @@ fun SimlabHeroCard(
                                 Column {
                                     Text(
                                         "${lab.name} (${lab.code}) • ${lab.effectiveMajorCode()}",
-                                        color = if (selectedLabId == lab.code) Color(0xFF0F766E) else MaterialTheme.colorScheme.onSurface,
+                                        color = if (selectedLabId == lab.code) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                         fontWeight = if (selectedLabId == lab.code) FontWeight.Bold else FontWeight.Normal
                                     )
+                                    val picPart = if (lab.picName.isNotBlank()) " • ${lab.picName}" else ""
                                     Text(
-                                        "Kapasitas: ${lab.capacity} siswa • ${lab.picName.ifBlank { "Tanpa PIC" }}",
+                                        "${lab.capacity} kursi$picPart",
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

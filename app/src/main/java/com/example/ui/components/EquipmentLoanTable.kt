@@ -45,7 +45,6 @@ import com.example.data.model.Lab
 import com.example.data.model.LoanStatus
 import com.example.data.model.UserProfile
 import com.example.domain.MultiMajorScopePolicy
-import com.example.ui.theme.TealLight
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -169,6 +168,7 @@ fun LoanDataTable(
 
                     Row(
                         modifier = Modifier
+                            .animateItem()
                             .background(rowBg)
                             .border(width = 0.5.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
                             .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -200,7 +200,7 @@ fun LoanDataTable(
                             ) {
                                 Text(
                                     text = loan.labName.ifBlank { loan.labId },
-                                    color = TealLight,
+                                    color = MaterialTheme.colorScheme.primary,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -314,7 +314,7 @@ fun LoanDataTable(
                                         .clickable { onEdit(loan) },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Default.Edit, contentDescription = "Edit", tint = TealLight, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Edit, contentDescription = "Edit", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                                 }
                             }
                             if (canDeleteLoan) {

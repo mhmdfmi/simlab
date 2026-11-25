@@ -1,20 +1,30 @@
 package com.example.ui.screens
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -61,11 +71,14 @@ import com.example.ui.components.ClassItemCard
 import com.example.ui.components.ClassLetterItemCard
 import com.example.ui.components.ConditionFilterChip
 import com.example.ui.components.MajorItemCard
-import com.example.ui.components.SimlabAdaptiveCardGrid
 import com.example.ui.components.SimlabConfirmDialog
+import com.example.ui.components.SimlabEmptyState
+import com.example.ui.components.SimlabEqualHeightRow
+import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabSearchFilterBar
-import com.example.ui.components.SimlabStatChip
-import com.example.ui.theme.TealDark
+import com.example.ui.components.SimlabStatMiniCard
+import com.example.ui.components.computeAdaptiveColumns
+import com.example.ui.components.simlabAdaptiveGridRows
 import kotlinx.coroutines.launch
 
 @Composable
@@ -108,6 +121,15 @@ fun SchoolClassesMajorsManagementScreen(
         return
     }
 
+    val majorById = remember(majors) { majors.associateBy { it.id } }
+    val classesByMajorId = remember(classes) { classes.groupBy { it.majorId } }
+    val homeroomByClassId = remember(personnelList) {
+        personnelList.filter { it.isTeacher && it.homeroomClassId.isNotBlank() }.associateBy { it.homeroomClassId }
+    }
+    val usedCountByLetter = remember(classes) {
+        classes.groupingBy { it.section.uppercase() }.eachCount()
+    }
+
     val filteredClasses = remember(classes, searchQuery, selectedMajorFilterId) {
         classes.filter { cls ->
             val matchesMajor = selectedMajorFilterId == "ALL" || cls.majorId == selectedMajorFilterId
@@ -127,7 +149,11 @@ fun SchoolClassesMajorsManagementScreen(
         }
     }
 
+    val primary = MaterialTheme.colorScheme.primary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
+
     Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
         floatingActionButton = {
             FloatingActionButton(
                 onClick = {
@@ -137,8 +163,8 @@ fun SchoolClassesMajorsManagementScreen(
                         else -> showAddLetterDialog = true
                     }
                 },
-                containerColor = TealDark,
-                contentColor = Color.White,
+                containerColor = primary,
+                contentColor = onPrimary,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.testTag(when (activeTab) { 0 -> "fab_add_class"; 1 -> "fab_add_major"; else -> "fab_add_letter" })
             ) {
@@ -150,36 +176,80 @@ fun SchoolClassesMajorsManagementScreen(
             modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(innerPadding).padding(horizontal = 16.dp)
         ) {
             Spacer(modifier = Modifier.height(14.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Class, contentDescription = null, tint = TealDark, modifier = Modifier.size(24.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Column {
-                    Text("Management Kelas & Jurusan", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                    Text("Jurusan, Tingkatan Letter ($letterRangeSummary), & kelas X-XII <Jurusan> <Letter>", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SimlabPageHeader(
+                title = "Management Kelas & Jurusan",
+                leadingIcon = Icons.Default.Class
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val isCompactStats = maxWidth < 400.dp
+                val spacing = if (isCompactStats) 6.dp else 10.dp
+                SimlabEqualHeightRow(horizontalSpacing = spacing) {
+                    SimlabStatMiniCard(
+                        title = "KELAS",
+                        value = "${classes.size}",
+                        subtitle = "X-XII $letterRangeSummary",
+                        icon = Icons.Default.Class,
+                        accentColor = primary,
+                        isCompact = isCompactStats,
+                        modifier = Modifier.weight(1f)
+                    )
+                    SimlabStatMiniCard(
+                        title = "JURUSAN",
+                        value = "${majors.size}",
+                        subtitle = "Keahlian",
+                        icon = Icons.Default.School,
+                        accentColor = Color(0xFF0284C7),
+                        isCompact = isCompactStats,
+                        modifier = Modifier.weight(1f)
+                    )
+                    SimlabStatMiniCard(
+                        title = "LETTER",
+                        value = "${activeLetters.size}",
+                        subtitle = letterRangeSummary,
+                        icon = Icons.Default.FormatListNumbered,
+                        accentColor = Color(0xFF7C3AED),
+                        isCompact = isCompactStats,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SimlabStatChip(title = "KELAS", value = "${classes.size}", subtitle = "X-XII $letterRangeSummary", icon = Icons.Default.Class, iconTint = TealDark, iconBgColor = Color(0x200F766E), modifier = Modifier.weight(1f))
-                SimlabStatChip(title = "JURUSAN", value = "${majors.size}", subtitle = "Keahlian", icon = Icons.Default.School, iconTint = Color(0xFF0284C7), iconBgColor = Color(0x200284C7), modifier = Modifier.weight(1f))
-                SimlabStatChip(title = "LETTER", value = "${activeLetters.size}", subtitle = letterRangeSummary, icon = Icons.Default.FormatListNumbered, iconTint = Color(0xFF7C3AED), iconBgColor = Color(0x207C3AED), modifier = Modifier.weight(1f))
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
             Row(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)).padding(4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                    .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 listOf("Kelas (${classes.size})" to "tab_classes", "Jurusan (${majors.size})" to "tab_majors", "Letter (${classLetters.size})" to "tab_letters")
                     .forEachIndexed { idx, (label, tag) ->
                         val selected = activeTab == idx
+                        val tabBg by animateColorAsState(
+                            targetValue = if (selected) primary else Color.Transparent,
+                            animationSpec = tween(durationMillis = 180),
+                            label = "academic_tab_bg"
+                        )
+                        val tabFg by animateColorAsState(
+                            targetValue = if (selected) onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            animationSpec = tween(durationMillis = 180),
+                            label = "academic_tab_fg"
+                        )
                         Box(
-                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (selected) TealDark else Color.Transparent)
-                                .clickable { activeTab = idx }.padding(vertical = 10.dp, horizontal = 4.dp).testTag(tag),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(tabBg)
+                                .clickable { activeTab = idx }
+                                .padding(vertical = 9.dp, horizontal = 4.dp)
+                                .testTag(tag),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = tabFg)
                         }
                     }
             }
@@ -189,9 +259,9 @@ fun SchoolClassesMajorsManagementScreen(
                 query = searchQuery,
                 onQueryChanged = { searchQuery = it },
                 placeholder = when (activeTab) {
-                    0 -> "Cari kelas (mis. XI TKR A / XII RPL B)..."
-                    1 -> "Cari kode atau nama jurusan..."
-                    else -> "Cari tingkatan letter (mis. A, B, C, D)..."
+                    0 -> "Cari kelas..."
+                    1 -> "Cari jurusan..."
+                    else -> "Cari letter..."
                 }
             )
 
@@ -200,56 +270,164 @@ fun SchoolClassesMajorsManagementScreen(
                 Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ConditionFilterChip(label = "Semua Jurusan", count = classes.size, isSelected = selectedMajorFilterId == "ALL", onClick = { selectedMajorFilterId = "ALL" })
                     majors.forEach { major ->
-                        ConditionFilterChip(label = major.code, count = classes.count { it.majorId == major.id }, isSelected = selectedMajorFilterId == major.id, onClick = { selectedMajorFilterId = major.id })
+                        ConditionFilterChip(
+                            label = major.code,
+                            count = classesByMajorId[major.id]?.size ?: 0,
+                            isSelected = selectedMajorFilterId == major.id,
+                            onClick = { selectedMajorFilterId = major.id }
+                        )
                     }
                 }
             }
             Spacer(modifier = Modifier.height(10.dp))
 
-            when (activeTab) {
-                0 -> if (filteredClasses.isEmpty()) {
-                    EmptyAcademicState(Icons.Default.Class, if (classes.isEmpty()) "Belum ada kelas." else "Tidak ada kelas yang cocok.", Modifier.weight(1f))
-                } else {
-                    SimlabAdaptiveCardGrid(items = filteredClasses, key = { it.id.ifBlank { it.name } }, modifier = Modifier.weight(1f), bottomPadding = 84.dp) { cls, _ ->
-                        val major = majors.firstOrNull { it.id == cls.majorId }
-                        val homeroom = personnelList.firstOrNull { it.isTeacher && it.homeroomClassId == cls.id }
-                        ClassItemCard(schoolClass = cls, majorName = major?.name ?: cls.majorCode, homeroomTeacher = homeroom, onEdit = { classToEdit = cls }, onDelete = { classToDelete = cls }, modifier = Modifier.fillMaxSize())
-                    }
-                }
-                1 -> if (filteredMajors.isEmpty()) {
-                    EmptyAcademicState(Icons.Default.School, "Belum ada jurusan yang sesuai.", Modifier.weight(1f))
-                } else {
-                    val expectedClassCount = SchoolClass.GRADE_LEVELS.size * activeLetters.size
-                    SimlabAdaptiveCardGrid(items = filteredMajors, key = { it.id.ifBlank { it.code } }, modifier = Modifier.weight(1f), bottomPadding = 84.dp) { major, _ ->
-                        val majorClasses = classes.filter { it.majorId == major.id }
-                        val existingKeys = majorClasses.map { "${it.gradeLevel.uppercase()}:${it.section.uppercase()}" }.toSet()
-                        val missingCount = SchoolClass.GRADE_LEVELS.sumOf { grade -> activeLetters.count { sec -> "$grade:$sec" !in existingKeys } }
-                        MajorItemCard(
-                            major = major, classCount = majorClasses.size, expectedCount = expectedClassCount, missingCount = missingCount, letterRangeSummary = letterRangeSummary,
-                            onGenerateClasses = {
-                                coroutineScope.launch {
-                                    val res = academicRepository.generateStandardClassesForMajor(major.id)
-                                    val added = res.getOrDefault(0)
-                                    if (res.isSuccess && added > 0) {
-                                        auditRepository.logActivity(currentUserProfile?.id.orEmpty(), currentUserProfile?.name ?: "Creator Web", currentUserProfile?.role ?: "creator_web", "SEED_MAJOR_CLASSES", "SCHOOL_CLASS", major.id, "GLOBAL", "Membuat $added kelas standar X-XII ${major.code}")
-                                        Toast.makeText(context, "$added kelas baru untuk ${major.code} dibuat", Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        Toast.makeText(context, res.exceptionOrNull()?.message ?: "Kelas ${major.code} sudah lengkap", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            },
-                            onEdit = { majorToEdit = major },
-                            onDelete = { majorToDelete = major },
-                            modifier = Modifier.fillMaxSize()
+            AnimatedContent(
+                targetState = activeTab,
+                modifier = Modifier.weight(1f),
+                transitionSpec = {
+                    val forward = targetState >= initialState
+                    (slideInHorizontally(tween(220)) { width -> if (forward) width / 8 else -width / 8 } + fadeIn(tween(200)))
+                        .togetherWith(
+                            slideOutHorizontally(tween(180)) { width -> if (forward) -width / 10 else width / 10 } + fadeOut(tween(150))
                         )
-                    }
-                }
-                else -> if (filteredLetters.isEmpty()) {
-                    EmptyAcademicState(Icons.Default.FormatListNumbered, "Belum ada tingkatan letter yang sesuai.", Modifier.weight(1f))
-                } else {
-                    SimlabAdaptiveCardGrid(items = filteredLetters, key = { it.id.ifBlank { it.letter } }, modifier = Modifier.weight(1f), bottomPadding = 84.dp) { letterItem, _ ->
-                        val usedCount = classes.count { it.section.equals(letterItem.letter, ignoreCase = true) }
-                        ClassLetterItemCard(letterItem = letterItem, usedClassCount = usedCount, onEdit = { letterToEdit = letterItem }, onDelete = { letterToDelete = letterItem }, modifier = Modifier.fillMaxSize())
+                },
+                label = "classes_majors_tab_content"
+            ) { tabIndex ->
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 290.dp, maxColumns = 2)
+                    val isCompactCard = (if (columns > 1) (maxWidth - 10.dp) / columns else maxWidth) < 340.dp
+
+                    when (tabIndex) {
+                        0 -> LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (filteredClasses.isEmpty()) {
+                                item(key = "classes_empty") {
+                                    SimlabEmptyState(
+                                        icon = Icons.Default.Class,
+                                        title = if (classes.isEmpty()) "Belum Ada Kelas" else "Kelas Tidak Ditemukan",
+                                        subtitle = if (classes.isEmpty()) "Ketuk + untuk menambah kelas." else "Tidak ada kelas yang cocok.",
+                                        actionLabel = if (searchQuery.isNotBlank() || selectedMajorFilterId != "ALL") "Reset Filter" else null,
+                                        onActionClick = {
+                                            searchQuery = ""
+                                            selectedMajorFilterId = "ALL"
+                                        }
+                                    )
+                                }
+                            } else {
+                                simlabAdaptiveGridRows(
+                                    items = filteredClasses,
+                                    columns = columns,
+                                    isCompact = isCompactCard,
+                                    keyPrefix = "cls",
+                                    keySelector = { it.id.ifBlank { it.name } },
+                                    contentType = "class_card"
+                                ) { cls, _ ->
+                                    val major = majorById[cls.majorId]
+                                    val homeroom = homeroomByClassId[cls.id]
+                                    ClassItemCard(
+                                        schoolClass = cls,
+                                        majorName = major?.name ?: cls.majorCode,
+                                        homeroomTeacher = homeroom,
+                                        onEdit = { classToEdit = cls },
+                                        onDelete = { classToDelete = cls },
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            }
+                            item(key = "classes_bottom_spacer") { Spacer(modifier = Modifier.height(84.dp)) }
+                        }
+
+                        1 -> LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (filteredMajors.isEmpty()) {
+                                item(key = "majors_empty") {
+                                    SimlabEmptyState(
+                                        icon = Icons.Default.School,
+                                        title = "Jurusan Tidak Ditemukan",
+                                        subtitle = if (majors.isEmpty()) "Belum ada jurusan." else "Tidak ada jurusan yang cocok."
+                                    )
+                                }
+                            } else {
+                                val expectedClassCount = SchoolClass.GRADE_LEVELS.size * activeLetters.size
+                                simlabAdaptiveGridRows(
+                                    items = filteredMajors,
+                                    columns = columns,
+                                    isCompact = isCompactCard,
+                                    keyPrefix = "mjr",
+                                    keySelector = { it.id.ifBlank { it.code } },
+                                    contentType = "major_card"
+                                ) { major, _ ->
+                                    val majorClasses = classesByMajorId[major.id].orEmpty()
+                                    val existingKeys = remember(majorClasses) {
+                                        majorClasses.map { "${it.gradeLevel.uppercase()}:${it.section.uppercase()}" }.toSet()
+                                    }
+                                    val missingCount = remember(existingKeys, activeLetters) {
+                                        SchoolClass.GRADE_LEVELS.sumOf { grade -> activeLetters.count { sec -> "$grade:$sec" !in existingKeys } }
+                                    }
+                                    MajorItemCard(
+                                        major = major,
+                                        classCount = majorClasses.size,
+                                        expectedCount = expectedClassCount,
+                                        missingCount = missingCount,
+                                        letterRangeSummary = letterRangeSummary,
+                                        onGenerateClasses = {
+                                            coroutineScope.launch {
+                                                val res = academicRepository.generateStandardClassesForMajor(major.id)
+                                                val added = res.getOrDefault(0)
+                                                if (res.isSuccess && added > 0) {
+                                                    auditRepository.logActivity(currentUserProfile?.id.orEmpty(), currentUserProfile?.name ?: "Creator Web", currentUserProfile?.role ?: "creator_web", "SEED_MAJOR_CLASSES", "SCHOOL_CLASS", major.id, "GLOBAL", "Membuat $added kelas standar X-XII ${major.code}")
+                                                    Toast.makeText(context, "$added kelas baru untuk ${major.code} dibuat", Toast.LENGTH_SHORT).show()
+                                                } else {
+                                                    Toast.makeText(context, res.exceptionOrNull()?.message ?: "Kelas ${major.code} sudah lengkap", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        },
+                                        onEdit = { majorToEdit = major },
+                                        onDelete = { majorToDelete = major },
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            }
+                            item(key = "majors_bottom_spacer") { Spacer(modifier = Modifier.height(84.dp)) }
+                        }
+
+                        else -> LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (filteredLetters.isEmpty()) {
+                                item(key = "letters_empty") {
+                                    SimlabEmptyState(
+                                        icon = Icons.Default.FormatListNumbered,
+                                        title = "Letter Kosong",
+                                        subtitle = "Belum ada data letter."
+                                    )
+                                }
+                            } else {
+                                simlabAdaptiveGridRows(
+                                    items = filteredLetters,
+                                    columns = columns,
+                                    isCompact = isCompactCard,
+                                    keyPrefix = "ltr",
+                                    keySelector = { it.id.ifBlank { it.letter } },
+                                    contentType = "letter_card"
+                                ) { letterItem, _ ->
+                                    val usedCount = usedCountByLetter[letterItem.letter.uppercase()] ?: 0
+                                    ClassLetterItemCard(
+                                        letterItem = letterItem,
+                                        usedClassCount = usedCount,
+                                        onEdit = { letterToEdit = letterItem },
+                                        onDelete = { letterToDelete = letterItem },
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            }
+                            item(key = "letters_bottom_spacer") { Spacer(modifier = Modifier.height(84.dp)) }
+                        }
                     }
                 }
             }
@@ -381,16 +559,5 @@ fun SchoolClassesMajorsManagementScreen(
                 }
             }
         )
-    }
-}
-
-@Composable
-private fun EmptyAcademicState(icon: androidx.compose.ui.graphics.vector.ImageVector, message: String, modifier: Modifier) {
-    Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.size(48.dp))
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(message, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
     }
 }

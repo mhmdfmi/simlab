@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,8 +24,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DoneAll
-import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.FilterChip
@@ -52,9 +53,9 @@ import com.example.data.model.LabNotification
 import com.example.data.repository.ReminderPreferences
 import com.example.domain.ReminderSummary
 import com.example.ui.components.BadgeVariant
+import com.example.ui.components.SimlabEmptyState
+import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabStatusBadge
-import com.example.ui.theme.TealDark
-import com.example.ui.theme.TealLight
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -79,6 +80,7 @@ fun NotificationCenterScreen(
 ) {
     var selectedFilter by remember { mutableStateOf(NotificationFeedFilter.ALL) }
     val reminderAlertCount = reminderSummary.kbmAlerts.size + reminderSummary.loanAlerts.size
+    val accentColor = MaterialTheme.colorScheme.primary
 
     val showTeam = selectedFilter == NotificationFeedFilter.ALL || selectedFilter == NotificationFeedFilter.TEAM
     val showReminders = selectedFilter == NotificationFeedFilter.ALL || selectedFilter == NotificationFeedFilter.REMINDERS
@@ -91,33 +93,19 @@ fun NotificationCenterScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Pusat Notifikasi",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Aktivitas tim sesuai akses lab & jurusan Anda serta pengingat lokal.",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (unreadCount > 0) {
-                        SimlabStatusBadge(
-                            text = "$unreadCount Baru",
-                            variant = BadgeVariant.INFO
-                        )
-                    }
-                }
+        item(key = "notif_header") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SimlabPageHeader(
+                    title = "Pusat Notifikasi",
+                    trailingContent = if (unreadCount > 0) {
+                        {
+                            SimlabStatusBadge(
+                                text = "$unreadCount Baru",
+                                variant = BadgeVariant.INFO
+                            )
+                        }
+                    } else null
+                )
 
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -126,20 +114,24 @@ fun NotificationCenterScreen(
                     OutlinedButton(
                         onClick = onOpenSettings,
                         shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.testTag("btn_open_notification_settings")
+                        modifier = Modifier
+                            .heightIn(min = 44.dp)
+                            .testTag("btn_open_notification_settings")
                     ) {
-                        Icon(Icons.Default.Tune, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Tune, contentDescription = null, tint = accentColor, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Suara & Preferensi", fontSize = 12.sp, color = TealDark, fontWeight = FontWeight.SemiBold)
+                        Text("Suara & Preferensi", fontSize = 12.sp, color = accentColor, fontWeight = FontWeight.SemiBold)
                     }
                     if (unreadCount > 0 || teamNotifications.isNotEmpty() || reminderAlertCount > 0) {
                         TextButton(
                             onClick = onMarkAllRead,
-                            modifier = Modifier.testTag("btn_mark_all_notifications_read")
+                            modifier = Modifier
+                                .heightIn(min = 44.dp)
+                                .testTag("btn_mark_all_notifications_read")
                         ) {
-                            Icon(Icons.Default.DoneAll, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.DoneAll, contentDescription = null, tint = accentColor, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Tandai Semua Dibaca", fontSize = 12.sp, color = TealDark, fontWeight = FontWeight.Bold)
+                            Text("Tandai Semua Dibaca", fontSize = 12.sp, color = accentColor, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -156,8 +148,8 @@ fun NotificationCenterScreen(
                             onClick = { selectedFilter = filter },
                             label = { Text("${filter.label} ($count)", fontSize = 11.sp) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = TealDark,
-                                selectedLabelColor = Color.White
+                                selectedContainerColor = accentColor,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                             ),
                             modifier = Modifier.testTag("chip_notif_filter_${filter.name.lowercase()}")
                         )
@@ -167,12 +159,12 @@ fun NotificationCenterScreen(
         }
 
         if (showReminders && reminderAlertCount > 0) {
-            item {
+            item(key = "notif_reminder_section") {
                 Text(
-                    text = "PENGINGAT LAB AKTIF ($reminderAlertCount)",
-                    fontSize = 11.sp,
+                    text = "Pengingat ($reminderAlertCount)",
+                    fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    color = accentColor
                 )
             }
             items(reminderSummary.kbmAlerts, key = { "kbm_${it.dedupeKey}" }) { alert ->
@@ -180,44 +172,48 @@ fun NotificationCenterScreen(
                 val isUnread = readKey !in preferences.readNotificationIds
                 val labLabel = alert.booking.labName.ifBlank { alert.booking.labId }
                 val subject = alert.booking.subjectName.ifBlank { alert.booking.purpose }.ifBlank { "Jadwal KBM" }
-                ReminderFeedCard(
-                    title = "KBM Sebentar Lagi • $labLabel",
-                    subtitle = "$subject • ${alert.formattedStartCountdown()}",
-                    badgeText = "Jadwal KBM",
-                    variant = BadgeVariant.INFO,
-                    isUnread = isUnread,
-                    onClick = {
-                        onMarkNotificationRead(readKey)
-                        onNavigateEntity("LAB_BOOKING")
-                    }
-                )
+                Box(modifier = Modifier.animateItem()) {
+                    ReminderFeedCard(
+                        title = "KBM Sebentar Lagi • $labLabel",
+                        subtitle = "$subject • ${alert.formattedStartCountdown()}",
+                        badgeText = "Jadwal KBM",
+                        variant = BadgeVariant.INFO,
+                        isUnread = isUnread,
+                        onClick = {
+                            onMarkNotificationRead(readKey)
+                            onNavigateEntity("LAB_BOOKING")
+                        }
+                    )
+                }
             }
             items(reminderSummary.loanAlerts, key = { "loan_${it.dedupeKey}" }) { alert ->
                 val readKey = "rem_${alert.dedupeKey}"
                 val isUnread = readKey !in preferences.readNotificationIds
                 val labLabel = alert.loan.labName.ifBlank { alert.loan.labId }
                 val prefix = if (alert.isOverdue) "Terlambat" else "Jatuh Tempo"
-                ReminderFeedCard(
-                    title = "$prefix Pengembalian • $labLabel",
-                    subtitle = "${alert.loan.borrowerName} (${alert.totalItemCount} item) • ${alert.formattedUrgency()}",
-                    badgeText = if (alert.isOverdue) "Terlambat" else "Pinjam Alat",
-                    variant = if (alert.isOverdue) BadgeVariant.DANGER else BadgeVariant.WARNING,
-                    isUnread = isUnread,
-                    onClick = {
-                        onMarkNotificationRead(readKey)
-                        onNavigateEntity("EQUIPMENT_LOAN")
-                    }
-                )
+                Box(modifier = Modifier.animateItem()) {
+                    ReminderFeedCard(
+                        title = "$prefix Pengembalian • $labLabel",
+                        subtitle = "${alert.loan.borrowerName} (${alert.totalItemCount} item) • ${alert.formattedUrgency()}",
+                        badgeText = if (alert.isOverdue) "Terlambat" else "Pinjam Alat",
+                        variant = if (alert.isOverdue) BadgeVariant.DANGER else BadgeVariant.WARNING,
+                        isUnread = isUnread,
+                        onClick = {
+                            onMarkNotificationRead(readKey)
+                            onNavigateEntity("EQUIPMENT_LOAN")
+                        }
+                    )
+                }
             }
         }
 
         if (showTeam && teamNotifications.isNotEmpty()) {
-            item {
+            item(key = "notif_team_section") {
                 Text(
-                    text = "AKTIVITAS TIM (${teamNotifications.size})",
-                    fontSize = 11.sp,
+                    text = "Aktivitas Tim (${teamNotifications.size})",
+                    fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    color = accentColor
                 )
             }
             items(teamNotifications, key = { it.id.ifBlank { "${it.actorId}_${it.entityId}_${it.summary.hashCode()}" } }) { notif ->
@@ -225,58 +221,33 @@ fun NotificationCenterScreen(
                 val isUnread = notif.id.isNotBlank() &&
                     notif.id !in preferences.readNotificationIds &&
                     (preferences.markAllReadBeforeMs <= 0L || (createdMs ?: Long.MAX_VALUE) > preferences.markAllReadBeforeMs)
-                TeamNotificationCard(
-                    notification = notif,
-                    isUnread = isUnread,
-                    onClick = {
-                        if (notif.id.isNotBlank()) {
-                            onMarkNotificationRead(notif.id)
+                Box(modifier = Modifier.animateItem()) {
+                    TeamNotificationCard(
+                        notification = notif,
+                        isUnread = isUnread,
+                        onClick = {
+                            if (notif.id.isNotBlank()) {
+                                onMarkNotificationRead(notif.id)
+                            }
+                            onNavigateEntity(notif.entityType)
                         }
-                        onNavigateEntity(notif.entityType)
-                    }
-                )
+                    )
+                }
             }
         }
 
         val hasAnyVisible = (showReminders && reminderAlertCount > 0) || (showTeam && teamNotifications.isNotEmpty())
         if (!hasAnyVisible) {
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.NotificationsNone,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(40.dp)
-                        )
-                        Text(
-                            text = "Belum Ada Notifikasi",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Saat anggota tim pada lab & jurusan yang sama menambah, mengubah, atau menghapus data, pemberitahuan akan muncul di sini.",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+            item(key = "notif_empty") {
+                SimlabEmptyState(
+                    icon = Icons.Default.NotificationsNone,
+                    title = "Belum Ada Notifikasi",
+                    subtitle = "Belum ada aktivitas tim atau pengingat."
+                )
             }
         }
 
-        item { Spacer(modifier = Modifier.height(24.dp)) }
+        item(key = "notif_bottom") { Spacer(modifier = Modifier.height(20.dp)) }
     }
 }
 
@@ -295,17 +266,18 @@ private fun TeamNotificationCard(
     val timeLabel = remember(notification.createdAt) {
         formatNotificationTime(notification.createdAt?.toDate()?.time)
     }
+    val accentColor = MaterialTheme.colorScheme.primary
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(
-                if (isUnread) TealDark.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface
+                if (isUnread) accentColor.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface
             )
             .border(
                 width = 1.dp,
-                color = if (isUnread) TealLight.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                color = if (isUnread) accentColor.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
                 shape = RoundedCornerShape(14.dp)
             )
             .clickable(onClick = onClick)
@@ -327,7 +299,7 @@ private fun TeamNotificationCard(
                             modifier = Modifier
                                 .size(8.dp)
                                 .clip(CircleShape)
-                                .background(TealLight)
+                                .background(accentColor)
                         )
                     }
                     SimlabStatusBadge(text = notification.actionLabel, variant = actionVariant)
@@ -371,14 +343,15 @@ private fun ReminderFeedCard(
     isUnread: Boolean,
     onClick: () -> Unit
 ) {
+    val accentColor = MaterialTheme.colorScheme.primary
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(if (isUnread) TealDark.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface)
+            .background(if (isUnread) accentColor.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface)
             .border(
                 width = 1.dp,
-                color = if (isUnread) TealLight.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                color = if (isUnread) accentColor.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
                 shape = RoundedCornerShape(14.dp)
             )
             .clickable(onClick = onClick)
@@ -389,14 +362,14 @@ private fun ReminderFeedCard(
         Icon(
             imageVector = if (variant == BadgeVariant.INFO) Icons.Default.Schedule else Icons.Default.NotificationsActive,
             contentDescription = null,
-            tint = TealDark,
+            tint = accentColor,
             modifier = Modifier.size(22.dp)
         )
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 SimlabStatusBadge(text = badgeText, variant = variant)
                 if (isUnread) {
-                    Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(TealLight))
+                    Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(accentColor))
                 }
             }
             Text(title, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)

@@ -39,8 +39,6 @@ import com.example.data.model.SchoolClass
 import com.example.data.model.SchoolClassLetter
 import com.example.data.model.SchoolMajor
 import com.example.data.model.SchoolPersonnel
-import com.example.ui.theme.TealDark
-import com.example.ui.theme.TealLight
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -81,7 +79,7 @@ internal fun ClassItemCard(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     IconButton(onClick = onEdit, modifier = Modifier.size(48.dp).testTag("btn_edit_class_${schoolClass.id}")) {
-                        Icon(Icons.Default.Edit, contentDescription = "Ubah Kelas", tint = TealLight)
+                        Icon(Icons.Default.Edit, contentDescription = "Ubah Kelas", tint = MaterialTheme.colorScheme.primary)
                     }
                     IconButton(onClick = onDelete, modifier = Modifier.size(48.dp).testTag("btn_delete_class_${schoolClass.id}")) {
                         Icon(Icons.Default.Delete, contentDescription = "Hapus Kelas", tint = Color(0xFFEF4444))
@@ -99,11 +97,11 @@ internal fun ClassItemCard(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Jurusan: $majorName", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(majorName, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    text = if (homeroomTeacher != null) "Wali Kelas: ${homeroomTeacher.name}" else "Wali Kelas: Belum ditentukan",
+                    text = if (homeroomTeacher != null) "Wali: ${homeroomTeacher.name}" else "Wali: -",
                     fontSize = 11.sp,
-                    color = if (homeroomTeacher != null) TealDark else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (homeroomTeacher != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = if (homeroomTeacher != null) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -156,7 +154,7 @@ internal fun MajorItemCard(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         IconButton(onClick = onEdit, modifier = Modifier.size(48.dp).testTag("btn_edit_major_${major.id}")) {
-                            Icon(Icons.Default.Edit, contentDescription = "Ubah Jurusan", tint = TealLight)
+                            Icon(Icons.Default.Edit, contentDescription = "Ubah Jurusan", tint = MaterialTheme.colorScheme.primary)
                         }
                         IconButton(onClick = onDelete, modifier = Modifier.size(48.dp).testTag("btn_delete_major_${major.id}")) {
                             Icon(Icons.Default.Delete, contentDescription = "Hapus Jurusan", tint = Color(0xFFEF4444))
@@ -181,9 +179,9 @@ internal fun MajorItemCard(
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp).testTag("btn_generate_classes_${major.code}")
                 ) {
-                    Icon(Icons.Default.AutoFixHigh, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.AutoFixHigh, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Buat Lengkap Kelas X-XII ${major.code} ($letterRangeSummary)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TealDark)
+                    Text("Buat Kelas X–XII ${major.code} ($letterRangeSummary)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 }
             }
         }
@@ -213,13 +211,14 @@ internal fun ClassLetterItemCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val primary = MaterialTheme.colorScheme.primary
             Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(
-                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(TealDark.copy(alpha = 0.14f))
-                        .border(1.dp, TealDark.copy(alpha = 0.4f), RoundedCornerShape(12.dp)),
+                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(primary.copy(alpha = 0.14f))
+                        .border(1.dp, primary.copy(alpha = 0.4f), RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(letterItem.letter, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = TealDark)
+                    Text(letterItem.letter, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = primary)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -237,7 +236,7 @@ internal fun ClassLetterItemCard(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 IconButton(onClick = onEdit, modifier = Modifier.size(48.dp).testTag("btn_edit_letter_${letterItem.letter}")) {
-                    Icon(Icons.Default.Edit, contentDescription = "Ubah Tingkatan Letter", tint = TealLight)
+                    Icon(Icons.Default.Edit, contentDescription = "Ubah Tingkatan Letter", tint = primary)
                 }
                 IconButton(onClick = onDelete, modifier = Modifier.size(48.dp).testTag("btn_delete_letter_${letterItem.letter}")) {
                     Icon(Icons.Default.Delete, contentDescription = "Hapus Tingkatan Letter", tint = Color(0xFFEF4444))

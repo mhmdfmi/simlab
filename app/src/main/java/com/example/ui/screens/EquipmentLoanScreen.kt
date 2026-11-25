@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,13 +15,14 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,8 +32,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.ViewAgenda
-import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -67,13 +71,15 @@ import com.example.ui.components.ConditionFilterChip
 import com.example.ui.components.EquipmentLoanDialogHost
 import com.example.ui.components.LoanDataTable
 import com.example.ui.components.LoanItemCard
-import com.example.ui.components.LoanStatMiniCard
-import com.example.ui.components.SimlabEqualHeightRow
+import com.example.ui.components.SimlabEmptyState
+import com.example.ui.components.SimlabMiniStatItem
+import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabSearchFilterBar
 import com.example.ui.components.SimlabSortToggleChip
+import com.example.ui.components.SimlabUniformStatGrid
+import com.example.ui.components.SimlabViewModeToggle
 import com.example.ui.components.computeAdaptiveColumns
-import com.example.ui.theme.TealDark
-import com.example.ui.theme.TealLight
+import com.example.ui.components.simlabAdaptiveGridRows
 import com.example.util.RecordSortOrder
 import com.example.util.RecordSortUtils
 import kotlinx.coroutines.flow.emptyFlow
@@ -164,17 +170,28 @@ fun EquipmentLoanScreen(
     }
 
     val totalCount = allLoans.size
-    val borrowedCount = allLoans.count { it.status == LoanStatus.BORROWED.code }
-    val overdueCount = allLoans.count { it.status == LoanStatus.OVERDUE.code }
-    val returnedCount = allLoans.count { it.status == LoanStatus.RETURNED.code }
+    val borrowedCount = remember(allLoans) { allLoans.count { it.status == LoanStatus.BORROWED.code } }
+    val overdueCount = remember(allLoans) { allLoans.count { it.status == LoanStatus.OVERDUE.code } }
+    val returnedCount = remember(allLoans) { allLoans.count { it.status == LoanStatus.RETURNED.code } }
+
+    val primary = MaterialTheme.colorScheme.primary
+    val statItems = remember(totalCount, borrowedCount, overdueCount, returnedCount, primary) {
+        listOf(
+            SimlabMiniStatItem("Total Pinjaman", totalCount.toString(), "Semua", Icons.Default.Handyman, primary),
+            SimlabMiniStatItem("Dipinjam", borrowedCount.toString(), "Aktif", Icons.Default.HourglassTop, Color(0xFF0284C7)),
+            SimlabMiniStatItem("Terlambat", overdueCount.toString(), "Lewat tenggat", Icons.Default.Warning, Color(0xFFEF4444)),
+            SimlabMiniStatItem("Dikembalikan", returnedCount.toString(), "Selesai", Icons.Default.CheckCircle, Color(0xFF10B981))
+        )
+    }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
         floatingActionButton = {
             if (scopedLabs.isNotEmpty() && userProfile?.banned != true) {
                 FloatingActionButton(
                     onClick = { showCreateDialog = true },
-                    containerColor = TealDark,
-                    contentColor = Color.White,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.testTag("fab_add_loan")
                 ) {
@@ -190,31 +207,23 @@ fun EquipmentLoanScreen(
                 .padding(innerPadding)
                 .padding(horizontal = 16.dp)
         ) {
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            Text("Peminjaman Alat Laboratorium", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            Text("Pencatatan sirkulasi peminjaman alat, mutasi stok, dan serah terima kondisi fisik", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SimlabPageHeader(
+                title = "Peminjaman Alat",
+                leadingIcon = Icons.Default.Handyman
+            )
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                LoanStatMiniCard("Total Peminjaman", totalCount.toString(), Icons.Default.Handyman, TealLight, Color(0x2014B8A6))
-                LoanStatMiniCard("Sedang Dipinjam", borrowedCount.toString(), Icons.Default.HourglassTop, Color(0xFF0284C7), Color(0x200284C7))
-                LoanStatMiniCard("Terlambat Kembali", overdueCount.toString(), Icons.Default.Warning, Color(0xFFEF4444), Color(0x20EF4444))
-                LoanStatMiniCard("Sudah Dikembalikan", returnedCount.toString(), Icons.Default.CheckCircle, Color(0xFF10B981), Color(0x2010B981))
-            }
+            SimlabUniformStatGrid(stats = statItems)
 
             Spacer(modifier = Modifier.height(12.dp))
 
             SimlabSearchFilterBar(
                 query = searchQuery,
                 onQueryChanged = { searchQuery = it },
-                placeholder = "Cari nama peminjam, nama alat, kelas, atau ID..."
+                placeholder = "Cari peminjam atau alat..."
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -253,8 +262,8 @@ fun EquipmentLoanScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(modifier = Modifier.size(6.dp).background(TealDark, CircleShape))
-                    Text("Menampilkan ${filteredLoans.size} Transaksi", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Box(modifier = Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+                    Text("${filteredLoans.size} Transaksi", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
 
                 SimlabSortToggleChip(sortOrder = sortOrder, onToggle = { sortOrder = sortOrder.toggled() }, testTag = "btn_sort_loan")
@@ -269,11 +278,13 @@ fun EquipmentLoanScreen(
             ) {
                 Box(
                     modifier = Modifier
+                        .heightIn(min = 38.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(Color(0x1810B981))
                         .border(1.dp, Color(0xFF10B981).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
                         .clickable { showExportCategoryDialog = true }
-                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(Icons.Default.Share, contentDescription = "Ekspor Excel", tint = Color(0xFF10B981), modifier = Modifier.size(15.dp))
@@ -281,38 +292,55 @@ fun EquipmentLoanScreen(
                     }
                 }
 
-                LoanViewModeSwitcher(viewMode = viewMode, onModeChange = { viewMode = it })
+                SimlabViewModeToggle(
+                    isTableMode = viewMode == LoanViewMode.TABLE,
+                    onModeChange = { isTable -> viewMode = if (isTable) LoanViewMode.TABLE else LoanViewMode.CARD }
+                )
             }
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            if (filteredLoans.isEmpty()) {
-                Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.Handyman, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.size(48.dp))
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text("Tidak ada transaksi peminjaman alat yang sesuai filter.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+            val contentState = when {
+                filteredLoans.isEmpty() -> 0
+                viewMode == LoanViewMode.TABLE -> 1
+                else -> 2
+            }
+
+            AnimatedContent(
+                targetState = contentState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+                label = "loan_view_mode"
+            ) { state ->
+                when (state) {
+                    0 -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        SimlabEmptyState(
+                            icon = Icons.Default.Handyman,
+                            title = "Tidak Ada Transaksi",
+                            subtitle = "Ubah filter atau kata kunci pencarian."
+                        )
                     }
-                }
-            } else if (viewMode == LoanViewMode.TABLE) {
-                LoanDataTable(
-                    loans = filteredLoans,
-                    labs = labs,
-                    userProfile = userProfile,
-                    modifier = Modifier.weight(1f),
-                    onViewDetail = { loanToViewDetail = it },
-                    onEdit = { loanToEdit = it },
-                    onDelete = { loanToDelete = it },
-                    onReturn = { loanToReturn = it }
-                )
-            } else {
-                BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    val isCompact = maxWidth < 380.dp
-                    val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 3)
-                    val rows = remember(filteredLoans, columns) { filteredLoans.chunked(columns) }
-                    LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(rows, key = { row -> row.joinToString("|") { it.id } }) { rowLoans ->
-                            SimlabEqualHeightRow(rowItems = rowLoans, columns = columns, isCompact = isCompact) { loan, compact ->
+                    1 -> LoanDataTable(
+                        loans = filteredLoans,
+                        labs = labs,
+                        userProfile = userProfile,
+                        modifier = Modifier.fillMaxSize(),
+                        onViewDetail = { loanToViewDetail = it },
+                        onEdit = { loanToEdit = it },
+                        onDelete = { loanToDelete = it },
+                        onReturn = { loanToReturn = it }
+                    )
+                    else -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val isCompact = maxWidth < 380.dp
+                        val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 3)
+                        LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            simlabAdaptiveGridRows(
+                                items = filteredLoans,
+                                columns = columns,
+                                isCompact = isCompact,
+                                keyPrefix = "loan",
+                                keySelector = { it.id }
+                            ) { loan, compact ->
                                 LoanItemCard(
                                     loan = loan,
                                     labs = labs,
@@ -324,8 +352,8 @@ fun EquipmentLoanScreen(
                                     onReturn = { loanToReturn = loan }
                                 )
                             }
+                            item(key = "loan_bottom_spacer") { Spacer(modifier = Modifier.height(84.dp)) }
                         }
-                        item { Spacer(modifier = Modifier.height(84.dp)) }
                     }
                 }
             }
@@ -359,36 +387,4 @@ fun EquipmentLoanScreen(
         onDismissReturn = { loanToReturn = null },
         onDismissExport = { showExportCategoryDialog = false }
     )
-}
-
-@Composable
-private fun LoanViewModeSwitcher(viewMode: LoanViewMode, onModeChange: (LoanViewMode) -> Unit) {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-            .padding(2.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        listOf(
-            Triple(LoanViewMode.TABLE, Icons.AutoMirrored.Filled.ViewList, "Tabel"),
-            Triple(LoanViewMode.CARD, Icons.Default.ViewAgenda, "Kartu")
-        ).forEach { (mode, icon, label) ->
-            val selected = viewMode == mode
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (selected) TealDark else Color.Transparent)
-                    .clickable { onModeChange(mode) }
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(icon, contentDescription = "Mode $label", tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
-                    Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-    }
 }

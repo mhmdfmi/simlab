@@ -147,7 +147,7 @@ fun AssetItemCardWithActions(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Kategori: ${asset.categoryName.ifBlank { "Alat Praktikum" }}",
+                        text = asset.categoryName.ifBlank { "Alat" },
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 11.sp,
                         maxLines = 1,
@@ -156,7 +156,7 @@ fun AssetItemCardWithActions(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Stok: ${asset.availableStock}/${asset.totalStock}",
+                        text = "${asset.availableStock}/${asset.totalStock} unit",
                         color = if (asset.availableStock > 0) Color(0xFF10B981) else Color(0xFFEF4444),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,

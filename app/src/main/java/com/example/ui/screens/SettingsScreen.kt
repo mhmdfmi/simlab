@@ -2,9 +2,7 @@ package com.example.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.graphics.BitmapFactory
 import android.os.Build
-import android.util.Base64
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,8 +31,6 @@ import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AdminPanelSettings
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -51,7 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -74,9 +69,10 @@ import com.example.domain.ReminderSummary
 import com.example.ui.components.BadgeVariant
 import com.example.ui.components.LogoutConfirmDialog
 import com.example.ui.components.NotificationSettingsCard
+import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabStatusBadge
+import com.example.ui.components.rememberAsyncBase64ImageBitmap
 import com.example.ui.theme.TealDark
-import com.example.ui.theme.TealLight
 import com.example.worker.LabReminderNotificationDispatcher
 import kotlinx.coroutines.launch
 
@@ -132,14 +128,8 @@ fun SettingsScreen(
         }
     }
 
-    val avatarBitmap = remember(userProfile?.avatarBase64) {
-        if (!userProfile?.avatarBase64.isNullOrBlank()) {
-            runCatching {
-                val decoded = Base64.decode(userProfile!!.avatarBase64, Base64.DEFAULT)
-                BitmapFactory.decodeByteArray(decoded, 0, decoded.size)
-            }.getOrNull()
-        } else null
-    }
+    val avatarBitmap = rememberAsyncBase64ImageBitmap(userProfile?.avatarBase64.orEmpty())
+    val accentColor = MaterialTheme.colorScheme.primary
 
     Column(
         modifier = Modifier
@@ -149,31 +139,27 @@ fun SettingsScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Column {
-            Text("Pengaturan", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            Text("Kelola profil akun, suara notifikasi tim, pengingat lab, dan konfigurasi sistem", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        SimlabPageHeader(title = "Pengaturan")
 
         SettingsMenuCard(
-            title = userProfile?.name?.ifBlank { "Profil & Biodata Saya" } ?: "Profil & Biodata Saya",
-            subtitle = if (!userProfile?.email.isNullOrBlank()) {
-                "${userProfile!!.email} • Ketuk untuk lihat & edit profil"
-            } else {
-                "Lihat biodata, foto profil, & cakupan lab Anda"
-            },
+            title = userProfile?.name?.ifBlank { "Profil Saya" } ?: "Profil Saya",
+            subtitle = userProfile?.email?.ifBlank { "Biodata & akses lab" } ?: "Biodata & akses lab",
             badgeText = userProfile?.userRole?.shortName ?: "Akun",
             icon = Icons.Default.AccountCircle,
-            accentColor = TealDark,
+            accentColor = accentColor,
             leadingContent = {
                 Box(
-                    modifier = Modifier.size(48.dp).clip(CircleShape).background(TealDark.copy(alpha = 0.15f))
-                        .border(1.5.dp, TealLight, CircleShape),
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(TealDark.copy(alpha = 0.15f))
+                        .border(1.5.dp, accentColor, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     if (avatarBitmap != null) {
-                        Image(bitmap = avatarBitmap.asImageBitmap(), contentDescription = "Foto Profil", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        Image(bitmap = avatarBitmap, contentDescription = "Foto Profil", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     } else {
-                        Icon(Icons.Default.AccountCircle, contentDescription = "Profil", tint = TealDark, modifier = Modifier.size(32.dp))
+                        Icon(Icons.Default.AccountCircle, contentDescription = "Profil", tint = accentColor, modifier = Modifier.size(32.dp))
                     }
                 }
             },
@@ -236,10 +222,10 @@ fun SettingsScreen(
 
         if (userProfile?.canManageSystemSettings == true) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("ADMINISTRASI SISTEM (CREATOR WEB)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 4.dp))
+                Text("Sistem", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = accentColor, modifier = Modifier.padding(horizontal = 4.dp))
                 SettingsMenuCard(
                     title = "Pengaturan Sistem",
-                    subtitle = "Logo sekolah, manajemen ruangan lab, jurusan, kategori aset, & dokumen",
+                    subtitle = "Logo, ruang lab, kategori, akademik & dokumen",
                     badgeText = "Creator Web",
                     icon = Icons.Default.AdminPanelSettings,
                     accentColor = Color(0xFF7C3AED),
@@ -249,39 +235,27 @@ fun SettingsScreen(
             }
         }
 
-        Box(
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface)
-                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp)).padding(16.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Security, contentDescription = null, tint = Color(0xFF10B981), modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Keamanan & Informasi Aplikasi", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                }
-                Text("• Otentikasi: Google Sign-In (Credential Manager SSO)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("• Enkripsi & Isolasi Multi-Jurusan: Firebase Firestore Rules", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("• Notifikasi Real-Time: Firebase Cloud Messaging (Scoped per Lab)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Versi Aplikasi v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(4.dp))
         Button(
             onClick = { showLogoutConfirm = true },
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
             shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("btn_settings_sign_out")
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .testTag("btn_settings_sign_out")
         ) {
             Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
             Text("Keluar dari Akun", fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }
-        Spacer(modifier = Modifier.height(24.dp))
+        Text(
+            text = "SIMLAB v${BuildConfig.VERSION_NAME}",
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.align(Alignment.CenterHorizontally)
+        )
+        Spacer(modifier = Modifier.height(16.dp))
     }
 
     if (showLogoutConfirm) {
@@ -313,9 +287,15 @@ internal fun SettingsMenuCard(
     onClick: () -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp)).clickable(onClick = onClick)
-            .padding(14.dp).testTag(testTag),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(14.dp)
+            .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -323,7 +303,10 @@ internal fun SettingsMenuCard(
             leadingContent()
         } else {
             Box(
-                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(accentColor.copy(alpha = 0.14f)),
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(accentColor.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(imageVector = icon, contentDescription = title, tint = accentColor, modifier = Modifier.size(22.dp))

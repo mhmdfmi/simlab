@@ -6,11 +6,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -66,11 +68,13 @@ import com.example.ui.components.BadgeVariant
 import com.example.ui.components.ConditionFilterChip
 import com.example.ui.components.EditLabDialog
 import com.example.ui.components.JurusanBadge
-import com.example.ui.components.SimlabAdaptiveCardGrid
-import com.example.ui.components.SimlabStatMiniCard
+import com.example.ui.components.SimlabEmptyState
+import com.example.ui.components.SimlabMiniStatItem
+import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabStatusBadge
-import com.example.ui.theme.TealDark
-import com.example.ui.theme.TealLight
+import com.example.ui.components.SimlabUniformStatGrid
+import com.example.ui.components.computeAdaptiveColumns
+import com.example.ui.components.simlabAdaptiveGridRows
 import kotlinx.coroutines.launch
 
 @Composable
@@ -88,6 +92,9 @@ fun RoomsManagementScreen(
     var labToDelete by remember { mutableStateOf<Lab?>(null) }
     var selectedMajorFilter by remember { mutableStateOf("ALL") }
 
+    val primary = MaterialTheme.colorScheme.primary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
+
     val allLabs by labRepository.observeAllLabs().collectAsState(initial = labs)
     val isCreator = currentUserProfile?.canManageRooms == true
 
@@ -99,16 +106,23 @@ fun RoomsManagementScreen(
         }
     }
 
-    val totalCapacity = filteredLabs.sumOf { it.capacity }
-    val activeCount = filteredLabs.count { it.isActive }
+    val totalCapacity = remember(filteredLabs) { filteredLabs.sumOf { it.capacity } }
+    val activeCount = remember(filteredLabs) { filteredLabs.count { it.isActive } }
+    val sharedLabCount = remember(allLabs) {
+        allLabs.count { it.isSharedRoom || it.majorId == Lab.SHARED_MAJOR_ID }
+    }
+    val majorLabCounts = remember(allLabs) {
+        allLabs.filter { !it.isSharedRoom }.groupingBy { it.majorId }.eachCount()
+    }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
         floatingActionButton = {
             if (isCreator) {
                 FloatingActionButton(
                     onClick = { showAddDialog = true },
-                    containerColor = TealDark,
-                    contentColor = Color.White,
+                    containerColor = primary,
+                    contentColor = onPrimary,
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.testTag("fab_add_room")
                 ) {
@@ -126,23 +140,10 @@ fun RoomsManagementScreen(
         ) {
             Spacer(modifier = Modifier.height(14.dp))
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.MeetingRoom, contentDescription = null, tint = TealDark, modifier = Modifier.size(24.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Column {
-                    Text(
-                        text = "Kelola Ruangan Laboratorium",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Pengelompokan lab per jurusan & ruang bersama sekolah",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
+            SimlabPageHeader(
+                title = "Kelola Ruangan Laboratorium",
+                leadingIcon = Icons.Default.MeetingRoom
+            )
 
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -157,80 +158,104 @@ fun RoomsManagementScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Akses Terbatas: Menu Kelola Ruangan hanya dapat dimodifikasi oleh Creator Web Permanen.",
+                        text = "Menu ini khusus Creator Web Permanen.",
                         color = Color(0xFFEF4444),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    item {
-                        val stats = listOf(
-                            Triple("TOTAL RUANG LAB", "${filteredLabs.size} Ruang", "$activeCount Aktif"),
-                            Triple("TOTAL KAPASITAS", "$totalCapacity Kursi", "Praktikum Siswa")
-                        )
-                        SimlabAdaptiveCardGrid(items = stats, minCardWidth = 150.dp, maxColumns = 2) { (title, value, sub), isCompact ->
-                            SimlabStatMiniCard(
-                                title = title,
-                                value = value,
-                                subtitle = sub,
-                                icon = if (title.contains("RUANG")) Icons.Default.MeetingRoom else Icons.Default.People,
-                                accentColor = if (title.contains("RUANG")) TealDark else Color(0xFF0284C7),
-                                isCompact = isCompact
-                            )
-                        }
-                    }
+                BoxWithConstraints(modifier = Modifier.weight(1f)) {
+                    val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 280.dp, maxColumns = 2)
+                    val isCompact = (if (columns > 1) (maxWidth - 10.dp) / columns else maxWidth) < 340.dp
 
-                    item {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            ConditionFilterChip(
-                                label = "Semua (${allLabs.size})",
-                                isSelected = selectedMajorFilter == "ALL",
-                                onClick = { selectedMajorFilter = "ALL" }
-                            )
-                            ConditionFilterChip(
-                                label = "Ruang Bersama (${allLabs.count { it.isSharedRoom || it.majorId == Lab.SHARED_MAJOR_ID }})",
-                                isSelected = selectedMajorFilter == Lab.SHARED_MAJOR_ID,
-                                onClick = { selectedMajorFilter = Lab.SHARED_MAJOR_ID }
-                            )
-                            majors.forEach { major ->
-                                val count = allLabs.count { it.majorId == major.id && !it.isSharedRoom }
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        item(key = "rooms_stats") {
+                            val stats = remember(filteredLabs.size, activeCount, totalCapacity, primary) {
+                                listOf(
+                                    SimlabMiniStatItem(
+                                        title = "RUANG LAB",
+                                        value = "${filteredLabs.size}",
+                                        subtitle = "$activeCount Aktif",
+                                        icon = Icons.Default.MeetingRoom,
+                                        accentColor = primary
+                                    ),
+                                    SimlabMiniStatItem(
+                                        title = "KAPASITAS",
+                                        value = "$totalCapacity",
+                                        subtitle = "Kursi",
+                                        icon = Icons.Default.People,
+                                        accentColor = Color(0xFF0284C7)
+                                    )
+                                )
+                            }
+                            SimlabUniformStatGrid(stats = stats)
+                        }
+
+                        item(key = "rooms_filters") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
                                 ConditionFilterChip(
-                                    label = "${major.code} ($count)",
-                                    isSelected = selectedMajorFilter == major.id,
-                                    onClick = { selectedMajorFilter = major.id }
+                                    label = "Semua",
+                                    count = allLabs.size,
+                                    isSelected = selectedMajorFilter == "ALL",
+                                    onClick = { selectedMajorFilter = "ALL" }
+                                )
+                                ConditionFilterChip(
+                                    label = "Ruang Bersama",
+                                    count = sharedLabCount,
+                                    isSelected = selectedMajorFilter == Lab.SHARED_MAJOR_ID,
+                                    onClick = { selectedMajorFilter = Lab.SHARED_MAJOR_ID }
+                                )
+                                majors.forEach { major ->
+                                    ConditionFilterChip(
+                                        label = major.code,
+                                        count = majorLabCounts[major.id] ?: 0,
+                                        isSelected = selectedMajorFilter == major.id,
+                                        onClick = { selectedMajorFilter = major.id }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (filteredLabs.isEmpty()) {
+                            item(key = "rooms_empty") {
+                                SimlabEmptyState(
+                                    icon = Icons.Default.MeetingRoom,
+                                    title = "Belum Ada Ruangan",
+                                    subtitle = "Tidak ada ruang lab pada filter ini.",
+                                    actionLabel = if (selectedMajorFilter != "ALL") "Tampilkan Semua" else null,
+                                    onActionClick = { selectedMajorFilter = "ALL" }
+                                )
+                            }
+                        } else {
+                            simlabAdaptiveGridRows(
+                                items = filteredLabs,
+                                columns = columns,
+                                isCompact = isCompact,
+                                keyPrefix = "rooms",
+                                keySelector = { it.code },
+                                contentType = "lab_room_card"
+                            ) { lab, cardCompact ->
+                                LabRoomCard(
+                                    lab = lab,
+                                    canEdit = isCreator,
+                                    isCompact = cardCompact,
+                                    onEdit = { labToEdit = lab },
+                                    onDelete = { labToDelete = lab }
                                 )
                             }
                         }
-                    }
 
-                    item {
-                        SimlabAdaptiveCardGrid(
-                            items = filteredLabs,
-                            minCardWidth = 280.dp,
-                            maxColumns = 2,
-                            keySelector = { it.code }
-                        ) { lab, isCompact ->
-                            LabRoomCard(
-                                lab = lab,
-                                canEdit = isCreator,
-                                isCompact = isCompact,
-                                onEdit = { labToEdit = lab },
-                                onDelete = { labToDelete = lab }
-                            )
-                        }
+                        item(key = "rooms_bottom_spacer") { Spacer(modifier = Modifier.height(84.dp)) }
                     }
-
-                    item { Spacer(modifier = Modifier.height(84.dp)) }
                 }
             }
         }
@@ -361,6 +386,7 @@ fun LabRoomCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val primary = MaterialTheme.colorScheme.primary
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -379,12 +405,12 @@ fun LabRoomCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .background(Color(0x200F766E), RoundedCornerShape(6.dp))
+                        .background(primary.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
                         text = lab.code,
-                        color = TealLight,
+                        color = primary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -393,7 +419,7 @@ fun LabRoomCard(
                 if (canEdit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Default.Edit, contentDescription = "Edit Lab", tint = TealLight, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.Edit, contentDescription = "Edit Lab", tint = primary, modifier = Modifier.size(18.dp))
                         }
                         IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Default.Delete, contentDescription = "Hapus Lab", tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
@@ -437,11 +463,11 @@ fun LabRoomCard(
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Person, contentDescription = null, tint = TealDark, modifier = Modifier.size(14.dp))
+                Icon(Icons.Default.Person, contentDescription = null, tint = primary, modifier = Modifier.size(14.dp))
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     text = "PIC: ${lab.picName.ifBlank { "-" }}",
-                    color = MaterialTheme.colorScheme.primary,
+                    color = primary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,

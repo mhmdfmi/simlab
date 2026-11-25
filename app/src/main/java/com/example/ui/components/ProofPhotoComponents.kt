@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -41,12 +43,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -57,6 +59,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import com.example.ui.theme.TealDark
 import com.example.util.ProofPhotoUtils
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ProofPhotoPickerCard(
@@ -67,22 +72,28 @@ fun ProofPhotoPickerCard(
     onPhotoSelected: (base64: String, capturedAt: String) -> Unit
 ) {
     val context = LocalContext.current
-    val bitmap = remember(proofPhotoBase64) {
-        ProofPhotoUtils.decodeBase64ToBitmap(proofPhotoBase64)
-    }
+    val coroutineScope = rememberCoroutineScope()
+    val bitmap = rememberAsyncBase64ImageBitmap(proofPhotoBase64)
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
     var showZoomPreview by remember { mutableStateOf(false) }
+    var isCompressing by remember { mutableStateOf(false) }
 
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         if (uri != null) {
-            val res = ProofPhotoUtils.compressUriToBase64(context, uri)
-            res.onSuccess { (b64, ts) ->
-                onPhotoSelected(b64, ts)
-                Toast.makeText(context, "Foto bukti peminjam berhasil dilampirkan.", Toast.LENGTH_SHORT).show()
-            }.onFailure { err ->
-                Toast.makeText(context, "Gagal memproses foto: ${err.message}", Toast.LENGTH_LONG).show()
+            isCompressing = true
+            coroutineScope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    ProofPhotoUtils.compressUriToBase64(context, uri)
+                }
+                isCompressing = false
+                res.onSuccess { (b64, ts) ->
+                    onPhotoSelected(b64, ts)
+                    Toast.makeText(context, "Foto bukti peminjam berhasil dilampirkan.", Toast.LENGTH_SHORT).show()
+                }.onFailure { err ->
+                    Toast.makeText(context, "Gagal memproses foto: ${err.message}", Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
@@ -92,12 +103,18 @@ fun ProofPhotoPickerCard(
     ) { success: Boolean ->
         val uri = pendingCameraUri
         if (success && uri != null) {
-            val res = ProofPhotoUtils.compressUriToBase64(context, uri)
-            res.onSuccess { (b64, ts) ->
-                onPhotoSelected(b64, ts)
-                Toast.makeText(context, "Foto bukti kamera berhasil disimpan.", Toast.LENGTH_SHORT).show()
-            }.onFailure { err ->
-                Toast.makeText(context, "Gagal memproses foto kamera: ${err.message}", Toast.LENGTH_LONG).show()
+            isCompressing = true
+            coroutineScope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    ProofPhotoUtils.compressUriToBase64(context, uri)
+                }
+                isCompressing = false
+                res.onSuccess { (b64, ts) ->
+                    onPhotoSelected(b64, ts)
+                    Toast.makeText(context, "Foto bukti kamera berhasil disimpan.", Toast.LENGTH_SHORT).show()
+                }.onFailure { err ->
+                    Toast.makeText(context, "Gagal memproses foto kamera: ${err.message}", Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
@@ -159,6 +176,16 @@ fun ProofPhotoPickerCard(
             )
         }
 
+        AnimatedVisibility(visible = isCompressing) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
+                Text("Mengoptimalkan foto bukti...", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+
         if (bitmap != null) {
             Box(
                 modifier = Modifier
@@ -168,7 +195,7 @@ fun ProofPhotoPickerCard(
                     .clickable { showZoomPreview = true }
             ) {
                 Image(
-                    bitmap = bitmap.asImageBitmap(),
+                    bitmap = bitmap,
                     contentDescription = "Pratinjau foto bukti peminjam",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxWidth().height(140.dp)
@@ -188,7 +215,7 @@ fun ProofPhotoPickerCard(
             }
             Text(
                 text = if (proofPhotoCapturedAt.isNotBlank()) {
-                    "Tersimpan permanen (${proofPhotoCapturedAt}) • Tidak terhapus kecuali data dihapus"
+                    "Tersimpan permanen ($proofPhotoCapturedAt) • Tidak terhapus kecuali data dihapus"
                 } else {
                     "Foto bukti tersimpan permanen di Firestore & ikut terekspor ke Excel"
                 },
@@ -225,6 +252,7 @@ fun ProofPhotoPickerCard(
                         cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                     }
                 },
+                enabled = !isCompressing,
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 48.dp)
@@ -242,6 +270,7 @@ fun ProofPhotoPickerCard(
                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                     )
                 },
+                enabled = !isCompressing,
                 colors = ButtonDefaults.buttonColors(containerColor = TealDark),
                 modifier = Modifier
                     .weight(1f)
@@ -269,7 +298,7 @@ fun ProofPhotoPickerCard(
                 Text("Bukti Foto Peminjam", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 Spacer(modifier = Modifier.height(8.dp))
                 Image(
-                    bitmap = bitmap.asImageBitmap(),
+                    bitmap = bitmap,
                     contentDescription = "Foto bukti peminjam ukuran penuh",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
@@ -294,9 +323,7 @@ fun ProofPhotoViewerCard(
     proofPhotoBase64: String,
     proofPhotoCapturedAt: String
 ) {
-    val bitmap = remember(proofPhotoBase64) {
-        ProofPhotoUtils.decodeBase64ToBitmap(proofPhotoBase64)
-    }
+    val bitmap = rememberAsyncBase64ImageBitmap(proofPhotoBase64)
     var showZoom by remember { mutableStateOf(false) }
 
     Column(
@@ -334,7 +361,7 @@ fun ProofPhotoViewerCard(
                     .clickable { showZoom = true }
             ) {
                 Image(
-                    bitmap = bitmap.asImageBitmap(),
+                    bitmap = bitmap,
                     contentDescription = "Foto bukti peminjam",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxWidth().height(150.dp)
@@ -381,7 +408,7 @@ fun ProofPhotoViewerCard(
                 Text("Bukti Foto Peminjam", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 Spacer(modifier = Modifier.height(8.dp))
                 Image(
-                    bitmap = bitmap.asImageBitmap(),
+                    bitmap = bitmap,
                     contentDescription = "Foto bukti peminjam ukuran penuh",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier

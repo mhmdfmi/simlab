@@ -1,30 +1,39 @@
 package com.example.ui.screens
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Label
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,6 +53,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.SchoolPersonnel
 import com.example.data.model.SchoolSubject
 import com.example.data.model.SchoolSubjectCode
 import com.example.data.model.UserProfile
@@ -53,13 +63,16 @@ import com.example.data.repository.SchoolPersonnelRepository
 import com.example.ui.components.AccessRestrictedCreatorBox
 import com.example.ui.components.AddEditSubjectCodeDialog
 import com.example.ui.components.AddEditSubjectDialog
-import com.example.ui.components.SimlabAdaptiveCardGrid
 import com.example.ui.components.SimlabConfirmDialog
+import com.example.ui.components.SimlabEmptyState
+import com.example.ui.components.SimlabEqualHeightRow
+import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabSearchFilterBar
-import com.example.ui.components.SimlabStatChip
+import com.example.ui.components.SimlabStatMiniCard
 import com.example.ui.components.SubjectCodeItemCard
 import com.example.ui.components.SubjectItemCard
-import com.example.ui.theme.TealDark
+import com.example.ui.components.computeAdaptiveColumns
+import com.example.ui.components.simlabAdaptiveGridRows
 import kotlinx.coroutines.launch
 
 @Composable
@@ -111,17 +124,41 @@ fun SchoolSubjectsManagementScreen(
         }
     }
 
-    val usedSubjectCount = remember(subjects, personnelList) {
-        val usedIds = personnelList.flatMap { it.subjectIds }.toSet()
-        subjects.count { it.id in usedIds }
+    val teachersBySubjectId = remember(personnelList) {
+        buildMap<String, MutableList<SchoolPersonnel>> {
+            personnelList.forEach { person ->
+                if (person.isTeacher) {
+                    person.subjectIds.forEach { sid ->
+                        getOrPut(sid) { mutableListOf() }.add(person)
+                    }
+                }
+            }
+        }
     }
 
+    val linkedCountByCodeId = remember(subjects) {
+        subjects.filter { it.subjectCodeId.isNotBlank() }.groupingBy { it.subjectCodeId }.eachCount()
+    }
+    val linkedCountByRawCode = remember(subjects) {
+        subjects.filter { it.subjectCodeId.isBlank() && it.code.isNotBlank() }
+            .groupingBy { it.code.uppercase() }
+            .eachCount()
+    }
+
+    val usedSubjectCount = remember(subjects, teachersBySubjectId) {
+        subjects.count { it.id in teachersBySubjectId }
+    }
+
+    val primary = MaterialTheme.colorScheme.primary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
+
     Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { if (activeTab == 0) showAddSubjectDialog = true else showAddCodeDialog = true },
-                containerColor = TealDark,
-                contentColor = Color.White,
+                containerColor = primary,
+                contentColor = onPrimary,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.testTag(if (activeTab == 0) "fab_add_subject" else "fab_add_subject_code")
             ) {
@@ -137,40 +174,80 @@ fun SchoolSubjectsManagementScreen(
                 .padding(horizontal = 16.dp)
         ) {
             Spacer(modifier = Modifier.height(14.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, tint = TealDark, modifier = Modifier.size(24.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Column {
-                    Text("Management Mata Pelajaran", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                    Text("Kode mapel sebagai pengelompokan jamak, nama mapel unik, & relasi kelas", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SimlabPageHeader(
+                title = "Management Mata Pelajaran",
+                leadingIcon = Icons.AutoMirrored.Filled.MenuBook
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val isCompactStats = maxWidth < 400.dp
+                val spacing = if (isCompactStats) 6.dp else 10.dp
+                SimlabEqualHeightRow(horizontalSpacing = spacing) {
+                    SimlabStatMiniCard(
+                        title = "MAPEL",
+                        value = "${subjects.size}",
+                        subtitle = "Aktif",
+                        icon = Icons.AutoMirrored.Filled.MenuBook,
+                        accentColor = primary,
+                        isCompact = isCompactStats,
+                        modifier = Modifier.weight(1f)
+                    )
+                    SimlabStatMiniCard(
+                        title = "KODE",
+                        value = "${subjectCodes.size}",
+                        subtitle = "Master",
+                        icon = Icons.AutoMirrored.Filled.Label,
+                        accentColor = Color(0xFF7C3AED),
+                        isCompact = isCompactStats,
+                        modifier = Modifier.weight(1f)
+                    )
+                    SimlabStatMiniCard(
+                        title = "DIAMPU",
+                        value = "$usedSubjectCount",
+                        subtitle = "Guru",
+                        icon = Icons.Default.Lock,
+                        accentColor = Color(0xFF0284C7),
+                        isCompact = isCompactStats,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SimlabStatChip(title = "MAPEL", value = "${subjects.size}", subtitle = "Aktif", icon = Icons.AutoMirrored.Filled.MenuBook, iconTint = TealDark, iconBgColor = Color(0x200F766E), modifier = Modifier.weight(1f))
-                SimlabStatChip(title = "KODE", value = "${subjectCodes.size}", subtitle = "Master", icon = Icons.AutoMirrored.Filled.Label, iconTint = Color(0xFF7C3AED), iconBgColor = Color(0x207C3AED), modifier = Modifier.weight(1f))
-                SimlabStatChip(title = "DIAMPU", value = "$usedSubjectCount", subtitle = "Guru", icon = Icons.Default.Lock, iconTint = Color(0xFF0284C7), iconBgColor = Color(0x200284C7), modifier = Modifier.weight(1f))
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
             Row(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)).padding(4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                    .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 listOf("Daftar Mapel (${subjects.size})" to "tab_subjects", "Kode Mapel (${subjectCodes.size})" to "tab_subject_codes")
                     .forEachIndexed { idx, (label, tag) ->
                         val selected = activeTab == idx
+                        val tabBg by animateColorAsState(
+                            targetValue = if (selected) primary else Color.Transparent,
+                            animationSpec = tween(durationMillis = 180),
+                            label = "subject_tab_bg"
+                        )
+                        val tabFg by animateColorAsState(
+                            targetValue = if (selected) onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            animationSpec = tween(durationMillis = 180),
+                            label = "subject_tab_fg"
+                        )
                         Box(
-                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
-                                .background(if (selected) TealDark else Color.Transparent)
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(tabBg)
                                 .clickable { activeTab = idx }
-                                .padding(vertical = 10.dp)
+                                .padding(vertical = 9.dp)
                                 .testTag(tag),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = tabFg)
                         }
                     }
             }
@@ -179,78 +256,126 @@ fun SchoolSubjectsManagementScreen(
             SimlabSearchFilterBar(
                 query = searchQuery,
                 onQueryChanged = { searchQuery = it },
-                placeholder = if (activeTab == 0) "Cari kode, nama mapel, atau kelas target..." else "Cari kode atau deskripsi kode mapel..."
+                placeholder = if (activeTab == 0) "Cari kode atau nama mapel..." else "Cari kode mapel..."
             )
             Spacer(modifier = Modifier.height(12.dp))
 
-            if (activeTab == 0) {
-                if (filteredSubjects.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.size(48.dp))
-                            Text(
-                                text = if (subjects.isEmpty()) "Belum ada mata pelajaran. Buat Kode Mapel dulu lalu tekan +." else "Tidak ada mata pelajaran yang cocok.",
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (subjectCodes.isEmpty()) {
-                                OutlinedButton(onClick = { activeTab = 1; showAddCodeDialog = true }, shape = RoundedCornerShape(10.dp)) {
-                                    Text("Tambah Kode Mapel Dulu", color = TealDark, fontWeight = FontWeight.Bold)
+            AnimatedContent(
+                targetState = activeTab,
+                modifier = Modifier.weight(1f),
+                transitionSpec = {
+                    val forward = targetState >= initialState
+                    (slideInHorizontally(tween(220)) { width -> if (forward) width / 8 else -width / 8 } + fadeIn(tween(200)))
+                        .togetherWith(
+                            slideOutHorizontally(tween(180)) { width -> if (forward) -width / 10 else width / 10 } + fadeOut(tween(150))
+                        )
+                },
+                label = "subjects_tab_content"
+            ) { tabIndex ->
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val minW = if (tabIndex == 0) 300.dp else 280.dp
+                    val columns = computeAdaptiveColumns(maxWidth, minCardWidth = minW, maxColumns = 2)
+                    val isCompactCard = (if (columns > 1) (maxWidth - 10.dp) / columns else maxWidth) < 340.dp
+
+                    if (tabIndex == 0) {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (filteredSubjects.isEmpty()) {
+                                item(key = "subjects_empty") {
+                                    SimlabEmptyState(
+                                        icon = Icons.AutoMirrored.Filled.MenuBook,
+                                        title = if (subjects.isEmpty()) "Belum Ada Mata Pelajaran" else "Mapel Tidak Ditemukan",
+                                        subtitle = if (subjects.isEmpty()) {
+                                            "Ketuk + untuk menambah mata pelajaran."
+                                        } else {
+                                            "Tidak ada mata pelajaran yang cocok."
+                                        },
+                                        actionLabel = if (subjectCodes.isEmpty()) {
+                                            "Tambah Kode Mapel Dulu"
+                                        } else if (searchQuery.isNotBlank()) {
+                                            "Reset Pencarian"
+                                        } else {
+                                            null
+                                        },
+                                        onActionClick = {
+                                            if (subjectCodes.isEmpty()) {
+                                                activeTab = 1
+                                                showAddCodeDialog = true
+                                            } else {
+                                                searchQuery = ""
+                                            }
+                                        }
+                                    )
+                                }
+                            } else {
+                                simlabAdaptiveGridRows(
+                                    items = filteredSubjects,
+                                    columns = columns,
+                                    isCompact = isCompactCard,
+                                    keyPrefix = "subj",
+                                    keySelector = { it.id.ifBlank { "${it.code}_${it.normalizedScopeKey()}" } },
+                                    contentType = "subject_card"
+                                ) { subject, compact ->
+                                    val teachersForSubject = teachersBySubjectId[subject.id].orEmpty()
+                                    SubjectItemCard(
+                                        subject = subject,
+                                        teachers = teachersForSubject,
+                                        onEdit = { subjectToEdit = subject },
+                                        onDelete = { subjectToDelete = subject },
+                                        isCompact = compact,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
                                 }
                             }
+                            item(key = "subjects_bottom_spacer") { Spacer(modifier = Modifier.height(84.dp)) }
                         }
-                    }
-                } else {
-                    SimlabAdaptiveCardGrid(
-                        items = filteredSubjects,
-                        key = { it.id.ifBlank { "${it.code}_${it.normalizedScopeKey()}" } },
-                        modifier = Modifier.weight(1f),
-                        minCardWidth = 300.dp,
-                        bottomPadding = 84.dp
-                    ) { subject, isCompact ->
-                        val teachersForSubject = remember(personnelList, subject.id) {
-                            personnelList.filter { it.isTeacher && subject.id in it.subjectIds }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (filteredCodes.isEmpty()) {
+                                item(key = "subject_codes_empty") {
+                                    SimlabEmptyState(
+                                        icon = Icons.AutoMirrored.Filled.Label,
+                                        title = if (subjectCodes.isEmpty()) "Belum Ada Kode Mapel" else "Kode Mapel Tidak Ditemukan",
+                                        subtitle = if (subjectCodes.isEmpty()) {
+                                            "Ketuk + untuk menambah kode mapel."
+                                        } else {
+                                            "Tidak ada kode mapel yang cocok."
+                                        },
+                                        actionLabel = if (subjectCodes.isEmpty()) "Tambah Kode Mapel" else if (searchQuery.isNotBlank()) "Reset Pencarian" else null,
+                                        onActionClick = {
+                                            if (subjectCodes.isEmpty()) showAddCodeDialog = true
+                                            else searchQuery = ""
+                                        }
+                                    )
+                                }
+                            } else {
+                                simlabAdaptiveGridRows(
+                                    items = filteredCodes,
+                                    columns = columns,
+                                    isCompact = isCompactCard,
+                                    keyPrefix = "subj_code",
+                                    keySelector = { it.id.ifBlank { it.code } },
+                                    contentType = "subject_code_card"
+                                ) { codeItem, compact ->
+                                    val linkedCount = (linkedCountByCodeId[codeItem.id] ?: 0) +
+                                        (linkedCountByRawCode[codeItem.code.uppercase()] ?: 0)
+                                    SubjectCodeItemCard(
+                                        subjectCode = codeItem,
+                                        linkedSubjectCount = linkedCount,
+                                        onEdit = { codeToEdit = codeItem },
+                                        onDelete = { codeToDelete = codeItem },
+                                        isCompact = compact,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            }
+                            item(key = "subject_codes_bottom_spacer") { Spacer(modifier = Modifier.height(84.dp)) }
                         }
-                        SubjectItemCard(
-                            subject = subject,
-                            teachers = teachersForSubject,
-                            onEdit = { subjectToEdit = subject },
-                            onDelete = { subjectToDelete = subject },
-                            isCompact = isCompact,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                }
-            } else {
-                if (filteredCodes.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.AutoMirrored.Filled.Label, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.size(48.dp))
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = if (subjectCodes.isEmpty()) "Belum ada Kode Mapel. Tekan + untuk menambah." else "Tidak ada kode mata pelajaran yang cocok.",
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                } else {
-                    SimlabAdaptiveCardGrid(
-                        items = filteredCodes,
-                        key = { it.id.ifBlank { it.code } },
-                        modifier = Modifier.weight(1f),
-                        minCardWidth = 280.dp,
-                        bottomPadding = 84.dp
-                    ) { codeItem, isCompact ->
-                        val linkedCount = subjects.count { it.subjectCodeId == codeItem.id || (it.subjectCodeId.isBlank() && it.code.equals(codeItem.code, ignoreCase = true)) }
-                        SubjectCodeItemCard(
-                            subjectCode = codeItem,
-                            linkedSubjectCount = linkedCount,
-                            onEdit = { codeToEdit = codeItem },
-                            onDelete = { codeToDelete = codeItem },
-                            isCompact = isCompact,
-                            modifier = Modifier.fillMaxSize()
-                        )
                     }
                 }
             }

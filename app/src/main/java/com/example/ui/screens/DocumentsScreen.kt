@@ -4,16 +4,14 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,9 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -60,11 +56,11 @@ import com.example.ui.components.DocumentItemCard
 import com.example.ui.components.DocumentsDialogHost
 import com.example.ui.components.DocumentsErrorBanner
 import com.example.ui.components.DocumentsHeaderSection
+import com.example.ui.components.SimlabEmptyState
 import com.example.ui.components.SimlabEqualHeightRow
 import com.example.ui.components.buildFolderPathLabel
 import com.example.ui.components.computeAdaptiveColumns
 import com.example.ui.components.getFolderBreadcrumbs
-import com.example.ui.theme.TealDark
 import com.example.util.DocumentUriTransferHelper
 import kotlinx.coroutines.launch
 
@@ -211,6 +207,12 @@ fun DocumentsScreen(
         majors.firstOrNull { it.id == userProfile?.assignedMajorId }?.name
             ?: userProfile?.assignedMajorCode?.takeIf { it.isNotBlank() }
     }
+    val childFolderCounts = remember(visibleFolders) {
+        visibleFolders.groupingBy { it.parentFolderId }.eachCount()
+    }
+    val folderDocCounts = remember(docs) {
+        docs.groupingBy { it.folderId }.eachCount()
+    }
     val combinedError = folderState.errorMessage ?: docState.errorMessage
 
     Scaffold(
@@ -219,8 +221,8 @@ fun DocumentsScreen(
             if (canCreateContent) {
                 FloatingActionButton(
                     onClick = { showAddDialog = true },
-                    containerColor = TealDark,
-                    contentColor = Color.White,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.testTag("fab_add_doc")
                 ) {
@@ -254,7 +256,6 @@ fun DocumentsScreen(
                         canCreateContent = canCreateContent,
                         isCreatorWeb = isCreatorWeb,
                         currentOpenFolder = currentOpenFolder,
-                        uploadPolicy = uploadPolicy,
                         searchQuery = searchQuery,
                         onSearchQueryChange = { searchQuery = it },
                         scopedLabs = scopedLabs,
@@ -295,29 +296,12 @@ fun DocumentsScreen(
 
                 if (displayedFolders.isEmpty() && filteredDocs.isEmpty()) {
                     item(key = "docs_empty_state") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 36.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Folder,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                modifier = Modifier.size(48.dp)
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = if (currentOpenFolder != null) {
-                                    "Folder '${currentOpenFolder.name}' belum memiliki subfolder atau dokumen."
-                                } else {
-                                    "Tidak ada folder atau dokumen yang sesuai kriteria pencarian."
-                                },
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 13.sp
-                            )
-                        }
+                        SimlabEmptyState(
+                            icon = Icons.Default.Folder,
+                            title = if (currentOpenFolder != null) "Folder Kosong" else "Belum Ada Dokumen",
+                            subtitle = if (currentOpenFolder != null) "Belum ada isi." else "Tidak ada dokumen yang cocok.",
+                            modifier = Modifier.padding(vertical = 20.dp)
+                        )
                     }
                 } else {
                     if (displayedFolders.isNotEmpty()) {
@@ -337,19 +321,21 @@ fun DocumentsScreen(
                             items = folderRows,
                             key = { rowIdx, row -> "fld_row_${rowIdx}_" + row.joinToString("_") { it.id.ifBlank { it.name } } }
                         ) { _, rowFolders ->
-                            SimlabEqualHeightRow(rowItems = rowFolders, columns = columns, isCompact = isCompactCard) { folder, compact ->
-                                AccessibleFolderCard(
-                                    folder = folder,
-                                    childFolderCount = visibleFolders.count { it.parentFolderId == folder.id },
-                                    docCount = docs.count { it.folderId == folder.id },
-                                    canModify = folder.canUserModify(userProfile, labs),
-                                    isCreatorWeb = isPermanentCreator,
-                                    onOpen = { selectedFolderFilter = folder.id },
-                                    onEdit = { folderToEdit = folder },
-                                    onDelete = { folderToDelete = folder },
-                                    isCompact = compact,
-                                    modifier = Modifier.fillMaxHeight()
-                                )
+                            Box(modifier = Modifier.animateItem()) {
+                                SimlabEqualHeightRow(rowItems = rowFolders, columns = columns, isCompact = isCompactCard) { folder, compact ->
+                                    AccessibleFolderCard(
+                                        folder = folder,
+                                        childFolderCount = childFolderCounts[folder.id] ?: 0,
+                                        docCount = folderDocCounts[folder.id] ?: 0,
+                                        canModify = folder.canUserModify(userProfile, labs),
+                                        isCreatorWeb = isPermanentCreator,
+                                        onOpen = { selectedFolderFilter = folder.id },
+                                        onEdit = { folderToEdit = folder },
+                                        onDelete = { folderToDelete = folder },
+                                        isCompact = compact,
+                                        modifier = Modifier.fillMaxHeight()
+                                    )
+                                }
                             }
                         }
                     }
@@ -359,7 +345,7 @@ fun DocumentsScreen(
                             text = if (currentOpenFolder != null) {
                                 "Dokumen di '${currentOpenFolder.name}' (${filteredDocs.size})"
                             } else {
-                                "Menampilkan ${filteredDocs.size} Dokumen"
+                                "${filteredDocs.size} Dokumen"
                             },
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 11.sp,
@@ -369,7 +355,7 @@ fun DocumentsScreen(
                     if (filteredDocs.isEmpty()) {
                         item(key = "empty_docs") {
                             Text(
-                                text = "Belum ada berkas dokumen pada tampilan ini.",
+                                text = "Belum ada berkas.",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 12.sp,
                                 modifier = Modifier.padding(vertical = 8.dp)
@@ -380,28 +366,30 @@ fun DocumentsScreen(
                             items = docRows,
                             key = { idx, row -> "doc_row_${idx}_" + row.joinToString("_") { it.id.ifBlank { it.title + it.labId } } }
                         ) { _, rowDocs ->
-                            SimlabEqualHeightRow(rowItems = rowDocs, columns = columns, isCompact = isCompactCard) { doc, compact ->
-                                val resolvedFolderLabel = doc.folderId.takeIf { it.isNotBlank() }
-                                    ?.let { fid -> folderById[fid]?.let { buildFolderPathLabel(it, folderById) } }
-                                    ?: doc.folderName
-                                DocumentItemCard(
-                                    doc = doc.copy(folderName = resolvedFolderLabel),
-                                    canManage = doc.canUserModify(userProfile, labs),
-                                    isDownloading = isDownloadingId == doc.id,
-                                    isCompact = compact,
-                                    onClick = { docDetailToShow = doc },
-                                    onDownload = {
-                                        if (isDownloadingId == null) {
-                                            coroutineScope.launch {
-                                                isDownloadingId = doc.id
-                                                DocumentUriTransferHelper.downloadAndOpenFile(context, documentRepository, doc)
-                                                isDownloadingId = null
+                            Box(modifier = Modifier.animateItem()) {
+                                SimlabEqualHeightRow(rowItems = rowDocs, columns = columns, isCompact = isCompactCard) { doc, compact ->
+                                    val resolvedFolderLabel = doc.folderId.takeIf { it.isNotBlank() }
+                                        ?.let { fid -> folderById[fid]?.let { buildFolderPathLabel(it, folderById) } }
+                                        ?: doc.folderName
+                                    DocumentItemCard(
+                                        doc = doc.copy(folderName = resolvedFolderLabel),
+                                        canManage = doc.canUserModify(userProfile, labs),
+                                        isDownloading = isDownloadingId == doc.id,
+                                        isCompact = compact,
+                                        onClick = { docDetailToShow = doc },
+                                        onDownload = {
+                                            if (isDownloadingId == null) {
+                                                coroutineScope.launch {
+                                                    isDownloadingId = doc.id
+                                                    DocumentUriTransferHelper.downloadAndOpenFile(context, documentRepository, doc)
+                                                    isDownloadingId = null
+                                                }
                                             }
-                                        }
-                                    },
-                                    onEdit = { docToEdit = doc },
-                                    onDelete = { docToDelete = doc }
-                                )
+                                        },
+                                        onEdit = { docToEdit = doc },
+                                        onDelete = { docToDelete = doc }
+                                    )
+                                }
                             }
                         }
                     }

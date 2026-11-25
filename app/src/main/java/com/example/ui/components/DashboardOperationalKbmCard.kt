@@ -64,7 +64,7 @@ fun DashboardOperationalKbmCard(
                 Icon(Icons.Default.EventRepeat, contentDescription = null, tint = TealLight, modifier = Modifier.size(20.dp))
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("Jadwal KBM Tetap & Jam Operasional", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Jadwal KBM & Jam Operasional", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(
                         modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(TealDark.copy(alpha = 0.14f)).padding(horizontal = 7.dp, vertical = 3.dp),

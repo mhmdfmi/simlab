@@ -1,6 +1,14 @@
 package com.example.ui.screens
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,9 +22,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -66,9 +74,10 @@ import com.example.ui.components.FileManagementTab
 import com.example.ui.components.FolderAccessManagementTab
 import com.example.ui.components.MoveFileFolderDialog
 import com.example.ui.components.SimlabConfirmDialog
-import com.example.ui.components.SimlabStatChip
+import com.example.ui.components.SimlabMiniStatItem
+import com.example.ui.components.SimlabPageHeader
+import com.example.ui.components.SimlabUniformStatGrid
 import com.example.ui.components.UploadPolicySettingsTab
-import com.example.ui.theme.TealDark
 import com.example.util.DocumentUriTransferHelper
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -105,7 +114,7 @@ fun DocumentManagementScreen(
                 Icon(Icons.Default.Lock, contentDescription = "Akses Dibatasi", tint = Color(0xFFEF4444), modifier = Modifier.size(48.dp))
                 Text("Akses Khusus Creator Web", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 Text(
-                    "Menu Manajemen File, Folder Dokumen, Ekstensi File, dan Kapasitas Upload hanya dapat diakses oleh pengguna dengan peran Creator Web.",
+                    "Menu ini khusus Creator Web.",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -162,22 +171,25 @@ fun DocumentManagementScreen(
     var selectedFolderFilter by remember { mutableStateOf<String?>(null) }
     var fileSearchQuery by remember { mutableStateOf("") }
 
+    val primary = MaterialTheme.colorScheme.primary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
+
     Scaffold(
         contentWindowInsets = WindowInsets(0.dp),
         floatingActionButton = {
             when (activeTab) {
                 DocMgmtTab.FOLDERS -> FloatingActionButton(
                     onClick = { showCreateFolderDialog = true },
-                    containerColor = TealDark,
-                    contentColor = Color.White,
+                    containerColor = primary,
+                    contentColor = onPrimary,
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.testTag("fab_add_doc_folder")
                 ) { Icon(Icons.Default.CreateNewFolder, contentDescription = "Tambah Folder") }
 
                 DocMgmtTab.FILES -> FloatingActionButton(
                     onClick = { showUploadFileDialog = true },
-                    containerColor = TealDark,
-                    contentColor = Color.White,
+                    containerColor = primary,
+                    contentColor = onPrimary,
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.testTag("fab_admin_upload_file")
                 ) { Icon(Icons.Default.UploadFile, contentDescription = "Unggah File Dokumen") }
@@ -194,117 +206,158 @@ fun DocumentManagementScreen(
                 .padding(horizontal = 16.dp)
         ) {
             Spacer(modifier = Modifier.height(14.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.FolderShared, contentDescription = null, tint = TealDark, modifier = Modifier.size(24.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Column {
-                    Text("Manajemen File & Folder Dokumen", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                    val majorText = majors.firstOrNull { it.id == currentUserProfile?.assignedMajorId }?.code
-                        ?: currentUserProfile?.assignedMajorCode?.takeIf { it.isNotBlank() }
-                    Text(
-                        text = if (!isPermanentCreator && !majorText.isNullOrBlank()) {
-                            "Atur folder & file jurusan $majorText sesuai penugasan lab Anda"
-                        } else {
-                            "Atur folder, hak akses pengguna, ekstensi file, & kapasitas maksimal (Khusus Creator Web)"
-                        },
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+            val majorText = remember(majors, currentUserProfile?.assignedMajorId, currentUserProfile?.assignedMajorCode) {
+                majors.firstOrNull { it.id == currentUserProfile?.assignedMajorId }?.code
+                    ?: currentUserProfile?.assignedMajorCode?.takeIf { it.isNotBlank() }
+            }
+            SimlabPageHeader(
+                title = "Manajemen File & Folder Dokumen",
+                subtitle = if (!isPermanentCreator && !majorText.isNullOrBlank()) "Jurusan $majorText" else null,
+                leadingIcon = Icons.Default.FolderShared
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+            val stats = remember(folders.size, allDocs.size, uploadPolicy.maxFileSizeLabel, uploadPolicy.normalizedExtensions.size, primary) {
+                listOf(
+                    SimlabMiniStatItem(
+                        title = "FOLDER",
+                        value = "${folders.size}",
+                        subtitle = "${allDocs.size} file",
+                        icon = Icons.Default.Folder,
+                        accentColor = primary
+                    ),
+                    SimlabMiniStatItem(
+                        title = "MAKS. UPLOAD",
+                        value = uploadPolicy.maxFileSizeLabel,
+                        subtitle = "${uploadPolicy.normalizedExtensions.size} ekstensi",
+                        icon = Icons.Default.Storage,
+                        accentColor = Color(0xFF0284C7)
                     )
-                }
+                )
             }
+            SimlabUniformStatGrid(stats = stats)
 
             Spacer(modifier = Modifier.height(12.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SimlabStatChip(title = "FOLDER", value = "${folders.size}", subtitle = "${allDocs.size} file tersimpan", icon = Icons.Default.Folder, iconTint = TealDark, iconBgColor = Color(0x200F766E), modifier = Modifier.weight(1f))
-                SimlabStatChip(title = "MAKS. UPLOAD", value = uploadPolicy.maxFileSizeLabel, subtitle = "${uploadPolicy.normalizedExtensions.size} ekstensi aktif", icon = Icons.Default.Storage, iconTint = Color(0xFF0284C7), iconBgColor = Color(0x200284C7), modifier = Modifier.weight(1f))
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-            Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 DocMgmtTab.entries.forEach { tab ->
                     val selected = activeTab == tab
+                    val pillBg by animateColorAsState(
+                        targetValue = if (selected) primary else MaterialTheme.colorScheme.surface,
+                        animationSpec = tween(durationMillis = 180),
+                        label = "doc_mgmt_tab_bg"
+                    )
+                    val pillBorder by animateColorAsState(
+                        targetValue = if (selected) primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                        animationSpec = tween(durationMillis = 180),
+                        label = "doc_mgmt_tab_border"
+                    )
+                    val pillFg by animateColorAsState(
+                        targetValue = if (selected) onPrimary else MaterialTheme.colorScheme.onSurface,
+                        animationSpec = tween(durationMillis = 180),
+                        label = "doc_mgmt_tab_fg"
+                    )
                     Box(
                         modifier = Modifier
+                            .heightIn(min = 40.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(if (selected) TealDark else MaterialTheme.colorScheme.surface)
-                            .border(1.dp, if (selected) TealDark else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                            .background(pillBg)
+                            .border(1.dp, pillBorder, RoundedCornerShape(12.dp))
                             .clickable { activeTab = tab }
                             .padding(horizontal = 14.dp, vertical = 9.dp)
-                            .testTag("tab_doc_mgmt_${tab.name.lowercase()}")
+                            .testTag("tab_doc_mgmt_${tab.name.lowercase()}"),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(tab.title, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface)
+                        Text(tab.title, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = pillFg)
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
-            when (activeTab) {
-                DocMgmtTab.FOLDERS -> FolderAccessManagementTab(
-                    currentUserProfile = currentUserProfile,
-                    labs = labs,
-                    folders = folders,
-                    docs = allDocs,
-                    users = allUsers,
-                    onEditFolder = { folderToEdit = it },
-                    onDeleteFolder = { folderToDelete = it },
-                    onOpenFolderFiles = { folder -> selectedFolderFilter = folder.id; activeTab = DocMgmtTab.FILES },
-                    modifier = Modifier.weight(1f)
-                )
+            AnimatedContent(
+                targetState = activeTab,
+                modifier = Modifier.weight(1f),
+                transitionSpec = {
+                    val forward = targetState.ordinal >= initialState.ordinal
+                    (slideInHorizontally(tween(220)) { width -> if (forward) width / 8 else -width / 8 } + fadeIn(tween(200)))
+                        .togetherWith(
+                            slideOutHorizontally(tween(180)) { width -> if (forward) -width / 10 else width / 10 } + fadeOut(tween(150))
+                        )
+                },
+                label = "doc_mgmt_tab_content"
+            ) { currentTab ->
+                when (currentTab) {
+                    DocMgmtTab.FOLDERS -> FolderAccessManagementTab(
+                        currentUserProfile = currentUserProfile,
+                        labs = labs,
+                        folders = folders,
+                        docs = allDocs,
+                        users = allUsers,
+                        onEditFolder = { folderToEdit = it },
+                        onDeleteFolder = { folderToDelete = it },
+                        onOpenFolderFiles = { folder -> selectedFolderFilter = folder.id; activeTab = DocMgmtTab.FILES },
+                        modifier = Modifier.fillMaxSize()
+                    )
 
-                DocMgmtTab.FILES -> FileManagementTab(
-                    currentUserProfile = currentUserProfile,
-                    labs = labs,
-                    folders = folders,
-                    docs = allDocs,
-                    selectedFolderFilter = selectedFolderFilter,
-                    onFolderFilterChanged = { selectedFolderFilter = it },
-                    searchQuery = fileSearchQuery,
-                    onSearchQueryChanged = { fileSearchQuery = it },
-                    isDownloadingId = isDownloadingId,
-                    onDownload = { doc ->
-                        if (isDownloadingId == null) {
+                    DocMgmtTab.FILES -> FileManagementTab(
+                        currentUserProfile = currentUserProfile,
+                        labs = labs,
+                        folders = folders,
+                        docs = allDocs,
+                        selectedFolderFilter = selectedFolderFilter,
+                        onFolderFilterChanged = { selectedFolderFilter = it },
+                        searchQuery = fileSearchQuery,
+                        onSearchQueryChanged = { fileSearchQuery = it },
+                        isDownloadingId = isDownloadingId,
+                        onDownload = { doc ->
+                            if (isDownloadingId == null) {
+                                coroutineScope.launch {
+                                    isDownloadingId = doc.id
+                                    DocumentUriTransferHelper.downloadAndOpenFile(context, documentRepository, doc)
+                                    isDownloadingId = null
+                                }
+                            }
+                        },
+                        onMoveFolder = { docToMove = it },
+                        onEdit = { docToEdit = it },
+                        onDelete = { docToDelete = it },
+                        modifier = Modifier.fillMaxSize()
+                    )
+
+                    DocMgmtTab.POLICY -> UploadPolicySettingsTab(
+                        currentPolicy = uploadPolicy,
+                        onSavePolicy = { exts, maxMb ->
                             coroutineScope.launch {
-                                isDownloadingId = doc.id
-                                DocumentUriTransferHelper.downloadAndOpenFile(context, documentRepository, doc)
-                                isDownloadingId = null
-                            }
-                        }
-                    },
-                    onMoveFolder = { docToMove = it },
-                    onEdit = { docToEdit = it },
-                    onDelete = { docToDelete = it },
-                    modifier = Modifier.weight(1f)
-                )
-
-                DocMgmtTab.POLICY -> UploadPolicySettingsTab(
-                    currentPolicy = uploadPolicy,
-                    onSavePolicy = { exts, maxMb ->
-                        coroutineScope.launch {
-                            val res = documentPolicyRepository.updateUploadPolicy(
-                                allowedExtensions = exts,
-                                maxFileSizeMb = maxMb,
-                                actorId = currentUserProfile?.id ?: "",
-                                actorName = currentUserProfile?.name ?: "Creator Web"
-                            )
-                            if (res.isSuccess) {
-                                auditRepository.logActivity(
+                                val res = documentPolicyRepository.updateUploadPolicy(
+                                    allowedExtensions = exts,
+                                    maxFileSizeMb = maxMb,
                                     actorId = currentUserProfile?.id ?: "",
-                                    actorName = currentUserProfile?.name ?: "Creator Web",
-                                    actorRole = currentUserProfile?.role ?: "creator_web",
-                                    action = "UPDATE_DOCUMENT_POLICY",
-                                    entityType = "SYSTEM_CONFIG",
-                                    entityId = "document_policy",
-                                    labId = "GLOBAL",
-                                    details = "Memperbarui kebijakan upload: Maks ${String.format(Locale.US, "%.1f", maxMb)} MB, ekstensi (${exts.joinToString(",")})"
+                                    actorName = currentUserProfile?.name ?: "Creator Web"
                                 )
-                                Toast.makeText(context, "Kebijakan upload dokumen disimpan!", Toast.LENGTH_SHORT).show()
-                            } else {
-                                Toast.makeText(context, "Gagal menyimpan: ${res.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                                if (res.isSuccess) {
+                                    auditRepository.logActivity(
+                                        actorId = currentUserProfile?.id ?: "",
+                                        actorName = currentUserProfile?.name ?: "Creator Web",
+                                        actorRole = currentUserProfile?.role ?: "creator_web",
+                                        action = "UPDATE_DOCUMENT_POLICY",
+                                        entityType = "SYSTEM_CONFIG",
+                                        entityId = "document_policy",
+                                        labId = "GLOBAL",
+                                        details = "Memperbarui kebijakan upload: Maks ${String.format(Locale.US, "%.1f", maxMb)} MB, ekstensi (${exts.joinToString(",")})"
+                                    )
+                                    Toast.makeText(context, "Kebijakan upload dokumen disimpan!", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    Toast.makeText(context, "Gagal menyimpan: ${res.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                                }
                             }
-                        }
-                    },
-                    modifier = Modifier.weight(1f)
-                )
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
         }
     }

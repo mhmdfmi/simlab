@@ -177,14 +177,14 @@ fun DashboardInfrastructureMonitorSection(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "MONITOR PERANGKAT & INFRASTRUKTUR LAB",
-                    fontSize = 11.sp,
+                    text = "Status Sistem",
+                    fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
             }
             Text(
-                text = "Status: Online",
+                text = "Online",
                 fontSize = 10.sp,
                 color = Color(0xFF10B981),
                 fontWeight = FontWeight.SemiBold
@@ -203,9 +203,9 @@ fun DashboardInfrastructureMonitorSection(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Dns, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Dns, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Perangkat Host", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("Perangkat", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
@@ -226,7 +226,7 @@ fun DashboardInfrastructureMonitorSection(
                     Text(
                         text = "$memoryInfo • $storageInfo",
                         fontSize = 9.sp,
-                        color = TealDark,
+                        color = MaterialTheme.colorScheme.primary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -246,12 +246,11 @@ fun DashboardInfrastructureMonitorSection(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.CloudDone, contentDescription = null, tint = Color(0xFF0284C7), modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Cloud Firestore", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("Cloud Sync", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text("Status: Realtime Aktif", fontSize = 10.sp, color = Color(0xFF10B981), fontWeight = FontWeight.SemiBold)
-                    Text("Multi-Jurusan Sync", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Isolasi Akses: Aktif", fontSize = 9.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
+                    Text("Realtime Aktif", fontSize = 10.5.sp, color = Color(0xFF10B981), fontWeight = FontWeight.SemiBold)
+                    Text("Firestore", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -286,7 +285,7 @@ fun DashboardAnalyticsShortcutCard(onClick: () -> Unit) {
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Analitik Utilisasi & Kesehatan Aset",
+                    text = "Analitik Lab",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -294,10 +293,10 @@ fun DashboardAnalyticsShortcutCard(onClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "Grafik pemakaian ruang lab, kondisi aset & tren harian per jurusan",
+                    text = "Pemakaian ruang & kondisi aset",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -344,9 +343,9 @@ fun ClearDummyPromptCard(onClickClear: () -> Unit) {
                     Icon(Icons.Default.DeleteSweep, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(20.dp))
                 }
                 Column {
-                    Text("Pembersihan Data Demo", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFEF4444))
+                    Text("Data Demo", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFEF4444))
                     Text(
-                        text = "Hapus inventaris, jadwal, peminjaman & laporan dummy. Akun & ruang lab tetap aman.",
+                        text = "Hapus data contoh (akun & ruang lab aman)",
                         fontSize = 10.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

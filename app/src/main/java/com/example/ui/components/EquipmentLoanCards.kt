@@ -108,7 +108,7 @@ fun LoanItemCard(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = "Peminjam: ${loan.borrowerName} (${loan.borrowerTypeEnum.displayName} • ${loan.borrowerClass})",
+                    text = "${loan.borrowerName} • ${loan.borrowerClass}",
                     color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
@@ -117,7 +117,7 @@ fun LoanItemCard(
                 )
 
                 Text(
-                    text = "Periode: $loanDateStr s.d. $dueDateStr",
+                    text = "$loanDateStr – $dueDateStr",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 11.sp,
                     maxLines = 2,
@@ -134,7 +134,7 @@ fun LoanItemCard(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = "Daftar Alat Dipinjam:",
+                        text = "Alat Dipinjam",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary

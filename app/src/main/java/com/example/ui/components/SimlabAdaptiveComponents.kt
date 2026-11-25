@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +18,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -22,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,8 +50,44 @@ fun computeAdaptiveColumns(availableWidth: Dp, minCardWidth: Dp = 290.dp, maxCol
 }
 
 /**
+ * Merender daftar item menjadi baris-baris grid adaptif langsung di dalam LazyColumn
+ * agar virtualisasi penuh tetap terjaga (hanya baris terlihat yang dikomposisi) + animasi item halus.
+ */
+fun <T> LazyListScope.simlabAdaptiveGridRows(
+    items: List<T>,
+    columns: Int,
+    isCompact: Boolean,
+    keyPrefix: String,
+    keySelector: (T) -> Any,
+    horizontalSpacing: Dp = 10.dp,
+    contentType: String = "adaptive_grid_row",
+    itemContent: @Composable (item: T, isCompact: Boolean) -> Unit
+) {
+    if (items.isEmpty()) return
+    val resolvedCols = columns.coerceAtLeast(1)
+    val rows = items.chunked(resolvedCols)
+    itemsIndexed(
+        items = rows,
+        key = { rowIndex, rowItems ->
+            "${keyPrefix}_row_${rowIndex}_" + rowItems.joinToString("|") { keySelector(it).toString() }
+        },
+        contentType = { _, _ -> contentType }
+    ) { _, rowItems ->
+        Box(modifier = Modifier.animateItem()) {
+            SimlabEqualHeightRow(
+                rowItems = rowItems,
+                columns = resolvedCols,
+                isCompact = isCompact,
+                horizontalSpacing = horizontalSpacing,
+                itemContent = itemContent
+            )
+        }
+    }
+}
+
+/**
  * Grid adaptif dengan tinggi card seragam per baris menggunakan IntrinsicSize.Min.
- * BoxWithConstraints selalu berada di LUAR IntrinsicSize.Min agar aman saat pengukuran Compose.
+ * Catatan: Untuk daftar panjang (>10 item) di dalam LazyColumn, prioritaskan simlabAdaptiveGridRows.
  */
 @Composable
 fun <T> SimlabAdaptiveCardGrid(
@@ -66,7 +108,7 @@ fun <T> SimlabAdaptiveCardGrid(
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val isCompact = maxWidth < 380.dp
         val columns = computeAdaptiveColumns(maxWidth, minCardWidth, maxColumns)
-        val rows = items.chunked(columns)
+        val rows = remember(items, columns) { items.chunked(columns) }
 
         val scrollModifier = if (bottomPadding > 0.dp) {
             Modifier
@@ -178,6 +220,7 @@ fun SimlabStatMiniCard(
             .clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.surface)
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+            .animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
             .padding(horizontal = if (isCompact) 10.dp else 12.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {

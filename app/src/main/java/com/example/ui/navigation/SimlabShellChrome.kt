@@ -1,5 +1,15 @@
 package com.example.ui.navigation
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -36,6 +47,7 @@ import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,7 +58,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.BuildConfig
 import com.example.data.model.UserProfile
 import com.example.ui.components.BadgeVariant
 import com.example.ui.components.LogoutConfirmDialog
@@ -64,6 +75,8 @@ fun SimlabTopBar(
     onOpenNotifications: () -> Unit = {},
     onOpenSettings: () -> Unit
 ) {
+    val accentColor = MaterialTheme.colorScheme.primary
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -78,41 +91,58 @@ fun SimlabTopBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                if (!currentDestination.inDrawer) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Kembali",
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                } else {
-                    IconButton(onClick = onOpenDrawer) {
-                        Icon(
-                            imageVector = Icons.Default.Menu,
-                            contentDescription = "Buka Menu",
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
+                AnimatedContent(
+                    targetState = !currentDestination.inDrawer,
+                    transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(120)) },
+                    label = "topbar_nav_icon"
+                ) { showBack ->
+                    if (showBack) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Kembali",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    } else {
+                        IconButton(onClick = onOpenDrawer) {
+                            Icon(
+                                imageVector = Icons.Default.Menu,
+                                contentDescription = "Buka Menu",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
                 }
                 Column {
-                    Text(
-                        text = currentDestination.title,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    val majorText = userProfile?.effectiveMajorLabel()?.let { " • $it" }.orEmpty()
-                    Text(
-                        text = "SIMLAB • v${BuildConfig.VERSION_NAME}$majorText",
-                        fontSize = 10.sp,
-                        color = TealDark,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    AnimatedContent(
+                        targetState = currentDestination.title,
+                        transitionSpec = {
+                            (fadeIn(tween(180)) + slideInVertically(tween(180)) { it / 4 }) togetherWith
+                                fadeOut(tween(120))
+                        },
+                        label = "topbar_title"
+                    ) { titleText ->
+                        Text(
+                            text = titleText,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    val majorText = userProfile?.effectiveMajorLabel()
+                    if (!majorText.isNullOrBlank()) {
+                        Text(
+                            text = majorText,
+                            fontSize = 10.sp,
+                            color = accentColor,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 
@@ -142,11 +172,7 @@ fun SimlabTopBar(
                         Icon(
                             imageVector = Icons.Default.Notifications,
                             contentDescription = "Pusat Notifikasi",
-                            tint = if (currentDestination == SimlabNavDestination.NOTIFICATIONS) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                TealDark
-                            },
+                            tint = accentColor,
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -160,7 +186,7 @@ fun SimlabTopBar(
                     Icon(
                         imageVector = Icons.Default.Settings,
                         contentDescription = "Pengaturan",
-                        tint = TealDark,
+                        tint = if (currentDestination == SimlabNavDestination.SETTINGS) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -177,6 +203,8 @@ fun SimlabDrawerContent(
     currentDestination: SimlabNavDestination,
     onSelectDestination: (SimlabNavDestination) -> Unit
 ) {
+    val activeColor = MaterialTheme.colorScheme.primary
+
     ModalDrawerSheet(
         drawerContainerColor = MaterialTheme.colorScheme.surface,
         modifier = Modifier.width(300.dp)
@@ -186,13 +214,13 @@ fun SimlabDrawerContent(
                 .fillMaxSize()
                 .padding(16.dp)
         ) {
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(TealDark),
                     contentAlignment = Alignment.Center
                 ) {
@@ -201,21 +229,23 @@ fun SimlabDrawerContent(
                         contentDescription = "Logo Sekolah",
                         modifier = Modifier
                             .size(36.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(9.dp))
                     )
                 }
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
                         text = "SIMLAB",
-                        fontSize = 16.sp,
+                        fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "SMK Muhammadiyah 2 Cileungsi • v${BuildConfig.VERSION_NAME}",
+                        text = "SMK Muhammadiyah 2 Cileungsi",
                         fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -225,16 +255,19 @@ fun SimlabDrawerContent(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0x150F766E))
-                    .padding(10.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(activeColor.copy(alpha = 0.10f))
+                    .border(1.dp, activeColor.copy(alpha = 0.2f), RoundedCornerShape(14.dp))
+                    .padding(12.dp)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(
                         text = userProfile?.name?.ifBlank { "Pengelola Lab" } ?: "Pengelola Lab",
-                        fontSize = 13.sp,
+                        fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         SimlabStatusBadge(
@@ -254,18 +287,19 @@ fun SimlabDrawerContent(
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "MENU UTAMA SISTEM",
+                text = "Menu",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+                color = activeColor,
+                letterSpacing = 0.4.sp,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
             )
 
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                items(drawerItems) { dest ->
+                items(items = drawerItems, key = { it.route }) { dest ->
                     val isSelected = dest == currentDestination || (
                         dest == SimlabNavDestination.SETTINGS &&
                             !currentDestination.inDrawer &&
@@ -277,11 +311,28 @@ fun SimlabDrawerContent(
                     }
 
                     if (!isRestricted) {
+                        val rowBg by animateColorAsState(
+                            targetValue = if (isSelected) activeColor.copy(alpha = 0.15f) else Color.Transparent,
+                            animationSpec = tween(durationMillis = 170),
+                            label = "drawer_row_bg"
+                        )
+                        val iconTint by animateColorAsState(
+                            targetValue = if (isSelected) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                            animationSpec = tween(durationMillis = 170),
+                            label = "drawer_icon_tint"
+                        )
+                        val textColor by animateColorAsState(
+                            targetValue = if (isSelected) activeColor else MaterialTheme.colorScheme.onSurface,
+                            animationSpec = tween(durationMillis = 170),
+                            label = "drawer_text_color"
+                        )
+
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (isSelected) TealDark.copy(alpha = 0.15f) else Color.Transparent)
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(rowBg)
                                 .clickable { onSelectDestination(dest) }
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -289,15 +340,17 @@ fun SimlabDrawerContent(
                             Icon(
                                 imageVector = dest.icon,
                                 contentDescription = dest.title,
-                                tint = if (isSelected) TealDark else MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = iconTint,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
                                 text = dest.title,
-                                fontSize = 13.sp,
-                                color = if (isSelected) TealDark else MaterialTheme.colorScheme.onSurface,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                fontSize = 13.5.sp,
+                                color = textColor,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }

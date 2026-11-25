@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -72,10 +77,10 @@ import com.example.ui.components.ScheduleModeSwitcher
 import com.example.ui.components.ScheduleMonthlyCalendarCard
 import com.example.ui.components.ScheduleViewMode
 import com.example.ui.components.ScheduleWeeklyNavigatorBar
+import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.computeAdaptiveColumns
 import com.example.ui.components.renderAdaptiveKbmRows
 import com.example.ui.components.renderAdaptiveSpecialActivityRows
-import com.example.ui.theme.TealDark
 import com.example.util.DayScheduleResolution
 import com.example.util.RecordSortOrder
 import com.example.util.ScheduleTimeUtils
@@ -207,41 +212,48 @@ fun ScheduleScreen(
         ScheduleViewMode.MONTHLY -> monthlySelectedIso
     }
 
+    val labBookingCounts = remember(allBookings, scopedLabs) {
+        scopedLabs.associate { lab ->
+            lab.code to allBookings.count { it.labId == lab.code || it.labId == "ALL" || it.applyToAllLabs }
+        }
+    }
+
+    val primary = MaterialTheme.colorScheme.primary
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .padding(horizontal = 16.dp)
     ) {
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = TealDark, modifier = Modifier.size(24.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Column {
-                    Text("Jadwal & KBM Lab", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                    Text("Bulanan, Mingguan, Harian & KBM Tetap", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (scopedLabs.isNotEmpty() && userProfile?.banned != true) {
-                    Button(
-                        onClick = { showAddScheduleDialog = true },
-                        colors = ButtonDefaults.buttonColors(containerColor = TealDark),
+        SimlabPageHeader(
+            title = "Jadwal & KBM Lab",
+            leadingIcon = Icons.Default.CalendarMonth,
+            trailingContent = {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (scopedLabs.isNotEmpty() && userProfile?.banned != true) {
+                        Button(
+                            onClick = { showAddScheduleDialog = true },
+                            colors = ButtonDefaults.buttonColors(containerColor = primary),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.heightIn(min = 40.dp).testTag("btn_add_schedule")
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Tambah", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = { showExportCategoryDialog = true },
                         shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.testTag("btn_add_schedule")
+                        modifier = Modifier.heightIn(min = 40.dp).testTag("btn_export_schedule_excel")
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Tambah", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Icon(Icons.Default.FileDownload, contentDescription = "Ekspor Excel", tint = primary, modifier = Modifier.size(16.dp))
                     }
                 }
-                OutlinedButton(onClick = { showExportCategoryDialog = true }, shape = RoundedCornerShape(10.dp), modifier = Modifier.testTag("btn_export_schedule_excel")) {
-                    Icon(Icons.Default.FileDownload, contentDescription = "Ekspor Excel", tint = TealDark, modifier = Modifier.size(16.dp))
-                }
             }
-        }
+        )
 
         Spacer(modifier = Modifier.height(10.dp))
 
@@ -249,23 +261,23 @@ fun ScheduleScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(Color(0x120F766E))
-                .border(1.dp, TealDark.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+                .background(primary.copy(alpha = 0.08f))
+                .border(1.dp, primary.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Default.AccessTime, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.AccessTime, contentDescription = null, tint = primary, modifier = Modifier.size(16.dp))
                     Column {
-                        Text("Jam Operasional: ${operationalHours.startTime} - ${operationalHours.endTime} WIB", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TealDark)
+                        Text("Operasional: ${operationalHours.startTime}–${operationalHours.endTime} WIB", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = primary)
                         Text(operationalHours.workDays.joinToString(", "), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 if (isPermanentCreator) {
-                    OutlinedButton(onClick = { showOperationalDialog = true }, shape = RoundedCornerShape(8.dp), modifier = Modifier.heightIn(min = 36.dp).testTag("btn_edit_school_hours")) {
-                        Icon(Icons.Default.Tune, contentDescription = null, tint = TealDark, modifier = Modifier.size(14.dp))
+                    OutlinedButton(onClick = { showOperationalDialog = true }, shape = RoundedCornerShape(8.dp), modifier = Modifier.heightIn(min = 38.dp).testTag("btn_edit_school_hours")) {
+                        Icon(Icons.Default.Tune, contentDescription = null, tint = primary, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Atur", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TealDark)
+                        Text("Atur", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = primary)
                     }
                 }
             }
@@ -279,7 +291,7 @@ fun ScheduleScreen(
                 ConditionFilterChip(label = allLabel, count = allBookings.size, isSelected = activeLabFilter == "ALL" || activeLabFilter.isBlank(), onClick = { activeLabFilter = "ALL" })
             }
             scopedLabs.forEach { lab ->
-                val labCount = allBookings.count { it.labId == lab.code || it.labId == "ALL" || it.applyToAllLabs }
+                val labCount = labBookingCounts[lab.code] ?: 0
                 ConditionFilterChip(label = lab.name, count = labCount, isSelected = activeLabFilter == lab.code, onClick = { activeLabFilter = lab.code })
             }
         }
@@ -296,124 +308,133 @@ fun ScheduleScreen(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        when (viewMode) {
-            ScheduleViewMode.DAILY -> {
-                ScheduleDailyStripBar(
-                    calendarDaysList = calendarDaysList, selectedDayOffset = selectedDayOffset, customIsoDate = customIsoDate,
-                    activeLabFilter = activeLabFilter, operationalHours = operationalHours, allBookings = allBookings,
-                    onSelectOffset = { customIsoDate = null; selectedDayOffset = it }, onOpenDatePicker = { showDatePickerDialog = true }
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-            }
-            ScheduleViewMode.WEEKLY -> {
-                ScheduleWeeklyNavigatorBar(
-                    weekDays = weekDays, weekOffset = weekOffset, selectedWeekDayFilter = selectedWeekDayFilter,
-                    activeLabFilter = activeLabFilter, operationalHours = operationalHours, allBookings = allBookings,
-                    onPrevWeek = { weekOffset -= 1 }, onNextWeek = { weekOffset += 1 }, onResetThisWeek = { weekOffset = 0 },
-                    onSelectDayFilter = { selectedWeekDayFilter = it }
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-            }
-            ScheduleViewMode.MONTHLY -> Unit
-        }
-
-        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            val isCompact = maxWidth < 380.dp
-            val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 310.dp, maxColumns = 2)
-
-            LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                when (viewMode) {
+        AnimatedContent(
+            targetState = viewMode,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(150)) },
+            label = "schedule_mode_transition"
+        ) { mode ->
+            Column(modifier = Modifier.fillMaxSize()) {
+                when (mode) {
                     ScheduleViewMode.DAILY -> {
-                        val visibleSpecial = if (categoryFilter == ScheduleCategoryFilter.KBM_ONLY) emptyList() else dailyResolution.specialActivities
-                        val visibleKbm = if (categoryFilter == ScheduleCategoryFilter.ACTIVITY_ONLY) emptyList() else dailyResolution.effectiveKbmEntries
-                        val activeCount = visibleSpecial.size + visibleKbm.count { !it.isCompletelyReplaced }
-
-                        item {
-                            Text("Jadwal Efektif: $dailySelectedDayName, $dailySelectedDateDisplay ($activeCount Sesi Aktif)", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                        }
-                        if (visibleSpecial.isNotEmpty()) {
-                            item { Text("Kegiatan Khusus / Peminjaman Lab (${visibleSpecial.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706)) }
-                            renderAdaptiveSpecialActivityRows("daily", visibleSpecial, columns, isCompact, dailySelectedIso, operationalHours, labs, userProfile,
-                                { selectedBookingForDetail = it }, { bookingToEdit = it }, { bookingToSwapClass = it }, { bookingToDelete = it })
-                        }
-                        if (visibleKbm.isNotEmpty()) {
-                            item { Text("Jadwal KBM Tetap Mingguan (${visibleKbm.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TealDark) }
-                            renderAdaptiveKbmRows("daily", visibleKbm, columns, isCompact, labs, userProfile,
-                                { selectedBookingForDetail = it }, { bookingToEdit = it }, { bookingToSwapClass = it }, { bookingToDelete = it })
-                        }
-                        if (visibleSpecial.isEmpty() && visibleKbm.isEmpty()) {
-                            item { EmptyScheduleBox("Tidak ada jadwal pada tanggal $dailySelectedDateDisplay untuk filter ini.") }
-                        }
+                        ScheduleDailyStripBar(
+                            calendarDaysList = calendarDaysList, selectedDayOffset = selectedDayOffset, customIsoDate = customIsoDate,
+                            activeLabFilter = activeLabFilter, operationalHours = operationalHours, allBookings = allBookings,
+                            onSelectOffset = { customIsoDate = null; selectedDayOffset = it }, onOpenDatePicker = { showDatePickerDialog = true }
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
                     }
-
                     ScheduleViewMode.WEEKLY -> {
-                        var anyWeekItem = false
-                        displayedWeekDays.forEach { dayMeta ->
-                            val res = weekResolutions[dayMeta.isoDate] ?: DayScheduleResolution(emptyList(), emptyList())
-                            val visibleSpecial = if (categoryFilter == ScheduleCategoryFilter.KBM_ONLY) emptyList() else res.specialActivities
-                            val visibleKbm = if (categoryFilter == ScheduleCategoryFilter.ACTIVITY_ONLY) emptyList() else res.effectiveKbmEntries
-                            val hasDayContent = visibleSpecial.isNotEmpty() || visibleKbm.isNotEmpty()
-                            if (hasDayContent || selectedWeekDayFilter != "ALL") {
-                                anyWeekItem = anyWeekItem || hasDayContent
-                                item(key = "wk_hdr_${dayMeta.isoDate}") {
-                                    val dateFmt = ScheduleTimeUtils.formatShortDateDdMmm(dayMeta.isoDate)
-                                    val count = visibleSpecial.size + visibleKbm.count { !it.isCompletelyReplaced }
-                                    Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                        Text("${dayMeta.dayName}, $dateFmt", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (dayMeta.isoDate == todayIso) TealDark else MaterialTheme.colorScheme.onSurface)
-                                        Text("$count Sesi Aktif", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = TealDark)
+                        ScheduleWeeklyNavigatorBar(
+                            weekDays = weekDays, weekOffset = weekOffset, selectedWeekDayFilter = selectedWeekDayFilter,
+                            activeLabFilter = activeLabFilter, operationalHours = operationalHours, allBookings = allBookings,
+                            onPrevWeek = { weekOffset -= 1 }, onNextWeek = { weekOffset += 1 }, onResetThisWeek = { weekOffset = 0 },
+                            onSelectDayFilter = { selectedWeekDayFilter = it }
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
+                    ScheduleViewMode.MONTHLY -> Unit
+                }
+
+                BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    val isCompact = maxWidth < 380.dp
+                    val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 310.dp, maxColumns = 2)
+
+                    LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        when (mode) {
+                            ScheduleViewMode.DAILY -> {
+                                val visibleSpecial = if (categoryFilter == ScheduleCategoryFilter.KBM_ONLY) emptyList() else dailyResolution.specialActivities
+                                val visibleKbm = if (categoryFilter == ScheduleCategoryFilter.ACTIVITY_ONLY) emptyList() else dailyResolution.effectiveKbmEntries
+                                val activeCount = visibleSpecial.size + visibleKbm.count { !it.isCompletelyReplaced }
+
+                                item(key = "daily_hdr") {
+                                    Text("$dailySelectedDayName, $dailySelectedDateDisplay • $activeCount sesi", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                }
+                                if (visibleSpecial.isNotEmpty()) {
+                                    item(key = "daily_sp_hdr") { Text("Kegiatan & Peminjaman (${visibleSpecial.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706)) }
+                                    renderAdaptiveSpecialActivityRows("daily", visibleSpecial, columns, isCompact, dailySelectedIso, operationalHours, labs, userProfile,
+                                        { selectedBookingForDetail = it }, { bookingToEdit = it }, { bookingToSwapClass = it }, { bookingToDelete = it })
+                                }
+                                if (visibleKbm.isNotEmpty()) {
+                                    item(key = "daily_kbm_hdr") { Text("KBM Mingguan (${visibleKbm.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = primary) }
+                                    renderAdaptiveKbmRows("daily", visibleKbm, columns, isCompact, labs, userProfile,
+                                        { selectedBookingForDetail = it }, { bookingToEdit = it }, { bookingToSwapClass = it }, { bookingToDelete = it })
+                                }
+                                if (visibleSpecial.isEmpty() && visibleKbm.isEmpty()) {
+                                    item(key = "daily_empty") { EmptyScheduleBox("Tidak ada jadwal pada $dailySelectedDateDisplay.") }
+                                }
+                            }
+
+                            ScheduleViewMode.WEEKLY -> {
+                                var anyWeekItem = false
+                                displayedWeekDays.forEach { dayMeta ->
+                                    val res = weekResolutions[dayMeta.isoDate] ?: DayScheduleResolution(emptyList(), emptyList())
+                                    val visibleSpecial = if (categoryFilter == ScheduleCategoryFilter.KBM_ONLY) emptyList() else res.specialActivities
+                                    val visibleKbm = if (categoryFilter == ScheduleCategoryFilter.ACTIVITY_ONLY) emptyList() else res.effectiveKbmEntries
+                                    val hasDayContent = visibleSpecial.isNotEmpty() || visibleKbm.isNotEmpty()
+                                    if (hasDayContent || selectedWeekDayFilter != "ALL") {
+                                        anyWeekItem = anyWeekItem || hasDayContent
+                                        item(key = "wk_hdr_${dayMeta.isoDate}") {
+                                            val dateFmt = ScheduleTimeUtils.formatShortDateDdMmm(dayMeta.isoDate)
+                                            val count = visibleSpecial.size + visibleKbm.count { !it.isCompletelyReplaced }
+                                            Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                Text("${dayMeta.dayName}, $dateFmt", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (dayMeta.isoDate == todayIso) primary else MaterialTheme.colorScheme.onSurface)
+                                                Text("$count sesi", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = primary)
+                                            }
+                                        }
+                                        if (!hasDayContent) {
+                                            item(key = "wk_empty_${dayMeta.isoDate}") { EmptyScheduleBox("Tidak ada jadwal.") }
+                                        } else {
+                                            renderAdaptiveSpecialActivityRows("wk_${dayMeta.isoDate}", visibleSpecial, columns, isCompact, dayMeta.isoDate, operationalHours, labs, userProfile,
+                                                { selectedBookingForDetail = it }, { bookingToEdit = it }, { bookingToSwapClass = it }, { bookingToDelete = it })
+                                            renderAdaptiveKbmRows("wk_${dayMeta.isoDate}", visibleKbm, columns, isCompact, labs, userProfile,
+                                                { selectedBookingForDetail = it }, { bookingToEdit = it }, { bookingToSwapClass = it }, { bookingToDelete = it })
+                                        }
                                     }
                                 }
-                                if (!hasDayContent) {
-                                    item(key = "wk_empty_${dayMeta.isoDate}") { EmptyScheduleBox("Tidak ada jadwal pada ${dayMeta.dayName}, ${ScheduleTimeUtils.formatIndonesianDate(dayMeta.isoDate)}.") }
-                                } else {
-                                    renderAdaptiveSpecialActivityRows("wk_${dayMeta.isoDate}", visibleSpecial, columns, isCompact, dayMeta.isoDate, operationalHours, labs, userProfile,
-                                        { selectedBookingForDetail = it }, { bookingToEdit = it }, { bookingToSwapClass = it }, { bookingToDelete = it })
-                                    renderAdaptiveKbmRows("wk_${dayMeta.isoDate}", visibleKbm, columns, isCompact, labs, userProfile,
-                                        { selectedBookingForDetail = it }, { bookingToEdit = it }, { bookingToSwapClass = it }, { bookingToDelete = it })
+                                if (!anyWeekItem && selectedWeekDayFilter == "ALL") {
+                                    item(key = "wk_empty_all") { EmptyScheduleBox("Tidak ada jadwal pada minggu ini.") }
                                 }
                             }
-                        }
-                        if (!anyWeekItem && selectedWeekDayFilter == "ALL") {
-                            item { EmptyScheduleBox("Tidak ada jadwal KBM atau kegiatan pada minggu ini untuk filter yang dipilih.") }
-                        }
-                    }
 
-                    ScheduleViewMode.MONTHLY -> {
-                        item(key = "monthly_grid") {
-                            ScheduleMonthlyCalendarCard(
-                                year = currentMonthYear.first, monthZeroBased = currentMonthYear.second, selectedIsoDate = monthlySelectedIso,
-                                todayIsoDate = todayIso, activeLabFilter = activeLabFilter, operationalHours = operationalHours, allBookings = allBookings,
-                                onPrevMonth = { currentMonthYear = ScheduleTimeUtils.shiftMonth(currentMonthYear.first, currentMonthYear.second, -1) },
-                                onNextMonth = { currentMonthYear = ScheduleTimeUtils.shiftMonth(currentMonthYear.first, currentMonthYear.second, 1) },
-                                onJumpToday = { currentMonthYear = todayYearMonth; monthlySelectedIso = todayIso },
-                                onSelectDate = { monthlySelectedIso = it }
-                            )
-                        }
-                        val visibleSpecial = if (categoryFilter == ScheduleCategoryFilter.KBM_ONLY) emptyList() else monthlyResolution.specialActivities
-                        val visibleKbm = if (categoryFilter == ScheduleCategoryFilter.ACTIVITY_ONLY) emptyList() else monthlyResolution.effectiveKbmEntries
-                        val activeCount = visibleSpecial.size + visibleKbm.count { !it.isCompletelyReplaced }
-                        item(key = "monthly_agenda_hdr") {
-                            Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("Agenda: $monthlySelectedDayName, ${ScheduleTimeUtils.formatIndonesianDate(monthlySelectedIso)}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                    Text("$activeCount Sesi Aktif", fontSize = 11.sp, color = TealDark, fontWeight = FontWeight.SemiBold)
+                            ScheduleViewMode.MONTHLY -> {
+                                item(key = "monthly_grid") {
+                                    ScheduleMonthlyCalendarCard(
+                                        year = currentMonthYear.first, monthZeroBased = currentMonthYear.second, selectedIsoDate = monthlySelectedIso,
+                                        todayIsoDate = todayIso, activeLabFilter = activeLabFilter, operationalHours = operationalHours, allBookings = allBookings,
+                                        onPrevMonth = { currentMonthYear = ScheduleTimeUtils.shiftMonth(currentMonthYear.first, currentMonthYear.second, -1) },
+                                        onNextMonth = { currentMonthYear = ScheduleTimeUtils.shiftMonth(currentMonthYear.first, currentMonthYear.second, 1) },
+                                        onJumpToday = { currentMonthYear = todayYearMonth; monthlySelectedIso = todayIso },
+                                        onSelectDate = { monthlySelectedIso = it }
+                                    )
                                 }
-                                Text(
-                                    text = "Buka Harian →", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TealDark,
-                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(TealDark.copy(alpha = 0.12f)).clickable { customIsoDate = monthlySelectedIso; viewMode = ScheduleViewMode.DAILY }.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
+                                val visibleSpecial = if (categoryFilter == ScheduleCategoryFilter.KBM_ONLY) emptyList() else monthlyResolution.specialActivities
+                                val visibleKbm = if (categoryFilter == ScheduleCategoryFilter.ACTIVITY_ONLY) emptyList() else monthlyResolution.effectiveKbmEntries
+                                val activeCount = visibleSpecial.size + visibleKbm.count { !it.isCompletelyReplaced }
+                                item(key = "monthly_agenda_hdr") {
+                                    Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("$monthlySelectedDayName, ${ScheduleTimeUtils.formatIndonesianDate(monthlySelectedIso)}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                            Text("$activeCount sesi", fontSize = 11.sp, color = primary, fontWeight = FontWeight.SemiBold)
+                                        }
+                                        Text(
+                                            text = "Buka Harian →", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = primary,
+                                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(primary.copy(alpha = 0.12f)).clickable { customIsoDate = monthlySelectedIso; viewMode = ScheduleViewMode.DAILY }.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                                renderAdaptiveSpecialActivityRows("mo", visibleSpecial, columns, isCompact, monthlySelectedIso, operationalHours, labs, userProfile,
+                                    { selectedBookingForDetail = it }, { bookingToEdit = it }, { bookingToSwapClass = it }, { bookingToDelete = it })
+                                renderAdaptiveKbmRows("mo", visibleKbm, columns, isCompact, labs, userProfile,
+                                    { selectedBookingForDetail = it }, { bookingToEdit = it }, { bookingToSwapClass = it }, { bookingToDelete = it })
+                                if (visibleSpecial.isEmpty() && visibleKbm.isEmpty()) {
+                                    item(key = "monthly_empty") { EmptyScheduleBox("Tidak ada jadwal pada tanggal ini.") }
+                                }
                             }
                         }
-                        renderAdaptiveSpecialActivityRows("mo", visibleSpecial, columns, isCompact, monthlySelectedIso, operationalHours, labs, userProfile,
-                            { selectedBookingForDetail = it }, { bookingToEdit = it }, { bookingToSwapClass = it }, { bookingToDelete = it })
-                        renderAdaptiveKbmRows("mo", visibleKbm, columns, isCompact, labs, userProfile,
-                            { selectedBookingForDetail = it }, { bookingToEdit = it }, { bookingToSwapClass = it }, { bookingToDelete = it })
-                        if (visibleSpecial.isEmpty() && visibleKbm.isEmpty()) {
-                            item(key = "monthly_empty") { EmptyScheduleBox("Tidak ada jadwal KBM atau kegiatan pada ${ScheduleTimeUtils.formatIndonesianDate(monthlySelectedIso)}.") }
-                        }
+                        item(key = "schedule_bottom_spacer") { Spacer(modifier = Modifier.height(72.dp)) }
                     }
                 }
-                item { Spacer(modifier = Modifier.height(72.dp)) }
             }
         }
     }

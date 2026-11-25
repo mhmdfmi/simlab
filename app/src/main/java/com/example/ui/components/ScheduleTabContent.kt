@@ -1,14 +1,10 @@
 package com.example.ui.components
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.example.data.model.Lab
 import com.example.data.model.LabBooking
 import com.example.data.model.UserProfile
@@ -109,21 +105,23 @@ fun LazyListScope.renderAdaptiveSpecialActivityRows(
 ) {
     val rows = activities.chunked(columns)
     items(rows, key = { row -> "${keyPrefix}_sp_${row.joinToString("|") { it.id }}" }) { rowItems ->
-        SimlabEqualHeightRow(rowItems = rowItems, columns = columns, isCompact = isCompact) { activity, _ ->
-            val canAct = canUserActOnScheduleBooking(userProfile, activity, labs)
-            val canAdmin = canUserAdminScheduleBooking(userProfile, activity, labs)
-            SpecialActivityCardItem(
-                booking = activity,
-                isoDate = isoDate,
-                operationalHours = operationalHours,
-                canEdit = canAct,
-                canSwapClass = canAct,
-                canDelete = canAdmin || (userProfile?.banned != true && activity.createdBy == userProfile?.id),
-                onClick = { onViewDetail(activity) },
-                onEdit = { onEdit(activity) },
-                onSwapClass = { onSwapClass(activity) },
-                onDelete = { onDelete(activity) }
-            )
+        Box(modifier = Modifier.animateItem()) {
+            SimlabEqualHeightRow(rowItems = rowItems, columns = columns, isCompact = isCompact) { activity, _ ->
+                val canAct = canUserActOnScheduleBooking(userProfile, activity, labs)
+                val canAdmin = canUserAdminScheduleBooking(userProfile, activity, labs)
+                SpecialActivityCardItem(
+                    booking = activity,
+                    isoDate = isoDate,
+                    operationalHours = operationalHours,
+                    canEdit = canAct,
+                    canSwapClass = canAct,
+                    canDelete = canAdmin || (userProfile?.banned != true && activity.createdBy == userProfile?.id),
+                    onClick = { onViewDetail(activity) },
+                    onEdit = { onEdit(activity) },
+                    onSwapClass = { onSwapClass(activity) },
+                    onDelete = { onDelete(activity) }
+                )
+            }
         }
     }
 }
@@ -142,20 +140,22 @@ fun LazyListScope.renderAdaptiveKbmRows(
 ) {
     val rows = kbmEntries.chunked(columns)
     items(rows, key = { row -> "${keyPrefix}_kbm_${row.joinToString("|") { it.masterBooking.id }}" }) { rowItems ->
-        SimlabEqualHeightRow(rowItems = rowItems, columns = columns, isCompact = isCompact) { entry, _ ->
-            val booking = entry.masterBooking
-            val canAdmin = canUserAdminScheduleBooking(userProfile, booking, labs)
-            val canAct = canUserActOnScheduleBooking(userProfile, booking, labs)
-            EffectiveKbmCardItem(
-                entry = entry,
-                canEdit = canAdmin,
-                canSwapClass = canAct,
-                canDelete = canAdmin,
-                onClick = { onViewDetail(booking) },
-                onEdit = { onEdit(booking) },
-                onSwapClass = { onSwapClass(booking) },
-                onDelete = { onDelete(booking) }
-            )
+        Box(modifier = Modifier.animateItem()) {
+            SimlabEqualHeightRow(rowItems = rowItems, columns = columns, isCompact = isCompact) { entry, _ ->
+                val booking = entry.masterBooking
+                val canAdmin = canUserAdminScheduleBooking(userProfile, booking, labs)
+                val canAct = canUserActOnScheduleBooking(userProfile, booking, labs)
+                EffectiveKbmCardItem(
+                    entry = entry,
+                    canEdit = canAdmin,
+                    canSwapClass = canAct,
+                    canDelete = canAdmin,
+                    onClick = { onViewDetail(booking) },
+                    onEdit = { onEdit(booking) },
+                    onSwapClass = { onSwapClass(booking) },
+                    onDelete = { onDelete(booking) }
+                )
+            }
         }
     }
 }

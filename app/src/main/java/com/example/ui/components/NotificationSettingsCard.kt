@@ -114,19 +114,12 @@ fun NotificationSettingsCard(
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = TealDark, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Column {
-                        Text(
-                            text = "Notifikasi & Pengingat Lab",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Aktivitas tim lab & jurusan, suara nada dering, getar, dan pengingat KBM/alat",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        text = "Notifikasi & Pengingat",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                 }
                 Switch(
                     checked = preferences.remindersEnabled,
@@ -165,13 +158,13 @@ fun NotificationSettingsCard(
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                         Text(
-                            text = "Notifikasi Perubahan Tim (Real-Time)",
+                            text = "Aktivitas Tim",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Info Create, Update, Delete oleh rekan di lab & jurusan yang sama",
+                            text = "Pembaruan data rekan satu lab/jurusan",
                             fontSize = 10.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -386,10 +379,9 @@ fun NotificationSettingsCard(
                     ) {
                         SimlabStatusBadge(text = syncLabel, variant = syncVariant)
                         SimlabStatusBadge(
-                            text = if (pushConfig.isConfigured) "Server Push Vercel: Aktif" else "Server Push Vercel: Belum Diatur",
+                            text = if (pushConfig.isConfigured) "Push Server: Aktif" else "Push Server: Nonaktif",
                             variant = if (pushConfig.isConfigured) BadgeVariant.SUCCESS else BadgeVariant.WARNING
                         )
-                        SimlabStatusBadge(text = "Lock Screen: Detail Disamarkan", variant = BadgeVariant.INFO)
                     }
                     if (preferences.subscribedFcmTopics.isNotEmpty()) {
                         val preview = preferences.subscribedFcmTopics.sorted().take(3).joinToString(", ")
@@ -399,29 +391,28 @@ fun NotificationSettingsCard(
                             ""
                         }
                         Text(
-                            text = "Saluran aktif: $preview$suffix",
+                            text = "Saluran: $preview$suffix",
                             fontSize = 10.sp,
                             color = TealDark
                         )
                     }
                     if (preferences.lastFcmSyncError.isNotBlank()) {
                         Text(
-                            text = "Catatan sinkronisasi: ${preferences.lastFcmSyncError}",
+                            text = "Sinkronisasi: ${preferences.lastFcmSyncError}",
                             fontSize = 10.sp,
                             color = MaterialTheme.colorScheme.error
                         )
                     }
                     if (!preferences.lastPushDispatchOk && preferences.lastPushDispatchDetail.isNotBlank()) {
                         Text(
-                            text = "Status kirim push terakhir: ${preferences.lastPushDispatchDetail}",
+                            text = "Push terakhir: ${preferences.lastPushDispatchDetail}",
                             fontSize = 10.sp,
                             color = MaterialTheme.colorScheme.error
                         )
                     }
                     Text(
-                        text = "Agar notifikasi cepat masuk saat aplikasi ditutup: atur Baterai SIMLAB ke 'Tanpa pembatasan', aktifkan Mulai Otomatis (Xiaomi/OPPO/vivo/Samsung), dan jangan Paksa Berhenti (Force Stop).",
+                        text = "Atur baterai ke Tanpa Pembatasan agar notifikasi lancar.",
                         fontSize = 10.sp,
-                        lineHeight = 14.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     FlowRow(

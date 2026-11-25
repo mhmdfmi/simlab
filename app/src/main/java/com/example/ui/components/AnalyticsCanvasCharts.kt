@@ -1,5 +1,12 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -10,7 +17,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -20,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +62,13 @@ fun LabUtilizationBarChart(
     val outlineColor = MaterialTheme.colorScheme.outline
     val textColor = MaterialTheme.colorScheme.onSurface
     val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val primaryColor = MaterialTheme.colorScheme.primary
+
+    val progress = remember(stats) { Animatable(0f) }
+    LaunchedEffect(stats) {
+        progress.snapTo(0f)
+        progress.animateTo(1f, animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing))
+    }
 
     Column(
         modifier = modifier
@@ -80,8 +94,9 @@ fun LabUtilizationBarChart(
             return
         }
 
-        val displayStats = stats.take(8)
-        val maxHours = displayStats.maxOf { it.totalHours }.coerceAtLeast(1f)
+        val displayStats = remember(stats) { stats.take(8) }
+        val maxHours = remember(displayStats) { displayStats.maxOf { it.totalHours }.coerceAtLeast(1f) }
+        val animFactor = progress.value
 
         Canvas(
             modifier = Modifier
@@ -112,7 +127,8 @@ fun LabUtilizationBarChart(
             val barW = (slotW * 0.56f).coerceIn(14.dp.toPx(), 42.dp.toPx())
             displayStats.forEachIndexed { idx, item ->
                 val ratio = (item.totalHours / maxHours).coerceIn(0f, 1f)
-                val barH = (chartHeight * ratio).coerceAtLeast(if (item.totalMinutes > 0) 6.dp.toPx() else 0f)
+                val targetBarH = (chartHeight * ratio).coerceAtLeast(if (item.totalMinutes > 0) 6.dp.toPx() else 0f)
+                val barH = targetBarH * animFactor
                 val left = idx * slotW + (slotW - barW) / 2f
                 val top = chartBottom - barH
                 val isSelected = idx == selectedIndex
@@ -138,7 +154,7 @@ fun LabUtilizationBarChart(
                     text = stat.labCode,
                     fontSize = 10.sp,
                     fontWeight = if (idx == selectedIndex) FontWeight.Bold else FontWeight.Normal,
-                    color = if (idx == selectedIndex) TealDark else mutedColor,
+                    color = if (idx == selectedIndex) primaryColor else mutedColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -147,36 +163,42 @@ fun LabUtilizationBarChart(
 
         val selected = displayStats.getOrNull(selectedIndex)
         if (selected != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(TealDark.copy(alpha = 0.08f))
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
+            AnimatedContent(
+                targetState = selected,
+                transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) },
+                label = "selected_lab_detail"
+            ) { item ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(primaryColor.copy(alpha = 0.10f))
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${item.labName} (${item.labCode}) • ${item.majorCode}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = textColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${item.bookingCount} jadwal (${item.kbmSessionCount} KBM tetap)",
+                            fontSize = 11.sp,
+                            color = mutedColor
+                        )
+                    }
                     Text(
-                        text = "${selected.labName} (${selected.labCode}) • ${selected.majorCode}",
-                        fontSize = 12.sp,
+                        text = item.roundedHoursLabel,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        color = textColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "${selected.bookingCount} jadwal (${selected.kbmSessionCount} KBM tetap)",
-                        fontSize = 11.sp,
-                        color = mutedColor
+                        color = primaryColor
                     )
                 }
-                Text(
-                    text = selected.roundedHoursLabel,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TealDark
-                )
             }
         }
     }
@@ -197,6 +219,11 @@ fun AssetHealthDonutChart(
         )
     }
     val total = health.totalUnits
+    val sweepProgress = remember(health) { Animatable(0f) }
+    LaunchedEffect(health) {
+        sweepProgress.snapTo(0f)
+        sweepProgress.animateTo(1f, animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing))
+    }
 
     Column(
         modifier = modifier
@@ -223,6 +250,7 @@ fun AssetHealthDonutChart(
             return
         }
 
+        val factor = sweepProgress.value
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -235,17 +263,18 @@ fun AssetHealthDonutChart(
                     val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
                     var startAngle = -90f
                     slices.filter { it.second > 0 }.forEach { (_, count, color) ->
-                        val sweep = (count.toFloat() / total.toFloat()) * 360f
+                        val fullSweep = (count.toFloat() / total.toFloat()) * 360f
+                        val sweep = (fullSweep * factor).coerceAtLeast(if (factor > 0.05f) 2f else 0f)
                         drawArc(
                             color = color,
                             startAngle = startAngle,
-                            sweepAngle = sweep.coerceAtLeast(2f),
+                            sweepAngle = sweep,
                             useCenter = false,
                             topLeft = Offset(inset, inset),
                             size = arcSize,
                             style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
                         )
-                        startAngle += sweep
+                        startAngle += fullSweep
                     }
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -298,9 +327,16 @@ fun WeekdayActivityTrendChart(
     points: List<WeekdayActivityPoint>,
     modifier: Modifier = Modifier
 ) {
-    val maxVal = points.maxOfOrNull { it.count }?.coerceAtLeast(1) ?: 1
+    val maxVal = remember(points) { points.maxOfOrNull { it.count }?.coerceAtLeast(1) ?: 1 }
     val accent = Color(0xFF0E7490)
+    val labelAccent = MaterialTheme.colorScheme.primary
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+
+    val barProgress = remember(points) { Animatable(0f) }
+    LaunchedEffect(points) {
+        barProgress.snapTo(0f)
+        barProgress.animateTo(1f, animationSpec = tween(durationMillis = 440, easing = FastOutSlowInEasing))
+    }
 
     Column(
         modifier = modifier
@@ -327,6 +363,7 @@ fun WeekdayActivityTrendChart(
             return
         }
 
+        val factor = barProgress.value
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
@@ -336,7 +373,8 @@ fun WeekdayActivityTrendChart(
             val barW = (slotW * 0.48f).coerceIn(14.dp.toPx(), 34.dp.toPx())
             val maxH = size.height - 12.dp.toPx()
             points.forEachIndexed { idx, point ->
-                val h = if (point.count == 0) 4.dp.toPx() else (point.count.toFloat() / maxVal.toFloat()) * maxH
+                val targetH = if (point.count == 0) 4.dp.toPx() else (point.count.toFloat() / maxVal.toFloat()) * maxH
+                val h = if (point.count == 0) targetH else (targetH * factor).coerceAtLeast(4.dp.toPx())
                 val left = idx * slotW + (slotW - barW) / 2f
                 drawRoundRect(
                     color = if (point.count == 0) accent.copy(alpha = 0.2f) else accent,
@@ -350,7 +388,7 @@ fun WeekdayActivityTrendChart(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
             points.forEach { p ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("${p.count}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TealDark)
+                    Text("${p.count}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = labelAccent)
                     Text(p.dayLabel, fontSize = 10.sp, color = muted)
                 }
             }

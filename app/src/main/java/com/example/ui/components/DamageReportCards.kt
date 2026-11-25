@@ -51,8 +51,6 @@ import com.example.data.model.DamageReportStatus
 import com.example.data.model.DamageSeverity
 import com.example.data.model.Lab
 import com.example.data.model.UserProfile
-import com.example.ui.theme.TealDark
-import com.example.ui.theme.TealLight
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -163,6 +161,7 @@ fun ReportDataTable(
 
                     Row(
                         modifier = Modifier
+                            .animateItem()
                             .background(rowBg)
                             .border(width = 0.5.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
                             .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -194,7 +193,7 @@ fun ReportDataTable(
                             ) {
                                 Text(
                                     text = report.labName.ifBlank { report.labId },
-                                    color = TealLight,
+                                    color = MaterialTheme.colorScheme.primary,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -259,8 +258,8 @@ fun ReportDataTable(
                                                 .padding(horizontal = 8.dp, vertical = 6.dp)
                                         ) {
                                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                Icon(Icons.Default.Check, contentDescription = "Verifikasi", tint = TealLight, modifier = Modifier.size(13.dp))
-                                                Text("Verifikasi", color = TealLight, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                Icon(Icons.Default.Check, contentDescription = "Verifikasi", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(13.dp))
+                                                Text("Verifikasi", color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                             }
                                         }
                                     }
@@ -373,7 +372,7 @@ fun DamageReportItemCard(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = "Komponen / Alat: ${report.assetName.ifBlank { "Sarana Lab" }}",
+                    text = report.assetName.ifBlank { "Sarana Lab" },
                     color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
@@ -395,7 +394,7 @@ fun DamageReportItemCard(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Text(
-                    text = "Dicatat oleh: ${report.reporterName} • $dateStr",
+                    text = "${report.reporterName} • $dateStr",
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                     fontSize = 10.sp,
                     maxLines = 1,
@@ -436,7 +435,7 @@ fun DamageReportItemCard(
                         DamageReportStatus.PENDING -> {
                             Button(
                                 onClick = { onUpdateStatus(DamageReportStatus.VERIFIED, "Sudah dicek fisik oleh pengelola") },
-                                colors = ButtonDefaults.buttonColors(containerColor = TealDark),
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier.height(36.dp)
                             ) {

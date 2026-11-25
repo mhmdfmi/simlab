@@ -4,6 +4,12 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,6 +28,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Class
 import androidx.compose.material.icons.filled.CloudQueue
@@ -29,8 +36,8 @@ import androidx.compose.material.icons.filled.Domain
 import androidx.compose.material.icons.filled.FolderShared
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -55,7 +62,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -72,10 +78,10 @@ import com.example.data.repository.SystemConfigRepository
 import com.example.ui.components.BadgeVariant
 import com.example.ui.components.SchoolLogoImage
 import com.example.ui.components.SimlabConfirmDialog
+import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabStatusBadge
-import com.example.ui.components.decodeLogoBitmapSafely
 import com.example.ui.components.encodeSchoolLogoFromUri
-import com.example.ui.theme.TealDark
+import com.example.ui.components.rememberAsyncBase64ImageBitmap
 import com.google.firebase.FirebaseApp
 import kotlinx.coroutines.launch
 
@@ -153,6 +159,9 @@ fun SystemSettingsScreen(
         return
     }
 
+    val primary = MaterialTheme.colorScheme.primary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -161,25 +170,13 @@ fun SystemSettingsScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Column {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = "Pengaturan Sistem",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+        SimlabPageHeader(
+            title = "Pengaturan Sistem",
+            leadingIcon = Icons.Default.Settings,
+            trailingContent = {
                 SimlabStatusBadge(text = "Creator Web", variant = BadgeVariant.PURPLE)
             }
-            Text(
-                text = "Konfigurasi logo sekolah dan master data sistem laboratorium",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        )
 
         // Section 1: Branding & School Logo Management (Creator Web Only)
         Box(
@@ -200,7 +197,7 @@ fun SystemSettingsScreen(
                         Icon(
                             imageVector = Icons.Default.Image,
                             contentDescription = null,
-                            tint = TealDark,
+                            tint = primary,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -225,8 +222,8 @@ fun SystemSettingsScreen(
                         modifier = Modifier
                             .size(72.dp)
                             .clip(RoundedCornerShape(16.dp))
-                            .background(TealDark.copy(alpha = 0.12f))
-                            .border(1.5.dp, TealDark.copy(alpha = 0.45f), RoundedCornerShape(16.dp)),
+                            .background(primary.copy(alpha = 0.12f))
+                            .border(1.5.dp, primary.copy(alpha = 0.45f), RoundedCornerShape(16.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         SchoolLogoImage(
@@ -242,13 +239,6 @@ fun SystemSettingsScreen(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "Logo ini tampil di layar login, header drawer navigasi, dan kartu dashboard seluruh pengguna.",
-                            fontSize = 11.sp,
-                            lineHeight = 16.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
 
@@ -263,7 +253,7 @@ fun SystemSettingsScreen(
                             )
                         },
                         enabled = !isProcessingLogo,
-                        colors = ButtonDefaults.buttonColors(containerColor = TealDark),
+                        colors = ButtonDefaults.buttonColors(containerColor = primary, contentColor = onPrimary),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -273,7 +263,7 @@ fun SystemSettingsScreen(
                         if (isProcessingLogo) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
-                                color = Color.White,
+                                color = onPrimary,
                                 strokeWidth = 2.dp
                             )
                         } else {
@@ -320,12 +310,12 @@ fun SystemSettingsScreen(
                         Icon(
                             imageVector = Icons.Default.CloudQueue,
                             contentDescription = null,
-                            tint = TealDark,
+                            tint = primary,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Server Push Notifikasi (Vercel Gratis)",
+                            text = "Server Push (Vercel)",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -337,58 +327,13 @@ fun SystemSettingsScreen(
                     )
                 }
 
-                Text(
-                    text = "Mengirim notifikasi real-time FCM HTTP v1 saat aplikasi ditutup tanpa langganan Firebase Blaze. Semua HP langsung sinkron setelah URL disimpan di sini.",
-                    fontSize = 11.sp,
-                    lineHeight = 16.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.background)
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-                        .padding(10.dp)
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = "Panduan Deploy dari HP (Tanpa PC/Node.js):",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = TealDark
-                        )
-                        Text(
-                            text = "1. Push repo ke GitHub, buka vercel.com di browser HP -> Import GitHub.",
-                            fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "2. Set Root Directory ke 'vercel-push-backend'. Jangan isi Build/Start Command (tidak perlu node script.ts; fungsi api/*.js jalan otomatis).",
-                            fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "3. Tambahkan Env Var: FIREBASE_SERVICE_ACCOUNT_JSON (dari Firebase Console -> Project Settings -> Service accounts), lalu klik Deploy.",
-                            fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "4. Tempel URL .vercel.app di bawah -> Simpan URL -> Uji Koneksi -> Uji Push FCM.",
-                            fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
                 OutlinedTextField(
                     value = pushUrlInput,
                     onValueChange = {
                         pushUrlInput = it
                         pushHealthDiagnostic = null
                     },
-                    label = { Text("URL Server Push Vercel (HTTPS)", fontSize = 12.sp) },
+                    label = { Text("URL Server Vercel (HTTPS)", fontSize = 12.sp) },
                     placeholder = { Text("https://simlab-push.vercel.app", fontSize = 12.sp) },
                     singleLine = true,
                     modifier = Modifier
@@ -402,7 +347,7 @@ fun SystemSettingsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Aktifkan Pengiriman Push Otomatis",
+                        text = "Push Otomatis",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -411,7 +356,7 @@ fun SystemSettingsScreen(
                     Switch(
                         checked = pushEnabledInput,
                         onCheckedChange = { pushEnabledInput = it },
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = TealDark),
+                        colors = SwitchDefaults.colors(checkedThumbColor = onPrimary, checkedTrackColor = primary),
                         modifier = Modifier.testTag("switch_vercel_push_enabled")
                     )
                 }
@@ -459,7 +404,7 @@ fun SystemSettingsScreen(
                             }
                         },
                         enabled = !isSavingPushConfig && !isTestingPushHealth && !isTestingSelfFcm,
-                        colors = ButtonDefaults.buttonColors(containerColor = TealDark),
+                        colors = ButtonDefaults.buttonColors(containerColor = primary, contentColor = onPrimary),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -467,7 +412,7 @@ fun SystemSettingsScreen(
                             .testTag("btn_save_vercel_push")
                     ) {
                         if (isSavingPushConfig) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = onPrimary, strokeWidth = 2.dp)
                         } else {
                             Text("Simpan URL", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
@@ -510,9 +455,9 @@ fun SystemSettingsScreen(
                             .testTag("btn_test_vercel_push")
                     ) {
                         if (isTestingPushHealth) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = TealDark, strokeWidth = 2.dp)
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = primary, strokeWidth = 2.dp)
                         } else {
-                            Text("Uji Koneksi", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TealDark)
+                            Text("Uji Koneksi", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = primary)
                         }
                     }
                 }
@@ -544,15 +489,15 @@ fun SystemSettingsScreen(
                         .testTag("btn_test_self_fcm_push")
                 ) {
                     if (isTestingSelfFcm) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = TealDark, strokeWidth = 2.dp)
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = primary, strokeWidth = 2.dp)
                     } else {
-                        Text("Uji Push FCM ke HP Ini (End-to-End)", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TealDark)
+                        Text("Uji Push FCM", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = primary)
                     }
                 }
 
                 if (reminderPreferences.lastPushDispatchDetail.isNotBlank()) {
                     val lastOk = reminderPreferences.lastPushDispatchOk
-                    val noteColor = if (lastOk) TealDark else Color(0xFFEF4444)
+                    val noteColor = if (lastOk) primary else Color(0xFFEF4444)
                     Text(
                         text = "Log Push Terakhir: ${reminderPreferences.lastPushDispatchDetail}",
                         fontSize = 10.sp,
@@ -561,22 +506,28 @@ fun SystemSettingsScreen(
                     )
                 }
 
-                pushHealthDiagnostic?.let { (healthy, message) ->
-                    val statusColor = if (healthy) Color(0xFF10B981) else Color(0xFFEF4444)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(statusColor.copy(alpha = 0.1f))
-                            .border(1.dp, statusColor.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
-                            .padding(10.dp)
-                    ) {
-                        Text(
-                            text = if (healthy) "Terhubung & Siap: $message" else "Perlu Periksa: $message",
-                            fontSize = 11.sp,
-                            lineHeight = 15.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                AnimatedVisibility(
+                    visible = pushHealthDiagnostic != null,
+                    enter = fadeIn(tween(200)) + expandVertically(tween(220)),
+                    exit = fadeOut(tween(150)) + shrinkVertically(tween(180))
+                ) {
+                    pushHealthDiagnostic?.let { (healthy, message) ->
+                        val statusColor = if (healthy) Color(0xFF10B981) else Color(0xFFEF4444)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(statusColor.copy(alpha = 0.1f))
+                                .border(1.dp, statusColor.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                                .padding(10.dp)
+                        ) {
+                            Text(
+                                text = if (healthy) "Terhubung & Siap: $message" else "Perlu Periksa: $message",
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
                 }
             }
@@ -585,7 +536,7 @@ fun SystemSettingsScreen(
         // Section 2: Master Data & Infrastructure Sub-Menus
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                text = "SUB MENU PENGATURAN SISTEM",
+                text = "Master Data",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
@@ -594,16 +545,16 @@ fun SystemSettingsScreen(
 
             SettingsMenuCard(
                 title = "Ruangan Laboratorium",
-                subtitle = "Tambah, ubah, atur kapasitas, lokasi, & penanggung jawab ruang lab",
+                subtitle = "Kapasitas, lokasi, & penanggung jawab lab",
                 icon = Icons.Default.Domain,
-                accentColor = TealDark,
+                accentColor = primary,
                 testTag = "btn_sys_rooms",
                 onClick = onNavigateToRooms
             )
 
             SettingsMenuCard(
                 title = "Kategori Aset",
-                subtitle = "Kelola daftar kategori dropdown untuk inventaris alat & perangkat lab",
+                subtitle = "Daftar kategori inventaris aset",
                 icon = Icons.Default.Category,
                 accentColor = Color(0xFF0284C7),
                 testTag = "btn_sys_categories",
@@ -612,7 +563,7 @@ fun SystemSettingsScreen(
 
             SettingsMenuCard(
                 title = "File & Folder Dokumen",
-                subtitle = "Atur folder, hak akses per role/pengguna, ekstensi berkas, & batas kapasitas maks 8 MB",
+                subtitle = "Folder, hak akses, & kebijakan upload",
                 icon = Icons.Default.FolderShared,
                 accentColor = Color(0xFF7C3AED),
                 testTag = "btn_sys_doc_management",
@@ -621,7 +572,7 @@ fun SystemSettingsScreen(
 
             SettingsMenuCard(
                 title = "Management Guru & Staff",
-                subtitle = "Kelola daftar guru (wajib mapel & opsional wali kelas) serta staff",
+                subtitle = "Data guru, wali kelas, & staff",
                 icon = Icons.Default.Group,
                 accentColor = Color(0xFF059669),
                 testTag = "btn_sys_personnel",
@@ -630,7 +581,7 @@ fun SystemSettingsScreen(
 
             SettingsMenuCard(
                 title = "Management Kelas & Jurusan",
-                subtitle = "Kelola jurusan, tingkatan letter (A-C, D, dst.), & kelas X-XII <Jurusan> <Letter>",
+                subtitle = "Jurusan, kelas X–XII, & paralel",
                 icon = Icons.Default.Class,
                 accentColor = Color(0xFFD97706),
                 testTag = "btn_sys_classes_majors",
@@ -639,7 +590,7 @@ fun SystemSettingsScreen(
 
             SettingsMenuCard(
                 title = "Management Mata Pelajaran",
-                subtitle = "Kelola master kode mapel, relasi kelas (Umum Romawi / checklist kelas), & jadwal KBM",
+                subtitle = "Kode mapel & relasi kelas",
                 icon = Icons.AutoMirrored.Filled.MenuBook,
                 accentColor = Color(0xFFDB2777),
                 testTag = "btn_sys_subjects",
@@ -652,7 +603,7 @@ fun SystemSettingsScreen(
 
     // Confirmation Dialog for Applying New School Logo
     pendingLogoBase64?.let { newBase64 ->
-        val previewBitmap = remember(newBase64) { decodeLogoBitmapSafely(newBase64) }
+        val previewBitmap = rememberAsyncBase64ImageBitmap(newBase64)
         AlertDialog(
             onDismissRequest = { if (!isProcessingLogo) pendingLogoBase64 = null },
             title = { Text("Terapkan Logo Sekolah Baru?", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
@@ -667,12 +618,12 @@ fun SystemSettingsScreen(
                             modifier = Modifier
                                 .size(110.dp)
                                 .clip(RoundedCornerShape(20.dp))
-                                .background(TealDark.copy(alpha = 0.1f))
-                                .border(1.5.dp, TealDark, RoundedCornerShape(20.dp)),
+                                .background(primary.copy(alpha = 0.1f))
+                                .border(1.5.dp, primary, RoundedCornerShape(20.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             Image(
-                                bitmap = previewBitmap.asImageBitmap(),
+                                bitmap = previewBitmap,
                                 contentDescription = "Preview Logo Baru",
                                 modifier = Modifier.fillMaxSize(),
                                 contentScale = ContentScale.Crop
@@ -721,7 +672,7 @@ fun SystemSettingsScreen(
                         }
                     },
                     enabled = !isProcessingLogo,
-                    colors = ButtonDefaults.buttonColors(containerColor = TealDark),
+                    colors = ButtonDefaults.buttonColors(containerColor = primary, contentColor = onPrimary),
                     modifier = Modifier.testTag("btn_confirm_save_logo")
                 ) {
                     Text(if (isProcessingLogo) "Menyimpan..." else "Simpan Logo")

@@ -1,5 +1,10 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -50,7 +56,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.DocumentUploadPolicy
-import com.example.ui.theme.TealDark
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -61,6 +66,8 @@ fun UploadPolicySettingsTab(
     onSavePolicy: (allowedExtensions: List<String>, maxFileSizeMb: Double) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val primary = MaterialTheme.colorScheme.primary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
     var selectedExtensions by remember(currentPolicy) { mutableStateOf(currentPolicy.normalizedExtensions.toSet()) }
     var customExtInput by remember { mutableStateOf("") }
     var maxSizeMb by remember(currentPolicy) { mutableDoubleStateOf(currentPolicy.clampedMaxFileSizeMb) }
@@ -89,8 +96,8 @@ fun UploadPolicySettingsTab(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Default.Storage, contentDescription = null, tint = Color(0xFF0284C7))
                         Column {
-                            Text("Kapasitas Maksimal Upload", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                            Text("Batas maksimal sistem: 8 MB (Firestore Chunk)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Kapasitas Maksimal", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Text("Maks. 8 MB", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     SimlabStatusBadge(
@@ -108,7 +115,7 @@ fun UploadPolicySettingsTab(
                     },
                     valueRange = DocumentUploadPolicy.MIN_FILE_SIZE_MB.toFloat()..DocumentUploadPolicy.SYSTEM_MAX_FILE_SIZE_MB.toFloat(),
                     steps = 14,
-                    colors = SliderDefaults.colors(thumbColor = TealDark, activeTrackColor = TealDark),
+                    colors = SliderDefaults.colors(thumbColor = primary, activeTrackColor = primary),
                     modifier = Modifier.testTag("slider_max_upload_mb")
                 )
 
@@ -142,11 +149,8 @@ fun UploadPolicySettingsTab(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Default.Extension, contentDescription = null, tint = TealDark)
-                    Column {
-                        Text("Ekstensi File yang Diizinkan Upload", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        Text("Pilih atau tambahkan ekstensi file yang boleh diunggah oleh pengguna", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    Icon(Icons.Default.Extension, contentDescription = null, tint = primary)
+                    Text("Ekstensi Diizinkan", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
 
                 Row(
@@ -155,29 +159,46 @@ fun UploadPolicySettingsTab(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    OutlinedButton(onClick = { selectedExtensions = setOf("pdf"); errorMsg = null }, shape = RoundedCornerShape(8.dp), modifier = Modifier.height(32.dp)) {
+                    OutlinedButton(onClick = { selectedExtensions = setOf("pdf"); errorMsg = null }, shape = RoundedCornerShape(8.dp), modifier = Modifier.heightIn(min = 36.dp)) {
                         Text("Hanya PDF", fontSize = 11.sp)
                     }
-                    OutlinedButton(onClick = { selectedExtensions = setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt"); errorMsg = null }, shape = RoundedCornerShape(8.dp), modifier = Modifier.height(32.dp)) {
+                    OutlinedButton(onClick = { selectedExtensions = setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt"); errorMsg = null }, shape = RoundedCornerShape(8.dp), modifier = Modifier.heightIn(min = 36.dp)) {
                         Text("Dokumen Kantor", fontSize = 11.sp)
                     }
-                    OutlinedButton(onClick = { selectedExtensions = DocumentUploadPolicy.DEFAULT_ALLOWED_EXTENSIONS.toSet(); errorMsg = null }, shape = RoundedCornerShape(8.dp), modifier = Modifier.height(32.dp)) {
+                    OutlinedButton(onClick = { selectedExtensions = DocumentUploadPolicy.DEFAULT_ALLOWED_EXTENSIONS.toSet(); errorMsg = null }, shape = RoundedCornerShape(8.dp), modifier = Modifier.heightIn(min = 36.dp)) {
                         Text("Reset Standar", fontSize = 11.sp)
                     }
                 }
 
-                val allKnownExts = (DocumentUploadPolicy.COMMON_EXTENSIONS + selectedExtensions).distinct()
+                val allKnownExts = remember(selectedExtensions) {
+                    (DocumentUploadPolicy.COMMON_EXTENSIONS + selectedExtensions).distinct()
+                }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     allKnownExts.forEach { ext ->
                         val active = ext in selectedExtensions
+                        val chipBg by animateColorAsState(
+                            targetValue = if (active) primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            animationSpec = tween(durationMillis = 160),
+                            label = "ext_chip_bg"
+                        )
+                        val chipBorder by animateColorAsState(
+                            targetValue = if (active) primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                            animationSpec = tween(durationMillis = 160),
+                            label = "ext_chip_border"
+                        )
+                        val chipFg by animateColorAsState(
+                            targetValue = if (active) primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            animationSpec = tween(durationMillis = 160),
+                            label = "ext_chip_fg"
+                        )
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (active) Color(0x200F766E) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                                .border(1.dp, if (active) TealDark else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                                .background(chipBg)
+                                .border(1.dp, chipBorder, RoundedCornerShape(10.dp))
                                 .clickable {
                                     selectedExtensions = if (active) selectedExtensions - ext else selectedExtensions + ext
                                     errorMsg = null
@@ -190,14 +211,14 @@ fun UploadPolicySettingsTab(
                             Icon(
                                 imageVector = if (active) Icons.Default.CheckCircle else Icons.Default.Close,
                                 contentDescription = null,
-                                tint = if (active) TealDark else MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = chipFg,
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
                                 text = ".${ext.uppercase()}",
                                 fontSize = 11.sp,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                color = if (active) TealDark else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = chipFg
                             )
                         }
                     }
@@ -229,7 +250,7 @@ fun UploadPolicySettingsTab(
                                 errorMsg = null
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = TealDark),
+                        colors = ButtonDefaults.buttonColors(containerColor = primary, contentColor = onPrimary),
                         modifier = Modifier.height(48.dp)
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -240,8 +261,14 @@ fun UploadPolicySettingsTab(
             }
         }
 
-        if (errorMsg != null) {
-            Text(errorMsg!!, color = Color(0xFFEF4444), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        AnimatedVisibility(
+            visible = errorMsg != null,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(150))
+        ) {
+            errorMsg?.let { msg ->
+                Text(msg, color = Color(0xFFEF4444), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
 
         Button(
@@ -256,7 +283,7 @@ fun UploadPolicySettingsTab(
                 }
                 onSavePolicy(selectedExtensions.toList().sorted(), maxSizeMb)
             },
-            colors = ButtonDefaults.buttonColors(containerColor = TealDark),
+            colors = ButtonDefaults.buttonColors(containerColor = primary, contentColor = onPrimary),
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
@@ -265,7 +292,7 @@ fun UploadPolicySettingsTab(
         ) {
             Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Simpan Pengaturan Ekstensi & Kapasitas", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Text("Simpan Kebijakan", fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }
 
         Spacer(modifier = Modifier.height(24.dp))

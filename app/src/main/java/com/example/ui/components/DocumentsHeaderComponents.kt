@@ -1,5 +1,10 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -10,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FolderShared
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -31,20 +38,20 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.DocumentCategory
 import com.example.data.model.DocumentFolder
-import com.example.data.model.DocumentUploadPolicy
 import com.example.data.model.Lab
 import com.example.data.model.LabDocument
-import com.example.ui.theme.TealDark
 
 @Composable
 fun DocumentsHeaderSection(
@@ -53,7 +60,6 @@ fun DocumentsHeaderSection(
     canCreateContent: Boolean,
     isCreatorWeb: Boolean,
     currentOpenFolder: DocumentFolder?,
-    uploadPolicy: DocumentUploadPolicy,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     scopedLabs: List<Lab>,
@@ -70,25 +76,20 @@ fun DocumentsHeaderSection(
     onCreateFolderClick: () -> Unit,
     onNavigateToDocumentManagement: () -> Unit
 ) {
+    val primary = MaterialTheme.colorScheme.primary
+    val docCountsByFolder = remember(docs) { docs.groupingBy { it.folderId }.eachCount() }
+    val docCountsByCategory = remember(docs) { docs.groupingBy { it.category }.eachCount() }
+    val unfiledDocCount = remember(docs) { docs.count { it.folderId.isBlank() } }
+
     Column(modifier = Modifier.fillMaxWidth()) {
-        Spacer(modifier = Modifier.height(14.dp))
-        Text(
-            text = "Dokumen & SOP Laboratorium",
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            text = if (!isPermanentCreator && !activeMajorLabel.isNullOrBlank()) {
-                "Arsip & SOP Jurusan $activeMajorLabel. Folder/file pengguna lain bersifat baca saja."
-            } else {
-                "Pusat berkas & folder per lab. Folder/file buatan pengguna lain hanya dapat dibaca atau diunduh."
-            },
-            fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+        Spacer(modifier = Modifier.height(12.dp))
+        SimlabPageHeader(
+            title = "Dokumen & SOP Laboratorium",
+            subtitle = if (!isPermanentCreator && !activeMajorLabel.isNullOrBlank()) "Jurusan $activeMajorLabel" else null,
+            leadingIcon = Icons.Default.Description
         )
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -98,15 +99,17 @@ fun DocumentsHeaderSection(
                 OutlinedButton(
                     onClick = onCreateFolderClick,
                     shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1f).testTag("btn_add_folder_user")
+                    modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("btn_add_folder_user")
                 ) {
-                    Icon(Icons.Default.CreateNewFolder, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.CreateNewFolder, contentDescription = null, tint = primary, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (currentOpenFolder != null) "Buat Subfolder" else "Buat Folder Baru",
+                        text = if (currentOpenFolder != null) "Subfolder" else "Folder Baru",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = TealDark
+                        color = primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -114,38 +117,27 @@ fun DocumentsHeaderSection(
                 OutlinedButton(
                     onClick = onNavigateToDocumentManagement,
                     shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1f).testTag("btn_manage_doc_settings")
+                    modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("btn_manage_doc_settings")
                 ) {
-                    Icon(Icons.Default.FolderShared, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.FolderShared, contentDescription = null, tint = primary, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Pengaturan Akses & Ekstensi", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TealDark, maxLines = 1)
+                    Text(
+                        text = "Kelola Akses",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color(0x120284C7))
-                .border(1.dp, Color(0x350284C7), RoundedCornerShape(10.dp))
-                .padding(horizontal = 10.dp, vertical = 7.dp)
-        ) {
-            Text(
-                text = "Aturan Upload: Maks. ${uploadPolicy.maxFileSizeLabel} (Batas Sistem 8 MB) • Ekstensi: ${uploadPolicy.allowedExtensionsSummary}",
-                fontSize = 10.sp,
-                color = Color(0xFF0369A1),
-                fontWeight = FontWeight.Medium,
-                lineHeight = 14.sp
-            )
         }
 
         Spacer(modifier = Modifier.height(10.dp))
         OutlinedTextField(
             value = searchQuery,
             onValueChange = onSearchQueryChange,
-            placeholder = { Text("Cari folder, judul dokumen, panduan, atau SOP...", fontSize = 12.sp) },
+            placeholder = { Text("Cari folder atau dokumen...", fontSize = 12.sp) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
@@ -173,7 +165,7 @@ fun DocumentsHeaderSection(
                 )
             } else if (scopedLabs.size > 1) {
                 ConditionFilterChip(
-                    label = "Semua Lab Saya",
+                    label = "Semua Lab",
                     count = null,
                     isSelected = activeLabFilter == "ALL" || activeLabFilter.isBlank(),
                     onClick = { onSelectLabFilter("ALL") }
@@ -202,27 +194,33 @@ fun DocumentsHeaderSection(
             )
             ConditionFilterChip(
                 label = "Umum",
-                count = docs.count { it.folderId.isBlank() },
+                count = unfiledDocCount,
                 isSelected = selectedFolderFilter == "",
                 onClick = { onSelectFolderFilter("") }
             )
             visibleFolders.forEach { folder ->
                 ConditionFilterChip(
                     label = buildFolderPathLabel(folder, folderById),
-                    count = docs.count { it.folderId == folder.id },
+                    count = docCountsByFolder[folder.id] ?: 0,
                     isSelected = selectedFolderFilter == folder.id,
                     onClick = { onSelectFolderFilter(folder.id) }
                 )
             }
         }
 
-        if (currentOpenFolder != null) {
-            Spacer(modifier = Modifier.height(8.dp))
-            FolderBreadcrumbBar(
-                breadcrumbs = breadcrumbs,
-                onNavigateRoot = { onSelectFolderFilter(null) },
-                onNavigateFolder = { onSelectFolderFilter(it.id) }
-            )
+        AnimatedVisibility(
+            visible = currentOpenFolder != null,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
+            Column {
+                Spacer(modifier = Modifier.height(8.dp))
+                FolderBreadcrumbBar(
+                    breadcrumbs = breadcrumbs,
+                    onNavigateRoot = { onSelectFolderFilter(null) },
+                    onNavigateFolder = { onSelectFolderFilter(it.id) }
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -239,7 +237,7 @@ fun DocumentsHeaderSection(
             DocumentCategory.entries.forEach { cat ->
                 ConditionFilterChip(
                     label = cat.displayName,
-                    count = docs.count { it.category == cat.code },
+                    count = docCountsByCategory[cat.code] ?: 0,
                     isSelected = selectedCategoryFilter == cat.code,
                     onClick = { onSelectCategoryFilter(cat.code) }
                 )
@@ -267,20 +265,20 @@ fun DocumentsErrorBanner(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Warning, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Gagal Memuat Folder / Dokumen", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFEF4444))
+                Text("Gagal Memuat Dokumen", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFEF4444))
             }
             Text(errorMessage, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(
                 onClick = onRecoverClick,
                 enabled = !isRecovering,
-                colors = ButtonDefaults.buttonColors(containerColor = TealDark),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.testTag("btn_recover_docs_cache")
             ) {
                 Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = if (isRecovering) "Memuat Ulang..." else "Pulihkan Cache & Muat Ulang",
+                    text = if (isRecovering) "Memuat Ulang..." else "Muat Ulang",
                     fontSize = 12.sp
                 )
             }

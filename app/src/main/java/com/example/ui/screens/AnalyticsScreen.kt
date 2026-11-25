@@ -4,7 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +24,7 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,19 +44,15 @@ import com.example.ui.components.ConditionFilterChip
 import com.example.ui.components.JurusanBadge
 import com.example.ui.components.LabUtilizationBarChart
 import com.example.ui.components.SimlabAdaptiveCardGrid
-import com.example.ui.components.SimlabStatMiniCard
+import com.example.ui.components.SimlabMiniStatItem
+import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabStatusBadge
+import com.example.ui.components.SimlabUniformStatGrid
 import com.example.ui.components.WeekdayActivityTrendChart
+import com.example.ui.components.computeAdaptiveColumns
+import com.example.ui.components.simlabAdaptiveGridRows
 import com.example.ui.theme.TealDark
 import kotlin.math.roundToInt
-
-private data class AnalyticsKpiItem(
-    val title: String,
-    val value: String,
-    val subtitle: String,
-    val accent: Color,
-    val icon: androidx.compose.ui.graphics.vector.ImageVector
-)
 
 @Composable
 fun AnalyticsScreen(
@@ -68,161 +67,142 @@ fun AnalyticsScreen(
     val isPermanent = userProfile?.isPermanentCreatorWeb == true
     val roundedHours = ((analyticsSummary.totalUtilizationHours * 10f).roundToInt() / 10f)
 
-    val kpis = listOf(
-        AnalyticsKpiItem(
-            title = "Total Jam Pakai Lab",
-            value = "$roundedHours j",
-            subtitle = "${analyticsSummary.totalBookings} jadwal tercatat",
-            accent = TealDark,
-            icon = Icons.Default.Schedule
-        ),
-        AnalyticsKpiItem(
-            title = "Peminjaman Alat Aktif",
-            value = "${analyticsSummary.activeLoansCount}",
-            subtitle = "${analyticsSummary.overdueLoansCount} terlambat",
-            accent = if (analyticsSummary.overdueLoansCount > 0) Color(0xFFEF4444) else Color(0xFF0E7490),
-            icon = Icons.Default.Handyman
-        ),
-        AnalyticsKpiItem(
-            title = "Unit Aset Baik",
-            value = "${analyticsSummary.assetHealth.goodUnits}",
-            subtitle = "dari ${analyticsSummary.assetHealth.totalUnits} total unit",
-            accent = Color(0xFF10B981),
-            icon = Icons.Default.Build
-        ),
-        AnalyticsKpiItem(
-            title = "Jadwal Terpantau",
-            value = "${analyticsSummary.labUtilizations.size} Lab",
-            subtitle = analyticsSummary.activeMajorFilterCode,
-            accent = Color(0xFF7C3AED),
-            icon = Icons.Default.CalendarMonth
+    val kpis = remember(analyticsSummary, roundedHours) {
+        listOf(
+            SimlabMiniStatItem(
+                title = "Total Jam Pakai Lab",
+                value = "$roundedHours j",
+                subtitle = "${analyticsSummary.totalBookings} jadwal",
+                accentColor = TealDark,
+                icon = Icons.Default.Schedule
+            ),
+            SimlabMiniStatItem(
+                title = "Pinjam Alat Aktif",
+                value = "${analyticsSummary.activeLoansCount}",
+                subtitle = "${analyticsSummary.overdueLoansCount} terlambat",
+                accentColor = if (analyticsSummary.overdueLoansCount > 0) Color(0xFFEF4444) else Color(0xFF0E7490),
+                icon = Icons.Default.Handyman
+            ),
+            SimlabMiniStatItem(
+                title = "Aset Kondisi Baik",
+                value = "${analyticsSummary.assetHealth.goodUnits}",
+                subtitle = "dari ${analyticsSummary.assetHealth.totalUnits} unit",
+                accentColor = Color(0xFF10B981),
+                icon = Icons.Default.Build
+            ),
+            SimlabMiniStatItem(
+                title = "Lab Terpantau",
+                value = "${analyticsSummary.labUtilizations.size} Lab",
+                subtitle = analyticsSummary.activeMajorFilterCode,
+                accentColor = Color(0xFF7C3AED),
+                icon = Icons.Default.CalendarMonth
+            )
         )
-    )
+    }
 
-    LazyColumn(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 16.dp)
-            .testTag("analytics_screen"),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item {
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Analitik Utilisasi & Aset",
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Pemantauan pemakaian ruang lab & kesehatan inventaris per jurusan",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                JurusanBadge(majorCode = analyticsSummary.activeMajorFilterCode)
-            }
-        }
+        val isCompact = maxWidth < 380.dp
+        val compColumns = computeAdaptiveColumns(maxWidth - 32.dp, minCardWidth = 260.dp, maxColumns = 2)
 
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                AnalyticsPeriod.entries.forEach { period ->
-                    ConditionFilterChip(
-                        label = period.label,
-                        isSelected = selectedPeriod == period,
-                        onClick = { onPeriodSelected(period) }
-                    )
-                }
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("analytics_screen"),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item(key = "analytics_header") {
+                SimlabPageHeader(
+                    title = "Analitik Utilisasi & Aset",
+                    trailingContent = {
+                        JurusanBadge(majorCode = analyticsSummary.activeMajorFilterCode)
+                    }
+                )
             }
-        }
 
-        if (isPermanent && majors.isNotEmpty()) {
-            item {
+            item(key = "period_filters") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    ConditionFilterChip(
-                        label = "Semua Jurusan",
-                        isSelected = selectedMajorId == "ALL",
-                        onClick = { onMajorSelected("ALL") }
-                    )
-                    majors.forEach { major ->
+                    AnalyticsPeriod.entries.forEach { period ->
                         ConditionFilterChip(
-                            label = major.code,
-                            isSelected = selectedMajorId == major.id,
-                            onClick = { onMajorSelected(major.id) }
+                            label = period.label,
+                            isSelected = selectedPeriod == period,
+                            onClick = { onPeriodSelected(period) }
                         )
                     }
                 }
             }
-        }
 
-        item {
-            SimlabAdaptiveCardGrid(
-                items = kpis,
-                minCardWidth = 160.dp,
-                maxColumns = 4
-            ) { kpi, isCompact ->
-                SimlabStatMiniCard(
-                    title = kpi.title,
-                    value = kpi.value,
-                    subtitle = kpi.subtitle,
-                    icon = kpi.icon,
-                    accentColor = kpi.accent,
-                    isCompact = isCompact
-                )
-            }
-        }
-
-        item {
-            LabUtilizationBarChart(stats = analyticsSummary.labUtilizations)
-        }
-
-        item {
-            AssetHealthDonutChart(health = analyticsSummary.assetHealth)
-        }
-
-        item {
-            WeekdayActivityTrendChart(points = analyticsSummary.weekdayTrend)
-        }
-
-        if (analyticsSummary.majorComparisons.isNotEmpty()) {
-            item {
-                Text(
-                    text = "Ringkasan Perbandingan per Jurusan",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
-            item {
-                SimlabAdaptiveCardGrid(
-                    items = analyticsSummary.majorComparisons,
-                    minCardWidth = 260.dp,
-                    maxColumns = 2,
-                    keySelector = { it.majorId }
-                ) { item, isCompact ->
-                    MajorAnalyticsComparisonCard(stat = item, isCompact = isCompact)
+            if (isPermanent && majors.isNotEmpty()) {
+                item(key = "major_filters") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ConditionFilterChip(
+                            label = "Semua Jurusan",
+                            isSelected = selectedMajorId == "ALL",
+                            onClick = { onMajorSelected("ALL") }
+                        )
+                        majors.forEach { major ->
+                            ConditionFilterChip(
+                                label = major.code,
+                                isSelected = selectedMajorId == major.id,
+                                onClick = { onMajorSelected(major.id) }
+                            )
+                        }
+                    }
                 }
             }
-        }
 
-        item { Spacer(modifier = Modifier.height(24.dp)) }
+            item(key = "kpi_grid") {
+                SimlabUniformStatGrid(stats = kpis)
+            }
+
+            item(key = "bar_chart") {
+                LabUtilizationBarChart(stats = analyticsSummary.labUtilizations)
+            }
+
+            item(key = "donut_chart") {
+                AssetHealthDonutChart(health = analyticsSummary.assetHealth)
+            }
+
+            item(key = "weekday_trend") {
+                WeekdayActivityTrendChart(points = analyticsSummary.weekdayTrend)
+            }
+
+            if (analyticsSummary.majorComparisons.isNotEmpty()) {
+                item(key = "major_comp_header") {
+                    Text(
+                        text = "Perbandingan Jurusan",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                simlabAdaptiveGridRows(
+                    items = analyticsSummary.majorComparisons,
+                    columns = compColumns,
+                    isCompact = isCompact,
+                    keyPrefix = "major_comp",
+                    keySelector = { it.majorId }
+                ) { item, compact ->
+                    MajorAnalyticsComparisonCard(stat = item, isCompact = compact)
+                }
+            }
+
+            item(key = "analytics_footer_space") { Spacer(modifier = Modifier.height(16.dp)) }
+        }
     }
 }
 

@@ -52,8 +52,6 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.Lab
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
-import com.example.ui.theme.TealDark
-import com.example.ui.theme.TealLight
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -69,11 +67,20 @@ fun UserCardItem(
     onToggleBan: (Boolean) -> Unit
 ) {
     var roleDropdownExpanded by remember { mutableStateOf(false) }
+    val primary = MaterialTheme.colorScheme.primary
 
     val isSelf = currentUser?.id == user.id
     val isPermanentCreator = user.isPermanentCreatorWeb
     val currentIsPermanentCreator = currentUser?.isPermanentCreatorWeb == true
     val canEditLabs = !isPermanentCreator && !isSelf && currentIsPermanentCreator
+    val labsText = remember(user.assignedLabIds, user.hasGlobalLabAccess, labs) {
+        if (user.assignedLabIds.isEmpty()) {
+            if (user.hasGlobalLabAccess) "Semua Lab" else "Belum ada lab"
+        } else {
+            val labMap = labs.associateBy { it.code }
+            user.assignedLabIds.joinToString(", ") { code -> labMap[code]?.name ?: code }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -98,7 +105,7 @@ fun UserCardItem(
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = user.name.ifBlank { "Pengguna Belum Bernama" },
+                            text = user.name.ifBlank { "Pengguna" },
                             color = MaterialTheme.colorScheme.onSurface,
                             fontSize = if (isCompact) 13.5.sp else 14.sp,
                             fontWeight = FontWeight.Bold,
@@ -111,7 +118,7 @@ fun UserCardItem(
                             Icon(Icons.Default.Shield, contentDescription = "Creator Permanen", tint = Color(0xFFB45309), modifier = Modifier.size(14.dp))
                         } else if (user.isSystemOwner) {
                             Spacer(modifier = Modifier.width(6.dp))
-                            Icon(Icons.Default.Security, contentDescription = "Creator Web", tint = TealLight, modifier = Modifier.size(14.dp))
+                            Icon(Icons.Default.Security, contentDescription = "Creator Web", tint = primary, modifier = Modifier.size(14.dp))
                         }
                     }
                     Text(
@@ -126,7 +133,7 @@ fun UserCardItem(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (!isPermanentCreator || isSelf) {
                         IconButton(onClick = onEditDetails, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Default.Edit, contentDescription = "Edit User", tint = TealDark, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.Edit, contentDescription = "Edit User", tint = primary, modifier = Modifier.size(18.dp))
                         }
                     }
                     if (!isPermanentCreator && !isSelf) {
@@ -156,26 +163,26 @@ fun UserCardItem(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Role Sistem:", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Role:", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                 if (isPermanentCreator || isSelf) {
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(if (isPermanentCreator) Color(0xFFFEF3C7) else Color(0x150F766E))
+                            .background(if (isPermanentCreator) Color(0xFFF59E0B).copy(alpha = 0.16f) else primary.copy(alpha = 0.12f))
                             .padding(horizontal = 8.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             Icons.Default.Lock,
                             contentDescription = null,
-                            tint = if (isPermanentCreator) Color(0xFFB45309) else TealDark,
+                            tint = if (isPermanentCreator) Color(0xFFB45309) else primary,
                             modifier = Modifier.size(12.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = if (isPermanentCreator) "Creator Permanen" else "${user.userRole.shortName} (Sendiri)",
-                            color = if (isPermanentCreator) Color(0xFFB45309) else TealDark,
+                            color = if (isPermanentCreator) Color(0xFFB45309) else primary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -185,18 +192,18 @@ fun UserCardItem(
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0x200F766E))
+                                .background(primary.copy(alpha = 0.14f))
                                 .clickable { roleDropdownExpanded = true }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = user.userRole.shortName,
-                                color = TealDark,
+                                color = primary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
                             )
-                            Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = primary, modifier = Modifier.size(16.dp))
                         }
                         DropdownMenu(
                             expanded = roleDropdownExpanded,
@@ -226,20 +233,13 @@ fun UserCardItem(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Penugasan Lab (${user.effectiveMajorLabel()}):",
+                        text = "Lab (${user.effectiveMajorLabel()}):",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 10.5.sp
                     )
-                    val labsText = if (user.assignedLabIds.isEmpty()) {
-                        if (user.hasGlobalLabAccess) "Semua Lab (Global)" else "Belum ada penugasan Lab"
-                    } else {
-                        user.assignedLabIds.joinToString(", ") { code ->
-                            labs.firstOrNull { it.code == code }?.name ?: code
-                        }
-                    }
                     Text(
                         text = labsText,
-                        color = TealLight,
+                        color = primary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 2,
@@ -275,7 +275,7 @@ fun UserCardItem(
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (user.banned) "Aktifkan User" else "Nonaktifkan", fontSize = 11.sp)
+                        Text(if (user.banned) "Aktifkan" else "Nonaktifkan", fontSize = 11.sp)
                     }
                 }
             }
