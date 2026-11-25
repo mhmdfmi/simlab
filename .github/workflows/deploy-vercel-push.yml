@@ -99,6 +99,8 @@ jobs:
           import json, os, sys, urllib.error, urllib.parse, urllib.request
 
           token = os.environ["VERCEL_TOKEN"].strip().strip('"').strip("'")
+          if token.lower().startswith("bearer "):
+              token = token[7:].strip()
           raw_project = (os.environ.get("VERCEL_PROJECT_ID") or "").strip().strip('"').strip("'")
           raw_org = (os.environ.get("VERCEL_ORG_ID") or "").strip().strip('"').strip("'")
           raw_user = (os.environ.get("VERCEL_USER_ID") or "").strip().strip('"').strip("'")
@@ -132,28 +134,36 @@ jobs:
                   except Exception:
                       return e.code, {"raw": body}
 
+          # /v2/user bersifat opsional: Team-scoped token di Vercel mengembalikan 404 pada /v2/user
           u_code, u_data = api_get("/v2/user")
-          if u_code != 200:
-              print(f"::error::VERCEL_TOKEN ditolak oleh API Vercel (HTTP {u_code}): {u_data}. Pastikan token aktif dan belum expired.")
+          if u_code == 401:
+              print(f"::error::VERCEL_TOKEN tidak valid atau sudah kadaluwarsa (HTTP 401): {u_data}")
               sys.exit(1)
 
-          user_obj = u_data.get("user") or u_data
-          token_user_id = (user_obj.get("id") or "").strip()
-          default_team_id = (user_obj.get("defaultTeamId") or "").strip()
+          token_user_id = ""
+          default_team_id = ""
+          if u_code == 200:
+              user_obj = u_data.get("user") or u_data
+              token_user_id = (user_obj.get("id") or "").strip()
+              default_team_id = (user_obj.get("defaultTeamId") or "").strip()
+          else:
+              print(f"Info: /v2/user mengembalikan HTTP {u_code} (normal untuk Vercel Team-scoped token); melanjutkan resolusi via /v2/teams & /v9/projects.")
 
           t_code, t_data = api_get("/v2/teams?limit=100")
+          if t_code == 401:
+              print(f"::error::VERCEL_TOKEN ditolak saat membaca /v2/teams (HTTP 401): {t_data}")
+              sys.exit(1)
           teams = (t_data.get("teams") or []) if t_code == 200 else []
           team_ids = [t.get("id") for t in teams if t.get("id")]
 
-          # Kumpulkan kandidat scope (team_... maupun personal null scope)
+          # Kumpulkan semua kandidat scope (team_..., ID dari secret, serta None/default scope)
           candidate_scopes = []
           for candidate in (raw_org, raw_user, default_team_id):
-              if candidate and candidate.startswith("team_") and candidate not in candidate_scopes:
+              if candidate and candidate not in candidate_scopes:
                   candidate_scopes.append(candidate)
           for tid in team_ids:
               if tid not in candidate_scopes:
                   candidate_scopes.append(tid)
-          # Scope personal (tanpa teamId) selalu ikut diperiksa
           candidate_scopes.append(None)
 
           resolved_project = None
@@ -166,7 +176,8 @@ jobs:
                   p_code, p_data = api_get(f"/v9/projects/{urllib.parse.quote(raw_project)}", scope)
                   if p_code == 200 and p_data.get("id"):
                       resolved_project = p_data
-                      resolved_team_id = scope
+                      acct = (p_data.get("accountId") or "").strip()
+                      resolved_team_id = scope or (acct if acct.startswith("team_") else None)
                       break
 
           # 2) Jika belum ketemu, daftarkan semua proyek di setiap scope & cocokkan ID / nama / domain VERCEL_BACKEND_URL
@@ -176,12 +187,14 @@ jobs:
                   if l_code != 200:
                       continue
                   for proj in l_data.get("projects") or []:
-                      discovered_projects.append((scope or token_user_id, proj.get("id"), proj.get("name")))
+                      acct = (proj.get("accountId") or "").strip()
+                      eff_scope = scope or (acct if acct.startswith("team_") else None) or token_user_id
+                      discovered_projects.append((eff_scope, proj.get("id"), proj.get("name")))
                       pid = (proj.get("id") or "").strip()
                       pname = (proj.get("name") or "").strip()
                       if raw_project and (pid == raw_project or pname.lower() == raw_project.lower()):
                           resolved_project = proj
-                          resolved_team_id = scope
+                          resolved_team_id = scope or (acct if acct.startswith("team_") else None)
                           break
                       if backend_host:
                           targets = proj.get("targets") or {}
@@ -189,7 +202,7 @@ jobs:
                           latest_alias = [a for a in prod_alias if isinstance(a, str)]
                           if any(a.lower() == backend_host for a in latest_alias):
                               resolved_project = proj
-                              resolved_team_id = scope
+                              resolved_team_id = scope or (acct if acct.startswith("team_") else None)
                               break
                   if resolved_project:
                       break
@@ -197,21 +210,23 @@ jobs:
           if not resolved_project:
               available_desc = ", ".join(
                   f"{name} (id={pid}, org={org})" for org, pid, name in discovered_projects[:10]
-              ) or "tidak ada proyek ditemukan di token ini"
+              ) or f"tidak ada proyek ditemukan (/v2/user={u_code}, /v2/teams={t_code}, teams={len(team_ids)})"
               print(
                   "::error::Proyek Vercel tidak ditemukan untuk VERCEL_TOKEN yang dipakai! "
-                  f"Token terautentikasi untuk akun id={token_user_id} (defaultTeamId={default_team_id or '-'}). "
-                  f"Proyek yang terlihat oleh token ini: [{available_desc}]. "
-                  "Pastikan VERCEL_TOKEN dibuat dari akun Vercel yang sama dengan pemilik proyek, dan cek VERCEL_PROJECT_ID (prj_...)."
+                  f"Detail: [{available_desc}]. "
+                  "Solusi paling pasti: buat token baru di Vercel -> Account Settings -> Tokens dengan Scope = 'Full Account', "
+                  "lalu pastikan VERCEL_PROJECT_ID (prj_...) dan VERCEL_USER_ID/VERCEL_ORG_ID berasal dari akun/team Vercel yang sama."
               )
               sys.exit(1)
 
           final_project_id = resolved_project["id"]
-          final_org_id = resolved_team_id or (resolved_project.get("accountId") or "").strip() or token_user_id
+          acct_id = (resolved_project.get("accountId") or "").strip()
+          final_org_id = resolved_team_id or acct_id or token_user_id
           root_dir = (resolved_project.get("rootDirectory") or "").strip().strip("/")
 
           print(f"::add-mask::{final_project_id}")
-          print(f"::add-mask::{final_org_id}")
+          if final_org_id:
+              print(f"::add-mask::{final_org_id}")
           print(f"Resolved Vercel project '{resolved_project.get('name')}' (orgScope={'team' if str(final_org_id).startswith('team_') else 'personal'}, rootDirectory='{root_dir or '<repo-root>'}').")
 
           if root_dir == "vercel-push-backend":
@@ -247,6 +262,8 @@ jobs:
               out_f.write(f"deploy_cwd={deploy_cwd}\n")
               out_f.write(f"root_dir={root_dir}\n")
               out_f.write(f"project_name={resolved_project.get('name', '')}\n")
+              out_f.write(f"project_id={final_project_id}\n")
+              out_f.write(f"org_id={final_org_id}\n")
           PY
 
       - name: Sync FIREBASE_SERVICE_ACCOUNT_JSON to Vercel Environment Variables
@@ -302,8 +319,10 @@ jobs:
 
           target_env = os.environ.get("VERCEL_TARGET_ENV", "production")
           token = os.environ["VERCEL_TOKEN"].strip().strip('"').strip("'")
+          if token.lower().startswith("bearer "):
+              token = token[7:].strip()
           project_id = os.environ["VERCEL_PROJECT_ID"]
-          org_id = os.environ["VERCEL_ORG_ID"]
+          org_id = os.environ.get("VERCEL_ORG_ID", "").strip()
 
           # Upsert via Vercel REST API (atomik, tanpa isu interactive prompt CLI)
           params = {"upsert": "true"}
@@ -333,14 +352,15 @@ jobs:
           except urllib.error.HTTPError as e:
               err_body = e.read().decode("utf-8", errors="ignore")
               print(f"::warning::Upsert env via REST API gagal (HTTP {e.code}): {err_body[:200]}. Mencoba fallback CLI...")
+              scope_args = [f"--scope={org_id}"] if org_id.startswith("team_") else []
               subprocess.run(
-                  ["vercel", "env", "rm", "FIREBASE_SERVICE_ACCOUNT_JSON", target_env, "--yes", f"--token={token}"],
+                  ["vercel", "env", "rm", "FIREBASE_SERVICE_ACCOUNT_JSON", target_env, "--yes", f"--token={token}", *scope_args],
                   check=False,
                   stdout=subprocess.DEVNULL,
                   stderr=subprocess.DEVNULL,
               )
               add_proc = subprocess.run(
-                  ["vercel", "env", "add", "FIREBASE_SERVICE_ACCOUNT_JSON", target_env, f"--token={token}"],
+                  ["vercel", "env", "add", "FIREBASE_SERVICE_ACCOUNT_JSON", target_env, f"--token={token}", *scope_args],
                   input=compact_json,
                   text=True,
                   check=False,
@@ -355,26 +375,145 @@ jobs:
         working-directory: ${{ steps.vercel_link.outputs.deploy_cwd }}
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          RESOLVED_ROOT_DIR: ${{ steps.vercel_link.outputs.root_dir }}
+          RESOLVED_PROJECT_NAME: ${{ steps.vercel_link.outputs.project_name }}
+          RESOLVED_PROJECT_ID: ${{ steps.vercel_link.outputs.project_id }}
+          RESOLVED_ORG_ID: ${{ steps.vercel_link.outputs.org_id }}
         run: |
-          set -o pipefail
-          CLEAN_TOKEN=$(printf '%s' "$VERCEL_TOKEN" | tr -d '\r\n"' | xargs)
+          CLEAN_TOKEN=$(printf '%s' "$VERCEL_TOKEN" | tr -d '\r\n"' | sed -E 's/^[[:space:]]*[Bb][Ee][Aa][Rr][Ee][Rr][[:space:]]+//' | xargs)
           echo "::add-mask::$CLEAN_TOKEN"
           OUT_FILE="$RUNNER_TEMP/vercel_deploy_out.txt"
           rm -f "$OUT_FILE"
 
+          CLI_ARGS=(deploy --yes "--token=$CLEAN_TOKEN")
           if [ "$VERCEL_TARGET_ENV" = "production" ]; then
-            vercel deploy --prod --yes --token="$CLEAN_TOKEN" | tee "$OUT_FILE"
-          else
-            vercel deploy --yes --token="$CLEAN_TOKEN" | tee "$OUT_FILE"
+            CLI_ARGS+=(--prod)
+          fi
+          if [[ "${VERCEL_ORG_ID:-}" == team_* ]]; then
+            CLI_ARGS+=("--scope=$VERCEL_ORG_ID")
           fi
 
-          DEPLOY_URL=$(grep -Eo 'https://[^[:space:]]+\.vercel\.app' "$OUT_FILE" | tail -n 1 || true)
-          if [ -z "$DEPLOY_URL" ]; then
-            DEPLOY_URL=$(tail -n 1 "$OUT_FILE" | tr -d '[:space:]')
+          set +e
+          vercel "${CLI_ARGS[@]}" 2>&1 | tee "$OUT_FILE"
+          CLI_EXIT=${PIPESTATUS[0]}
+          set -e
+
+          DEPLOY_URL=""
+          if [ "$CLI_EXIT" -eq 0 ]; then
+            DEPLOY_URL=$(grep -Eo 'https://[^[:space:]]+\.vercel\.app' "$OUT_FILE" | tail -n 1 || true)
+            if [ -z "$DEPLOY_URL" ]; then
+              DEPLOY_URL=$(tail -n 1 "$OUT_FILE" | tr -d '[:space:]')
+            fi
           fi
 
           if [ -z "$DEPLOY_URL" ]; then
-            echo "::error::Vercel CLI tidak mengembalikan URL hasil deployment."
+            echo "::warning::Vercel CLI gagal (exit=$CLI_EXIT). Menjalankan fallback deployment langsung via Vercel REST API (/v13/deployments)..."
+            DEPLOY_URL=$(CLEAN_TOKEN="$CLEAN_TOKEN" python3 - <<'PY'
+          import base64, json, os, sys, time, urllib.error, urllib.parse, urllib.request
+
+          token = os.environ["CLEAN_TOKEN"].strip()
+          project_id = (os.environ.get("VERCEL_PROJECT_ID") or os.environ.get("RESOLVED_PROJECT_ID") or "").strip()
+          project_name = (os.environ.get("RESOLVED_PROJECT_NAME") or project_id or "simlab-push-backend").strip()
+          org_id = (os.environ.get("VERCEL_ORG_ID") or os.environ.get("RESOLVED_ORG_ID") or "").strip()
+          target_env = (os.environ.get("VERCEL_TARGET_ENV") or "production").strip()
+          root_dir = (os.environ.get("RESOLVED_ROOT_DIR") or "").strip().strip("/")
+          workspace = os.environ.get("GITHUB_WORKSPACE") or os.getcwd()
+          backend_dir = os.path.join(workspace, "vercel-push-backend")
+          if not os.path.isdir(backend_dir):
+              backend_dir = os.getcwd()
+
+          excluded_dirs = {"tests", "node_modules", ".vercel", ".git"}
+          excluded_files = {"README.md", ".vercelignore", ".DS_Store"}
+          prefix = f"{root_dir}/" if root_dir == "vercel-push-backend" else ""
+
+          files_payload = []
+          for current_root, dirs, filenames in os.walk(backend_dir):
+              dirs[:] = [d for d in dirs if d not in excluded_dirs]
+              for fname in sorted(filenames):
+                  if fname in excluded_files:
+                      continue
+                  full_path = os.path.join(current_root, fname)
+                  rel_path = os.path.relpath(full_path, backend_dir).replace(os.sep, "/")
+                  with open(full_path, "rb") as f:
+                      b64_data = base64.b64encode(f.read()).decode("ascii")
+                  files_payload.append({
+                      "file": f"{prefix}{rel_path}",
+                      "data": b64_data,
+                      "encoding": "base64",
+                  })
+
+          if not files_payload:
+              print("ERROR: Tidak ada file backend ditemukan untuk di-deploy.", file=sys.stderr)
+              sys.exit(1)
+
+          payload = {
+              "name": project_name,
+              "project": project_id,
+              "files": files_payload,
+          }
+          if target_env == "production":
+              payload["target"] = "production"
+
+          qs = f"?teamId={urllib.parse.quote(org_id)}" if org_id.startswith("team_") else ""
+          create_url = f"https://api.vercel.com/v13/deployments{qs}"
+
+          req = urllib.request.Request(
+              create_url,
+              data=json.dumps(payload).encode("utf-8"),
+              method="POST",
+              headers={
+                  "Authorization": f"Bearer {token}",
+                  "Content-Type": "application/json",
+                  "Accept": "application/json",
+              },
+          )
+          try:
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  dep = json.loads(resp.read().decode("utf-8"))
+          except urllib.error.HTTPError as e:
+              err_body = e.read().decode("utf-8", errors="ignore")
+              print(f"ERROR: Vercel REST API deploy gagal (HTTP {e.code}): {err_body}", file=sys.stderr)
+              sys.exit(1)
+
+          dep_id = dep.get("id") or ""
+          dep_url = dep.get("url") or ""
+          if not dep_id:
+              print(f"ERROR: Respons /v13/deployments tidak memuat id: {dep}", file=sys.stderr)
+              sys.exit(1)
+
+          # Polling readyState sampai READY / ERROR
+          status_url = f"https://api.vercel.com/v13/deployments/{urllib.parse.quote(dep_id)}{qs}"
+          deadline = time.time() + 180
+          ready_state = dep.get("readyState") or dep.get("status") or ""
+          while time.time() < deadline and ready_state not in ("READY", "ERROR", "CANCELED"):
+              time.sleep(3)
+              s_req = urllib.request.Request(
+                  status_url,
+                  headers={
+                      "Authorization": f"Bearer {token}",
+                      "Accept": "application/json",
+                  },
+              )
+              try:
+                  with urllib.request.urlopen(s_req, timeout=20) as s_resp:
+                      s_data = json.loads(s_resp.read().decode("utf-8"))
+                      ready_state = s_data.get("readyState") or s_data.get("status") or ""
+                      dep_url = s_data.get("url") or dep_url
+              except Exception as poll_err:
+                  print(f"Polling warning: {poll_err}", file=sys.stderr)
+
+          if ready_state != "READY":
+              print(f"ERROR: Deployment {dep_id} berakhir dengan status '{ready_state}'.", file=sys.stderr)
+              sys.exit(1)
+
+          final_url = dep_url if dep_url.startswith("https://") else f"https://{dep_url}"
+          print(final_url)
+          PY
+            )
+          fi
+
+          if [ -z "$DEPLOY_URL" ]; then
+            echo "::error::Vercel CLI maupun REST API tidak mengembalikan URL hasil deployment."
             exit 1
           fi
 
