@@ -18,9 +18,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Label
+import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -138,7 +138,7 @@ fun SchoolSubjectsManagementScreen(
         ) {
             Spacer(modifier = Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.MenuBook, contentDescription = null, tint = TealDark, modifier = Modifier.size(24.dp))
+                Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, tint = TealDark, modifier = Modifier.size(24.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Column {
                     Text("Management Mata Pelajaran", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
@@ -148,8 +148,8 @@ fun SchoolSubjectsManagementScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SimlabStatChip(title = "MAPEL", value = "${subjects.size}", subtitle = "Aktif", icon = Icons.Default.MenuBook, iconTint = TealDark, iconBgColor = Color(0x200F766E), modifier = Modifier.weight(1f))
-                SimlabStatChip(title = "KODE", value = "${subjectCodes.size}", subtitle = "Master", icon = Icons.Default.Label, iconTint = Color(0xFF7C3AED), iconBgColor = Color(0x207C3AED), modifier = Modifier.weight(1f))
+                SimlabStatChip(title = "MAPEL", value = "${subjects.size}", subtitle = "Aktif", icon = Icons.AutoMirrored.Filled.MenuBook, iconTint = TealDark, iconBgColor = Color(0x200F766E), modifier = Modifier.weight(1f))
+                SimlabStatChip(title = "KODE", value = "${subjectCodes.size}", subtitle = "Master", icon = Icons.AutoMirrored.Filled.Label, iconTint = Color(0xFF7C3AED), iconBgColor = Color(0x207C3AED), modifier = Modifier.weight(1f))
                 SimlabStatChip(title = "DIAMPU", value = "$usedSubjectCount", subtitle = "Guru", icon = Icons.Default.Lock, iconTint = Color(0xFF0284C7), iconBgColor = Color(0x200284C7), modifier = Modifier.weight(1f))
             }
 
@@ -187,7 +187,7 @@ fun SchoolSubjectsManagementScreen(
                 if (filteredSubjects.isEmpty()) {
                     Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Default.MenuBook, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.size(48.dp))
+                            Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.size(48.dp))
                             Text(
                                 text = if (subjects.isEmpty()) "Belum ada mata pelajaran. Buat Kode Mapel dulu lalu tekan +." else "Tidak ada mata pelajaran yang cocok.",
                                 fontSize = 13.sp,
@@ -225,7 +225,7 @@ fun SchoolSubjectsManagementScreen(
                 if (filteredCodes.isEmpty()) {
                     Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Default.Label, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.size(48.dp))
+                            Icon(Icons.AutoMirrored.Filled.Label, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.size(48.dp))
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 text = if (subjectCodes.isEmpty()) "Belum ada Kode Mapel. Tekan + untuk menambah." else "Tidak ada kode mata pelajaran yang cocok.",

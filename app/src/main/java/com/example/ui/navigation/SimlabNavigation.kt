@@ -28,7 +28,7 @@ import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.MeetingRoom
-import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.Settings
@@ -75,7 +75,7 @@ enum class SimlabNavDestination(
     DOCUMENT_MANAGEMENT("document_management", "File & Folder Dok.", Icons.Default.FolderShared, true, false, false),
     SCHOOL_PERSONNEL("school_personnel", "Guru & Staff", Icons.Default.Group, true, false, false),
     SCHOOL_CLASSES_MAJORS("school_classes_majors", "Kelas & Jurusan", Icons.Default.Class, true, false, false),
-    SCHOOL_SUBJECTS("school_subjects", "Mata Pelajaran", Icons.Default.MenuBook, true, false, false),
+    SCHOOL_SUBJECTS("school_subjects", "Mata Pelajaran", Icons.AutoMirrored.Filled.MenuBook, true, false, false),
     NOTIFICATIONS("notifications", "Notifikasi", Icons.Default.Notifications, false, false, false),
     PROFILE("profile", "Profil", Icons.Default.AccountCircle, false, false, false)
 }

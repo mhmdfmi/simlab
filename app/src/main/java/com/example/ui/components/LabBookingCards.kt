@@ -61,8 +61,8 @@ fun BookingItemCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val dateFormat = remember { SimpleDateFormat("EEE, dd MMM yyyy • HH:mm", Locale("id", "ID")) }
-    val timeFormat = remember { SimpleDateFormat("HH:mm", Locale("id", "ID")) }
+    val dateFormat = remember { SimpleDateFormat("EEE, dd MMM yyyy • HH:mm", Locale.forLanguageTag("id-ID")) }
+    val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.forLanguageTag("id-ID")) }
     val startStr = booking.startTime?.toDate()?.let { dateFormat.format(it) } ?: "Waktu mulai"
     val endStr = booking.endTime?.toDate()?.let { timeFormat.format(it) } ?: "Selesai"
 

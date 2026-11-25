@@ -21,7 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AssignmentReturn
+import androidx.compose.material.icons.automirrored.filled.AssignmentReturn
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
@@ -116,7 +116,7 @@ fun LoanDataTable(
     onReturn: (EquipmentLoan) -> Unit
 ) {
     val horizontalScrollState = rememberScrollState()
-    val dateFormat = remember { SimpleDateFormat("dd/MM/yy HH:mm", Locale("id", "ID")) }
+    val dateFormat = remember { SimpleDateFormat("dd/MM/yy HH:mm", Locale.forLanguageTag("id-ID")) }
 
     Box(
         modifier = modifier
@@ -290,7 +290,7 @@ fun LoanDataTable(
                                         .padding(horizontal = 8.dp, vertical = 6.dp)
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Icon(Icons.Default.AssignmentReturn, contentDescription = "Kembali", tint = Color(0xFF10B981), modifier = Modifier.size(13.dp))
+                                        Icon(Icons.AutoMirrored.Filled.AssignmentReturn, contentDescription = "Kembali", tint = Color(0xFF10B981), modifier = Modifier.size(13.dp))
                                         Text("Kembalikan", color = Color(0xFF10B981), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }

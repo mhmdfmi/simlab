@@ -16,7 +16,7 @@ import java.util.Locale
 import kotlin.math.max
 
 object ProofPhotoUtils {
-    private val timestampFormat = SimpleDateFormat("dd/MM/yyyy HH:mm:ss 'WIB'", Locale("id", "ID"))
+    private val timestampFormat = SimpleDateFormat("dd/MM/yyyy HH:mm:ss 'WIB'", Locale.forLanguageTag("id-ID"))
 
     fun createCameraTempImageUri(context: Context): Uri {
         val dir = File(context.cacheDir, "camera").apply { if (!exists()) mkdirs() }

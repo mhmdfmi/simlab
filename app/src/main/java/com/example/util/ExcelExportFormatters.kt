@@ -14,10 +14,10 @@ import java.util.Locale
 
 internal object ExcelExportFormatters {
 
-    val fileDateFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale("id", "ID"))
-    val humanDateFormat = SimpleDateFormat("EEEE, dd MMMM yyyy • HH:mm 'WIB'", Locale("id", "ID"))
-    val shortDateFormat = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("id", "ID"))
-    val dateOnlyFormat = SimpleDateFormat("dd/MM/yyyy", Locale("id", "ID"))
+    val fileDateFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.forLanguageTag("id-ID"))
+    val humanDateFormat = SimpleDateFormat("EEEE, dd MMMM yyyy • HH:mm 'WIB'", Locale.forLanguageTag("id-ID"))
+    val shortDateFormat = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.forLanguageTag("id-ID"))
+    val dateOnlyFormat = SimpleDateFormat("dd/MM/yyyy", Locale.forLanguageTag("id-ID"))
     val isoOnlyFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
 
     private const val XLSX_MIME_TYPE =

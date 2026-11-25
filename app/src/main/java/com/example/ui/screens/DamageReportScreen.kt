@@ -28,7 +28,7 @@ import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ViewAgenda
-import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -281,7 +281,7 @@ fun DamageReportScreen(
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     listOf(
-                        Triple(ReportViewMode.TABLE, Icons.Default.ViewList, "Tabel"),
+                        Triple(ReportViewMode.TABLE, Icons.AutoMirrored.Filled.ViewList, "Tabel"),
                         Triple(ReportViewMode.CARD, Icons.Default.ViewAgenda, "Kartu")
                     ).forEach { (mode, icon, label) ->
                         val selected = viewMode == mode

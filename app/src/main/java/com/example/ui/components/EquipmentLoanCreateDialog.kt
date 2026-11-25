@@ -60,7 +60,7 @@ fun LoanDetailDialog(
     loan: EquipmentLoan,
     onDismiss: () -> Unit
 ) {
-    val fullDateFormat = remember { SimpleDateFormat("EEEE, dd MMMM yyyy • HH:mm 'WIB'", Locale("id", "ID")) }
+    val fullDateFormat = remember { SimpleDateFormat("EEEE, dd MMMM yyyy • HH:mm 'WIB'", Locale.forLanguageTag("id-ID")) }
 
     val loanDateStr = loan.loanDate?.toDate()?.let { fullDateFormat.format(it) } ?: "-"
     val dueDateStr = loan.dueDate?.toDate()?.let { fullDateFormat.format(it) } ?: "-"

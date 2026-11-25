@@ -142,6 +142,7 @@ object PushDispatcherClient {
         }
 
         val messaging = runCatching { FirebaseMessaging.getInstance() }.getOrNull()
+        @Suppress("DEPRECATION")
         val deviceFcmToken = runCatching { messaging?.token?.await()?.trim() }.getOrNull().orEmpty()
         val personalTopic = "USER_${currentUser.uid}"
         runCatching { messaging?.subscribeToTopic(personalTopic)?.await() }

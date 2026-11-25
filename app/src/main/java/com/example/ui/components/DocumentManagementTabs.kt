@@ -26,7 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.DriveFileMove
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Group
@@ -407,7 +407,7 @@ private fun AdminFileCard(
             ) {
                 if (canModifyDoc) {
                     OutlinedButton(onClick = onMoveFolder, shape = RoundedCornerShape(8.dp), modifier = Modifier.height(34.dp)) {
-                        Icon(Icons.Default.DriveFileMove, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Icon(Icons.AutoMirrored.Filled.DriveFileMove, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Pindah Folder", fontSize = 11.sp)
                     }

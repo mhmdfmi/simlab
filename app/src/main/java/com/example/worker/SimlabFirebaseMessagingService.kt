@@ -19,8 +19,19 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 class SimlabFirebaseMessagingService : FirebaseMessagingService() {
 
+    @Deprecated("Deprecated in Java")
     override fun onNewToken(token: String) {
+        @Suppress("DEPRECATION")
         super.onNewToken(token)
+        handleRegistrationToken(token)
+    }
+
+    override fun onRegistered(installationId: String) {
+        super.onRegistered(installationId)
+        handleRegistrationToken(installationId)
+    }
+
+    private fun handleRegistrationToken(token: String) {
         val cleanToken = token.trim()
         if (cleanToken.isBlank()) return
 

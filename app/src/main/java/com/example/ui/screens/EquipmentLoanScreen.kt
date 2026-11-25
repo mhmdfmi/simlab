@@ -27,7 +27,7 @@ import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ViewAgenda
-import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -372,7 +372,7 @@ private fun LoanViewModeSwitcher(viewMode: LoanViewMode, onModeChange: (LoanView
         horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         listOf(
-            Triple(LoanViewMode.TABLE, Icons.Default.ViewList, "Tabel"),
+            Triple(LoanViewMode.TABLE, Icons.AutoMirrored.Filled.ViewList, "Tabel"),
             Triple(LoanViewMode.CARD, Icons.Default.ViewAgenda, "Kartu")
         ).forEach { (mode, icon, label) ->
             val selected = viewMode == mode

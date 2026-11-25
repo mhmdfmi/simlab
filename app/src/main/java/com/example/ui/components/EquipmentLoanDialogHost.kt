@@ -3,7 +3,7 @@ package com.example.ui.components
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AssignmentReturn
+import androidx.compose.material.icons.automirrored.filled.AssignmentReturn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -172,7 +172,7 @@ fun EquipmentLoanDialogHost(
             title = "Konfirmasi Pengembalian Alat",
             message = "Pastikan alat telah diterima kembali dalam kondisi baik. Proses pengembalian untuk ${loan.borrowerName} ($itemSummary)? Stok inventaris akan otomatis dipulihkan.",
             confirmText = "Ya, Kembalikan",
-            icon = Icons.Default.AssignmentReturn,
+            icon = Icons.AutoMirrored.Filled.AssignmentReturn,
             accentColor = Color(0xFF10B981),
             confirmButtonTag = "btn_confirm_return_loan",
             onConfirm = {

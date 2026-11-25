@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AssignmentReturn
+import androidx.compose.material.icons.automirrored.filled.AssignmentReturn
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Button
@@ -56,7 +56,7 @@ fun LoanItemCard(
     onDelete: () -> Unit,
     onReturn: () -> Unit
 ) {
-    val dateFormat = remember { SimpleDateFormat("dd MMM yyyy • HH:mm", Locale("id", "ID")) }
+    val dateFormat = remember { SimpleDateFormat("dd MMM yyyy • HH:mm", Locale.forLanguageTag("id-ID")) }
     val loanDateStr = loan.loanDate?.toDate()?.let { dateFormat.format(it) } ?: "Waktu Pinjam"
     val dueDateStr = loan.dueDate?.toDate()?.let { dateFormat.format(it) } ?: "Tenggat"
     val canAct = canUserActOnLoan(userProfile, loan, labs)
@@ -195,7 +195,7 @@ fun LoanItemCard(
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.height(36.dp)
                     ) {
-                        Icon(Icons.Default.AssignmentReturn, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Icon(Icons.AutoMirrored.Filled.AssignmentReturn, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Kembalikan", fontSize = 11.sp)
                     }

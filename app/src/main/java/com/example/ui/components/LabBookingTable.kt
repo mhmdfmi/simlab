@@ -122,8 +122,8 @@ fun BookingDataTable(
     onComplete: (LabBooking) -> Unit
 ) {
     val horizontalScrollState = rememberScrollState()
-    val timeFormat = remember { SimpleDateFormat("HH:mm", Locale("id", "ID")) }
-    val dateFormat = remember { SimpleDateFormat("dd/MM/yy", Locale("id", "ID")) }
+    val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.forLanguageTag("id-ID")) }
+    val dateFormat = remember { SimpleDateFormat("dd/MM/yy", Locale.forLanguageTag("id-ID")) }
 
     Box(
         modifier = modifier

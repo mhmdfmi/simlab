@@ -103,7 +103,7 @@ fun ReportDataTable(
     onUpdateStatus: (DamageReport, DamageReportStatus, String) -> Unit
 ) {
     val horizontalScrollState = rememberScrollState()
-    val dateFormat = remember { SimpleDateFormat("dd/MM/yy HH:mm", Locale("id", "ID")) }
+    val dateFormat = remember { SimpleDateFormat("dd/MM/yy HH:mm", Locale.forLanguageTag("id-ID")) }
 
     Box(
         modifier = modifier
@@ -324,7 +324,7 @@ fun DamageReportItemCard(
     onViewDetail: () -> Unit,
     onUpdateStatus: (DamageReportStatus, String) -> Unit
 ) {
-    val dateFormat = remember { SimpleDateFormat("dd MMM yyyy • HH:mm", Locale("id", "ID")) }
+    val dateFormat = remember { SimpleDateFormat("dd MMM yyyy • HH:mm", Locale.forLanguageTag("id-ID")) }
     val dateStr = report.createdAt?.toDate()?.let { dateFormat.format(it) } ?: "Waktu lapor"
 
     val statusVariant = when (report.reportStatus) {

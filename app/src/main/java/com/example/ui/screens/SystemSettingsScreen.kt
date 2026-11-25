@@ -29,7 +29,7 @@ import androidx.compose.material.icons.filled.Domain
 import androidx.compose.material.icons.filled.FolderShared
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.AlertDialog
@@ -640,7 +640,7 @@ fun SystemSettingsScreen(
             SettingsMenuCard(
                 title = "Management Mata Pelajaran",
                 subtitle = "Kelola master kode mapel, relasi kelas (Umum Romawi / checklist kelas), & jadwal KBM",
-                icon = Icons.Default.MenuBook,
+                icon = Icons.AutoMirrored.Filled.MenuBook,
                 accentColor = Color(0xFFDB2777),
                 testTag = "btn_sys_subjects",
                 onClick = onNavigateToSubjects

@@ -244,9 +244,9 @@ fun EditDocDialog(
                 }
 
                 Text("Kategori Dokumen:", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                if (lockedFolderCategory != null && chosenFolder != null) {
+                if (lockedFolderCategory != null) {
                     Text(
-                        text = "Mengikuti kategori folder '${chosenFolder.name}': ${lockedFolderCategory.displayName}",
+                        text = "Mengikuti kategori folder '${chosenFolder?.name.orEmpty()}': ${lockedFolderCategory.displayName}",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = TealDark

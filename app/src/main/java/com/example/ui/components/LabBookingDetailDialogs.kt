@@ -43,8 +43,8 @@ fun BookingDetailDialog(
     booking: LabBooking,
     onDismiss: () -> Unit
 ) {
-    val fullDateFormat = remember { SimpleDateFormat("EEEE, dd MMMM yyyy • HH:mm", Locale("id", "ID")) }
-    val timeFormat = remember { SimpleDateFormat("HH:mm 'WIB'", Locale("id", "ID")) }
+    val fullDateFormat = remember { SimpleDateFormat("EEEE, dd MMMM yyyy • HH:mm", Locale.forLanguageTag("id-ID")) }
+    val timeFormat = remember { SimpleDateFormat("HH:mm 'WIB'", Locale.forLanguageTag("id-ID")) }
     val startStr = booking.startTime?.toDate()?.let { fullDateFormat.format(it) } ?: "-"
     val endStr = booking.endTime?.toDate()?.let { timeFormat.format(it) } ?: "-"
 

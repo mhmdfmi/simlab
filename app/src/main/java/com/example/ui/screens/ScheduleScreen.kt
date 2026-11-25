@@ -169,7 +169,7 @@ fun ScheduleScreen(
     }
 
     val calendarDaysList = remember {
-        val dateDisplayFormat = SimpleDateFormat("dd MMM", Locale("id", "ID"))
+        val dateDisplayFormat = SimpleDateFormat("dd MMM", Locale.forLanguageTag("id-ID"))
         val isoFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         (0..6).map { i ->
             val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, i) }

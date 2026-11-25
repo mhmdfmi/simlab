@@ -71,6 +71,7 @@ object FcmTopicSyncManager {
                 }
             }
 
+            @Suppress("DEPRECATION")
             override suspend fun getToken(): Result<String> {
                 val client = messaging ?: return Result.failure(IllegalStateException("FirebaseMessaging belum tersedia"))
                 return runCatching {
@@ -205,6 +206,7 @@ object FcmTopicSyncManager {
                 runCatching { messaging.unsubscribeFromTopic(topic).await() }
             }
             if (!userId.isNullOrBlank()) {
+                @Suppress("DEPRECATION")
                 val token = runCatching { messaging.token.await() }.getOrNull()?.trim().orEmpty()
                     .ifBlank { prefs.pendingFcmToken }
                 if (token.isNotBlank()) {

@@ -30,7 +30,7 @@ import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.MeetingRoom
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ViewAgenda
-import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -402,7 +402,7 @@ private fun BookingViewModeSwitcher(viewMode: BookingViewMode, onModeChange: (Bo
         horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         listOf(
-            Triple(BookingViewMode.TABLE, Icons.Default.ViewList, "Tabel"),
+            Triple(BookingViewMode.TABLE, Icons.AutoMirrored.Filled.ViewList, "Tabel"),
             Triple(BookingViewMode.CARD, Icons.Default.ViewAgenda, "Kartu")
         ).forEach { (mode, icon, label) ->
             val selected = viewMode == mode

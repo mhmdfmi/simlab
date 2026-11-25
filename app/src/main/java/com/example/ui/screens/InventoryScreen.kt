@@ -30,7 +30,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ViewAgenda
-import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -494,7 +494,7 @@ private fun InventoryViewModeSwitcher(
         horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         listOf(
-            Triple(InventoryViewMode.TABLE, Icons.Default.ViewList, "Tabel"),
+            Triple(InventoryViewMode.TABLE, Icons.AutoMirrored.Filled.ViewList, "Tabel"),
             Triple(InventoryViewMode.CARD, Icons.Default.ViewAgenda, "Kartu")
         ).forEach { (mode, icon, label) ->
             val selected = viewMode == mode

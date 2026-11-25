@@ -89,7 +89,7 @@ fun AuditTrailScreen(
         }
     }
     val auditLogs by auditRepository.observeAuditLogs(selectedLabId, actorIdFilter).collectAsState(initial = emptyList())
-    val dateFormat = remember { SimpleDateFormat("dd MMM yyyy • HH:mm:ss", Locale("id", "ID")) }
+    val dateFormat = remember { SimpleDateFormat("dd MMM yyyy • HH:mm:ss", Locale.forLanguageTag("id-ID")) }
 
     val filteredLogs = remember(auditLogs, selectedActionFilter, sortOrder) {
         val distinctLogs = auditLogs.distinctBy { it.id }

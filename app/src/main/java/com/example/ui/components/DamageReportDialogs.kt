@@ -54,7 +54,7 @@ fun ReportDetailDialog(
     onDelete: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
-    val fullDateFormat = remember { SimpleDateFormat("EEEE, dd MMMM yyyy • HH:mm 'WIB'", Locale("id", "ID")) }
+    val fullDateFormat = remember { SimpleDateFormat("EEEE, dd MMMM yyyy • HH:mm 'WIB'", Locale.forLanguageTag("id-ID")) }
     val dateStr = report.createdAt?.toDate()?.let { fullDateFormat.format(it) } ?: "-"
 
     AlertDialog(

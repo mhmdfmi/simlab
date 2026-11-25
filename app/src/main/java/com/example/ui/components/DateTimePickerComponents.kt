@@ -208,7 +208,7 @@ fun CalendarDateTimeRow(
     val cal = remember(timeInMillis) {
         Calendar.getInstance().apply { setTimeInMillis(timeInMillis) }
     }
-    val dateDisplayFormat = remember { SimpleDateFormat("EEE, dd MMM yyyy", Locale("id", "ID")) }
+    val dateDisplayFormat = remember { SimpleDateFormat("EEE, dd MMM yyyy", Locale.forLanguageTag("id-ID")) }
     val timeDisplayFormat = remember { SimpleDateFormat("HH:mm", Locale.US) }
     val isoFormat = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
 

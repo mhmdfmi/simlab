@@ -306,7 +306,7 @@ object ScheduleTimeUtils {
         return try {
             val parsed = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }.parse(isoDate.trim())
                 ?: return isoDate
-            SimpleDateFormat("dd MMM yyyy", Locale("id", "ID")).format(parsed)
+            SimpleDateFormat("dd MMM yyyy", Locale.forLanguageTag("id-ID")).format(parsed)
         } catch (_: Exception) {
             isoDate
         }
@@ -316,7 +316,7 @@ object ScheduleTimeUtils {
         return try {
             val parsed = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }.parse(isoDate.trim())
                 ?: return isoDate
-            SimpleDateFormat("dd MMM", Locale("id", "ID")).format(parsed)
+            SimpleDateFormat("dd MMM", Locale.forLanguageTag("id-ID")).format(parsed)
         } catch (_: Exception) {
             isoDate
         }
@@ -350,8 +350,8 @@ object ScheduleTimeUtils {
             set(Calendar.MONTH, monthZeroBased)
             set(Calendar.DAY_OF_MONTH, 1)
         }
-        val raw = SimpleDateFormat("MMMM yyyy", Locale("id", "ID")).format(cal.time)
-        return raw.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale("id", "ID")) else it.toString() }
+        val raw = SimpleDateFormat("MMMM yyyy", Locale.forLanguageTag("id-ID")).format(cal.time)
+        return raw.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.forLanguageTag("id-ID")) else it.toString() }
     }
 
     /**
