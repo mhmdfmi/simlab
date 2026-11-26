@@ -1,4 +1,7 @@
-const { parseServiceAccountFromEnv } = require("../lib/firebase-admin");
+const {
+  parseServiceAccountFromEnv,
+  parseWebClientConfigFromEnv,
+} = require("../lib/firebase-admin");
 
 const DEFAULT_PROJECT_ID = "gen-lang-client-0379675393";
 const DEFAULT_DOWNLOAD_URL = "https://github.com/mhmdfmi/simlab/releases";
@@ -16,23 +19,19 @@ module.exports = async function handler(req, res) {
   res.setHeader("Content-Type", "text/html; charset=utf-8");
 
   const check = parseServiceAccountFromEnv();
-  const projectId =
-    process.env.FIREBASE_PROJECT_ID ||
-    (check && check.projectId) ||
-    DEFAULT_PROJECT_ID;
-  const webApiKey = String(process.env.FIREBASE_WEB_API_KEY || "").trim();
-  const authDomain =
-    String(process.env.FIREBASE_AUTH_DOMAIN || "").trim() ||
-    `${projectId}.firebaseapp.com`;
+  const webConfig = parseWebClientConfigFromEnv(
+    process.env,
+    (check && check.projectId) || DEFAULT_PROJECT_ID
+  );
   const downloadUrl =
     String(process.env.APP_DOWNLOAD_URL || "").trim() || DEFAULT_DOWNLOAD_URL;
 
   const clientConfig = {
-    configured: Boolean(webApiKey),
+    configured: webConfig.configured,
     firebaseConfig: {
-      apiKey: webApiKey,
-      authDomain,
-      projectId,
+      apiKey: webConfig.apiKey,
+      authDomain: webConfig.authDomain,
+      projectId: webConfig.projectId,
     },
     downloadUrl,
     repoUrl: DEFAULT_REPO_URL,
@@ -371,8 +370,8 @@ module.exports = async function handler(req, res) {
 
   <script id="simlab-invite-config" type="application/json">${safeJsonForScript(clientConfig)}</script>
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.4.0/firebase-app.js";
-    import { getAuth, isSignInWithEmailLink, signInWithEmailLink } from "https://www.gstatic.com/firebasejs/11.4.0/firebase-auth.js";
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+    import { getAuth, isSignInWithEmailLink, signInWithEmailLink } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 
     const cfg = JSON.parse(document.getElementById("simlab-invite-config").textContent);
     const params = new URLSearchParams(window.location.search);
@@ -491,7 +490,7 @@ module.exports = async function handler(req, res) {
 
     async function boot() {
       if (!cfg.configured) {
-        showError("Konfigurasi Firebase Web (FIREBASE_WEB_API_KEY) belum diatur di environment server Vercel.");
+        showError("Layanan aktivasi undangan belum siap. Silakan hubungi administrator sistem.");
         viewVerifying.classList.add("hidden");
         return;
       }

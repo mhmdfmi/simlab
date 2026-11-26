@@ -45,10 +45,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js 22
+      - name: Set up Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
 
       - name: Syntax-check & Run Push Backend Tests
         working-directory: vercel-push-backend
@@ -65,10 +65,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js 22
+      - name: Set up Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
 
       - name: Install Vercel CLI
         run: npm install --global vercel@latest
@@ -272,11 +272,13 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
           FIREBASE_WEB_API_KEY: ${{ secrets.FIREBASE_WEB_API_KEY }}
+          FIREBASE_WEB_CONFIG: ${{ secrets.FIREBASE_WEB_CONFIG }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
           if [ -n "$FIREBASE_WEB_API_KEY" ]; then echo "::add-mask::$FIREBASE_WEB_API_KEY"; fi
+          if [ -n "$FIREBASE_WEB_CONFIG" ]; then echo "::add-mask::$FIREBASE_WEB_CONFIG"; fi
           if [ -n "$CRON_SECRET" ]; then echo "::add-mask::$CRON_SECRET"; fi
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then echo "::add-mask::$GOOGLE_SERVICES_JSON"; fi
           if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then echo "::add-mask::$GOOGLE_SERVICES_JSON_BASE64"; fi
@@ -405,6 +407,10 @@ jobs:
               upsert_vercel_env("FIREBASE_WEB_API_KEY", web_api_key)
           else:
               print("::warning::FIREBASE_WEB_API_KEY tidak tersedia (secret FIREBASE_WEB_API_KEY / GOOGLE_SERVICES_JSON kosong). Halaman /invite memerlukan FIREBASE_WEB_API_KEY di Vercel Env.")
+
+          web_config_raw = (os.environ.get("FIREBASE_WEB_CONFIG") or "").strip()
+          if web_config_raw:
+              upsert_vercel_env("FIREBASE_WEB_CONFIG", web_config_raw)
 
           cron_secret = (os.environ.get("CRON_SECRET") or "").strip().strip('"').strip("'")
           if cron_secret:

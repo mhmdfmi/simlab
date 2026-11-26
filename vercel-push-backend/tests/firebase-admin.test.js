@@ -4,6 +4,7 @@ const {
   DATABASE_ID,
   normalizePrivateKey,
   parseServiceAccountFromEnv,
+  parseWebClientConfigFromEnv,
 } = require("../lib/firebase-admin");
 
 test("DATABASE_ID matches Android firestore_database_id", () => {
@@ -72,4 +73,29 @@ test("parseServiceAccountFromEnv supports Base64 JSON and split env vars", () =>
   });
   assert.equal(fromSplit.configured, true);
   assert.equal(fromSplit.projectId, "gen-lang-client-0379675393");
+});
+
+test("parseWebClientConfigFromEnv supports FIREBASE_WEB_CONFIG JSON and FIREBASE_WEB_API_KEY", () => {
+  const fromConfig = parseWebClientConfigFromEnv({
+    FIREBASE_WEB_CONFIG: JSON.stringify({
+      apiKey: "AIzaSyWebConfigKey",
+      authDomain: "custom.firebaseapp.com",
+      projectId: "gen-lang-client-0379675393",
+    }),
+  });
+  assert.equal(fromConfig.configured, true);
+  assert.equal(fromConfig.apiKey, "AIzaSyWebConfigKey");
+  assert.equal(fromConfig.authDomain, "custom.firebaseapp.com");
+  assert.equal(fromConfig.projectId, "gen-lang-client-0379675393");
+
+  const fromApiKey = parseWebClientConfigFromEnv(
+    { FIREBASE_WEB_API_KEY: "AIzaSyDirectKey" },
+    "gen-lang-client-0379675393"
+  );
+  assert.equal(fromApiKey.configured, true);
+  assert.equal(fromApiKey.apiKey, "AIzaSyDirectKey");
+  assert.equal(fromApiKey.authDomain, "gen-lang-client-0379675393.firebaseapp.com");
+
+  const empty = parseWebClientConfigFromEnv({});
+  assert.equal(empty.configured, false);
 });

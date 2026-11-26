@@ -240,6 +240,40 @@ async function verifyPermanentCreatorCaller(admin, decodedToken) {
   return { ok: true, email };
 }
 
+function parseWebClientConfigFromEnv(env = process.env, fallbackProjectId = "") {
+  let parsedConfig = {};
+  const rawConfig = stripWrappingQuotes(env.FIREBASE_WEB_CONFIG || "");
+  if (rawConfig) {
+    const decodedBase64 = tryDecodeBase64Json(rawConfig);
+    const candidate = decodedBase64 || rawConfig;
+    try {
+      const obj = JSON.parse(candidate);
+      if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+        parsedConfig = obj;
+      }
+    } catch {
+      parsedConfig = {};
+    }
+  }
+
+  const projectId = String(
+    env.FIREBASE_PROJECT_ID || parsedConfig.projectId || fallbackProjectId || ""
+  ).trim();
+  const apiKey = String(
+    env.FIREBASE_WEB_API_KEY || parsedConfig.apiKey || ""
+  ).trim();
+  const authDomain = String(
+    env.FIREBASE_AUTH_DOMAIN || parsedConfig.authDomain || (projectId ? `${projectId}.firebaseapp.com` : "")
+  ).trim();
+
+  return {
+    configured: Boolean(apiKey),
+    apiKey,
+    authDomain,
+    projectId,
+  };
+}
+
 module.exports = {
   DATABASE_ID,
   FCM_TOPIC_REGEX,
@@ -252,6 +286,7 @@ module.exports = {
   verifyPermanentCreatorCaller,
   normalizePrivateKey,
   parseServiceAccountFromEnv,
+  parseWebClientConfigFromEnv,
   ensureAdminInitialized,
   probeFirestoreAccess,
   sanitizeControlCharsInsideJsonStrings,

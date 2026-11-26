@@ -2,6 +2,7 @@ const {
   DATABASE_ID,
   ensureAdminInitialized,
   parseServiceAccountFromEnv,
+  parseWebClientConfigFromEnv,
   probeFirestoreAccess,
 } = require("../lib/firebase-admin");
 
@@ -12,12 +13,17 @@ module.exports = async function handler(req, res) {
   }
 
   const check = parseServiceAccountFromEnv();
+  const webConfig = parseWebClientConfigFromEnv(process.env, check.projectId || "");
+  const cronSecretConfigured = Boolean(String(process.env.CRON_SECRET || "").trim());
+
   if (!check.configured) {
     return res.status(200).json({
       ok: true,
       service: "simlab-vercel-push",
       databaseId: DATABASE_ID,
       adminConfigured: false,
+      webConfigConfigured: webConfig.configured,
+      cronSecretConfigured,
       firestoreOk: false,
       projectId: "",
       message: check.error,
@@ -36,15 +42,12 @@ module.exports = async function handler(req, res) {
     firestoreError = err && err.message ? err.message : String(err);
   }
 
-  const webConfigConfigured = Boolean(String(process.env.FIREBASE_WEB_API_KEY || "").trim());
-  const cronSecretConfigured = Boolean(String(process.env.CRON_SECRET || "").trim());
-
   return res.status(200).json({
     ok: true,
     service: "simlab-vercel-push",
     databaseId: DATABASE_ID,
     adminConfigured: true,
-    webConfigConfigured,
+    webConfigConfigured: webConfig.configured,
     cronSecretConfigured,
     firestoreOk,
     firestoreError,
