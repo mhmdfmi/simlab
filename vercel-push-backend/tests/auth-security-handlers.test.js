@@ -471,3 +471,139 @@ test("access-requests cron cleanup purges only requests past 24h and keeps valid
     else process.env.CRON_SECRET = prevCron;
   }
 });
+
+test("access-requests send_invite_email blocks non-Creator caller with 403", async () => {
+  const db = createInMemoryFirestore();
+  let fetchCalled = false;
+  const handler = createAccessRequestsHandler({
+    FieldValue: fakeFieldValue,
+    fetch: async () => {
+      fetchCalled = true;
+      return { ok: true, status: 200, json: async () => ({}) };
+    },
+    ensureAdminInitialized: () => ({
+      db,
+      projectId: "demo-project",
+      FieldValue: fakeFieldValue,
+      auth: {
+        verifyIdToken: async () => ({
+          uid: "uid_staf",
+          email: "staf@school.sch.id",
+          email_verified: true,
+        }),
+      },
+    }),
+  });
+
+  const res = createMockRes();
+  await handler(
+    {
+      method: "POST",
+      headers: { authorization: "Bearer token" },
+      body: {
+        action: "send_invite_email",
+        email: "new.staf@gmail.com",
+        continueUrl: "https://simlab-vercel-push-backend.vercel.app/invite?inviteId=inv1",
+      },
+    },
+    res
+  );
+
+  assert.equal(res.statusCode, 403);
+  assert.equal(fetchCalled, false);
+});
+
+test("access-requests send_invite_email invokes accounts:sendOobCode and maps OPERATION_NOT_ALLOWED cleanly", async () => {
+  const prevApiKey = process.env.FIREBASE_WEB_API_KEY;
+  process.env.FIREBASE_WEB_API_KEY = "AIzaSyTestWebKey123";
+  try {
+    const capturedCalls = [];
+    const db = createInMemoryFirestore();
+
+    const okHandler = createAccessRequestsHandler({
+      FieldValue: fakeFieldValue,
+      fetch: async (url, init) => {
+        capturedCalls.push({ url, init: { ...init, body: JSON.parse(init.body) } });
+        return { ok: true, status: 200, json: async () => ({ email: "new.staf@gmail.com" }) };
+      },
+      ensureAdminInitialized: () => ({
+        db,
+        projectId: "demo-project",
+        FieldValue: fakeFieldValue,
+        auth: {
+          verifyIdToken: async () => ({
+            uid: "uid_creator",
+            email: "muhamadfahmi3240@gmail.com",
+            email_verified: true,
+          }),
+        },
+      }),
+    });
+
+    const okRes = createMockRes();
+    await okHandler(
+      {
+        method: "POST",
+        headers: { authorization: "Bearer token" },
+        body: {
+          action: "send_invite_email",
+          email: "New.Staf@gmail.com",
+          continueUrl: "https://simlab-vercel-push-backend.vercel.app/invite?inviteId=inv1",
+        },
+      },
+      okRes
+    );
+
+    assert.equal(okRes.statusCode, 200);
+    assert.equal(okRes.body.ok, true);
+    assert.equal(okRes.body.email, "new.staf@gmail.com");
+    assert.equal(capturedCalls.length, 1);
+    assert.match(capturedCalls[0].url, /accounts:sendOobCode\?key=AIzaSyTestWebKey123/);
+    assert.equal(capturedCalls[0].init.body.requestType, "EMAIL_SIGNIN");
+    assert.equal(capturedCalls[0].init.body.canHandleCodeInApp, true);
+
+    const errHandler = createAccessRequestsHandler({
+      FieldValue: fakeFieldValue,
+      fetch: async () => ({
+        ok: false,
+        status: 400,
+        json: async () => ({ error: { message: "OPERATION_NOT_ALLOWED" } }),
+      }),
+      ensureAdminInitialized: () => ({
+        db,
+        projectId: "demo-project",
+        FieldValue: fakeFieldValue,
+        auth: {
+          verifyIdToken: async () => ({
+            uid: "uid_creator",
+            email: "muhamadfahmi3240@gmail.com",
+            email_verified: true,
+          }),
+        },
+      }),
+    });
+
+    const errRes = createMockRes();
+    await errHandler(
+      {
+        method: "POST",
+        headers: { authorization: "Bearer token" },
+        body: {
+          action: "send_invite_email",
+          email: "new.staf@gmail.com",
+          continueUrl: "https://simlab-vercel-push-backend.vercel.app/invite?inviteId=inv1",
+        },
+      },
+      errRes
+    );
+
+    assert.equal(errRes.statusCode, 400);
+    assert.equal(errRes.body.ok, false);
+    assert.equal(errRes.body.code, "OPERATION_NOT_ALLOWED");
+    assert.match(errRes.body.error, /Email link \(passwordless sign-in\)/i);
+  } finally {
+    if (prevApiKey === undefined) delete process.env.FIREBASE_WEB_API_KEY;
+    else process.env.FIREBASE_WEB_API_KEY = prevApiKey;
+  }
+});
+

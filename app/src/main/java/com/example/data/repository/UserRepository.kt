@@ -8,6 +8,7 @@ import com.example.data.model.UserInvitation
 import com.example.data.model.UserProfile
 import com.google.firebase.Firebase
 import com.google.firebase.auth.ActionCodeSettings
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -16,9 +17,16 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import java.net.URI
 
-class UserRepository(private val db: FirebaseFirestore) {
-    constructor(context: Context) : this(FirestoreProvider.getFirestore(context))
+class UserRepository(
+    private val db: FirebaseFirestore,
+    private val appContext: Context? = null
+) {
+    constructor(context: Context) : this(
+        FirestoreProvider.getFirestore(context),
+        context.applicationContext
+    )
 
     private val usersCollection = db.collection("users")
     private val invitationsCollection = db.collection("user_invitations")
@@ -441,19 +449,12 @@ class UserRepository(private val db: FirebaseFirestore) {
             inviteDocRef.set(payload).await()
 
             if (sendEmailViaFirebase) {
-                try {
-                    val actionCodeSettings = ActionCodeSettings.newBuilder()
-                        .setUrl(inviteUrl)
-                        .setHandleCodeInApp(true)
-                        .build()
-                    Firebase.auth.sendSignInLinkToEmail(trimmedEmail, actionCodeSettings).await()
-                } catch (authEx: Exception) {
+                val sendRes = dispatchInviteEmail(trimmedEmail, inviteUrl)
+                if (sendRes.isFailure) {
                     runCatching { inviteDocRef.delete().await() }
-                    Log.e("UserRepo", "Gagal mengirim Firebase Email Link ke $trimmedEmail", authEx)
                     return Result.failure(
-                        IllegalStateException(
-                            "Gagal mengirim email undangan via Firebase Authentication: ${authEx.localizedMessage ?: "periksa pengaturan Email Link & Authorized Domains di Firebase Console"}."
-                        )
+                        sendRes.exceptionOrNull()
+                            ?: IllegalStateException("Gagal mengirim email undangan via Firebase Authentication.")
                     )
                 }
             }
@@ -480,11 +481,13 @@ class UserRepository(private val db: FirebaseFirestore) {
             }
 
             val newExpiresAtMs = System.currentTimeMillis() + UserInvitation.INVITE_VALIDITY_MS
-            val actionCodeSettings = ActionCodeSettings.newBuilder()
-                .setUrl(invitation.inviteUrl)
-                .setHandleCodeInApp(true)
-                .build()
-            Firebase.auth.sendSignInLinkToEmail(invitation.email, actionCodeSettings).await()
+            val sendRes = dispatchInviteEmail(invitation.email.trim().lowercase(), invitation.inviteUrl)
+            if (sendRes.isFailure) {
+                return Result.failure(
+                    sendRes.exceptionOrNull()
+                        ?: IllegalStateException("Gagal mengirim ulang tautan undangan via Firebase Authentication.")
+                )
+            }
 
             invitationsCollection.document(invitation.id).update(
                 mapOf(
@@ -496,8 +499,44 @@ class UserRepository(private val db: FirebaseFirestore) {
         } catch (e: Exception) {
             Log.e("UserRepo", "Gagal mengirim ulang email undangan", e)
             Result.failure(
-                IllegalStateException("Gagal mengirim ulang tautan undangan: ${e.localizedMessage ?: e.message}")
+                IllegalStateException(
+                    "Gagal mengirim ulang tautan undangan: ${e.localizedMessage ?: e.message ?: "kesalahan tidak diketahui"}"
+                )
             )
+        }
+    }
+
+    private suspend fun dispatchInviteEmail(trimmedEmail: String, inviteUrl: String): Result<Unit> {
+        return try {
+            val actionCodeSettings = ActionCodeSettings.newBuilder()
+                .setUrl(inviteUrl)
+                .setHandleCodeInApp(true)
+                .build()
+            Firebase.auth.sendSignInLinkToEmail(trimmedEmail, actionCodeSettings).await()
+            Result.success(Unit)
+        } catch (authEx: Exception) {
+            Log.w("UserRepo", "Client sendSignInLinkToEmail gagal untuk $trimmedEmail: ${authEx.message}", authEx)
+            val fallbackRes = appContext?.let { ctx ->
+                AccessBackendClient.sendInviteEmailFallback(
+                    context = ctx,
+                    db = db,
+                    email = trimmedEmail,
+                    continueUrl = inviteUrl
+                )
+            }
+            if (fallbackRes != null && fallbackRes.isSuccess) {
+                Log.i("UserRepo", "Undangan ke $trimmedEmail berhasil dikirim melalui fallback server Vercel.")
+                return Result.success(Unit)
+            }
+            val errorCode = (authEx as? FirebaseAuthException)?.errorCode
+            val rawMessage = authEx.localizedMessage ?: authEx.message
+            val formatted = formatFirebaseInviteSendError(
+                errorCode = errorCode,
+                rawMessage = rawMessage,
+                fallbackMessage = fallbackRes?.exceptionOrNull()?.message,
+                inviteUrl = inviteUrl
+            )
+            Result.failure(IllegalStateException(formatted))
         }
     }
 
@@ -518,6 +557,73 @@ class UserRepository(private val db: FirebaseFirestore) {
         } catch (e: Exception) {
             Log.e("UserRepo", "Gagal mencabut undangan", e)
             Result.failure(e)
+        }
+    }
+
+    companion object {
+        fun formatFirebaseInviteSendError(
+            errorCode: String?,
+            rawMessage: String?,
+            fallbackMessage: String? = null,
+            inviteUrl: String = ""
+        ): String {
+            val cleanCode = errorCode.orEmpty().trim()
+            val cleanRaw = rawMessage.orEmpty().trim()
+            val cleanFallback = fallbackMessage.orEmpty().trim()
+            val combinedUpper = "$cleanCode $cleanRaw $cleanFallback".uppercase()
+            val host = runCatching { URI(inviteUrl.trim()).host.orEmpty() }
+                .getOrDefault("")
+                .ifBlank { "domain server Vercel Anda" }
+
+            val primaryHint = when {
+                combinedUpper.contains("OPERATION_NOT_ALLOWED") ||
+                    combinedUpper.contains("OPERATION IS NOT ALLOWED") -> {
+                    "Metode Email Link (passwordless sign-in) belum diaktifkan di Firebase Console. " +
+                        "Buka Authentication -> Sign-in method -> Email/Password -> aktifkan 'Email link (passwordless sign-in)' lalu Simpan."
+                }
+                combinedUpper.contains("UNAUTHORIZED_DOMAIN") ||
+                    combinedUpper.contains("UNAUTHORIZED DOMAIN") ||
+                    combinedUpper.contains("INVALID_CONTINUE_URI") ||
+                    combinedUpper.contains("DOMAIN NOT ALLOWLISTED") ||
+                    combinedUpper.contains("ALLOWLIST") -> {
+                    "Domain '$host' belum ditambahkan ke Firebase Console -> Authentication -> Settings -> Authorized domains."
+                }
+                combinedUpper.contains("APP_NOT_AUTHORIZED") ||
+                    combinedUpper.contains("APP IS NOT AUTHORIZED") -> {
+                    "Aplikasi Android ini belum terotorisasi di Firebase Console (SHA-1/SHA-256 sertifikat belum terdaftar atau dibatasi API key). " +
+                        "Pastikan endpoint fallback Vercel sudah ter-deploy atau daftarkan SHA-1/SHA-256 APK."
+                }
+                combinedUpper.contains("MISSING A VALID APP IDENTIFIER") ||
+                    combinedUpper.contains("PLAY INTEGRITY") ||
+                    combinedUpper.contains("RECAPTCHA") -> {
+                    "Pemeriksaan Play Integrity / reCAPTCHA gagal pada perangkat ini. " +
+                        "Pastikan backend Vercel terbaru sudah ter-deploy agar pengiriman email dapat berjalan melalui server."
+                }
+                combinedUpper.contains("QUOTA_EXCEEDED") ||
+                    combinedUpper.contains("TOO_MANY_REQUESTS") ||
+                    combinedUpper.contains("TOO_MANY_ATTEMPTS") -> {
+                    "Kuota pengiriman email Firebase Authentication sedang dibatasi sementara. Coba lagi beberapa menit lagi."
+                }
+                combinedUpper.contains("API_KEY") ||
+                    combinedUpper.contains("API KEY") -> {
+                    "API Key Firebase tidak valid atau dibatasi aksesnya."
+                }
+                else -> {
+                    "Gagal mengirim email undangan via Firebase Authentication."
+                }
+            }
+
+            val details = mutableListOf(primaryHint)
+            if (cleanFallback.isNotBlank()) {
+                details.add("• Fallback server Vercel: $cleanFallback")
+            }
+            if (cleanRaw.isNotBlank()) {
+                val codeLabel = if (cleanCode.isNotBlank()) " ($cleanCode)" else ""
+                details.add("• Pesan Firebase Auth$codeLabel: $cleanRaw")
+            } else if (cleanCode.isNotBlank()) {
+                details.add("• Kode Firebase Auth: $cleanCode")
+            }
+            return details.joinToString("\n")
         }
     }
 }

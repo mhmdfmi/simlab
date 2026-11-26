@@ -25,10 +25,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Mail
 import androidx.compose.material.icons.filled.MarkEmailRead
@@ -133,6 +136,8 @@ fun UserManagementScreen(
 
     var showInviteDialog by remember { mutableStateOf(false) }
     var isSubmittingInvite by remember { mutableStateOf(false) }
+    var inviteDialogError by remember { mutableStateOf<String?>(null) }
+    var inviteActionErrorDetail by remember { mutableStateOf<Pair<String, String>?>(null) }
     var isProcessingQueueAction by remember { mutableStateOf(false) }
     var isProcessingInviteAction by remember { mutableStateOf(false) }
     var requestForApproval by remember { mutableStateOf<AccessRequest?>(null) }
@@ -222,7 +227,10 @@ fun UserManagementScreen(
             trailingContent = if (isCreator) {
                 {
                     Button(
-                        onClick = { showInviteDialog = true },
+                        onClick = {
+                            inviteDialogError = null
+                            showInviteDialog = true
+                        },
                         colors = ButtonDefaults.buttonColors(containerColor = primary, contentColor = onPrimary),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
@@ -449,7 +457,10 @@ fun UserManagementScreen(
                                             title = "Belum Ada Undangan",
                                             subtitle = "Gunakan tombol Undang di kanan atas untuk mengirim tautan aktivasi ke pengelola lab baru.",
                                             actionLabel = "Undang Pengguna",
-                                            onActionClick = { showInviteDialog = true }
+                                            onActionClick = {
+                                                inviteDialogError = null
+                                                showInviteDialog = true
+                                            }
                                         )
                                     }
                                 } else {
@@ -480,11 +491,9 @@ fun UserManagementScreen(
                                                             Toast.LENGTH_LONG
                                                         ).show()
                                                     } else {
-                                                        Toast.makeText(
-                                                            context,
-                                                            res.exceptionOrNull()?.message ?: "Gagal mengirim ulang tautan",
-                                                            Toast.LENGTH_LONG
-                                                        ).show()
+                                                        inviteActionErrorDetail =
+                                                            "Gagal Mengirim Ulang Undangan" to
+                                                                (res.exceptionOrNull()?.message ?: "Gagal mengirim ulang tautan")
                                                     }
                                                 }
                                             },
@@ -507,9 +516,16 @@ fun UserManagementScreen(
             majors = majors,
             vercelBaseUrl = vercelBaseUrl,
             isSubmitting = isSubmittingInvite,
-            onDismiss = { if (!isSubmittingInvite) showInviteDialog = false },
+            errorMessage = inviteDialogError,
+            onDismiss = {
+                if (!isSubmittingInvite) {
+                    inviteDialogError = null
+                    showInviteDialog = false
+                }
+            },
             onSubmit = { email, role, majorId, majorCode, assignedLabs, positionHint ->
                 coroutineScope.launch {
+                    inviteDialogError = null
                     isSubmittingInvite = true
                     val res = userRepository.createInvitationAndSendLink(
                         email = email,
@@ -543,15 +559,54 @@ fun UserManagementScreen(
                             "Tautan undangan terkirim ke ${email.trim().lowercase()}!",
                             Toast.LENGTH_LONG
                         ).show()
+                        inviteDialogError = null
                         showInviteDialog = false
                         selectedTab = UserManagementTab.INVITATIONS
                     } else {
-                        Toast.makeText(
-                            context,
-                            res.exceptionOrNull()?.message ?: "Gagal mengirim undangan",
-                            Toast.LENGTH_LONG
-                        ).show()
+                        inviteDialogError = res.exceptionOrNull()?.message ?: "Gagal mengirim undangan"
                     }
+                }
+            }
+        )
+    }
+
+    inviteActionErrorDetail?.let { (errorTitle, errorBody) ->
+        AlertDialog(
+            onDismissRequest = { inviteActionErrorDetail = null },
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.ErrorOutline,
+                    contentDescription = "Kesalahan pengiriman",
+                    tint = Color(0xFFDC2626)
+                )
+            },
+            title = { Text(errorTitle, fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    SelectionContainer {
+                        Text(
+                            text = errorBody,
+                            fontSize = 12.5.sp,
+                            lineHeight = 18.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("dialog_invite_error_detail")
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { inviteActionErrorDetail = null },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("btn_close_invite_error_detail")
+                ) {
+                    Text("Tutup")
                 }
             }
         )

@@ -5,6 +5,7 @@ const {
   isPermanentCreatorEmail,
   normalizeEmail,
   parseJsonBody,
+  parseWebClientConfigFromEnv,
   verifyPermanentCreatorCaller,
 } = require("../lib/firebase-admin");
 
@@ -316,6 +317,105 @@ async function handleExpireSelf({ decodedToken, admin, deps, nowMs = Date.now(),
   });
 }
 
+function mapIdentityToolkitInviteError(rawMessage, continueHostname) {
+  const raw = String(rawMessage || "").trim() || "UNKNOWN_ERROR";
+  const upper = raw.toUpperCase();
+  if (upper.includes("OPERATION_NOT_ALLOWED")) {
+    return (
+      "Metode Email Link (passwordless sign-in) belum diaktifkan di Firebase Console: " +
+      "buka Authentication -> Sign-in method -> Email/Password -> aktifkan 'Email link (passwordless sign-in)'. " +
+      `(${raw})`
+    );
+  }
+  if (upper.includes("UNAUTHORIZED_DOMAIN") || upper.includes("INVALID_CONTINUE_URI") || upper.includes("ALLOWLIST")) {
+    return (
+      `Domain '${continueHostname || "tautan undangan"}' belum ditambahkan di Firebase Console -> ` +
+      `Authentication -> Settings -> Authorized domains. (${raw})`
+    );
+  }
+  if (upper.includes("QUOTA_EXCEEDED") || upper.includes("TOO_MANY_ATTEMPTS")) {
+    return `Kuota pengiriman email Firebase Auth terlampaui sementara. Coba lagi nanti. (${raw})`;
+  }
+  if (upper.includes("API_KEY") || upper.includes("API KEY")) {
+    return `Konfigurasi FIREBASE_WEB_API_KEY di Vercel tidak valid atau dibatasi referer/API. (${raw})`;
+  }
+  return `Firebase Auth menolak pengiriman email undangan: ${raw}`;
+}
+
+async function handleSendInviteEmail({ body, admin, deps, res }) {
+  const email = normalizeEmail(body && body.email);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ ok: false, error: "Format email tujuan tidak valid." });
+  }
+  if (isPermanentCreatorEmail(email)) {
+    return res.status(400).json({ ok: false, error: "Email Creator Web Permanen tidak memerlukan undangan." });
+  }
+
+  const rawContinueUrl = String((body && body.continueUrl) || "").trim();
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(rawContinueUrl);
+  } catch {
+    return res.status(400).json({ ok: false, error: "continueUrl undangan tidak valid." });
+  }
+  if (parsedUrl.protocol !== "https:" || !parsedUrl.pathname.includes("/invite")) {
+    return res.status(400).json({
+      ok: false,
+      error: "continueUrl undangan harus menggunakan HTTPS dan mengarah ke /invite.",
+    });
+  }
+
+  const webConfig = parseWebClientConfigFromEnv(
+    process.env,
+    (admin && admin.projectId) || ""
+  );
+  if (!webConfig.configured || !webConfig.apiKey) {
+    return res.status(503).json({
+      ok: false,
+      error: "FIREBASE_WEB_API_KEY atau FIREBASE_WEB_CONFIG belum diatur di Environment Variables Vercel.",
+    });
+  }
+
+  const fetchFn = (deps && deps.fetch) || globalThis.fetch;
+  if (typeof fetchFn !== "function") {
+    return res.status(500).json({ ok: false, error: "Fetch runtime tidak tersedia pada server." });
+  }
+
+  const endpoint = `https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${encodeURIComponent(webConfig.apiKey)}`;
+  const upstreamResp = await fetchFn(endpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Referer: `${parsedUrl.origin}/`,
+    },
+    body: JSON.stringify({
+      requestType: "EMAIL_SIGNIN",
+      email,
+      continueUrl: parsedUrl.toString(),
+      canHandleCodeInApp: true,
+    }),
+  });
+
+  const payload = await upstreamResp.json().catch(() => ({}));
+  if (!upstreamResp.ok) {
+    const rawMsg =
+      (payload && payload.error && payload.error.message) ||
+      `HTTP_${upstreamResp.status}`;
+    const status = upstreamResp.status >= 400 && upstreamResp.status < 500 ? upstreamResp.status : 502;
+    return res.status(status).json({
+      ok: false,
+      code: String(rawMsg),
+      error: mapIdentityToolkitInviteError(rawMsg, parsedUrl.hostname),
+    });
+  }
+
+  return res.status(200).json({
+    ok: true,
+    action: "send_invite_email",
+    email,
+  });
+}
+
 function createHandler(deps = {}) {
   const initAdmin = deps.ensureAdminInitialized || ensureAdminInitialized;
   const getNowMs = deps.nowMs || (() => Date.now());
@@ -416,6 +516,14 @@ function createHandler(deps = {}) {
           actorId: decodedToken.uid,
           actorName: cleanText(decodedToken.name || creatorCheck.email, 120),
           nowMs: getNowMs(),
+          res,
+        });
+      }
+      if (action === "send_invite_email") {
+        return await handleSendInviteEmail({
+          body,
+          admin,
+          deps,
           res,
         });
       }

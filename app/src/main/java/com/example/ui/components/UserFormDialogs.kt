@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -15,11 +16,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material3.AlertDialog
@@ -497,6 +500,7 @@ fun InviteUserDialog(
     majors: List<SchoolMajor>,
     vercelBaseUrl: String,
     isSubmitting: Boolean = false,
+    errorMessage: String? = null,
     onDismiss: () -> Unit,
     onSubmit: (
         email: String,
@@ -546,6 +550,37 @@ fun InviteUserDialog(
                         fontSize = 11.sp,
                         color = if (hasValidVercelUrl) MaterialTheme.colorScheme.primary else Color(0xFFEF4444)
                     )
+                }
+
+                if (!errorMessage.isNullOrBlank()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0x1FEF4444))
+                            .border(1.dp, Color(0x66EF4444), RoundedCornerShape(10.dp))
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ErrorOutline,
+                            contentDescription = "Kesalahan pengiriman undangan",
+                            tint = Color(0xFFDC2626),
+                            modifier = Modifier
+                                .padding(top = 1.dp)
+                                .size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        SelectionContainer {
+                            Text(
+                                text = errorMessage,
+                                fontSize = 11.5.sp,
+                                lineHeight = 16.sp,
+                                color = Color(0xFFB91C1C),
+                                modifier = Modifier.testTag("invite_error_banner")
+                            )
+                        }
+                    }
                 }
 
                 OutlinedTextField(

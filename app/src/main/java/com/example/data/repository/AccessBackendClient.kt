@@ -144,6 +144,24 @@ object AccessBackendClient {
         }
     }
 
+    suspend fun sendInviteEmailFallback(
+        context: Context,
+        db: FirebaseFirestore = FirestoreProvider.getFirestore(context),
+        email: String,
+        continueUrl: String
+    ): Result<Unit> {
+        val body = JSONObject()
+            .put("action", "send_invite_email")
+            .put("email", email.trim().lowercase())
+            .put("continueUrl", continueUrl.trim())
+        return postAuthenticatedJson(
+            context = context,
+            db = db,
+            path = "/api/access-requests",
+            payload = body
+        ).map { Unit }
+    }
+
     private suspend fun postAuthenticatedJson(
         context: Context,
         db: FirebaseFirestore,

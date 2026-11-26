@@ -15,7 +15,7 @@ class SimlabRepositories(context: Context) {
     val loanRepository = LoanRepository(db)
     val damageReportRepository = DamageReportRepository(db)
     val auditRepository = AuditRepository(db, appContext)
-    val userRepository = UserRepository(db)
+    val userRepository = UserRepository(db, appContext)
     val documentRepository = DocumentRepository(db)
     val documentPolicyRepository = DocumentPolicyRepository(db)
     val systemConfigRepository = SystemConfigRepository(db)
