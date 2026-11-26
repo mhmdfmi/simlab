@@ -206,10 +206,12 @@ fun UserManagementScreen(
 
     val filteredInvitations = remember(invitations, searchQuery) {
         invitations.filter { inv ->
-            searchQuery.isBlank() ||
-                inv.email.contains(searchQuery, ignoreCase = true) ||
-                inv.assignedMajorCode.contains(searchQuery, ignoreCase = true) ||
-                inv.positionHint.contains(searchQuery, ignoreCase = true)
+            inv.status != UserInvitation.STATUS_COMPLETED && (
+                searchQuery.isBlank() ||
+                    inv.email.contains(searchQuery, ignoreCase = true) ||
+                    inv.assignedMajorCode.contains(searchQuery, ignoreCase = true) ||
+                    inv.positionHint.contains(searchQuery, ignoreCase = true)
+                )
         }
     }
 
@@ -764,12 +766,13 @@ fun UserManagementScreen(
     }
 
     userForDeleteConfirm?.let { targetUser ->
+        var isDeletingUser by remember(targetUser.id) { mutableStateOf(false) }
         AlertDialog(
-            onDismissRequest = { userForDeleteConfirm = null },
+            onDismissRequest = { if (!isDeletingUser) userForDeleteConfirm = null },
             title = { Text("Konfirmasi Hapus Pengguna", fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    text = "Apakah Anda yakin ingin menghapus akun ${targetUser.name} (${targetUser.email}) beserta sesi Auth-nya?",
+                    text = "Apakah Anda yakin ingin menghapus akun ${targetUser.name} (${targetUser.email}) secara permanen beserta sesi Firebase Auth dan riwayat undangannya?",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -778,16 +781,25 @@ fun UserManagementScreen(
                 Button(
                     onClick = {
                         coroutineScope.launch {
-                            val serverDelete = AccessBackendClient.deleteUserAccount(
-                                context = context,
-                                db = FirestoreProvider.getFirestore(context),
-                                targetUid = targetUser.id
-                            )
-                            val res = if (serverDelete.isSuccess) {
-                                Result.success(Unit)
+                            isDeletingUser = true
+                            val hasBackendUrl = vercelBaseUrl.startsWith("https://", ignoreCase = true)
+                            val res = if (hasBackendUrl) {
+                                val serverDelete = AccessBackendClient.deleteUserAccount(
+                                    context = context,
+                                    db = FirestoreProvider.getFirestore(context),
+                                    targetUid = targetUser.id
+                                )
+                                if (serverDelete.isSuccess) {
+                                    // Bersihkan sisa lokal/legacy bila ada
+                                    runCatching { userRepository.deleteUser(currentUserProfile?.id ?: "", targetUser) }
+                                    Result.success(Unit)
+                                } else {
+                                    serverDelete
+                                }
                             } else {
                                 userRepository.deleteUser(currentUserProfile?.id ?: "", targetUser)
                             }
+                            isDeletingUser = false
                             if (res.isSuccess) {
                                 auditRepository.logActivity(
                                     actorId = currentUserProfile?.id ?: "",
@@ -797,19 +809,28 @@ fun UserManagementScreen(
                                     entityType = "USER",
                                     entityId = targetUser.id,
                                     labId = "GLOBAL",
-                                    details = "Menghapus akun '${targetUser.name}' (${targetUser.email})"
+                                    details = "Menghapus permanen akun '${targetUser.name}' (${targetUser.email})"
                                 )
-                                Toast.makeText(context, "Akun ${targetUser.name} telah dihapus", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "Akun ${targetUser.name} telah dihapus permanen", Toast.LENGTH_SHORT).show()
                                 userForDeleteConfirm = null
                             } else {
-                                Toast.makeText(context, "Gagal: ${res.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                                userForDeleteConfirm = null
+                                inviteActionErrorDetail =
+                                    "Gagal Menghapus Akun Permanen" to
+                                        (res.exceptionOrNull()?.message ?: "Gagal menghapus akun dari server")
                             }
                         }
                     },
+                    enabled = !isDeletingUser,
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
-                ) { Text("Hapus Akun") }
+                ) { Text(if (isDeletingUser) "Menghapus..." else "Hapus Akun") }
             },
-            dismissButton = { TextButton(onClick = { userForDeleteConfirm = null }) { Text("Batal") } }
+            dismissButton = {
+                TextButton(
+                    onClick = { userForDeleteConfirm = null },
+                    enabled = !isDeletingUser
+                ) { Text("Batal") }
+            }
         )
     }
 

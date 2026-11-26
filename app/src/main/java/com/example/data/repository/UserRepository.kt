@@ -45,15 +45,16 @@ class UserRepository(
     fun observeUserInvitations(): Flow<List<UserInvitation>> {
         return invitationsCollection.snapshots()
             .map { snapshot ->
-                snapshot.toObjects(UserInvitation::class.java).sortedWith(
-                    compareBy<UserInvitation> {
-                        when (it.status) {
-                            UserInvitation.STATUS_INVITED -> 0
-                            UserInvitation.STATUS_COMPLETED -> 1
-                            else -> 2
-                        }
-                    }.thenByDescending { it.createdAt?.toDate()?.time ?: it.expiresAtMs }
-                )
+                snapshot.toObjects(UserInvitation::class.java)
+                    .filter { it.status != UserInvitation.STATUS_COMPLETED }
+                    .sortedWith(
+                        compareBy<UserInvitation> {
+                            when (it.status) {
+                                UserInvitation.STATUS_INVITED -> 0
+                                else -> 1
+                            }
+                        }.thenByDescending { it.createdAt?.toDate()?.time ?: it.expiresAtMs }
+                    )
             }
             .catch { error ->
                 Log.w("UserRepo", "Gagal memantau undangan pengguna: ${error.message}")
@@ -64,7 +65,15 @@ class UserRepository(
     fun observeAccessRequests(): Flow<List<AccessRequest>> {
         return accessRequestsCollection.snapshots()
             .map { snapshot ->
-                snapshot.toObjects(AccessRequest::class.java)
+                snapshot.documents.mapNotNull { doc ->
+                    runCatching {
+                        doc.toObject(AccessRequest::class.java)?.let { req ->
+                            if (req.uid.isBlank()) req.copy(uid = doc.id) else req
+                        }
+                    }.onFailure { err ->
+                        Log.e("UserRepo", "Gagal membaca dokumen access_requests/${doc.id}", err)
+                    }.getOrNull()
+                }
                     .filter { it.status == AccessRequest.STATUS_PENDING }
                     .sortedBy { it.expiresAtMs }
             }
@@ -77,7 +86,13 @@ class UserRepository(
     fun observeOwnAccessRequest(uid: String): Flow<AccessRequest?> {
         return accessRequestsCollection.document(uid).snapshots()
             .map { snapshot ->
-                if (!snapshot.exists()) null else snapshot.toObject(AccessRequest::class.java)
+                if (!snapshot.exists()) {
+                    null
+                } else {
+                    snapshot.toObject(AccessRequest::class.java)?.let { req ->
+                        if (req.uid.isBlank()) req.copy(uid = snapshot.id) else req
+                    }
+                }
             }
             .catch { error ->
                 Log.w("UserRepo", "Gagal memantau status permintaan pribadi: ${error.message}")
@@ -283,6 +298,26 @@ class UserRepository(
             verifyPermanentCreatorOperator(operatorUserId, "menghapus akun pengguna")
                 .onFailure { return Result.failure(it) }
             usersCollection.document(targetUser.id).delete().await()
+            val cleanEmail = targetUser.email.trim().lowercase()
+            if (cleanEmail.isNotBlank()) {
+                val legacyId = cleanEmail.replace("/", "_")
+                if (legacyId != targetUser.id) {
+                    runCatching { usersCollection.document(legacyId).delete().await() }
+                }
+                runCatching {
+                    val invitesByEmail = invitationsCollection.whereEqualTo("email", cleanEmail).get().await()
+                    for (doc in invitesByEmail.documents) {
+                        doc.reference.delete().await()
+                    }
+                }
+            }
+            runCatching {
+                val invitesByUid = invitationsCollection.whereEqualTo("claimedUid", targetUser.id).get().await()
+                for (doc in invitesByUid.documents) {
+                    doc.reference.delete().await()
+                }
+            }
+            runCatching { accessRequestsCollection.document(targetUser.id).delete().await() }
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("UserRepo", "Gagal menghapus pengguna", e)

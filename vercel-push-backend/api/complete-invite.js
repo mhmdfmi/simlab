@@ -194,10 +194,7 @@ async function handleClaimByEmail({ decodedToken, admin, deps, res }) {
 
   await targetUserRef.set(nowPayload, { merge: true });
   if (completedInviteDoc) {
-    await completedInviteDoc.ref.update({
-      claimedUid: callerUid,
-      updatedAt: fieldValue.serverTimestamp(),
-    }).catch(() => {});
+    await completedInviteDoc.ref.delete().catch(() => {});
   }
   if (sourceDocRefToDelete) {
     await sourceDocRefToDelete.delete().catch(() => {});

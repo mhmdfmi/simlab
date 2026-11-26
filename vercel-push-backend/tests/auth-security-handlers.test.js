@@ -607,3 +607,104 @@ test("access-requests send_invite_email invokes accounts:sendOobCode and maps OP
   }
 });
 
+test("delete_user permanently removes Auth, users, access_requests, and completed/active user_invitations so deleted user cannot reclaim access", async () => {
+  const deletedAuthUids = [];
+  const db = createInMemoryFirestore({
+    users: {
+      uid_abdhfz: {
+        email: "abdhfz132@gmail.com",
+        name: "Abd Hafiz",
+        role: "staf_lab",
+        status: "ACTIVE",
+        assignedMajorId: "major_tkj",
+        assignedMajorCode: "TKJ",
+        assignedLabIds: ["TKJ1"],
+      },
+    },
+    user_invitations: {
+      inv_abdhfz: {
+        email: "abdhfz132@gmail.com",
+        role: "staf_lab",
+        assignedMajorId: "major_tkj",
+        assignedMajorCode: "TKJ",
+        assignedLabIds: ["TKJ1"],
+        status: "COMPLETED",
+        claimedUid: "uid_abdhfz",
+      },
+    },
+    access_requests: {
+      uid_abdhfz: {
+        uid: "uid_abdhfz",
+        email: "abdhfz132@gmail.com",
+        status: "APPROVED",
+      },
+    },
+  });
+
+  const sharedAdmin = () => ({
+    db,
+    FieldValue: fakeFieldValue,
+    auth: {
+      verifyIdToken: async (tok) => {
+        if (tok === "creator_tok") {
+          return {
+            uid: "uid_creator",
+            email: "muhamadfahmi3240@gmail.com",
+            email_verified: true,
+            name: "Creator Web",
+          };
+        }
+        return {
+          uid: "uid_abdhfz_new_login",
+          email: "abdhfz132@gmail.com",
+          email_verified: true,
+          name: "Abd Hafiz",
+        };
+      },
+      getUserByEmail: async (em) => (em === "abdhfz132@gmail.com" ? { uid: "uid_abdhfz_secondary" } : null),
+      deleteUser: async (uid) => deletedAuthUids.push(uid),
+    },
+  });
+
+  const accessHandler = createAccessRequestsHandler({
+    FieldValue: fakeFieldValue,
+    ensureAdminInitialized: sharedAdmin,
+  });
+  const delRes = createMockRes();
+  await accessHandler(
+    {
+      method: "POST",
+      headers: { authorization: "Bearer creator_tok" },
+      body: { action: "delete_user", targetUid: "uid_abdhfz" },
+    },
+    delRes
+  );
+
+  assert.equal(delRes.statusCode, 200);
+  assert.equal(delRes.body.deleted, true);
+  assert.ok(deletedAuthUids.includes("uid_abdhfz"));
+  assert.ok(deletedAuthUids.includes("uid_abdhfz_secondary"));
+  assert.equal(db._store.get("users").get("uid_abdhfz"), undefined);
+  assert.equal(db._store.get("access_requests").get("uid_abdhfz"), undefined);
+  assert.equal(db._store.get("user_invitations").get("inv_abdhfz"), undefined);
+
+  const inviteHandler = createCompleteInviteHandler({
+    FieldValue: fakeFieldValue,
+    ensureAdminInitialized: sharedAdmin,
+  });
+  const claimRes = createMockRes();
+  await inviteHandler(
+    {
+      method: "POST",
+      headers: { authorization: "Bearer deleted_user_new_tok" },
+      body: { mode: "claim_by_email" },
+    },
+    claimRes
+  );
+
+  assert.equal(claimRes.statusCode, 200);
+  assert.equal(claimRes.body.claimed, false);
+  assert.equal(db._store.get("users").get("uid_abdhfz_new_login"), undefined);
+});
+
+

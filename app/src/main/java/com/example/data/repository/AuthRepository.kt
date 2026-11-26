@@ -122,10 +122,13 @@ class AuthRepository(
                     profile = existing ?: UserProfile(
                         id = user.uid,
                         email = normalizedEmail,
-                        name = user.displayName ?: "Pemohon Akses",
+                        name = user.displayName?.trim()?.takeIf { it.isNotBlank() }?.take(120) ?: "Pemohon Akses",
                         role = UserProfile.ROLE_PENDING,
                         status = UserProfile.STATUS_PENDING_APPROVAL
                     )
+                    if (!isCreatorEmail && profile.isPendingApproval) {
+                        ensurePendingAccessRequestExists(user, profile)
+                    }
                 }
             } else if (isCreatorEmail) {
                 val creatorName = user.displayName?.ifBlank { null } ?: "Creator Web"
@@ -227,8 +230,8 @@ class AuthRepository(
                     // Akun asing tanpa undangan -> masuk antrean tunggu 24 jam (Zero-Trust)
                     val nowMs = System.currentTimeMillis()
                     val expiresAtMs = nowMs + UserProfile.APPROVAL_WINDOW_MS
-                    val displayName = user.displayName?.ifBlank { null } ?: "Pemohon Akses"
-                    val photoUrl = user.photoUrl?.toString().orEmpty()
+                    val displayName = user.displayName?.trim()?.takeIf { it.isNotBlank() }?.take(120) ?: "Pemohon Akses"
+                    val photoUrl = (user.photoUrl?.toString() ?: "").take(500)
 
                     profile = UserProfile(
                         id = user.uid,
@@ -282,10 +285,18 @@ class AuthRepository(
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
 
-                    val batch = db.batch()
-                    batch.set(docRef, userPayload)
-                    batch.set(accessRequestsCollection.document(user.uid), requestPayload)
-                    batch.commit().await()
+                    val existingReqSnap = runCatching {
+                        accessRequestsCollection.document(user.uid).get().await()
+                    }.getOrNull()
+
+                    if (existingReqSnap != null && existingReqSnap.exists()) {
+                        docRef.set(userPayload).await()
+                    } else {
+                        val batch = db.batch()
+                        batch.set(docRef, userPayload)
+                        batch.set(accessRequestsCollection.document(user.uid), requestPayload)
+                        batch.commit().await()
+                    }
                 }
             }
             _currentUserProfile.value = profile
@@ -295,6 +306,58 @@ class AuthRepository(
         } catch (e: Exception) {
             Log.e("AuthRepo", "Gagal sinkronisasi user profile", e)
             null
+        }
+    }
+
+    private suspend fun ensurePendingAccessRequestExists(
+        firebaseUser: com.google.firebase.auth.FirebaseUser,
+        profile: UserProfile
+    ) {
+        val reqRef = accessRequestsCollection.document(firebaseUser.uid)
+        val reqSnap = runCatching {
+            try {
+                reqRef.get(com.google.firebase.firestore.Source.SERVER).await()
+            } catch (_: Exception) {
+                reqRef.get().await()
+            }
+        }.getOrNull()
+        if (reqSnap != null && reqSnap.exists()) return
+
+        val normalizedEmail = (firebaseUser.email ?: profile.email).trim().lowercase()
+        if (normalizedEmail.isBlank()) return
+        val nowMs = System.currentTimeMillis()
+        val reqAt = profile.requestedAtMs.takeIf { it > 0L } ?: nowMs
+        val rawExp = profile.expiresAtMs
+        val expAt = if (rawExp > reqAt && rawExp <= reqAt + UserProfile.APPROVAL_WINDOW_MS) {
+            rawExp
+        } else {
+            reqAt + UserProfile.APPROVAL_WINDOW_MS
+        }
+        val displayName = (profile.name.ifBlank { firebaseUser.displayName ?: "" })
+            .trim()
+            .ifBlank { "Pemohon Akses" }
+            .take(120)
+        val photoUrl = (firebaseUser.photoUrl?.toString() ?: "").take(500)
+
+        runCatching {
+            reqRef.set(
+                mapOf(
+                    "uid" to firebaseUser.uid,
+                    "email" to normalizedEmail,
+                    "displayName" to displayName,
+                    "photoUrl" to photoUrl,
+                    "status" to com.example.data.model.AccessRequest.STATUS_PENDING,
+                    "requestedAtMs" to reqAt,
+                    "expiresAtMs" to expAt,
+                    "decidedByUid" to "",
+                    "decidedByName" to "",
+                    "rejectionReason" to "",
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+        }.onFailure { err ->
+            Log.w("AuthRepo", "Gagal membuat ulang dokumen access_requests/${firebaseUser.uid}: ${err.message}", err)
         }
     }
 

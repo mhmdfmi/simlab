@@ -38,7 +38,7 @@ data class UserInvitation(
 
 @IgnoreExtraProperties
 data class AccessRequest(
-    @DocumentId val uid: String = "",
+    val uid: String = "",
     val email: String = "",
     val displayName: String = "",
     val photoUrl: String = "",

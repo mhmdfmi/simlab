@@ -39,6 +39,56 @@ function isValidCronAuth(req) {
   return crypto.timingSafeEqual(a, b);
 }
 
+async function deleteAuthUserIfPresent(auth, cleanUid, cleanEmail) {
+  let authDeleted = false;
+  const uidsToDelete = new Set();
+  if (cleanUid) {
+    uidsToDelete.add(cleanUid);
+  }
+  if (cleanEmail && auth && typeof auth.getUserByEmail === "function") {
+    try {
+      const byEmail = await auth.getUserByEmail(cleanEmail);
+      if (byEmail && byEmail.uid) {
+        uidsToDelete.add(String(byEmail.uid).trim());
+      }
+    } catch (err) {
+      if (!err || (err.code !== "auth/user-not-found" && err.code !== "auth/invalid-email")) {
+        throw err;
+      }
+    }
+  }
+
+  for (const uid of uidsToDelete) {
+    try {
+      await auth.deleteUser(uid);
+      authDeleted = true;
+    } catch (err) {
+      if (err && (err.code === "auth/user-not-found" || err.code === "auth/invalid-uid")) {
+        authDeleted = true;
+      } else {
+        throw err;
+      }
+    }
+  }
+  return authDeleted;
+}
+
+async function collectMatchingDocRefs(collectionRef, field, value, targetMap) {
+  if (!value || typeof collectionRef.where !== "function") return;
+  try {
+    const snap = await collectionRef.where(field, "==", value).get();
+    if (snap && Array.isArray(snap.docs)) {
+      for (const d of snap.docs) {
+        if (d && d.ref && d.id) {
+          targetMap.set(d.id, d.ref);
+        }
+      }
+    }
+  } catch {
+    // Best-effort cleanup query
+  }
+}
+
 async function purgeUserRecordAndAuth({ admin, db, uid, email, reason, actorId, actorName, auditAction, fieldValue }) {
   const cleanUid = cleanText(uid, 128);
   const cleanEmail = normalizeEmail(email);
@@ -46,21 +96,35 @@ async function purgeUserRecordAndAuth({ admin, db, uid, email, reason, actorId, 
     return { deleted: false, skipped: true };
   }
 
-  let authDeleted = false;
-  try {
-    await admin.auth.deleteUser(cleanUid);
-    authDeleted = true;
-  } catch (err) {
-    if (err && err.code === "auth/user-not-found") {
-      authDeleted = true;
-    } else {
-      throw err;
-    }
+  const authDeleted = await deleteAuthUserIfPresent(admin.auth, cleanUid, cleanEmail);
+
+  const usersCol = db.collection("users");
+  const requestsCol = db.collection("access_requests");
+  const invitesCol = db.collection("user_invitations");
+
+  const userRefs = new Map([[cleanUid, usersCol.doc(cleanUid)]]);
+  const requestRefs = new Map([[cleanUid, requestsCol.doc(cleanUid)]]);
+  const inviteRefs = new Map();
+
+  if (cleanEmail) {
+    const preRegId = cleanEmail.replace(/\//g, "_");
+    userRefs.set(preRegId, usersCol.doc(preRegId));
+    await collectMatchingDocRefs(usersCol, "email", cleanEmail, userRefs);
+    await collectMatchingDocRefs(requestsCol, "email", cleanEmail, requestRefs);
+    await collectMatchingDocRefs(invitesCol, "email", cleanEmail, inviteRefs);
   }
+  await collectMatchingDocRefs(invitesCol, "claimedUid", cleanUid, inviteRefs);
 
   const batch = db.batch();
-  batch.delete(db.collection("access_requests").doc(cleanUid));
-  batch.delete(db.collection("users").doc(cleanUid));
+  for (const ref of requestRefs.values()) {
+    batch.delete(ref);
+  }
+  for (const ref of userRefs.values()) {
+    batch.delete(ref);
+  }
+  for (const ref of inviteRefs.values()) {
+    batch.delete(ref);
+  }
 
   const auditId = crypto.randomUUID ? crypto.randomUUID() : `audit_${Date.now()}_${cleanUid.slice(0, 6)}`;
   batch.set(db.collection("audit_logs").doc(auditId), {
@@ -78,7 +142,7 @@ async function purgeUserRecordAndAuth({ admin, db, uid, email, reason, actorId, 
   });
 
   await batch.commit();
-  return { deleted: true, authDeleted };
+  return { deleted: true, authDeleted, deletedInvitesCount: inviteRefs.size };
 }
 
 async function handleCleanup({ admin, deps, actorId, actorName, nowMs = Date.now(), res }) {
