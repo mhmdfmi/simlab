@@ -1,0 +1,219 @@
+package com.example.data.repository
+
+import android.content.Context
+import android.util.Log
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+object AccessBackendClient {
+
+    private const val TAG = "AccessBackendClient"
+    private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+
+    private val httpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .writeTimeout(12, TimeUnit.SECONDS)
+            .callTimeout(20, TimeUnit.SECONDS)
+            .build()
+    }
+
+    suspend fun resolveBackendBaseUrl(
+        context: Context,
+        db: FirebaseFirestore = FirestoreProvider.getFirestore(context)
+    ): String {
+        val appContext = context.applicationContext
+        val cfg = SystemConfigRepository(db).getPushDispatcherConfigFast(appContext)
+        return cfg.normalizedBaseUrl.ifBlank {
+            PushDispatcherConfig.resolveWithBuildDefault("")
+        }
+    }
+
+    suspend fun claimCompletedInviteByEmail(
+        context: Context,
+        db: FirebaseFirestore = FirestoreProvider.getFirestore(context)
+    ): Result<Boolean> {
+        val body = JSONObject().put("mode", "claim_by_email")
+        return postAuthenticatedJson(
+            context = context,
+            db = db,
+            path = "/api/complete-invite",
+            payload = body
+        ).map { json ->
+            json.optBoolean("claimed", false)
+        }
+    }
+
+    suspend fun approveAccessRequest(
+        context: Context,
+        db: FirebaseFirestore = FirestoreProvider.getFirestore(context),
+        targetUid: String,
+        role: String,
+        majorId: String,
+        majorCode: String,
+        assignedLabIds: List<String>
+    ): Result<Unit> {
+        val body = JSONObject()
+            .put("action", "approve")
+            .put("targetUid", targetUid)
+            .put("role", role)
+            .put("assignedMajorId", majorId)
+            .put("assignedMajorCode", majorCode)
+            .put("assignedLabIds", JSONArray(assignedLabIds))
+        return postAuthenticatedJson(
+            context = context,
+            db = db,
+            path = "/api/access-requests",
+            payload = body
+        ).map { Unit }
+    }
+
+    suspend fun rejectAccessRequest(
+        context: Context,
+        db: FirebaseFirestore = FirestoreProvider.getFirestore(context),
+        targetUid: String,
+        reason: String = ""
+    ): Result<Unit> {
+        val body = JSONObject()
+            .put("action", "reject")
+            .put("targetUid", targetUid)
+            .put("reason", reason)
+        return postAuthenticatedJson(
+            context = context,
+            db = db,
+            path = "/api/access-requests",
+            payload = body
+        ).map { Unit }
+    }
+
+    suspend fun deleteUserAccount(
+        context: Context,
+        db: FirebaseFirestore = FirestoreProvider.getFirestore(context),
+        targetUid: String
+    ): Result<Unit> {
+        val body = JSONObject()
+            .put("action", "delete_user")
+            .put("targetUid", targetUid)
+        return postAuthenticatedJson(
+            context = context,
+            db = db,
+            path = "/api/access-requests",
+            payload = body
+        ).map { Unit }
+    }
+
+    suspend fun expireSelfRequest(
+        context: Context,
+        db: FirebaseFirestore = FirestoreProvider.getFirestore(context)
+    ): Result<Boolean> {
+        val body = JSONObject().put("action", "expire_self")
+        return postAuthenticatedJson(
+            context = context,
+            db = db,
+            path = "/api/access-requests",
+            payload = body
+        ).map { json ->
+            json.optBoolean("expiredDeleted", false)
+        }
+    }
+
+    suspend fun cleanupExpiredRequests(
+        context: Context,
+        db: FirebaseFirestore = FirestoreProvider.getFirestore(context)
+    ): Result<Int> {
+        val body = JSONObject().put("action", "cleanup")
+        return postAuthenticatedJson(
+            context = context,
+            db = db,
+            path = "/api/access-requests",
+            payload = body
+        ).map { json ->
+            json.optInt("deletedCount", 0)
+        }
+    }
+
+    private suspend fun postAuthenticatedJson(
+        context: Context,
+        db: FirebaseFirestore,
+        path: String,
+        payload: JSONObject
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val baseUrl = resolveBackendBaseUrl(context, db)
+        if (!baseUrl.startsWith("https://", ignoreCase = true)) {
+            return@withContext Result.failure(
+                IllegalStateException("URL server Vercel belum dikonfigurasi. Atur di Pengaturan Sistem.")
+            )
+        }
+
+        val currentUser = Firebase.auth.currentUser
+            ?: return@withContext Result.failure(IllegalStateException("Sesi login Firebase tidak aktif."))
+
+        val token = runCatching { currentUser.getIdToken(false).await().token }.getOrNull().orEmpty()
+        if (token.isBlank()) {
+            return@withContext Result.failure(IllegalStateException("Token autentikasi Firebase tidak tersedia."))
+        }
+
+        return@withContext try {
+            var response = executePost("$baseUrl$path", payload.toString(), token)
+            if (response.code == 401) {
+                val refreshed = runCatching { currentUser.getIdToken(true).await().token }.getOrNull().orEmpty()
+                if (refreshed.isNotBlank() && refreshed != token) {
+                    response = executePost("$baseUrl$path", payload.toString(), refreshed)
+                }
+            }
+            if (response.isSuccessful) {
+                Result.success(response.json ?: JSONObject())
+            } else {
+                val message = response.errorMessage.ifBlank { "HTTP ${response.code}" }
+                Log.w(TAG, "Request $path gagal (${response.code}): $message")
+                Result.failure(IllegalStateException(message))
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Gagal menghubungi backend Vercel ($path)", e)
+            Result.failure(
+                IllegalStateException("Gagal menghubungi server Vercel: ${e.message ?: "kesalahan jaringan"}")
+            )
+        }
+    }
+
+    private data class HttpOutcome(
+        val code: Int,
+        val isSuccessful: Boolean,
+        val json: JSONObject?,
+        val errorMessage: String
+    )
+
+    private fun executePost(url: String, jsonBody: String, idToken: String): HttpOutcome {
+        val request = Request.Builder()
+            .url(url)
+            .post(jsonBody.toRequestBody(JSON_MEDIA_TYPE))
+            .header("Authorization", "Bearer $idToken")
+            .header("Content-Type", "application/json")
+            .header("Accept", "application/json")
+            .build()
+
+        httpClient.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            val json = runCatching { JSONObject(raw.ifBlank { "{}" }) }.getOrNull()
+            val err = json?.optString("error").orEmpty().ifBlank { "HTTP ${response.code}" }
+            return HttpOutcome(
+                code = response.code,
+                isSuccessful = response.isSuccessful,
+                json = json,
+                errorMessage = err
+            )
+        }
+    }
+}

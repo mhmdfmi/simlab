@@ -1,13 +1,22 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
 
     function isSignedIn() {
       return request.auth != null;
     }
 
     function callerEmail() {
-      return request.auth != null && request.auth.token.email != null
+      return request.auth != null &&
+        request.auth.token.email is string &&
+        request.auth.token.email_verified == true
         ? request.auth.token.email.lower()
         : '';
     }
@@ -34,15 +43,28 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
+    function isUserRecordActiveApproved(u) {
+      return u != null &&
+        u.get('banned', false) != true && (
+          u.get('status', '') == 'ACTIVE' || (
+            u.get('status', '') == '' &&
+            u.get('role', '') != 'pending' && (
+              u.get('assignedMajorId', '') != '' ||
+              u.get('assignedLabIds', []).size() > 0
+            )
+          )
+        );
+    }
+
     function isNotBanned() {
       return isPermanentCreatorEmail() || (
         userExists() &&
-        callerUserData().banned != true
+        isUserRecordActiveApproved(callerUserData())
       );
     }
 
     function isUserKaprog(u) {
-      return u.get('banned', false) != true && u.get('role', '') == 'kaprog';
+      return isUserRecordActiveApproved(u) && u.get('role', '') == 'kaprog';
     }
 
     function isStafLab() {
@@ -50,7 +72,7 @@ service cloud.firestore {
     }
 
     function isUserStaf(u) {
-      return u.get('banned', false) != true && u.get('role', '') == 'staf_lab';
+      return isUserRecordActiveApproved(u) && u.get('role', '') == 'staf_lab';
     }
 
     function labExists(labId) {
@@ -94,7 +116,7 @@ service cloud.firestore {
     function userHasLabScope(u, labId) {
       let labs = u.get('assignedLabIds', []);
       let userMajor = u.get('assignedMajorId', '');
-      return u.get('banned', false) != true &&
+      return isUserRecordActiveApproved(u) &&
         labId is string &&
         labId != '' &&
         labId != 'ALL' &&
@@ -115,7 +137,7 @@ service cloud.firestore {
 
     function userCanAdminLab(u, labId) {
       let role = u.get('role', '');
-      return u.get('banned', false) != true &&
+      return isUserRecordActiveApproved(u) &&
         userHasLabScope(u, labId) && (
           role == 'kaprog' ||
           role == 'creator_web' ||
@@ -128,7 +150,7 @@ service cloud.firestore {
       let sc = data.get('scopeType', '');
       let docMajor = data.get('majorId', '');
       let userMajor = u.get('assignedMajorId', '');
-      return u.get('banned', false) != true && (
+      return isUserRecordActiveApproved(u) && (
         sc == 'SHARED_GLOBAL' ||
         (sc == '' && (docMajor == '' || docMajor == 'UMUM')) ||
         (docMajor != '' && userMajor != '' && docMajor == userMajor) ||
@@ -140,47 +162,53 @@ service cloud.firestore {
       return false;
     }
 
-    // --- USERS ---
+    // --- USERS (Zero-Trust Gatekeeper: hanya Creator / ACTIVE approved user yang boleh masuk) ---
     match /users/{userId} {
       allow get: if isSignedIn() && (
         request.auth.uid == userId ||
-        (callerEmail() != '' && userId == callerEmail()) ||
         isNotBanned() ||
-        (resource != null && resource.data.email is string && resource.data.email.lower() == callerEmail())
+        (callerEmail() != '' && userId == callerEmail())
       );
 
-      allow list: if isSignedIn() && (
-        isNotBanned() ||
-        (resource.data.email is string && resource.data.email == callerEmail())
-      );
+      allow list: if isNotBanned();
 
       allow create: if (
         isPermanentCreatorEmail() &&
-        !isTargetPermanentCreator(request.resource.data)
+        !isTargetPermanentCreator(request.resource.data) &&
+        request.resource.data.role in ['creator_web', 'kaprog', 'kepala_lab_tik', 'staf_lab'] &&
+        request.resource.data.get('status', 'ACTIVE') == 'ACTIVE'
       ) || (
         isSignedIn() &&
         request.auth.uid == userId &&
+        callerEmail() != '' &&
         request.resource.data.email is string &&
         request.resource.data.email.lower() == callerEmail() && (
           (
             isPermanentCreatorEmail() &&
             request.resource.data.role == 'creator_web' &&
+            request.resource.data.get('status', 'ACTIVE') == 'ACTIVE' &&
             request.resource.data.isSystemOwner == true &&
             request.resource.data.banned == false
           ) || (
-            callerEmail() != '' &&
             exists(/databases/$(database)/documents/users/$(callerEmail())) &&
+            isUserRecordActiveApproved(get(/databases/$(database)/documents/users/$(callerEmail())).data) &&
             request.resource.data.role == get(/databases/$(database)/documents/users/$(callerEmail())).data.role &&
+            request.resource.data.get('status', 'ACTIVE') == 'ACTIVE' &&
             request.resource.data.isSystemOwner == get(/databases/$(database)/documents/users/$(callerEmail())).data.isSystemOwner &&
-            request.resource.data.banned == get(/databases/$(database)/documents/users/$(callerEmail())).data.banned &&
+            request.resource.data.banned == false &&
             request.resource.data.get('assignedMajorId', '') == get(/databases/$(database)/documents/users/$(callerEmail())).data.get('assignedMajorId', '') &&
             request.resource.data.get('assignedLabIds', []) == get(/databases/$(database)/documents/users/$(callerEmail())).data.get('assignedLabIds', [])
           ) || (
-            (callerEmail() == '' || !exists(/databases/$(database)/documents/users/$(callerEmail()))) &&
-            request.resource.data.role == 'staf_lab' &&
+            request.resource.data.role == 'pending' &&
+            request.resource.data.status == 'PENDING_APPROVAL' &&
             request.resource.data.isSystemOwner == false &&
             request.resource.data.banned == false &&
-            request.resource.data.get('assignedLabIds', []).size() == 0
+            request.resource.data.get('assignedMajorId', '') == '' &&
+            request.resource.data.get('assignedLabIds', []).size() == 0 &&
+            request.resource.data.requestedAtMs is int &&
+            request.resource.data.expiresAtMs is int &&
+            request.resource.data.expiresAtMs > request.resource.data.requestedAtMs &&
+            request.resource.data.expiresAtMs <= request.resource.data.requestedAtMs + 86400000 + 60000
           )
         )
       );
@@ -191,6 +219,7 @@ service cloud.firestore {
         isPermanentCreatorEmail() &&
         request.resource.data.email == resource.data.email &&
         request.resource.data.role == 'creator_web' &&
+        request.resource.data.get('status', 'ACTIVE') == 'ACTIVE' &&
         request.resource.data.isSystemOwner == true &&
         request.resource.data.banned == false
       ) || (
@@ -211,7 +240,8 @@ service cloud.firestore {
       allow delete: if !isTargetPermanentCreator(resource.data) &&
         request.auth.uid != userId && (
           isPermanentCreatorEmail() || (
-            isSignedIn() &&
+            callerEmail() != '' &&
+            userId == callerEmail() &&
             resource.data.email is string &&
             resource.data.email.lower() == callerEmail()
           )
@@ -221,7 +251,7 @@ service cloud.firestore {
         allow read: if isSignedIn() && request.auth.uid == userId;
         allow create, update: if isSignedIn() &&
           request.auth.uid == userId &&
-          (!userExists() || callerUserData().get('banned', false) != true) &&
+          isNotBanned() &&
           request.resource.data.token is string &&
           request.resource.data.token.size() >= 20 &&
           request.resource.data.token.size() <= 4096 &&
@@ -232,6 +262,83 @@ service cloud.firestore {
           ));
         allow delete: if isSignedIn() && request.auth.uid == userId;
       }
+    }
+
+    // --- USER INVITATIONS (Hanya Creator Web Permanen via Client; Vercel Admin SDK melengkapi saat setup profil) ---
+    function isValidUserInvitation(data) {
+      return data.email is string &&
+        data.email.size() >= 5 &&
+        data.email.size() <= 160 &&
+        data.role in ['kaprog', 'kepala_lab_tik', 'staf_lab'] &&
+        data.assignedMajorId is string &&
+        data.assignedMajorId.size() >= 1 &&
+        data.assignedMajorId.size() <= 128 &&
+        data.assignedMajorCode is string &&
+        data.assignedMajorCode.size() >= 1 &&
+        data.assignedMajorCode.size() <= 20 &&
+        data.assignedLabIds is list &&
+        data.assignedLabIds.size() <= 30 &&
+        (!('positionHint' in data) || (data.positionHint is string && data.positionHint.size() <= 100)) &&
+        data.status in ['INVITED', 'COMPLETED', 'REVOKED', 'EXPIRED'] &&
+        data.invitedByUid is string &&
+        data.invitedByUid.size() >= 1 &&
+        data.invitedByUid.size() <= 128 &&
+        data.inviteUrl is string &&
+        data.inviteUrl.size() <= 500 &&
+        (!('claimedUid' in data) || (data.claimedUid is string && data.claimedUid.size() <= 128)) &&
+        data.expiresAtMs is int &&
+        data.expiresAtMs > 0;
+    }
+
+    match /user_invitations/{inviteId} {
+      allow get: if isValidId(inviteId) && isPermanentCreatorEmail() && isNotBanned();
+      allow list: if isPermanentCreatorEmail() && isNotBanned();
+      allow create: if isValidId(inviteId) &&
+        isPermanentCreatorEmail() &&
+        isNotBanned() &&
+        isValidUserInvitation(request.resource.data) &&
+        request.resource.data.invitedByUid == request.auth.uid &&
+        request.resource.data.status == 'INVITED';
+      allow update: if isValidId(inviteId) &&
+        isPermanentCreatorEmail() &&
+        isNotBanned() &&
+        isValidUserInvitation(request.resource.data) &&
+        request.resource.data.email == resource.data.email;
+      allow delete: if isValidId(inviteId) && isPermanentCreatorEmail() && isNotBanned();
+    }
+
+    // --- ACCESS REQUESTS (Antrean Tunggu 24 Jam untuk Akun Google Asing) ---
+    function isValidAccessRequestCreate(data, uid) {
+      return data.uid == uid &&
+        data.email is string &&
+        data.email.lower() == callerEmail() &&
+        data.displayName is string &&
+        data.displayName.size() >= 1 &&
+        data.displayName.size() <= 120 &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+        data.status == 'PENDING' &&
+        data.requestedAtMs is int &&
+        data.expiresAtMs is int &&
+        data.expiresAtMs > data.requestedAtMs &&
+        data.expiresAtMs <= data.requestedAtMs + 86400000 + 60000 &&
+        data.get('decidedByUid', '') == '' &&
+        data.get('decidedByName', '') == '' &&
+        data.get('rejectionReason', '') == '';
+    }
+
+    match /access_requests/{uid} {
+      allow get: if isSignedIn() && (
+        request.auth.uid == uid ||
+        (isPermanentCreatorEmail() && isNotBanned())
+      );
+      allow list: if isPermanentCreatorEmail() && isNotBanned();
+      allow create: if isSignedIn() &&
+        request.auth.uid == uid &&
+        callerEmail() != '' &&
+        !isPermanentCreatorEmail() &&
+        isValidAccessRequestCreate(request.resource.data, uid);
+      allow update: if false;
+      allow delete: if isPermanentCreatorEmail() && isNotBanned();
     }
 
     // --- SYSTEM CONFIG (Hanya Creator Web Permanen yang boleh mengubah) ---
@@ -659,7 +766,7 @@ service cloud.firestore {
       let keys = folderData.get('accessKeys', []);
       let roles = folderData.get('allowedRoles', []);
       let uidAllowed = folderData.get('allowedUserIds', []);
-      return u.get('banned', false) != true && (
+      return isUserRecordActiveApproved(u) && (
         (folderLab == 'ALL' && canAccessAllLabScope(u, folderData)) ||
         (folderLab != 'ALL' && userHasLabScope(u, folderLab))
       ) && (
@@ -678,7 +785,7 @@ service cloud.firestore {
 
     function canListFolderAsCaller() {
       let u = callerUserData();
-      return u.get('banned', false) != true &&
+      return isUserRecordActiveApproved(u) &&
         resource.data.accessKeys.hasAny(userAllowedFolderKeys(u));
     }
 
@@ -724,7 +831,7 @@ service cloud.firestore {
       let fLab = newData.labId;
       let fCat = newData.get('category', 'ALL');
       let pId = newData.get('parentFolderId', '');
-      return u.get('banned', false) != true &&
+      return isUserRecordActiveApproved(u) &&
         fLab != 'ALL' &&
         userHasLabScope(u, fLab) &&
         newData.get('createdBy', '') == request.auth.uid &&
@@ -741,7 +848,7 @@ service cloud.firestore {
       let newLab = newData.labId;
       let fCat = newData.get('category', 'ALL');
       let pId = newData.get('parentFolderId', '');
-      return u.get('banned', false) != true &&
+      return isUserRecordActiveApproved(u) &&
         oldData.get('createdBy', '') == request.auth.uid &&
         newData.get('createdBy', '') == oldData.get('createdBy', '') &&
         oldData.get('isSystemDefault', false) != true &&
@@ -758,7 +865,7 @@ service cloud.firestore {
     function canNonPermDeleteFolder() {
       let u = callerUserData();
       let oldData = resource.data;
-      return u.get('banned', false) != true &&
+      return isUserRecordActiveApproved(u) &&
         oldData.get('createdBy', '') == request.auth.uid &&
         oldData.get('isSystemDefault', false) != true && (
           (oldData.labId != 'ALL' && userHasLabScope(u, oldData.labId)) ||
@@ -838,7 +945,7 @@ service cloud.firestore {
     function canUserReadDocData(u, docData) {
       let labId = docData.labId;
       let folderId = docData.get('folderId', '');
-      return u.get('banned', false) != true && (
+      return isUserRecordActiveApproved(u) && (
         (labId == 'ALL' && canAccessAllLabScope(u, docData)) ||
         (labId != 'ALL' && userHasLabScope(u, labId))
       ) && canUserAccessFolderId(folderId, u);
@@ -852,7 +959,7 @@ service cloud.firestore {
     }
 
     function canUserCreateDoc(u, labId, folderId, uploadedBy, isDummy) {
-      return u.get('banned', false) != true &&
+      return isUserRecordActiveApproved(u) &&
         labId != 'ALL' &&
         userHasLabScope(u, labId) &&
         uploadedBy == request.auth.uid &&
@@ -871,7 +978,7 @@ service cloud.firestore {
     }
 
     function canUserUpdateDoc(u, oldLab, newLab, oldFolderId, newFolderId, oldUploadedBy, newUploadedBy) {
-      return u.get('banned', false) != true &&
+      return isUserRecordActiveApproved(u) &&
         oldUploadedBy == request.auth.uid &&
         newUploadedBy == oldUploadedBy &&
         newLab != 'ALL' &&
@@ -892,7 +999,7 @@ service cloud.firestore {
     }
 
     function canUserDeleteDoc(u, labId, folderId, uploadedBy) {
-      return u.get('banned', false) != true &&
+      return isUserRecordActiveApproved(u) &&
         uploadedBy == request.auth.uid &&
         userHasLabScope(u, labId) &&
         canUserAccessFolderId(folderId, u);
@@ -926,7 +1033,7 @@ service cloud.firestore {
 
     function canListDocAsCaller() {
       let u = callerUserData();
-      return u.get('banned', false) != true &&
+      return isUserRecordActiveApproved(u) &&
         resource.data.accessKeys.hasAny(userAllowedFolderKeys(u));
     }
 
@@ -1047,13 +1154,13 @@ service cloud.firestore {
 
     function canListLabNotificationAsCaller() {
       let u = callerUserData();
-      return u.get('banned', false) != true &&
+      return isUserRecordActiveApproved(u) &&
         resource.data.targetKeys.hasAny(userAllowedNotificationKeys(u));
     }
 
     function canGetLabNotificationAsCaller() {
       let u = callerUserData();
-      return u.get('banned', false) != true &&
+      return isUserRecordActiveApproved(u) &&
         resource.data.targetKeys.hasAny(userAllowedNotificationKeys(u)) && (
           ('USER_' + request.auth.uid) in resource.data.targetKeys ||
           (resource.data.labId != 'GLOBAL' && userHasLabScope(u, resource.data.labId))

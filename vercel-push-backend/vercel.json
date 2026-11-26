@@ -5,6 +5,16 @@
     {
       "source": "/",
       "destination": "/api/index"
+    },
+    {
+      "source": "/invite",
+      "destination": "/api/invite-page"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/access-requests",
+      "schedule": "0 17 * * *"
     }
   ],
   "functions": {

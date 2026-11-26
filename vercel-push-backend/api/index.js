@@ -30,11 +30,13 @@ module.exports = async function handler(req, res) {
     }
   }
 
+  const webConfigConfigured = Boolean(String(process.env.FIREBASE_WEB_API_KEY || "").trim());
+  const cronSecretConfigured = Boolean(String(process.env.CRON_SECRET || "").trim());
   const ready = Boolean(check.configured && firestoreOk);
   const statusMessage = !check.configured
     ? check.error
     : firestoreOk
-    ? "Server push Vercel aktif dan terhubung ke Firestore & FCM HTTP v1."
+    ? "Server push & keamanan SIMLAB Vercel aktif dan terhubung ke Firestore & FCM HTTP v1."
     : `Firebase Admin terhubung ke '${check.projectId}', tetapi akses Firestore gagal: ${firestoreError}`;
 
   const accept = String(req.headers.accept || "");
@@ -45,6 +47,8 @@ module.exports = async function handler(req, res) {
       runtime: "vercel-serverless-nodejs",
       databaseId: DATABASE_ID,
       adminConfigured: check.configured,
+      webConfigConfigured,
+      cronSecretConfigured,
       firestoreOk,
       firestoreError,
       ready,
@@ -75,13 +79,15 @@ module.exports = async function handler(req, res) {
 <body>
   <div class="card">
     <span class="badge">${ready ? "SIAP MENGIRIM FCM" : "PERLU KONFIGURASI ENV"}</span>
-    <h1>SIMLAB TKJ — Server Push FCM (Vercel Serverless)</h1>
+    <h1>SIMLAB TKJ — Server Push &amp; Undangan (Vercel Serverless)</h1>
     <p>${escapeHtml(statusMessage)}</p>
     <p>Backend ini berjalan otomatis sebagai <strong>Vercel Serverless Functions</strong> tanpa perlu menjalankan perintah <code>node script.ts</code> secara manual.</p>
     <div class="kv">
       <div><strong>Firebase Project ID:</strong> <code>${escapeHtml(check.projectId || "(belum diatur)")}</code></div>
       <div><strong>Firestore Database ID:</strong> <code>${escapeHtml(DATABASE_ID)}</code></div>
       <div><strong>Admin SDK:</strong> ${check.configured ? "Valid" : "Belum valid"}</div>
+      <div><strong>Firebase Web API Key (/invite):</strong> ${webConfigConfigured ? "Tersedia" : "Belum diatur"}</div>
+      <div><strong>Cron Secret (Auto-Cleanup 24j):</strong> ${cronSecretConfigured ? "Tersedia" : "Belum diatur"}</div>
       <div><strong>Koneksi Firestore:</strong> ${firestoreOk ? "Terhubung" : escapeHtml(firestoreError || "Belum diuji")}</div>
       <div><strong>Endpoint Health JSON:</strong> <a href="/api/health" style="color:#5eead4">/api/health</a></div>
     </div>

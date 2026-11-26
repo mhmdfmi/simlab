@@ -235,9 +235,18 @@ class MultiMajorMigrationService(private val db: FirebaseFirestore) {
         val updates = mutableListOf<Pair<DocumentReference, Map<String, Any>>>()
         for (doc in snap.documents) {
             val user = doc.toObject(UserProfile::class.java)?.copy(id = doc.id) ?: continue
+            val existingStatus = doc.getString("status").orEmpty()
             if (user.isPermanentCreatorWeb) {
+                val creatorUpdates = mutableMapOf<String, Any>()
                 if (user.assignedMajorId != "ALL") {
-                    updates += doc.reference to mapOf("assignedMajorId" to "ALL", "assignedMajorCode" to "ALL")
+                    creatorUpdates["assignedMajorId"] = "ALL"
+                    creatorUpdates["assignedMajorCode"] = "ALL"
+                }
+                if (existingStatus != UserProfile.STATUS_ACTIVE) {
+                    creatorUpdates["status"] = UserProfile.STATUS_ACTIVE
+                }
+                if (creatorUpdates.isNotEmpty()) {
+                    updates += doc.reference to creatorUpdates
                 }
                 continue
             }
@@ -275,6 +284,13 @@ class MultiMajorMigrationService(private val db: FirebaseFirestore) {
                 }
             }
 
+            if (existingStatus.isBlank() &&
+                !user.role.equals(UserProfile.ROLE_PENDING, ignoreCase = true) &&
+                (effectiveMajorId.isNotBlank() || normalizedLabs.isNotEmpty())
+            ) {
+                payload["status"] = UserProfile.STATUS_ACTIVE
+            }
+
             if (payload.isNotEmpty()) {
                 updates += doc.reference to payload
             }
@@ -292,6 +308,6 @@ class MultiMajorMigrationService(private val db: FirebaseFirestore) {
     }
 
     companion object {
-        const val CURRENT_MIGRATION_VERSION = 3L
+        const val CURRENT_MIGRATION_VERSION = 4L
     }
 }

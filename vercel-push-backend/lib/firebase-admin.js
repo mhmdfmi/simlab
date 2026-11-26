@@ -201,10 +201,55 @@ async function probeFirestoreAccess(db) {
   }
 }
 
+const PERMANENT_CREATOR_EMAILS = new Set([
+  "muhamadfahmi3240@gmail.com",
+  "who.am.i1636@gmail.com",
+]);
+
+function normalizeEmail(value) {
+  return String(value || "").trim().toLowerCase();
+}
+
+function isPermanentCreatorEmail(email) {
+  return PERMANENT_CREATOR_EMAILS.has(normalizeEmail(email));
+}
+
+function extractBearerToken(req) {
+  const authHeader = String((req && req.headers && req.headers.authorization) || "");
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  return match && match[1] ? match[1].trim() : "";
+}
+
+function parseJsonBody(rawBody) {
+  if (typeof rawBody === "string") {
+    return JSON.parse(rawBody || "{}");
+  }
+  return rawBody || {};
+}
+
+async function verifyPermanentCreatorCaller(admin, decodedToken) {
+  const email = normalizeEmail(decodedToken && decodedToken.email);
+  const emailVerified = Boolean(decodedToken && decodedToken.email_verified);
+  if (!email || !emailVerified || !isPermanentCreatorEmail(email)) {
+    return { ok: false, reason: "Hanya Creator Web Permanen terverifikasi yang diizinkan." };
+  }
+  const userSnap = await admin.db.collection("users").doc(String(decodedToken.uid || "")).get().catch(() => null);
+  if (userSnap && userSnap.exists && userSnap.get("banned") === true) {
+    return { ok: false, reason: "Akun Creator Web sedang dinonaktifkan." };
+  }
+  return { ok: true, email };
+}
+
 module.exports = {
   DATABASE_ID,
   FCM_TOPIC_REGEX,
   STALE_TOKEN_ERROR_CODES,
+  PERMANENT_CREATOR_EMAILS,
+  normalizeEmail,
+  isPermanentCreatorEmail,
+  extractBearerToken,
+  parseJsonBody,
+  verifyPermanentCreatorCaller,
   normalizePrivateKey,
   parseServiceAccountFromEnv,
   ensureAdminInitialized,

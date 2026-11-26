@@ -37,11 +37,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
-class AuthRepository(private val db: FirebaseFirestore) {
-    constructor(context: Context) : this(FirestoreProvider.getFirestore(context))
+class AuthRepository(
+    private val db: FirebaseFirestore,
+    private val appContext: Context? = null
+) {
+    constructor(context: Context) : this(FirestoreProvider.getFirestore(context), context.applicationContext)
 
     private val auth: FirebaseAuth = Firebase.auth
     private val usersCollection = db.collection("users")
+    private val accessRequestsCollection = db.collection("access_requests")
 
     private val _currentUserProfile = MutableStateFlow<UserProfile?>(null)
     val currentUserProfile: Flow<UserProfile?> = _currentUserProfile.asStateFlow()
@@ -49,8 +53,13 @@ class AuthRepository(private val db: FirebaseFirestore) {
     fun observeUserProfile(userId: String): Flow<UserProfile?> {
         return usersCollection.document(userId).snapshots()
             .map { snapshot ->
-                snapshot.toObject(UserProfile::class.java)?.also {
-                    _currentUserProfile.value = it
+                if (!snapshot.exists()) {
+                    _currentUserProfile.value = null
+                    null
+                } else {
+                    snapshot.toObject(UserProfile::class.java)?.also {
+                        _currentUserProfile.value = it
+                    }
                 }
             }
             .catch { error ->
@@ -80,6 +89,7 @@ class AuthRepository(private val db: FirebaseFirestore) {
                         existing?.role != UserRole.CREATOR_WEB.code ||
                             !existing.isSystemOwner ||
                             existing.banned ||
+                            existing.status != UserProfile.STATUS_ACTIVE ||
                             existing.assignedMajorId != "ALL"
                         )
                 ) {
@@ -89,6 +99,7 @@ class AuthRepository(private val db: FirebaseFirestore) {
                         name = user.displayName ?: "Creator Web"
                     )).copy(
                         role = UserRole.CREATOR_WEB.code,
+                        status = UserProfile.STATUS_ACTIVE,
                         isSystemOwner = true,
                         banned = false,
                         assignedMajorId = "ALL",
@@ -98,6 +109,7 @@ class AuthRepository(private val db: FirebaseFirestore) {
                     docRef.update(
                         mapOf(
                             "role" to profile.role,
+                            "status" to UserProfile.STATUS_ACTIVE,
                             "isSystemOwner" to true,
                             "banned" to false,
                             "assignedMajorId" to "ALL",
@@ -110,98 +122,170 @@ class AuthRepository(private val db: FirebaseFirestore) {
                     profile = existing ?: UserProfile(
                         id = user.uid,
                         email = normalizedEmail,
-                        name = user.displayName ?: "Pengelola Lab"
+                        name = user.displayName ?: "Pemohon Akses",
+                        role = UserProfile.ROLE_PENDING,
+                        status = UserProfile.STATUS_PENDING_APPROVAL
                     )
                 }
-            } else {
-                // Periksa apakah akun email ini sudah didaftarkan terlebih dahulu oleh Creator Web Permanen
-                val preDocById = if (normalizedEmail.isNotBlank()) {
-                    try {
-                        val snapById = usersCollection.document(normalizedEmail.replace("/", "_")).get().await()
-                        if (snapById.exists()) snapById else null
-                    } catch (_: Exception) {
-                        null
-                    }
-                } else null
-
-                val preDoc = preDocById ?: run {
-                    var preQuery = usersCollection.whereEqualTo("email", normalizedEmail).limit(1).get().await()
-                    if (preQuery.isEmpty && !user.email.isNullOrBlank() && user.email != normalizedEmail) {
-                        preQuery = usersCollection.whereEqualTo("email", user.email).limit(1).get().await()
-                    }
-                    if (!preQuery.isEmpty) preQuery.documents.first() else null
-                }
-                val preProfile = preDoc?.toObject(UserProfile::class.java)
-
-                val initialRole = when {
-                    isCreatorEmail -> UserRole.CREATOR_WEB.code
-                    preProfile != null -> preProfile.role
-                    else -> UserRole.STAF_LAB.code
-                }
-                val initialMajorId = when {
-                    isCreatorEmail -> "ALL"
-                    preProfile != null -> preProfile.assignedMajorId
-                    else -> ""
-                }
-                val initialMajorCode = when {
-                    isCreatorEmail -> "ALL"
-                    preProfile != null -> preProfile.assignedMajorCode
-                    else -> ""
-                }
-                val initialAssignedLabs = when {
-                    isCreatorEmail -> listOf("ALL")
-                    preProfile != null && preProfile.assignedLabIds.isNotEmpty() -> preProfile.assignedLabIds
-                    else -> emptyList()
-                }
-                val initialName = preProfile?.name?.ifBlank { user.displayName ?: "" }
-                    ?.ifBlank { if (isCreatorEmail) "Creator Web" else "Pengelola Lab" }
-                    ?: (user.displayName?.ifBlank { null } ?: if (isCreatorEmail) "Creator Web" else "Pengelola Lab")
-
+            } else if (isCreatorEmail) {
+                val creatorName = user.displayName?.ifBlank { null } ?: "Creator Web"
                 profile = UserProfile(
                     id = user.uid,
                     email = normalizedEmail,
-                    name = initialName,
-                    role = initialRole,
-                    assignedMajorId = initialMajorId,
-                    assignedMajorCode = initialMajorCode,
-                    assignedLabIds = initialAssignedLabs,
-                    phone = preProfile?.phone ?: "",
-                    position = preProfile?.position ?: "",
-                    nipNim = preProfile?.nipNim ?: "",
-                    username = preProfile?.username ?: "",
-                    address = preProfile?.address ?: "",
-                    avatarBase64 = preProfile?.avatarBase64 ?: "",
-                    banned = preDoc?.getBoolean("banned") ?: (preProfile?.banned ?: false),
-                    isSystemOwner = isCreatorEmail || (preDoc?.getBoolean("isSystemOwner") ?: (preProfile?.isSystemOwner == true))
+                    name = creatorName,
+                    role = UserRole.CREATOR_WEB.code,
+                    status = UserProfile.STATUS_ACTIVE,
+                    assignedMajorId = "ALL",
+                    assignedMajorCode = "ALL",
+                    assignedLabIds = listOf("ALL"),
+                    banned = false,
+                    isSystemOwner = true
                 )
-
-                val payload = mapOf(
-                    "email" to profile.email,
-                    "name" to profile.name,
-                    "role" to profile.role,
-                    "assignedMajorId" to profile.assignedMajorId,
-                    "assignedMajorCode" to profile.assignedMajorCode,
-                    "assignedLabIds" to profile.assignedLabIds,
-                    "phone" to profile.phone,
-                    "position" to profile.position,
-                    "nipNim" to profile.nipNim,
-                    "username" to profile.username,
-                    "address" to profile.address,
-                    "avatarBase64" to profile.avatarBase64,
-                    "banned" to profile.banned,
-                    "isSystemOwner" to profile.isSystemOwner,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-                docRef.set(payload).await()
-
-                // Hapus document temporary jika memiliki ID berbeda
-                if (preDoc != null && preDoc.id != user.uid) {
-                    try {
-                        preDoc.reference.delete().await()
-                    } catch (e: Exception) {
-                        Log.w("AuthRepo", "Gagal membersihkan pre-registered doc: ${e.message}")
+                docRef.set(
+                    mapOf(
+                        "email" to profile.email,
+                        "name" to profile.name,
+                        "role" to profile.role,
+                        "status" to UserProfile.STATUS_ACTIVE,
+                        "assignedMajorId" to "ALL",
+                        "assignedMajorCode" to "ALL",
+                        "assignedLabIds" to listOf("ALL"),
+                        "phone" to "",
+                        "position" to "",
+                        "nipNim" to "",
+                        "username" to "",
+                        "address" to "",
+                        "avatarBase64" to "",
+                        "banned" to false,
+                        "isSystemOwner" to true,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                // Cek terlebih dahulu ke server Vercel apakah email ini sudah menuntaskan undangan atau pre-register
+                val claimed = if (appContext != null) {
+                    AccessBackendClient.claimCompletedInviteByEmail(appContext, db).getOrDefault(false)
+                } else {
+                    false
+                }
+                if (claimed) {
+                    val claimedSnap = runCatching {
+                        docRef.get(com.google.firebase.firestore.Source.SERVER).await()
+                    }.getOrElse { docRef.get().await() }
+                    val claimedProfile = claimedSnap.toObject(UserProfile::class.java)
+                    if (claimedProfile != null) {
+                        _currentUserProfile.value = claimedProfile
+                        return@withContext claimedProfile
                     }
+                }
+
+                // Cek dokumen legacy pre-registered dengan docId = normalizedEmail (jika dibuat oleh Creator sebelum sistem undangan)
+                val legacyPreDoc = if (normalizedEmail.isNotBlank()) {
+                    runCatching {
+                        val snapById = usersCollection.document(normalizedEmail.replace("/", "_")).get().await()
+                        if (snapById.exists()) snapById else null
+                    }.getOrNull()
+                } else null
+                val legacyProfile = legacyPreDoc?.toObject(UserProfile::class.java)
+                val isLegacyApproved = legacyProfile != null &&
+                    !legacyProfile.banned &&
+                    legacyProfile.effectiveStatus == UserProfile.STATUS_ACTIVE &&
+                    (legacyProfile.assignedMajorId.isNotBlank() || legacyProfile.assignedLabIds.isNotEmpty())
+
+                if (isLegacyApproved) {
+                    profile = legacyProfile!!.copy(
+                        id = user.uid,
+                        email = normalizedEmail,
+                        status = UserProfile.STATUS_ACTIVE
+                    )
+                    docRef.set(
+                        mapOf(
+                            "email" to profile.email,
+                            "name" to profile.name.ifBlank { user.displayName ?: "Pengelola Lab" },
+                            "role" to profile.role,
+                            "status" to UserProfile.STATUS_ACTIVE,
+                            "assignedMajorId" to profile.assignedMajorId,
+                            "assignedMajorCode" to profile.assignedMajorCode,
+                            "assignedLabIds" to profile.assignedLabIds,
+                            "phone" to profile.phone,
+                            "position" to profile.position,
+                            "nipNim" to profile.nipNim,
+                            "username" to profile.username,
+                            "address" to profile.address,
+                            "avatarBase64" to profile.avatarBase64,
+                            "banned" to false,
+                            "isSystemOwner" to profile.isSystemOwner,
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                    if (legacyPreDoc.id != user.uid) {
+                        runCatching { legacyPreDoc.reference.delete().await() }
+                    }
+                } else {
+                    // Akun asing tanpa undangan -> masuk antrean tunggu 24 jam (Zero-Trust)
+                    val nowMs = System.currentTimeMillis()
+                    val expiresAtMs = nowMs + UserProfile.APPROVAL_WINDOW_MS
+                    val displayName = user.displayName?.ifBlank { null } ?: "Pemohon Akses"
+                    val photoUrl = user.photoUrl?.toString().orEmpty()
+
+                    profile = UserProfile(
+                        id = user.uid,
+                        email = normalizedEmail,
+                        name = displayName,
+                        role = UserProfile.ROLE_PENDING,
+                        status = UserProfile.STATUS_PENDING_APPROVAL,
+                        requestedAtMs = nowMs,
+                        expiresAtMs = expiresAtMs,
+                        assignedMajorId = "",
+                        assignedMajorCode = "",
+                        assignedLabIds = emptyList(),
+                        banned = false,
+                        isSystemOwner = false
+                    )
+
+                    val userPayload = mapOf(
+                        "email" to normalizedEmail,
+                        "name" to displayName,
+                        "role" to UserProfile.ROLE_PENDING,
+                        "status" to UserProfile.STATUS_PENDING_APPROVAL,
+                        "requestedAtMs" to nowMs,
+                        "expiresAtMs" to expiresAtMs,
+                        "assignedMajorId" to "",
+                        "assignedMajorCode" to "",
+                        "assignedLabIds" to emptyList<String>(),
+                        "phone" to "",
+                        "position" to "",
+                        "nipNim" to "",
+                        "username" to "",
+                        "address" to "",
+                        "avatarBase64" to "",
+                        "banned" to false,
+                        "isSystemOwner" to false,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+
+                    val requestPayload = mapOf(
+                        "uid" to user.uid,
+                        "email" to normalizedEmail,
+                        "displayName" to displayName,
+                        "photoUrl" to photoUrl,
+                        "status" to com.example.data.model.AccessRequest.STATUS_PENDING,
+                        "requestedAtMs" to nowMs,
+                        "expiresAtMs" to expiresAtMs,
+                        "decidedByUid" to "",
+                        "decidedByName" to "",
+                        "rejectionReason" to "",
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+
+                    val batch = db.batch()
+                    batch.set(docRef, userPayload)
+                    batch.set(accessRequestsCollection.document(user.uid), requestPayload)
+                    batch.commit().await()
                 }
             }
             _currentUserProfile.value = profile

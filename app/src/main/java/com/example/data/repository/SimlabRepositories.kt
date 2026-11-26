@@ -7,7 +7,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 class SimlabRepositories(context: Context) {
     val appContext: Context = context.applicationContext
     val db: FirebaseFirestore = FirestoreProvider.getFirestore(appContext)
-    val authRepository = AuthRepository(db)
+    val authRepository = AuthRepository(db, appContext)
     val labRepository = LabRepository(db)
     val inventoryRepository = InventoryRepository(db)
     val categoryRepository = CategoryRepository(db)

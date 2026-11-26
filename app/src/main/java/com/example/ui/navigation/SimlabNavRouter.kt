@@ -333,7 +333,8 @@ fun SimlabNavRouter(
                         labs = uiState.allLabs,
                         userRepository = repositories.userRepository,
                         auditRepository = repositories.auditRepository,
-                        majors = uiState.majors
+                        majors = uiState.majors,
+                        systemConfigRepository = repositories.systemConfigRepository
                     )
                 } else {
                     LaunchedEffect(Unit) { onNavigate(SimlabNavDestination.DASHBOARD) }

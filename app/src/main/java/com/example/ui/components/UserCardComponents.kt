@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.AccessRequest
 import com.example.data.model.Lab
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
@@ -277,6 +278,207 @@ fun UserCardItem(
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(if (user.banned) "Aktifkan" else "Nonaktifkan", fontSize = 11.sp)
                     }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AccessRequestCard(
+    request: AccessRequest,
+    nowMs: Long,
+    isProcessing: Boolean,
+    onApprove: () -> Unit,
+    onReject: () -> Unit
+) {
+    val remainingMs = request.remainingMillis(nowMs)
+    val isExpired = request.isExpired(nowMs)
+    val remainingLabel = remember(remainingMs, isExpired) {
+        if (isExpired) {
+            "Kedaluwarsa"
+        } else {
+            val totalMinutes = remainingMs / 60_000L
+            val hours = totalMinutes / 60L
+            val minutes = totalMinutes % 60L
+            "Sisa ${hours}j ${minutes}m"
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(
+                width = 1.dp,
+                color = if (isExpired) Color(0x55EF4444) else Color(0x55F59E0B),
+                shape = RoundedCornerShape(16.dp)
+            )
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = request.displayName.ifBlank { "Pemohon Akses" },
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = request.email,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            SimlabStatusBadge(
+                text = remainingLabel,
+                variant = if (isExpired || remainingMs <= 3_600_000L) BadgeVariant.DANGER else BadgeVariant.WARNING
+            )
+        }
+
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Button(
+                onClick = onApprove,
+                enabled = !isProcessing && !isExpired,
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E), contentColor = Color.White),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.height(48.dp)
+            ) {
+                Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Setujui & Atur Lab", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            OutlinedButton(
+                onClick = onReject,
+                enabled = !isProcessing,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.height(48.dp)
+            ) {
+                Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Tolak & Hapus", color = Color(0xFFEF4444), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun UserInvitationCard(
+    invitation: com.example.data.model.UserInvitation,
+    labs: List<Lab>,
+    isProcessing: Boolean,
+    onResend: () -> Unit,
+    onRevoke: () -> Unit
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val roleLabel = remember(invitation.role) { UserRole.fromCode(invitation.role).shortName }
+    val labNames = remember(invitation.assignedLabIds, labs) {
+        if (invitation.assignedLabIds.isEmpty()) {
+            "Belum ada lab"
+        } else {
+            val map = labs.associateBy { it.code }
+            invitation.assignedLabIds.joinToString(", ") { code -> map[code]?.name ?: code }
+        }
+    }
+    val (badgeLabel, badgeVariant) = when {
+        invitation.status == com.example.data.model.UserInvitation.STATUS_COMPLETED -> "Aktif" to BadgeVariant.SUCCESS
+        invitation.status == com.example.data.model.UserInvitation.STATUS_REVOKED -> "Dicabut" to BadgeVariant.DANGER
+        invitation.isExpired() || invitation.status == com.example.data.model.UserInvitation.STATUS_EXPIRED ->
+            "Kedaluwarsa" to BadgeVariant.DANGER
+        else -> "Menunggu Setup Web" to BadgeVariant.WARNING
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = invitation.email,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "Diundang oleh ${invitation.invitedByName.ifBlank { "Creator Web" }}",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            SimlabStatusBadge(text = badgeLabel, variant = badgeVariant)
+        }
+
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            SimlabStatusBadge(text = roleLabel, variant = BadgeVariant.PURPLE)
+            JurusanBadge(majorCode = invitation.assignedMajorCode.ifBlank { "-" })
+            if (invitation.positionHint.isNotBlank()) {
+                SimlabStatusBadge(text = invitation.positionHint, variant = BadgeVariant.NEUTRAL)
+            }
+        }
+
+        Text(
+            text = "Lab: $labNames",
+            color = primary,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        if (invitation.status == com.example.data.model.UserInvitation.STATUS_INVITED && !invitation.isExpired()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                OutlinedButton(
+                    onClick = onResend,
+                    enabled = !isProcessing,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Text("Kirim Ulang Link", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+                OutlinedButton(
+                    onClick = onRevoke,
+                    enabled = !isProcessing,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Text("Cabut Undangan", color = Color(0xFFEF4444), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

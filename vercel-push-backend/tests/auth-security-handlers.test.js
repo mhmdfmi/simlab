@@ -1,0 +1,473 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { createHandler: createCompleteInviteHandler } = require("../api/complete-invite");
+const { createHandler: createAccessRequestsHandler } = require("../api/access-requests");
+
+function createMockRes() {
+  return {
+    statusCode: 200,
+    headers: {},
+    body: null,
+    setHeader(k, v) {
+      this.headers[k] = v;
+    },
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(payload) {
+      this.body = payload;
+      return this;
+    },
+  };
+}
+
+function createInMemoryFirestore(seed = {}) {
+  const store = new Map();
+  for (const [colName, docs] of Object.entries(seed)) {
+    const colMap = new Map();
+    for (const [id, data] of Object.entries(docs)) {
+      colMap.set(id, { ...data });
+    }
+    store.set(colName, colMap);
+  }
+
+  function getCol(name) {
+    if (!store.has(name)) store.set(name, new Map());
+    return store.get(name);
+  }
+
+  function makeDocRef(colName, docId) {
+    return {
+      id: docId,
+      _colName: colName,
+      async get() {
+        const data = getCol(colName).get(docId);
+        return {
+          id: docId,
+          ref: this,
+          exists: data !== undefined,
+          data: () => (data ? { ...data } : undefined),
+          get: (field) => (data ? data[field] : undefined),
+        };
+      },
+      async set(payload, opts = {}) {
+        const prev = getCol(colName).get(docId);
+        if (opts && opts.merge && prev) {
+          getCol(colName).set(docId, { ...prev, ...payload });
+        } else {
+          getCol(colName).set(docId, { ...payload });
+        }
+      },
+      async update(updates) {
+        const prev = getCol(colName).get(docId) || {};
+        getCol(colName).set(docId, { ...prev, ...updates });
+      },
+      async delete() {
+        getCol(colName).delete(docId);
+      },
+    };
+  }
+
+  function makeQuery(colName, filters = [], limitVal = null) {
+    return {
+      where(field, op, val) {
+        return makeQuery(colName, [...filters, { field, op, val }], limitVal);
+      },
+      limit(n) {
+        return makeQuery(colName, filters, n);
+      },
+      async get() {
+        const docs = [];
+        for (const [id, data] of getCol(colName).entries()) {
+          const matched = filters.every((f) => f.op === "==" && data[f.field] === f.val);
+          if (matched) {
+            const ref = makeDocRef(colName, id);
+            docs.push({
+              id,
+              ref,
+              exists: true,
+              data: () => ({ ...data }),
+              get: (k) => data[k],
+            });
+          }
+        }
+        const sliced = limitVal ? docs.slice(0, limitVal) : docs;
+        return { empty: sliced.length === 0, docs: sliced };
+      },
+    };
+  }
+
+  const db = {
+    _store: store,
+    collection(colName) {
+      return {
+        doc(docId) {
+          return makeDocRef(colName, docId);
+        },
+        where(field, op, val) {
+          return makeQuery(colName, [{ field, op, val }], null);
+        },
+      };
+    },
+    async runTransaction(fn) {
+      const ops = [];
+      const tx = {
+        get: (ref) => ref.get(),
+        set: (ref, data, opts) => ops.push(() => ref.set(data, opts)),
+        update: (ref, data) => ops.push(() => ref.update(data)),
+        delete: (ref) => ops.push(() => ref.delete()),
+      };
+      await fn(tx);
+      for (const op of ops) {
+        await op();
+      }
+    },
+    batch() {
+      const ops = [];
+      return {
+        set: (ref, data, opts) => ops.push(() => ref.set(data, opts)),
+        update: (ref, data) => ops.push(() => ref.update(data)),
+        delete: (ref) => ops.push(() => ref.delete()),
+        async commit() {
+          for (const op of ops) {
+            await op();
+          }
+        },
+      };
+    },
+  };
+  return db;
+}
+
+const fakeFieldValue = {
+  serverTimestamp: () => "__SERVER_TIMESTAMP__",
+  increment: (n) => n,
+};
+
+test("complete-invite rejects email mismatch with 403", async () => {
+  const db = createInMemoryFirestore({
+    user_invitations: {
+      inv1: {
+        email: "invited.user@gmail.com",
+        role: "staf_lab",
+        assignedMajorId: "major_tkj",
+        assignedMajorCode: "TKJ",
+        assignedLabIds: ["TKJ1"],
+        status: "INVITED",
+        expiresAtMs: Date.now() + 60000,
+      },
+    },
+  });
+
+  const handler = createCompleteInviteHandler({
+    FieldValue: fakeFieldValue,
+    ensureAdminInitialized: () => ({
+      db,
+      FieldValue: fakeFieldValue,
+      auth: {
+        verifyIdToken: async () => ({
+          uid: "uid_other",
+          email: "intruder@gmail.com",
+          email_verified: true,
+        }),
+      },
+    }),
+  });
+
+  const res = createMockRes();
+  await handler(
+    {
+      method: "GET",
+      headers: { authorization: "Bearer token" },
+      query: { inviteId: "inv1" },
+    },
+    res
+  );
+  assert.equal(res.statusCode, 403);
+  assert.equal(res.body.ok, false);
+});
+
+test("complete-invite activates user profile with Creator-locked scope and blocks client role spoofing", async () => {
+  const db = createInMemoryFirestore({
+    user_invitations: {
+      inv1: {
+        email: "budi@gmail.com",
+        role: "staf_lab",
+        assignedMajorId: "major_tkj",
+        assignedMajorCode: "TKJ",
+        assignedLabIds: ["TKJ1"],
+        positionHint: "Teknisi Lab",
+        invitedByUid: "creator_uid",
+        status: "INVITED",
+        expiresAtMs: Date.now() + 3600000,
+      },
+    },
+    access_requests: {
+      uid_budi: { uid: "uid_budi", email: "budi@gmail.com", status: "PENDING" },
+    },
+  });
+
+  const handler = createCompleteInviteHandler({
+    FieldValue: fakeFieldValue,
+    ensureAdminInitialized: () => ({
+      db,
+      FieldValue: fakeFieldValue,
+      auth: {
+        verifyIdToken: async () => ({
+          uid: "uid_budi",
+          email: "budi@gmail.com",
+          email_verified: true,
+        }),
+      },
+    }),
+  });
+
+  const res = createMockRes();
+  await handler(
+    {
+      method: "POST",
+      headers: { authorization: "Bearer token" },
+      body: {
+        inviteId: "inv1",
+        name: "Budi Santoso",
+        nipNim: "19880101",
+        username: "budi_tkj",
+        phone: "08123456789",
+        address: "Cileungsi",
+        role: "creator_web",
+        assignedMajorId: "ALL",
+      },
+    },
+    res
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.ok, true);
+  assert.equal(res.body.status, "ACTIVE");
+
+  const savedUser = db._store.get("users").get("uid_budi");
+  assert.equal(savedUser.status, "ACTIVE");
+  assert.equal(savedUser.role, "staf_lab");
+  assert.equal(savedUser.assignedMajorId, "major_tkj");
+  assert.deepEqual(savedUser.assignedLabIds, ["TKJ1"]);
+  assert.equal(savedUser.position, "Teknisi Lab");
+  assert.equal(savedUser.isSystemOwner, false);
+  assert.equal(db._store.get("user_invitations").get("inv1").status, "COMPLETED");
+  assert.equal(db._store.get("access_requests").get("uid_budi"), undefined);
+});
+
+test("access-requests blocks non-Creator from approving or rejecting", async () => {
+  const db = createInMemoryFirestore({
+    access_requests: {
+      uid_stranger: { uid: "uid_stranger", email: "stranger@gmail.com", status: "PENDING" },
+    },
+  });
+
+  const handler = createAccessRequestsHandler({
+    FieldValue: fakeFieldValue,
+    ensureAdminInitialized: () => ({
+      db,
+      FieldValue: fakeFieldValue,
+      auth: {
+        verifyIdToken: async () => ({
+          uid: "uid_regular",
+          email: "kaprog@school.sch.id",
+          email_verified: true,
+        }),
+        deleteUser: async () => {},
+      },
+    }),
+  });
+
+  const res = createMockRes();
+  await handler(
+    {
+      method: "POST",
+      headers: { authorization: "Bearer token" },
+      body: {
+        action: "approve",
+        targetUid: "uid_stranger",
+        role: "staf_lab",
+        assignedMajorId: "major_tkj",
+        assignedMajorCode: "TKJ",
+        assignedLabIds: ["TKJ1"],
+      },
+    },
+    res
+  );
+  assert.equal(res.statusCode, 403);
+});
+
+test("access-requests Creator approve sets user ACTIVE and marks request APPROVED", async () => {
+  const db = createInMemoryFirestore({
+    users: {
+      uid_stranger: {
+        email: "stranger@gmail.com",
+        name: "Calon Staf",
+        role: "pending",
+        status: "PENDING_APPROVAL",
+      },
+    },
+    access_requests: {
+      uid_stranger: {
+        uid: "uid_stranger",
+        email: "stranger@gmail.com",
+        displayName: "Calon Staf",
+        status: "PENDING",
+        expiresAtMs: Date.now() + 100000,
+      },
+    },
+  });
+
+  const handler = createAccessRequestsHandler({
+    FieldValue: fakeFieldValue,
+    ensureAdminInitialized: () => ({
+      db,
+      FieldValue: fakeFieldValue,
+      auth: {
+        verifyIdToken: async () => ({
+          uid: "uid_creator",
+          email: "muhamadfahmi3240@gmail.com",
+          email_verified: true,
+          name: "Creator Web",
+        }),
+        deleteUser: async () => {},
+      },
+    }),
+  });
+
+  const res = createMockRes();
+  await handler(
+    {
+      method: "POST",
+      headers: { authorization: "Bearer token" },
+      body: {
+        action: "approve",
+        targetUid: "uid_stranger",
+        role: "staf_lab",
+        assignedMajorId: "major_tkj",
+        assignedMajorCode: "TKJ",
+        assignedLabIds: ["TKJ1"],
+      },
+    },
+    res
+  );
+
+  assert.equal(res.statusCode, 200);
+  const updatedUser = db._store.get("users").get("uid_stranger");
+  assert.equal(updatedUser.status, "ACTIVE");
+  assert.equal(updatedUser.role, "staf_lab");
+  assert.deepEqual(updatedUser.assignedLabIds, ["TKJ1"]);
+  assert.equal(db._store.get("access_requests").get("uid_stranger").status, "APPROVED");
+});
+
+test("access-requests expire_self enforces 24h boundary and deletes Auth + Firestore when expired", async () => {
+  const deletedAuthUids = [];
+  const nowBase = 1_700_000_000_000;
+  let clock = nowBase;
+
+  const db = createInMemoryFirestore({
+    users: {
+      uid_waiter: {
+        email: "waiter@gmail.com",
+        role: "pending",
+        status: "PENDING_APPROVAL",
+        expiresAtMs: nowBase + 86_400_000,
+      },
+    },
+    access_requests: {
+      uid_waiter: {
+        uid: "uid_waiter",
+        email: "waiter@gmail.com",
+        status: "PENDING",
+        expiresAtMs: nowBase + 86_400_000,
+      },
+    },
+  });
+
+  const handler = createAccessRequestsHandler({
+    FieldValue: fakeFieldValue,
+    nowMs: () => clock,
+    ensureAdminInitialized: () => ({
+      db,
+      FieldValue: fakeFieldValue,
+      auth: {
+        verifyIdToken: async () => ({
+          uid: "uid_waiter",
+          email: "waiter@gmail.com",
+          email_verified: true,
+        }),
+        deleteUser: async (uid) => deletedAuthUids.push(uid),
+      },
+    }),
+  });
+
+  const resEarly = createMockRes();
+  await handler(
+    { method: "POST", headers: { authorization: "Bearer token" }, body: { action: "expire_self" } },
+    resEarly
+  );
+  assert.equal(resEarly.statusCode, 403);
+  assert.equal(deletedAuthUids.length, 0);
+
+  clock = nowBase + 86_400_000 + 1000;
+  const resExpired = createMockRes();
+  await handler(
+    { method: "POST", headers: { authorization: "Bearer token" }, body: { action: "expire_self" } },
+    resExpired
+  );
+  assert.equal(resExpired.statusCode, 200);
+  assert.equal(resExpired.body.expiredDeleted, true);
+  assert.deepEqual(deletedAuthUids, ["uid_waiter"]);
+  assert.equal(db._store.get("users").get("uid_waiter"), undefined);
+  assert.equal(db._store.get("access_requests").get("uid_waiter"), undefined);
+});
+
+test("access-requests cron cleanup purges only requests past 24h and keeps valid pending requests", async () => {
+  const prevCron = process.env.CRON_SECRET;
+  process.env.CRON_SECRET = "test-cron-secret-value";
+  try {
+    const deletedAuthUids = [];
+    const nowMs = 2_000_000_000_000;
+    const db = createInMemoryFirestore({
+      users: {
+        uid_old: { email: "old@gmail.com", status: "PENDING_APPROVAL" },
+        uid_fresh: { email: "fresh@gmail.com", status: "PENDING_APPROVAL" },
+      },
+      access_requests: {
+        uid_old: { uid: "uid_old", email: "old@gmail.com", status: "PENDING", expiresAtMs: nowMs - 1000 },
+        uid_fresh: { uid: "uid_fresh", email: "fresh@gmail.com", status: "PENDING", expiresAtMs: nowMs + 50000 },
+      },
+    });
+
+    const handler = createAccessRequestsHandler({
+      FieldValue: fakeFieldValue,
+      nowMs: () => nowMs,
+      ensureAdminInitialized: () => ({
+        db,
+        FieldValue: fakeFieldValue,
+        auth: {
+          verifyIdToken: async () => ({}),
+          deleteUser: async (uid) => deletedAuthUids.push(uid),
+        },
+      }),
+    });
+
+    const res = createMockRes();
+    await handler(
+      { method: "GET", headers: { authorization: "Bearer test-cron-secret-value" } },
+      res
+    );
+
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.scannedCount, 2);
+    assert.equal(res.body.deletedCount, 1);
+    assert.deepEqual(deletedAuthUids, ["uid_old"]);
+    assert.equal(db._store.get("access_requests").get("uid_old"), undefined);
+    assert.ok(db._store.get("access_requests").get("uid_fresh"));
+  } finally {
+    if (prevCron === undefined) delete process.env.CRON_SECRET;
+    else process.env.CRON_SECRET = prevCron;
+  }
+});

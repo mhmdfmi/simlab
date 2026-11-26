@@ -220,11 +220,16 @@ jobs:
           CERT_INFO=$(keytool -list -v -keystore "$KEYSTORE_TMP" -storepass "$ACTIVE_STORE_PASS" -alias "upload")
           SHA1_COLON=$(printf '%s\n' "$CERT_INFO" | awk -F': ' '/SHA1:/{print $2; exit}' | tr -d '[:space:]')
           SHA1_HEX=$(printf '%s' "$SHA1_COLON" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          SHA256_COLON=$(printf '%s\n' "$CERT_INFO" | awk -F': ' '/SHA256:/{print $2; exit}' | tr -d '[:space:]')
+          SHA256_HEX=$(printf '%s' "$SHA256_COLON" | tr -d ':' | tr '[:upper:]' '[:lower:]')
           if [ -z "$SHA1_HEX" ]; then
             echo "::error::Gagal membaca fingerprint SHA-1 dari keystore release."
             exit 1
           fi
           echo "Keystore SHA-1: $SHA1_COLON"
+          if [ -n "$SHA256_COLON" ]; then
+            echo "Keystore SHA-256: $SHA256_COLON"
+          fi
 
           python3 - "$SHA1_HEX" "$SKIP_SHA1_CHECK" <<'PY'
           import json, sys
@@ -262,10 +267,13 @@ jobs:
           echo "ACTIVE_STORE_PASS=$ACTIVE_STORE_PASS" >> "$GITHUB_ENV"
           echo "ACTIVE_KEY_PASS=$ACTIVE_KEY_PASS" >> "$GITHUB_ENV"
           echo "CERT_SHA1_COLON=$SHA1_COLON" >> "$GITHUB_ENV"
+          echo "CERT_SHA256_COLON=$SHA256_COLON" >> "$GITHUB_ENV"
+          echo "RELEASE_CERT_SHA256=$SHA256_HEX" >> "$GITHUB_ENV"
 
       - name: Run Non-Emulator Unit, Worker & Robolectric Tests
         env:
           VERCEL_BACKEND_URL: ${{ secrets.VERCEL_BACKEND_URL }}
+          RELEASE_CERT_SHA256: ${{ env.RELEASE_CERT_SHA256 }}
         run: |
           node -c vercel-push-backend/api/*.js vercel-push-backend/lib/*.js
           node --test vercel-push-backend/tests/*.test.js
@@ -274,6 +282,8 @@ jobs:
             --tests "com.example.ExampleRobolectricTest" \
             --tests "com.example.domain.*" \
             --tests "com.example.util.*" \
+            --tests "com.example.data.model.UserAccessPolicyTest" \
+            --tests "com.example.ui.PendingApprovalScreenTest" \
             --tests "com.example.data.repository.InventoryCodeHelperTest" \
             --tests "com.example.worker.PushDispatcherConfigAndClientTest" \
             --tests "com.example.worker.FcmTopicSyncManagerTest" \
@@ -285,6 +295,7 @@ jobs:
           STORE_PASSWORD: ${{ env.ACTIVE_STORE_PASS }}
           KEY_PASSWORD: ${{ env.ACTIVE_KEY_PASS }}
           VERCEL_BACKEND_URL: ${{ secrets.VERCEL_BACKEND_URL }}
+          RELEASE_CERT_SHA256: ${{ env.RELEASE_CERT_SHA256 }}
         run: gradle :app:assembleRelease :app:bundleRelease --no-daemon
 
       - name: Verify Signed Release APK (Non-Debug & Valid Signature)
@@ -363,6 +374,7 @@ jobs:
           - **Package Name:** `com.aistudio.simlabtkj.wzqpfx`
           - **Mode Build:** Release (non-debuggable, signed with Firebase-registered certificate)
           - **Sertifikat SHA-1:** `${{ env.CERT_SHA1_COLON }}`
+          - **Sertifikat SHA-256:** `${{ env.CERT_SHA256_COLON }}`
           - **Ukuran APK:** ${{ steps.verify_apk.outputs.file_size }} bytes
           - **SHA-256 (`${{ steps.verify_apk.outputs.named_apk }}`):** `${{ steps.verify_apk.outputs.sha256 }}`
           EOF

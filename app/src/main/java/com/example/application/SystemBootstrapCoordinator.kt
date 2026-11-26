@@ -39,7 +39,7 @@ class SystemBootstrapCoordinator(
         justSignedIn: Boolean,
         onLoginLogged: () -> Unit
     ) {
-        if (profile.banned) return
+        if (!profile.isActiveApproved) return
 
         if (justSignedIn) {
             auditRepository.logActivity(

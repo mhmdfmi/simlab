@@ -25,6 +25,11 @@ data class UserProfile(
     val email: String = "",
     val name: String = "",
     val role: String = UserRole.STAF_LAB.code,
+    val status: String = "",
+    val inviteId: String = "",
+    val approvedBy: String = "",
+    val requestedAtMs: Long = 0L,
+    val expiresAtMs: Long = 0L,
     val assignedMajorId: String = "",
     val assignedMajorCode: String = "",
     val assignedLabIds: List<String> = emptyList(),
@@ -46,14 +51,37 @@ data class UserProfile(
         get() = email.equals("muhamadfahmi3240@gmail.com", ignoreCase = true) ||
             email.equals("who.am.i1636@gmail.com", ignoreCase = true)
 
+    val effectiveStatus: String
+        get() = when {
+            banned -> STATUS_BANNED
+            isPermanentCreatorWeb -> STATUS_ACTIVE
+            status.isNotBlank() -> status.trim().uppercase()
+            role.equals(ROLE_PENDING, ignoreCase = true) -> STATUS_PENDING_APPROVAL
+            assignedMajorId.isNotBlank() || assignedLabIds.isNotEmpty() -> STATUS_ACTIVE
+            else -> STATUS_PENDING_APPROVAL
+        }
+
+    val isActiveApproved: Boolean
+        get() = !banned && (isPermanentCreatorWeb || effectiveStatus == STATUS_ACTIVE)
+
+    val isPendingApproval: Boolean
+        get() = !banned && !isPermanentCreatorWeb && effectiveStatus == STATUS_PENDING_APPROVAL
+
+    val isRejected: Boolean
+        get() = !banned && !isPermanentCreatorWeb && effectiveStatus == STATUS_REJECTED
+
     val isCreatorWeb: Boolean
-        get() = userRole == UserRole.CREATOR_WEB || isSystemOwner || isPermanentCreatorWeb
+        get() = isActiveApproved && (userRole == UserRole.CREATOR_WEB || isSystemOwner || isPermanentCreatorWeb)
 
     val hasGlobalLabAccess: Boolean
-        get() = !banned && isPermanentCreatorWeb
+        get() = isActiveApproved && isPermanentCreatorWeb
 
     val isProgramAdmin: Boolean
-        get() = !banned && (isCreatorWeb || userRole == UserRole.KAPROG)
+        get() = isActiveApproved && (isCreatorWeb || userRole == UserRole.KAPROG)
+
+    fun effectiveRoleShortLabel(): String {
+        return if (isPendingApproval) "Menunggu ACC" else userRole.shortName
+    }
 
     fun effectiveMajorLabel(): String {
         if (isPermanentCreatorWeb) return "Lintas Jurusan (Global)"
@@ -62,7 +90,7 @@ data class UserProfile(
     }
 
     fun hasLabScope(lab: Lab): Boolean {
-        if (banned) return false
+        if (!isActiveApproved) return false
         if (isPermanentCreatorWeb) return true
         val assigned = assignedLabIds.any { it.equals(lab.code, ignoreCase = true) }
         if (!assigned) return false
@@ -73,43 +101,52 @@ data class UserProfile(
     }
 
     fun canAdminLab(lab: Lab): Boolean {
-        if (banned) return false
+        if (!isActiveApproved) return false
         if (isPermanentCreatorWeb) return true
         return (isCreatorWeb || userRole == UserRole.KAPROG || userRole == UserRole.KEPALA_LAB_TIK) &&
             hasLabScope(lab)
     }
 
     fun hasLabScope(labId: String): Boolean {
-        if (banned) return false
+        if (!isActiveApproved) return false
         if (hasGlobalLabAccess) return true
         return assignedLabIds.any { it.equals(labId, ignoreCase = true) }
     }
 
     fun canAdminLab(labId: String): Boolean {
-        if (banned) return false
+        if (!isActiveApproved) return false
         if (hasGlobalLabAccess) return true
         return (isCreatorWeb || userRole == UserRole.KEPALA_LAB_TIK || userRole == UserRole.KAPROG) &&
             assignedLabIds.any { it.equals(labId, ignoreCase = true) }
     }
 
     val canManageRooms: Boolean
-        get() = !banned && isPermanentCreatorWeb
+        get() = isActiveApproved && isPermanentCreatorWeb
 
     val canManageUsers: Boolean
-        get() = !banned && isPermanentCreatorWeb
+        get() = isActiveApproved && isPermanentCreatorWeb
 
     val canManageCategories: Boolean
-        get() = !banned && isPermanentCreatorWeb
+        get() = isActiveApproved && isPermanentCreatorWeb
 
     val canManageDocumentSettings: Boolean
-        get() = !banned && isPermanentCreatorWeb
+        get() = isActiveApproved && isPermanentCreatorWeb
 
     val canManageSystemSettings: Boolean
-        get() = !banned && isPermanentCreatorWeb
+        get() = isActiveApproved && isPermanentCreatorWeb
 
     val canManageAcademicMaster: Boolean
-        get() = !banned && isPermanentCreatorWeb
+        get() = isActiveApproved && isPermanentCreatorWeb
 
     val canClearDummyData: Boolean
-        get() = !banned && isPermanentCreatorWeb
+        get() = isActiveApproved && isPermanentCreatorWeb
+
+    companion object {
+        const val ROLE_PENDING = "pending"
+        const val STATUS_ACTIVE = "ACTIVE"
+        const val STATUS_PENDING_APPROVAL = "PENDING_APPROVAL"
+        const val STATUS_REJECTED = "REJECTED"
+        const val STATUS_BANNED = "BANNED"
+        const val APPROVAL_WINDOW_MS = 24L * 60L * 60L * 1000L
+    }
 }

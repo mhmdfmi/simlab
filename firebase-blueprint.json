@@ -7,7 +7,12 @@
       "properties": {
         "email": { "type": "string" },
         "name": { "type": "string" },
-        "role": { "type": "string", "enum": ["creator_web", "kaprog", "kepala_lab_tik", "staf_lab"] },
+        "role": { "type": "string", "enum": ["creator_web", "kaprog", "kepala_lab_tik", "staf_lab", "pending"] },
+        "status": { "type": "string", "enum": ["ACTIVE", "PENDING_APPROVAL", "REJECTED"] },
+        "inviteId": { "type": "string" },
+        "approvedBy": { "type": "string" },
+        "requestedAtMs": { "type": "integer" },
+        "expiresAtMs": { "type": "integer" },
         "assignedMajorId": { "type": "string" },
         "assignedMajorCode": { "type": "string" },
         "assignedLabIds": { "type": "array" },
@@ -16,7 +21,49 @@
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["email", "name", "role", "banned"]
+      "required": ["email", "name", "role", "status", "banned"]
+    },
+    "UserInvitation": {
+      "title": "UserInvitation",
+      "description": "Undangan pendaftaran pengguna oleh Creator Web melalui Firebase Auth Email Link & setup profil Vercel",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["kaprog", "kepala_lab_tik", "staf_lab"] },
+        "assignedMajorId": { "type": "string" },
+        "assignedMajorCode": { "type": "string" },
+        "assignedLabIds": { "type": "array" },
+        "positionHint": { "type": "string" },
+        "status": { "type": "string", "enum": ["INVITED", "COMPLETED", "REVOKED", "EXPIRED"] },
+        "invitedByUid": { "type": "string" },
+        "invitedByName": { "type": "string" },
+        "inviteUrl": { "type": "string" },
+        "claimedUid": { "type": "string" },
+        "expiresAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "role", "assignedMajorId", "assignedMajorCode", "assignedLabIds", "status", "invitedByUid", "expiresAtMs"]
+    },
+    "AccessRequest": {
+      "title": "AccessRequest",
+      "description": "Antrean persetujuan 24 jam bagi akun Google tak dikenal sebelum disetujui atau dihapus otomatis",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "requestedAtMs": { "type": "integer" },
+        "expiresAtMs": { "type": "integer" },
+        "decidedByUid": { "type": "string" },
+        "decidedByName": { "type": "string" },
+        "rejectionReason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "status", "requestedAtMs", "expiresAtMs"]
     },
     "Lab": {
       "title": "Lab",
@@ -375,6 +422,14 @@
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/User" },
       "description": "Profil pengguna dan perizinan role serta jurusan"
+    },
+    "/user_invitations/{inviteId}": {
+      "schema": { "$ref": "#/entities/UserInvitation" },
+      "description": "Tiket undangan pengguna baru yang dikirim melalui Firebase Email Link"
+    },
+    "/access_requests/{uid}": {
+      "schema": { "$ref": "#/entities/AccessRequest" },
+      "description": "Antrean tunggu 24 jam bagi akun Google tak dikenal yang mencoba masuk"
     },
     "/users/{userId}/fcmTokens/{tokenId}": {
       "schema": { "$ref": "#/entities/UserFcmToken" },

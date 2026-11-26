@@ -254,7 +254,7 @@ fun SimlabAppShell(
         repositories.reminderPreferencesRepository.setActiveUserId(userId)
         val profile = repositories.authRepository.syncUserProfile()
         syncedProfile = profile
-        if (profile != null && !profile.banned) {
+        if (profile != null && profile.isActiveApproved) {
             repositories.bootstrapCoordinator.onAuthenticatedSession(
                 profile = profile,
                 justSignedIn = justSignedIn,

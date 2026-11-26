@@ -25,13 +25,13 @@ data class ResolvedScopeMetadata(
 object MultiMajorScopePolicy {
 
     fun scopedLabsForUser(user: UserProfile?, allLabs: List<Lab>): List<Lab> {
-        if (user == null || user.banned) return emptyList()
+        if (user == null || !user.isActiveApproved) return emptyList()
         if (user.isPermanentCreatorWeb) return allLabs
         return allLabs.filter { user.hasLabScope(it) }
     }
 
     fun scopedLabCodesForUser(user: UserProfile?, allLabs: List<Lab>): List<String>? {
-        if (user == null || user.banned) return emptyList()
+        if (user == null || !user.isActiveApproved) return emptyList()
         if (user.isPermanentCreatorWeb) return null
         if (allLabs.isEmpty()) {
             return user.assignedLabIds
@@ -132,7 +132,7 @@ object MultiMajorScopePolicy {
         labs: List<Lab>
     ): List<LabBooking> {
         val distinct = bookings.distinctBy { it.id }
-        if (user == null || user.banned) return emptyList()
+        if (user == null || !user.isActiveApproved) return emptyList()
         if (user.isPermanentCreatorWeb) return distinct
         val labMap = labs.associateBy { it.code.trim().uppercase() }
         return distinct.filter { booking ->
@@ -156,7 +156,7 @@ object MultiMajorScopePolicy {
         labs: List<Lab>
     ): List<Asset> {
         val distinct = assets.distinctBy { it.id }
-        if (user == null || user.banned) return emptyList()
+        if (user == null || !user.isActiveApproved) return emptyList()
         if (user.isPermanentCreatorWeb) return distinct
         val labMap = labs.associateBy { it.code.trim().uppercase() }
         return distinct.filter { asset ->
@@ -171,7 +171,7 @@ object MultiMajorScopePolicy {
         labs: List<Lab>
     ): List<EquipmentLoan> {
         val distinct = loans.distinctBy { it.id }
-        if (user == null || user.banned) return emptyList()
+        if (user == null || !user.isActiveApproved) return emptyList()
         if (user.isPermanentCreatorWeb) return distinct
         val labMap = labs.associateBy { it.code.trim().uppercase() }
         return distinct.filter { loan ->
@@ -186,7 +186,7 @@ object MultiMajorScopePolicy {
         labs: List<Lab>
     ): List<DamageReport> {
         val distinct = reports.distinctBy { it.id }
-        if (user == null || user.banned) return emptyList()
+        if (user == null || !user.isActiveApproved) return emptyList()
         if (user.isPermanentCreatorWeb) return distinct
         val labMap = labs.associateBy { it.code.trim().uppercase() }
         return distinct.filter { report ->
@@ -210,7 +210,7 @@ object MultiMajorScopePolicy {
         labs: List<Lab>
     ): List<LabDocument> {
         val distinct = documents.distinctBy { it.id }
-        if (user == null || user.banned) return emptyList()
+        if (user == null || !user.isActiveApproved) return emptyList()
         if (user.isPermanentCreatorWeb) return distinct
         val labMap = labs.associateBy { it.code.trim().uppercase() }
         return distinct.filter { doc ->
@@ -263,7 +263,7 @@ object MultiMajorScopePolicy {
     }
 
     fun canUserApproveInLab(user: UserProfile?, lab: Lab?): Boolean {
-        if (user == null || user.banned) return false
+        if (user == null || !user.isActiveApproved) return false
         if (user.isPermanentCreatorWeb) return true
         if (lab != null) return user.canAdminLab(lab)
         return false

@@ -13,19 +13,36 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.model.AccessRequest
+import com.example.data.model.UserProfile
+import com.example.data.repository.AccessBackendClient
 import com.example.data.repository.SimlabRepositories
+import com.example.ui.navigation.BannedAccountScreen
 import com.example.ui.navigation.SimlabAppShell
 import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.AuthSyncLoadingScreen
+import com.example.ui.screens.PendingApprovalScreen
+import com.example.ui.screens.RejectedAccountScreen
+import com.example.ui.screens.TamperedAppScreen
 import com.example.ui.theme.SimlabTheme
+import com.example.util.AppIntegrityGuard
+import com.example.util.configureAppCheck
 import com.example.worker.LabReminderNotificationDispatcher
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 
 data class NotificationTapRoute(
     val openNotifications: Boolean = false,
@@ -33,11 +50,22 @@ data class NotificationTapRoute(
     val entityType: String = ""
 )
 
+private sealed interface AppGateStage {
+    data object Tampered : AppGateStage
+    data object Unauthenticated : AppGateStage
+    data class Loading(val uid: String) : AppGateStage
+    data class Pending(val uid: String) : AppGateStage
+    data class Rejected(val uid: String) : AppGateStage
+    data class Banned(val uid: String) : AppGateStage
+    data class Active(val uid: String) : AppGateStage
+}
+
 class MainActivity : ComponentActivity() {
     private var notificationTapRoute by mutableStateOf(NotificationTapRoute())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        configureAppCheck(this, intent)
         enableEdgeToEdge()
         notificationTapRoute = extractNotificationRoute(intent)
 
@@ -89,6 +117,11 @@ fun SimlabApp(
     notificationTapRoute: NotificationTapRoute = NotificationTapRoute(),
     onConsumedNotificationRoute: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val credentialManager = remember { CredentialManager.create(context) }
+    val integrityStatus = remember { AppIntegrityGuard.verifyAppSigningIntegrity(context) }
+
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     var justSignedIn by remember { mutableStateOf(false) }
 
@@ -106,37 +139,169 @@ fun SimlabApp(
         }
     }
 
+    val activeUid = currentUser?.uid
+    var syncedProfile by remember(activeUid) { mutableStateOf<UserProfile?>(null) }
+    var syncCompleted by remember(activeUid) { mutableStateOf(false) }
+    var wasEverResolved by remember(activeUid) { mutableStateOf(false) }
+    var isRefreshingApproval by remember(activeUid) { mutableStateOf(false) }
+    var isExpiringSelf by remember(activeUid) { mutableStateOf(false) }
+    var pendingStatusMessage by remember(activeUid) { mutableStateOf<String?>(null) }
+    var showBannedLogoutConfirm by remember(activeUid) { mutableStateOf(false) }
+
+    val observedProfile by remember(activeUid) {
+        if (activeUid != null) repositories.authRepository.observeUserProfile(activeUid) else flowOf(null)
+    }.collectAsStateWithLifecycle(initialValue = null)
+
+    val ownAccessRequest by remember(activeUid) {
+        if (activeUid != null) repositories.userRepository.observeOwnAccessRequest(activeUid) else flowOf<AccessRequest?>(null)
+    }.collectAsStateWithLifecycle(initialValue = null)
+
+    LaunchedEffect(activeUid) {
+        if (activeUid != null) {
+            syncedProfile = repositories.authRepository.syncUserProfile()
+            syncCompleted = true
+        }
+    }
+
+    LaunchedEffect(observedProfile, syncedProfile) {
+        if (observedProfile != null || syncedProfile != null) {
+            wasEverResolved = true
+        }
+    }
+
+    val resolvedProfile: UserProfile? = when {
+        observedProfile != null -> observedProfile
+        !wasEverResolved -> syncedProfile
+        syncCompleted -> null
+        else -> syncedProfile
+    }
+
+    val gateStage: AppGateStage = when {
+        !integrityStatus.isTrusted -> AppGateStage.Tampered
+        activeUid == null -> AppGateStage.Unauthenticated
+        !syncCompleted && resolvedProfile == null -> AppGateStage.Loading(activeUid)
+        resolvedProfile == null || resolvedProfile.isRejected -> AppGateStage.Rejected(activeUid)
+        resolvedProfile.banned -> AppGateStage.Banned(activeUid)
+        resolvedProfile.isPendingApproval -> AppGateStage.Pending(activeUid)
+        else -> AppGateStage.Active(activeUid)
+    }
+
+    val performSignOut: () -> Unit = {
+        repositories.authRepository.signOut(
+            credentialManager = credentialManager,
+            scope = coroutineScope,
+            context = context,
+            onComplete = {
+                justSignedIn = false
+                currentUser = null
+            }
+        )
+    }
+
     AnimatedContent(
-        targetState = currentUser?.uid,
+        targetState = gateStage,
         transitionSpec = {
             (fadeIn(tween(260)) + scaleIn(initialScale = 0.98f, animationSpec = tween(260))) togetherWith
                 fadeOut(tween(180))
         },
         label = "auth_shell_transition"
-    ) { uid ->
-        if (uid == null) {
-            AuthScreen(
-                authRepository = repositories.authRepository,
-                systemConfigRepository = repositories.systemConfigRepository,
-                onAuthSuccess = {
-                    justSignedIn = true
-                    currentUser = Firebase.auth.currentUser
-                }
-            )
-        } else {
-            key(uid) {
-                SimlabAppShell(
-                    userId = uid,
-                    justSignedIn = justSignedIn,
-                    initialNotificationRoute = notificationTapRoute,
-                    onConsumedInitialNotificationRoute = onConsumedNotificationRoute,
-                    onLoginLogged = { justSignedIn = false },
-                    repositories = repositories,
-                    onSignOutComplete = {
-                        justSignedIn = false
-                        currentUser = null
+    ) { stage ->
+        when (stage) {
+            AppGateStage.Tampered -> {
+                TamperedAppScreen(reason = integrityStatus.reason)
+            }
+            AppGateStage.Unauthenticated -> {
+                AuthScreen(
+                    authRepository = repositories.authRepository,
+                    systemConfigRepository = repositories.systemConfigRepository,
+                    onAuthSuccess = {
+                        justSignedIn = true
+                        currentUser = Firebase.auth.currentUser
                     }
                 )
+            }
+            is AppGateStage.Loading -> {
+                AuthSyncLoadingScreen(email = currentUser?.email.orEmpty())
+            }
+            is AppGateStage.Rejected -> {
+                RejectedAccountScreen(
+                    userEmail = resolvedProfile?.email?.ifBlank { null } ?: currentUser?.email.orEmpty(),
+                    reason = ownAccessRequest?.rejectionReason,
+                    onSignOut = performSignOut
+                )
+            }
+            is AppGateStage.Banned -> {
+                val bannedProfile = resolvedProfile ?: UserProfile(
+                    id = stage.uid,
+                    email = currentUser?.email.orEmpty(),
+                    banned = true
+                )
+                BannedAccountScreen(
+                    userProfile = bannedProfile,
+                    showLogoutConfirm = showBannedLogoutConfirm,
+                    onShowLogoutConfirm = { showBannedLogoutConfirm = it },
+                    onConfirmLogout = performSignOut
+                )
+            }
+            is AppGateStage.Pending -> {
+                val profile = resolvedProfile
+                val expiresAtMs = (ownAccessRequest?.expiresAtMs?.takeIf { it > 0L }
+                    ?: profile?.expiresAtMs?.takeIf { it > 0L }
+                    ?: 0L)
+                PendingApprovalScreen(
+                    userEmail = profile?.email?.ifBlank { null } ?: currentUser?.email.orEmpty(),
+                    userName = profile?.name?.ifBlank { null } ?: currentUser?.displayName.orEmpty(),
+                    expiresAtMs = expiresAtMs,
+                    isRefreshing = isRefreshingApproval,
+                    isExpiring = isExpiringSelf,
+                    statusMessage = pendingStatusMessage,
+                    onRefreshStatus = {
+                        if (!isRefreshingApproval && !isExpiringSelf) {
+                            coroutineScope.launch {
+                                isRefreshingApproval = true
+                                pendingStatusMessage = null
+                                val refreshed = repositories.authRepository.syncUserProfile()
+                                syncedProfile = refreshed
+                                isRefreshingApproval = false
+                                pendingStatusMessage = when {
+                                    refreshed == null || refreshed.isRejected ->
+                                        "Permintaan akses tidak ditemukan atau telah dibatalkan."
+                                    refreshed.isActiveApproved ->
+                                        "Akses disetujui! Memuat aplikasi..."
+                                    else ->
+                                        "Masih menunggu persetujuan Creator Web."
+                                }
+                            }
+                        }
+                    },
+                    onExpiredAutoCleanup = {
+                        if (!isExpiringSelf) {
+                            coroutineScope.launch {
+                                isExpiringSelf = true
+                                AccessBackendClient.expireSelfRequest(context, repositories.db)
+                                isExpiringSelf = false
+                                performSignOut()
+                            }
+                        }
+                    },
+                    onSignOut = performSignOut
+                )
+            }
+            is AppGateStage.Active -> {
+                key(stage.uid) {
+                    SimlabAppShell(
+                        userId = stage.uid,
+                        justSignedIn = justSignedIn,
+                        initialNotificationRoute = notificationTapRoute,
+                        onConsumedInitialNotificationRoute = onConsumedNotificationRoute,
+                        onLoginLogged = { justSignedIn = false },
+                        repositories = repositories,
+                        onSignOutComplete = {
+                            justSignedIn = false
+                            currentUser = null
+                        }
+                    )
+                }
             }
         }
     }

@@ -27,6 +27,14 @@ android {
       .replace("\\", "\\\\")
       .replace("\"", "\\\"")
     buildConfigField("String", "DEFAULT_VERCEL_BACKEND_URL", "\"$envVercelUrl\"")
+
+    val envReleaseCertSha256 = (System.getenv("RELEASE_CERT_SHA256") ?: "")
+      .trim()
+      .replace(":", "")
+      .lowercase()
+      .replace("\\", "\\\\")
+      .replace("\"", "\\\"")
+    buildConfigField("String", "RELEASE_CERT_SHA256", "\"$envReleaseCertSha256\"")
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -100,7 +108,10 @@ secrets {
       "RELEASE_KEY_ALIAS",
       "GOOGLE_SERVICES_JSON",
       "GOOGLE_SERVICES_JSON_BASE64",
-      "DEBUG_KEYSTORE_BASE64"
+      "DEBUG_KEYSTORE_BASE64",
+      "RELEASE_CERT_SHA256",
+      "FIREBASE_WEB_API_KEY",
+      "CRON_SECRET"
     )
   )
 }
@@ -145,7 +156,7 @@ dependencies {
   implementation(libs.androidx.credentials)
   implementation(libs.androidx.credentials.play.services)
   implementation(libs.googleid)
-  implementation(libs.firebase.appcheck.recaptcha)
+  implementation(libs.firebase.appcheck.playintegrity)
   implementation(libs.firebase.appcheck.debug)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)

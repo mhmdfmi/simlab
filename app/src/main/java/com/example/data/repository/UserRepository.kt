@@ -1,12 +1,19 @@
 package com.example.data.repository
 
 import android.content.Context
+import android.net.Uri
 import android.util.Log
+import com.example.data.model.AccessRequest
+import com.example.data.model.UserInvitation
 import com.example.data.model.UserProfile
+import com.google.firebase.Firebase
+import com.google.firebase.auth.ActionCodeSettings
+import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
@@ -14,6 +21,8 @@ class UserRepository(private val db: FirebaseFirestore) {
     constructor(context: Context) : this(FirestoreProvider.getFirestore(context))
 
     private val usersCollection = db.collection("users")
+    private val invitationsCollection = db.collection("user_invitations")
+    private val accessRequestsCollection = db.collection("access_requests")
 
     fun observeAllUsers(): Flow<List<UserProfile>> {
         return usersCollection.snapshots().map { snapshot ->
@@ -23,6 +32,49 @@ class UserRepository(private val db: FirebaseFirestore) {
                     .thenBy { it.name }
             )
         }
+    }
+
+    fun observeUserInvitations(): Flow<List<UserInvitation>> {
+        return invitationsCollection.snapshots()
+            .map { snapshot ->
+                snapshot.toObjects(UserInvitation::class.java).sortedWith(
+                    compareBy<UserInvitation> {
+                        when (it.status) {
+                            UserInvitation.STATUS_INVITED -> 0
+                            UserInvitation.STATUS_COMPLETED -> 1
+                            else -> 2
+                        }
+                    }.thenByDescending { it.createdAt?.toDate()?.time ?: it.expiresAtMs }
+                )
+            }
+            .catch { error ->
+                Log.w("UserRepo", "Gagal memantau undangan pengguna: ${error.message}")
+                emit(emptyList())
+            }
+    }
+
+    fun observeAccessRequests(): Flow<List<AccessRequest>> {
+        return accessRequestsCollection.snapshots()
+            .map { snapshot ->
+                snapshot.toObjects(AccessRequest::class.java)
+                    .filter { it.status == AccessRequest.STATUS_PENDING }
+                    .sortedBy { it.expiresAtMs }
+            }
+            .catch { error ->
+                Log.w("UserRepo", "Gagal memantau antrean persetujuan: ${error.message}")
+                emit(emptyList())
+            }
+    }
+
+    fun observeOwnAccessRequest(uid: String): Flow<AccessRequest?> {
+        return accessRequestsCollection.document(uid).snapshots()
+            .map { snapshot ->
+                if (!snapshot.exists()) null else snapshot.toObject(AccessRequest::class.java)
+            }
+            .catch { error ->
+                Log.w("UserRepo", "Gagal memantau status permintaan pribadi: ${error.message}")
+                emit(null)
+            }
     }
 
     private suspend fun verifyPermanentCreatorOperator(operatorUserId: String, actionLabel: String): Result<UserProfile> {
@@ -189,6 +241,7 @@ class UserRepository(private val db: FirebaseFirestore) {
                 "email" to trimmedEmail,
                 "name" to name.trim(),
                 "role" to role,
+                "status" to UserProfile.STATUS_ACTIVE,
                 "assignedMajorId" to assignedMajorId.trim(),
                 "assignedMajorCode" to assignedMajorCode.trim().uppercase(),
                 "assignedLabIds" to cleanLabs,
@@ -284,6 +337,186 @@ class UserRepository(private val db: FirebaseFirestore) {
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("UserRepo", "Gagal mengubah status blokir pengguna", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun createInvitationAndSendLink(
+        email: String,
+        role: String,
+        assignedMajorId: String,
+        assignedMajorCode: String,
+        assignedLabIds: List<String>,
+        positionHint: String = "",
+        operatorUserId: String,
+        operatorName: String,
+        vercelBaseUrl: String,
+        sendEmailViaFirebase: Boolean = true
+    ): Result<UserInvitation> {
+        return try {
+            val trimmedEmail = email.trim().lowercase()
+            require(trimmedEmail.isNotBlank() && trimmedEmail.contains("@") && trimmedEmail.contains(".")) {
+                "Format alamat email Google tidak valid."
+            }
+            if (trimmedEmail == "muhamadfahmi3240@gmail.com" || trimmedEmail == "who.am.i1636@gmail.com") {
+                return Result.failure(IllegalStateException("Email Creator Web Permanen sudah terdaftar dan terlindungi."))
+            }
+            verifyPermanentCreatorOperator(operatorUserId, "mengundang pengguna baru")
+                .onFailure { return Result.failure(it) }
+
+            val cleanMajorId = assignedMajorId.trim()
+            val cleanMajorCode = assignedMajorCode.trim().uppercase()
+            require(cleanMajorId.isNotBlank() && cleanMajorCode.isNotBlank()) {
+                "Jurusan utama wajib dipilih."
+            }
+            val cleanBase = PushDispatcherConfig.normalizeUrl(vercelBaseUrl)
+            require(cleanBase.startsWith("https://", ignoreCase = true)) {
+                "URL server Vercel belum valid. Pastikan VERCEL_BACKEND_URL / Pengaturan Sistem sudah diisi dengan https://..."
+            }
+            val cleanLabs = assignedLabIds
+                .map { it.trim().uppercase() }
+                .filter { it.isNotBlank() && it != "ALL" }
+                .distinct()
+
+            val existingUserSnap = usersCollection.whereEqualTo("email", trimmedEmail).limit(1).get().await()
+            val existingUser = existingUserSnap.documents.firstOrNull()?.toObject(UserProfile::class.java)
+            if (existingUser != null && existingUser.isActiveApproved) {
+                return Result.failure(IllegalStateException("Pengguna dengan email $trimmedEmail sudah aktif terdaftar."))
+            }
+
+            // Cabut undangan aktif sebelumnya untuk email yang sama agar hanya ada 1 tiket aktif
+            val previousInvites = invitationsCollection
+                .whereEqualTo("email", trimmedEmail)
+                .whereEqualTo("status", UserInvitation.STATUS_INVITED)
+                .get()
+                .await()
+            for (prevDoc in previousInvites.documents) {
+                prevDoc.reference.update(
+                    mapOf(
+                        "status" to UserInvitation.STATUS_REVOKED,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+
+            val inviteDocRef = invitationsCollection.document()
+            val inviteId = inviteDocRef.id
+            val encodedEmail = Uri.encode(trimmedEmail)
+            val inviteUrl = "$cleanBase/invite?inviteId=$inviteId&email=$encodedEmail"
+            val nowMs = System.currentTimeMillis()
+            val expiresAtMs = nowMs + UserInvitation.INVITE_VALIDITY_MS
+
+            val invitation = UserInvitation(
+                id = inviteId,
+                email = trimmedEmail,
+                role = role,
+                assignedMajorId = cleanMajorId,
+                assignedMajorCode = cleanMajorCode,
+                assignedLabIds = cleanLabs,
+                positionHint = positionHint.trim(),
+                status = UserInvitation.STATUS_INVITED,
+                invitedByUid = operatorUserId,
+                invitedByName = operatorName.ifBlank { "Creator Web" },
+                inviteUrl = inviteUrl,
+                claimedUid = "",
+                expiresAtMs = expiresAtMs
+            )
+
+            val payload = hashMapOf(
+                "email" to invitation.email,
+                "role" to invitation.role,
+                "assignedMajorId" to invitation.assignedMajorId,
+                "assignedMajorCode" to invitation.assignedMajorCode,
+                "assignedLabIds" to invitation.assignedLabIds,
+                "positionHint" to invitation.positionHint,
+                "status" to invitation.status,
+                "invitedByUid" to invitation.invitedByUid,
+                "invitedByName" to invitation.invitedByName,
+                "inviteUrl" to invitation.inviteUrl,
+                "claimedUid" to "",
+                "expiresAtMs" to invitation.expiresAtMs,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            inviteDocRef.set(payload).await()
+
+            if (sendEmailViaFirebase) {
+                try {
+                    val actionCodeSettings = ActionCodeSettings.newBuilder()
+                        .setUrl(inviteUrl)
+                        .setHandleCodeInApp(true)
+                        .build()
+                    Firebase.auth.sendSignInLinkToEmail(trimmedEmail, actionCodeSettings).await()
+                } catch (authEx: Exception) {
+                    runCatching { inviteDocRef.delete().await() }
+                    Log.e("UserRepo", "Gagal mengirim Firebase Email Link ke $trimmedEmail", authEx)
+                    return Result.failure(
+                        IllegalStateException(
+                            "Gagal mengirim email undangan via Firebase Authentication: ${authEx.localizedMessage ?: "periksa pengaturan Email Link & Authorized Domains di Firebase Console"}."
+                        )
+                    )
+                }
+            }
+
+            Result.success(invitation)
+        } catch (e: Exception) {
+            Log.e("UserRepo", "Gagal membuat undangan pengguna", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun resendInvitationLink(
+        operatorUserId: String,
+        invitation: UserInvitation
+    ): Result<Unit> {
+        return try {
+            verifyPermanentCreatorOperator(operatorUserId, "mengirim ulang undangan")
+                .onFailure { return Result.failure(it) }
+            if (invitation.status != UserInvitation.STATUS_INVITED) {
+                return Result.failure(IllegalStateException("Hanya undangan berstatus Menunggu yang dapat dikirim ulang."))
+            }
+            if (!invitation.inviteUrl.startsWith("https://", ignoreCase = true)) {
+                return Result.failure(IllegalStateException("Tautan undangan tidak valid."))
+            }
+
+            val newExpiresAtMs = System.currentTimeMillis() + UserInvitation.INVITE_VALIDITY_MS
+            val actionCodeSettings = ActionCodeSettings.newBuilder()
+                .setUrl(invitation.inviteUrl)
+                .setHandleCodeInApp(true)
+                .build()
+            Firebase.auth.sendSignInLinkToEmail(invitation.email, actionCodeSettings).await()
+
+            invitationsCollection.document(invitation.id).update(
+                mapOf(
+                    "expiresAtMs" to newExpiresAtMs,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e("UserRepo", "Gagal mengirim ulang email undangan", e)
+            Result.failure(
+                IllegalStateException("Gagal mengirim ulang tautan undangan: ${e.localizedMessage ?: e.message}")
+            )
+        }
+    }
+
+    suspend fun revokeInvitation(
+        operatorUserId: String,
+        inviteId: String
+    ): Result<Unit> {
+        return try {
+            verifyPermanentCreatorOperator(operatorUserId, "mencabut undangan pengguna")
+                .onFailure { return Result.failure(it) }
+            invitationsCollection.document(inviteId).update(
+                mapOf(
+                    "status" to UserInvitation.STATUS_REVOKED,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e("UserRepo", "Gagal mencabut undangan", e)
             Result.failure(e)
         }
     }
