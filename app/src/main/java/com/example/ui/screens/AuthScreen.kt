@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import com.example.data.repository.AuthRepository
 import com.example.data.repository.SystemConfigRepository
+import com.example.data.repository.SystemGeneralInfo
 import com.example.ui.components.SchoolLogoImage
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.TealLight
@@ -84,6 +85,13 @@ fun AuthScreen(
     val schoolLogoBase64 by remember(systemConfigRepository) {
         systemConfigRepository?.observeSchoolLogoBase64(context) ?: flowOf(cachedLogo)
     }.collectAsState(initial = cachedLogo)
+
+    val cachedGeneralInfo = remember(systemConfigRepository) {
+        systemConfigRepository?.getCachedGeneralInfo(context) ?: SystemGeneralInfo()
+    }
+    val generalInfo by remember(systemConfigRepository) {
+        systemConfigRepository?.observeGeneralInfo(context) ?: flowOf(cachedGeneralInfo)
+    }.collectAsState(initial = cachedGeneralInfo)
 
     val backgroundGradient = remember {
         Brush.verticalGradient(
@@ -144,7 +152,7 @@ fun AuthScreen(
                     Spacer(modifier = Modifier.height(20.dp))
 
                     Text(
-                        text = "SIMLAB",
+                        text = generalInfo.appTitle.ifBlank { "SIMLAB" },
                         color = Color.White,
                         fontSize = 28.sp,
                         fontWeight = FontWeight.Bold,
@@ -152,10 +160,11 @@ fun AuthScreen(
                     )
 
                     Text(
-                        text = "SMK Muhammadiyah 2 Cileungsi",
+                        text = generalInfo.schoolName,
                         color = TealLight,
                         fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center
                     )
 
                     Spacer(modifier = Modifier.height(28.dp))

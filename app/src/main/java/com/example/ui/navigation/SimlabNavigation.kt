@@ -24,12 +24,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Class
+import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Domain
 import androidx.compose.material.icons.filled.Folder
@@ -40,7 +42,10 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.MeetingRoom
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.ReportProblem
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -82,7 +87,14 @@ enum class SimlabNavDestination(
     AUDIT("audit", "Riwayat", Icons.Default.History, false, false, true),
     USERS("users", "Pengguna", Icons.Default.AdminPanelSettings, true, false, true),
     SETTINGS("settings", "Pengaturan", Icons.Default.Settings, false, false, true),
+    NOTIFICATION_SETTINGS("notification_settings", "Pengaturan Notifikasi", Icons.Default.Notifications, false, false, false),
+    NOTIFICATION_SOUND("notification_sound", "Suara, Getar & Nada", Icons.AutoMirrored.Filled.VolumeUp, false, false, false),
+    NOTIFICATION_REMINDERS("notification_reminders", "Jadwal Pengingat", Icons.Default.Schedule, false, false, false),
+    NOTIFICATION_DIAGNOSTICS("notification_diagnostics", "Diagnosa & Push Server", Icons.Default.CloudQueue, true, false, false),
+    SECURITY_SETTINGS("security_settings", "Keamanan Akun", Icons.Default.Security, false, false, false),
+    PREFERENCES_SETTINGS("preferences_settings", "Preferensi Tampilan", Icons.Default.Palette, false, false, false),
     SYSTEM_SETTINGS("system_settings", "Pengaturan Sistem", Icons.Default.AdminPanelSettings, true, false, false),
+    SYSTEM_GENERAL_INFO("system_general_info", "Informasi Umum", Icons.Default.Domain, true, false, false),
     ROOMS("rooms", "Ruangan", Icons.Default.Domain, true, false, false),
     CATEGORIES("categories", "Kategori Aset", Icons.Default.Category, true, false, false),
     DOCUMENT_MANAGEMENT("document_management", "File & Folder Dok.", Icons.Default.FolderShared, true, false, false),

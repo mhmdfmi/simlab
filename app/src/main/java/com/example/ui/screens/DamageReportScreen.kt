@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -66,6 +68,8 @@ import com.example.ui.components.DamageReportDialogHost
 import com.example.ui.components.DamageReportItemCard
 import com.example.ui.components.ReportDataTable
 import com.example.ui.components.SimlabEmptyState
+import com.example.ui.components.SimlabFocusTableButton
+import com.example.ui.components.SimlabFocusTableDialog
 import com.example.ui.components.SimlabMiniStatItem
 import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabSearchFilterBar
@@ -83,6 +87,7 @@ enum class ReportViewMode {
     CARD
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DamageReportScreen(
     userProfile: UserProfile?,
@@ -112,6 +117,8 @@ fun DamageReportScreen(
     var pendingStatusUpdate by remember { mutableStateOf<Triple<DamageReport, DamageReportStatus, String>?>(null) }
     var reportToDelete by remember { mutableStateOf<DamageReport?>(null) }
     var showExportCategoryDialog by remember { mutableStateOf(false) }
+    var showFocusTableDialog by remember { mutableStateOf(false) }
+    var isFocusWideMode by remember { mutableStateOf(true) }
 
     val reportsFallbackFlow = remember(sharedReports == null, selectedLabId, allowedLabIds, damageReportRepository) {
         if (sharedReports != null) emptyFlow() else damageReportRepository.observeReports(selectedLabId, allowedLabIds)
@@ -251,33 +258,44 @@ fun DamageReportScreen(
                 )
             }
 
-            Row(
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .heightIn(min = 38.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .heightIn(min = 40.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(Color(0x1810B981))
-                        .border(1.dp, Color(0xFF10B981).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                        .border(1.dp, Color(0xFF10B981).copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                         .clickable { showExportCategoryDialog = true }
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(Icons.Default.Share, contentDescription = "Ekspor Excel", tint = Color(0xFF10B981), modifier = Modifier.size(15.dp))
-                        Text("Ekspor Excel", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF10B981))
+                        Text("Ekspor Excel", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF10B981))
                     }
                 }
 
-                SimlabViewModeToggle(
-                    isTableMode = viewMode == ReportViewMode.TABLE,
-                    onModeChange = { isTable -> viewMode = if (isTable) ReportViewMode.TABLE else ReportViewMode.CARD }
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (filteredReports.isNotEmpty()) {
+                        SimlabFocusTableButton(
+                            onClick = { showFocusTableDialog = true },
+                            testTag = "btn_focus_report_table"
+                        )
+                    }
+                    SimlabViewModeToggle(
+                        isTableMode = viewMode == ReportViewMode.TABLE,
+                        onModeChange = { isTable -> viewMode = if (isTable) ReportViewMode.TABLE else ReportViewMode.CARD }
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -372,4 +390,27 @@ fun DamageReportScreen(
         onDismissDelete = { reportToDelete = null },
         onDismissExport = { showExportCategoryDialog = false }
     )
+
+    if (showFocusTableDialog) {
+        SimlabFocusTableDialog(
+            title = "Mode Fokus • Laporan Kerusakan",
+            countLabel = "${filteredReports.size} Laporan Ditampilkan",
+            isWideMode = isFocusWideMode,
+            onToggleWideMode = { isFocusWideMode = !isFocusWideMode },
+            onDismiss = { showFocusTableDialog = false }
+        ) {
+            ReportDataTable(
+                reports = filteredReports,
+                labs = labs,
+                userProfile = userProfile,
+                isWideMode = isFocusWideMode,
+                isFocusMode = true,
+                modifier = Modifier.fillMaxSize(),
+                onViewDetail = { reportToViewDetail = it },
+                onUpdateStatus = { report, nextStatus, defaultAction ->
+                    pendingStatusUpdate = Triple(report, nextStatus, defaultAction)
+                }
+            )
+        }
+    }
 }

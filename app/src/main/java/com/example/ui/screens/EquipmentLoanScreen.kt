@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -72,6 +74,8 @@ import com.example.ui.components.EquipmentLoanDialogHost
 import com.example.ui.components.LoanDataTable
 import com.example.ui.components.LoanItemCard
 import com.example.ui.components.SimlabEmptyState
+import com.example.ui.components.SimlabFocusTableButton
+import com.example.ui.components.SimlabFocusTableDialog
 import com.example.ui.components.SimlabMiniStatItem
 import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabSearchFilterBar
@@ -89,6 +93,7 @@ enum class LoanViewMode {
     CARD
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EquipmentLoanScreen(
     userProfile: UserProfile?,
@@ -123,6 +128,8 @@ fun EquipmentLoanScreen(
     var loanToReturn by remember { mutableStateOf<EquipmentLoan?>(null) }
     var loanToDelete by remember { mutableStateOf<EquipmentLoan?>(null) }
     var showExportCategoryDialog by remember { mutableStateOf(false) }
+    var showFocusTableDialog by remember { mutableStateOf(false) }
+    var isFocusWideMode by remember { mutableStateOf(true) }
 
     val activeLoansFlow = remember(sharedLoans == null, selectedLabId, allowedLabIds, loanRepository) {
         if (sharedLoans != null) emptyFlow() else loanRepository.observeActiveLoans(selectedLabId, allowedLabIds)
@@ -269,33 +276,44 @@ fun EquipmentLoanScreen(
                 SimlabSortToggleChip(sortOrder = sortOrder, onToggle = { sortOrder = sortOrder.toggled() }, testTag = "btn_sort_loan")
             }
 
-            Row(
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .heightIn(min = 38.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .heightIn(min = 40.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(Color(0x1810B981))
-                        .border(1.dp, Color(0xFF10B981).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                        .border(1.dp, Color(0xFF10B981).copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                         .clickable { showExportCategoryDialog = true }
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(Icons.Default.Share, contentDescription = "Ekspor Excel", tint = Color(0xFF10B981), modifier = Modifier.size(15.dp))
-                        Text("Ekspor Excel", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF10B981))
+                        Text("Ekspor Excel", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF10B981))
                     }
                 }
 
-                SimlabViewModeToggle(
-                    isTableMode = viewMode == LoanViewMode.TABLE,
-                    onModeChange = { isTable -> viewMode = if (isTable) LoanViewMode.TABLE else LoanViewMode.CARD }
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (filteredLoans.isNotEmpty()) {
+                        SimlabFocusTableButton(
+                            onClick = { showFocusTableDialog = true },
+                            testTag = "btn_focus_loan_table"
+                        )
+                    }
+                    SimlabViewModeToggle(
+                        isTableMode = viewMode == LoanViewMode.TABLE,
+                        onModeChange = { isTable -> viewMode = if (isTable) LoanViewMode.TABLE else LoanViewMode.CARD }
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -387,4 +405,27 @@ fun EquipmentLoanScreen(
         onDismissReturn = { loanToReturn = null },
         onDismissExport = { showExportCategoryDialog = false }
     )
+
+    if (showFocusTableDialog) {
+        SimlabFocusTableDialog(
+            title = "Mode Fokus • Peminjaman Alat Lab",
+            countLabel = "${filteredLoans.size} Transaksi Ditampilkan",
+            isWideMode = isFocusWideMode,
+            onToggleWideMode = { isFocusWideMode = !isFocusWideMode },
+            onDismiss = { showFocusTableDialog = false }
+        ) {
+            LoanDataTable(
+                loans = filteredLoans,
+                labs = labs,
+                userProfile = userProfile,
+                isWideMode = isFocusWideMode,
+                isFocusMode = true,
+                modifier = Modifier.fillMaxSize(),
+                onViewDetail = { loanToViewDetail = it },
+                onEdit = { loanToEdit = it },
+                onDelete = { loanToDelete = it },
+                onReturn = { loanToReturn = it }
+            )
+        }
+    }
 }

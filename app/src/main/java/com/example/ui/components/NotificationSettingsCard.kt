@@ -53,7 +53,6 @@ import android.provider.Settings
 import androidx.core.content.IntentCompat
 import com.example.data.repository.PushDispatcherConfig
 import com.example.data.repository.ReminderPreferences
-import com.example.ui.theme.TealDark
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -61,6 +60,7 @@ fun NotificationSettingsCard(
     preferences: ReminderPreferences,
     hasNotificationPermission: Boolean,
     pushConfig: PushDispatcherConfig = PushDispatcherConfig(),
+    showCreatorDiagnostics: Boolean = true,
     onRequestNotificationPermission: () -> Unit,
     onToggleMaster: (Boolean) -> Unit,
     onToggleTeamActivity: (Boolean) -> Unit,
@@ -75,6 +75,8 @@ fun NotificationSettingsCard(
     onSyncFcmNow: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val primary = MaterialTheme.colorScheme.primary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
 
     val ringtonePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -102,17 +104,17 @@ fun NotificationSettingsCard(
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surface)
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
-            .padding(16.dp)
+            .padding(12.dp)
             .testTag("card_reminder_preferences")
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = TealDark, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = primary, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Notifikasi & Pengingat",
@@ -124,7 +126,7 @@ fun NotificationSettingsCard(
                 Switch(
                     checked = preferences.remindersEnabled,
                     onCheckedChange = onToggleMaster,
-                    colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = TealDark),
+                    colors = SwitchDefaults.colors(checkedThumbColor = onPrimary, checkedTrackColor = primary),
                     modifier = Modifier.testTag("switch_reminders_master")
                 )
             }
@@ -143,7 +145,7 @@ fun NotificationSettingsCard(
                         onClick = onRequestNotificationPermission,
                         modifier = Modifier.testTag("btn_request_notification_perm")
                     ) {
-                        Text("Aktifkan Izin", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TealDark)
+                        Text("Aktifkan Izin", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = primary)
                     }
                 }
             }
@@ -172,7 +174,7 @@ fun NotificationSettingsCard(
                     Switch(
                         checked = preferences.teamActivityEnabled,
                         onCheckedChange = onToggleTeamActivity,
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = TealDark),
+                        colors = SwitchDefaults.colors(checkedThumbColor = onPrimary, checkedTrackColor = primary),
                         modifier = Modifier.testTag("switch_team_notifications")
                     )
                 }
@@ -186,7 +188,7 @@ fun NotificationSettingsCard(
                         Icon(
                             imageVector = if (preferences.soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
                             contentDescription = null,
-                            tint = TealDark,
+                            tint = primary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -195,7 +197,7 @@ fun NotificationSettingsCard(
                     Switch(
                         checked = preferences.soundEnabled,
                         onCheckedChange = onToggleSound,
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = TealDark),
+                        colors = SwitchDefaults.colors(checkedThumbColor = onPrimary, checkedTrackColor = primary),
                         modifier = Modifier.testTag("switch_notification_sound")
                     )
                 }
@@ -209,7 +211,7 @@ fun NotificationSettingsCard(
                         Icon(
                             imageVector = Icons.Default.Vibration,
                             contentDescription = null,
-                            tint = TealDark,
+                            tint = primary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -218,7 +220,7 @@ fun NotificationSettingsCard(
                     Switch(
                         checked = preferences.vibrationEnabled,
                         onCheckedChange = onToggleVibration,
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = TealDark),
+                        colors = SwitchDefaults.colors(checkedThumbColor = onPrimary, checkedTrackColor = primary),
                         modifier = Modifier.testTag("switch_notification_vibration")
                     )
                 }
@@ -238,7 +240,7 @@ fun NotificationSettingsCard(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.weight(1f).padding(end = 8.dp)
                         ) {
-                            Icon(Icons.Default.MusicNote, contentDescription = null, tint = TealDark, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.MusicNote, contentDescription = null, tint = primary, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Column {
                                 Text("Nada Dering Notifikasi", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -280,7 +282,7 @@ fun NotificationSettingsCard(
                                 },
                                 modifier = Modifier.testTag("btn_pick_notification_sound")
                             ) {
-                                Text("Ubah Nada", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TealDark)
+                                Text("Ubah Nada", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = primary)
                             }
                         }
                     }
@@ -297,7 +299,7 @@ fun NotificationSettingsCard(
                     Switch(
                         checked = preferences.loanReminderEnabled,
                         onCheckedChange = onToggleLoan,
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = TealDark),
+                        colors = SwitchDefaults.colors(checkedThumbColor = onPrimary, checkedTrackColor = primary),
                         modifier = Modifier.testTag("switch_reminders_loan")
                     )
                 }
@@ -311,7 +313,7 @@ fun NotificationSettingsCard(
                     Switch(
                         checked = preferences.kbmReminderEnabled,
                         onCheckedChange = onToggleKbm,
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = TealDark),
+                        colors = SwitchDefaults.colors(checkedThumbColor = onPrimary, checkedTrackColor = primary),
                         modifier = Modifier.testTag("switch_reminders_kbm")
                     )
                 }
@@ -324,30 +326,32 @@ fun NotificationSettingsCard(
                                 selected = preferences.kbmLeadMinutes == minutes,
                                 onClick = { onSelectLeadMinutes(minutes) },
                                 label = { Text("$minutes Menit", fontSize = 11.sp) },
-                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = TealDark, selectedLabelColor = Color.White)
+                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = primary, selectedLabelColor = onPrimary)
                             )
                         }
                     }
                 }
 
-                OutlinedButton(
-                    onClick = onTestSoundNotification,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth().testTag("btn_test_sound_notification")
-                ) {
-                    Icon(Icons.Default.GraphicEq, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Uji Suara & Notifikasi Tim", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TealDark)
-                }
+                if (showCreatorDiagnostics) {
+                    OutlinedButton(
+                        onClick = onTestSoundNotification,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth().testTag("btn_test_sound_notification")
+                    ) {
+                        Icon(Icons.Default.GraphicEq, contentDescription = null, tint = primary, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Uji Suara & Notifikasi Tim", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = primary)
+                    }
 
-                OutlinedButton(
-                    onClick = onTestReminderNow,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth().testTag("btn_test_reminder_now")
-                ) {
-                    Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Uji & Cek Pengingat Sekarang", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TealDark)
+                    OutlinedButton(
+                        onClick = onTestReminderNow,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth().testTag("btn_test_reminder_now")
+                    ) {
+                        Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = primary, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Uji & Cek Pengingat Sekarang", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = primary)
+                    }
                 }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
@@ -373,42 +377,44 @@ fun NotificationSettingsCard(
                         .padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        SimlabStatusBadge(text = syncLabel, variant = syncVariant)
-                        SimlabStatusBadge(
-                            text = if (pushConfig.isConfigured) "Push Server: Aktif" else "Push Server: Nonaktif",
-                            variant = if (pushConfig.isConfigured) BadgeVariant.SUCCESS else BadgeVariant.WARNING
-                        )
-                    }
-                    if (preferences.subscribedFcmTopics.isNotEmpty()) {
-                        val preview = preferences.subscribedFcmTopics.sorted().take(3).joinToString(", ")
-                        val suffix = if (preferences.subscribedFcmTopics.size > 3) {
-                            " (+${preferences.subscribedFcmTopics.size - 3} lainnya)"
-                        } else {
-                            ""
+                    if (showCreatorDiagnostics) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            SimlabStatusBadge(text = syncLabel, variant = syncVariant)
+                            SimlabStatusBadge(
+                                text = if (pushConfig.isConfigured) "Server Push Vercel: Aktif" else "Server Push Vercel: Belum Diatur",
+                                variant = if (pushConfig.isConfigured) BadgeVariant.SUCCESS else BadgeVariant.WARNING
+                            )
                         }
-                        Text(
-                            text = "Saluran: $preview$suffix",
-                            fontSize = 10.sp,
-                            color = TealDark
-                        )
-                    }
-                    if (preferences.lastFcmSyncError.isNotBlank()) {
-                        Text(
-                            text = "Sinkronisasi: ${preferences.lastFcmSyncError}",
-                            fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                    if (!preferences.lastPushDispatchOk && preferences.lastPushDispatchDetail.isNotBlank()) {
-                        Text(
-                            text = "Push terakhir: ${preferences.lastPushDispatchDetail}",
-                            fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.error
-                        )
+                        if (preferences.subscribedFcmTopics.isNotEmpty()) {
+                            val preview = preferences.subscribedFcmTopics.sorted().take(3).joinToString(", ")
+                            val suffix = if (preferences.subscribedFcmTopics.size > 3) {
+                                " (+${preferences.subscribedFcmTopics.size - 3} lainnya)"
+                            } else {
+                                ""
+                            }
+                            Text(
+                                text = "Saluran: $preview$suffix",
+                                fontSize = 10.sp,
+                                color = primary
+                            )
+                        }
+                        if (preferences.lastFcmSyncError.isNotBlank()) {
+                            Text(
+                                text = "Sinkronisasi: ${preferences.lastFcmSyncError}",
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        if (!preferences.lastPushDispatchOk && preferences.lastPushDispatchDetail.isNotBlank()) {
+                            Text(
+                                text = "Push terakhir: ${preferences.lastPushDispatchDetail}",
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
                     }
                     Text(
                         text = "Atur baterai ke Tanpa Pembatasan agar notifikasi lancar.",
@@ -416,14 +422,16 @@ fun NotificationSettingsCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(0.dp)
                     ) {
-                        TextButton(
-                            onClick = onSyncFcmNow,
-                            modifier = Modifier.testTag("btn_resync_fcm_topics")
-                        ) {
-                            Text("Sinkronkan Ulang FCM", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TealDark)
+                        if (showCreatorDiagnostics) {
+                            TextButton(
+                                onClick = onSyncFcmNow,
+                                modifier = Modifier.testTag("btn_resync_fcm_topics")
+                            ) {
+                                Text("Sinkronkan Ulang FCM", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = primary)
+                            }
                         }
                         TextButton(
                             onClick = {
@@ -441,7 +449,7 @@ fun NotificationSettingsCard(
                             },
                             modifier = Modifier.testTag("btn_open_os_notification_settings")
                         ) {
-                            Text("Pengaturan OS", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = TealDark)
+                            Text("Pengaturan OS", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = primary)
                         }
                         TextButton(
                             onClick = {
@@ -459,7 +467,7 @@ fun NotificationSettingsCard(
                             },
                             modifier = Modifier.testTag("btn_open_battery_settings")
                         ) {
-                            Text("Pengaturan Baterai", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = TealDark)
+                            Text("Pengaturan Baterai", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = primary)
                         }
                     }
                 }

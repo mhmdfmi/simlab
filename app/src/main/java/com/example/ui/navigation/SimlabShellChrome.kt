@@ -59,11 +59,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.UserProfile
+import com.example.data.repository.SystemGeneralInfo
 import com.example.ui.components.BadgeVariant
 import com.example.ui.components.LogoutConfirmDialog
 import com.example.ui.components.SchoolLogoImage
 import com.example.ui.components.SimlabStatusBadge
-import com.example.ui.theme.TealDark
 
 @Composable
 fun SimlabTopBar(
@@ -201,6 +201,7 @@ fun SimlabDrawerContent(
     schoolLogoBase64: String,
     drawerItems: List<SimlabNavDestination>,
     currentDestination: SimlabNavDestination,
+    generalInfo: SystemGeneralInfo = SystemGeneralInfo(),
     onSelectDestination: (SimlabNavDestination) -> Unit
 ) {
     val activeColor = MaterialTheme.colorScheme.primary
@@ -221,7 +222,7 @@ fun SimlabDrawerContent(
                     modifier = Modifier
                         .size(42.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(TealDark),
+                        .background(activeColor),
                     contentAlignment = Alignment.Center
                 ) {
                     SchoolLogoImage(
@@ -235,13 +236,13 @@ fun SimlabDrawerContent(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "SIMLAB",
+                        text = generalInfo.appTitle.ifBlank { SystemGeneralInfo.DEFAULT_APP_TITLE },
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "SMK Muhammadiyah 2 Cileungsi",
+                        text = generalInfo.schoolName,
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

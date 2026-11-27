@@ -113,6 +113,8 @@ fun BookingDataTable(
     labs: List<Lab> = emptyList(),
     userProfile: UserProfile?,
     modifier: Modifier = Modifier,
+    isWideMode: Boolean = false,
+    isFocusMode: Boolean = false,
     onViewDetail: (LabBooking) -> Unit,
     onEdit: (LabBooking) -> Unit,
     onDelete: (LabBooking) -> Unit,
@@ -123,6 +125,16 @@ fun BookingDataTable(
     val horizontalScrollState = rememberScrollState()
     val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.forLanguageTag("id-ID")) }
     val dateFormat = remember { SimpleDateFormat("dd/MM/yy", Locale.forLanguageTag("id-ID")) }
+    val wScale = if (isWideMode) 1.25f else 1f
+    val colId = 110.dp * wScale
+    val colLab = 105.dp * wScale
+    val colBorrower = 200.dp * wScale
+    val colTime = 170.dp * wScale
+    val colPurpose = 200.dp * wScale
+    val colStatus = 130.dp * wScale
+    val colPhoto = 105.dp * wScale
+    val colDecider = 130.dp * wScale
+    val colActions = 250.dp
 
     Box(
         modifier = modifier
@@ -142,15 +154,15 @@ fun BookingDataTable(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TableHeaderCell(text = "NO / ID", width = 110.dp)
-                TableHeaderCell(text = "RUANG LAB", width = 105.dp)
-                TableHeaderCell(text = "PEMINJAM", width = 200.dp)
-                TableHeaderCell(text = "WAKTU PEMAKAIAN", width = 170.dp)
-                TableHeaderCell(text = "TUJUAN KEGIATAN", width = 200.dp)
-                TableHeaderCell(text = "STATUS", width = 130.dp)
-                TableHeaderCell(text = "BUKTI FOTO", width = 105.dp)
-                TableHeaderCell(text = "DISETUJUI OLEH", width = 130.dp)
-                TableHeaderCell(text = "AKSI", width = 250.dp)
+                TableHeaderCell(text = "NO / ID", width = colId)
+                TableHeaderCell(text = "RUANG LAB", width = colLab)
+                TableHeaderCell(text = "PEMINJAM", width = colBorrower)
+                TableHeaderCell(text = "WAKTU PEMAKAIAN", width = colTime)
+                TableHeaderCell(text = "TUJUAN KEGIATAN", width = colPurpose)
+                TableHeaderCell(text = "STATUS", width = colStatus)
+                TableHeaderCell(text = "BUKTI FOTO", width = colPhoto)
+                TableHeaderCell(text = "DISETUJUI OLEH", width = colDecider)
+                TableHeaderCell(text = "AKSI", width = colActions)
             }
 
             LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -180,7 +192,7 @@ fun BookingDataTable(
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(modifier = Modifier.width(110.dp)) {
+                        Box(modifier = Modifier.width(colId)) {
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
@@ -191,7 +203,7 @@ fun BookingDataTable(
                             }
                         }
 
-                        Box(modifier = Modifier.width(105.dp)) {
+                        Box(modifier = Modifier.width(colLab)) {
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
@@ -207,18 +219,18 @@ fun BookingDataTable(
                             }
                         }
 
-                        Column(modifier = Modifier.width(200.dp).padding(end = 12.dp)) {
+                        Column(modifier = Modifier.width(colBorrower).padding(end = 12.dp)) {
                             Text(booking.borrowerName, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("${booking.borrowerTypeEnum.displayName} • ${booking.borrowerClass}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
 
-                        Column(modifier = Modifier.width(170.dp).padding(end = 8.dp)) {
+                        Column(modifier = Modifier.width(colTime).padding(end = 8.dp)) {
                             Text(booking.dateString.ifBlank { startDayStr }, color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             Text(booking.lessonHour.ifBlank { "$startTimeStr - $endTimeStr WIB" }, color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
 
-                        Column(modifier = Modifier.width(200.dp).padding(end = 10.dp)) {
-                            Text(booking.purpose, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Column(modifier = Modifier.width(colPurpose).padding(end = 10.dp)) {
+                            Text(booking.purpose, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = if (isWideMode) 3 else 2, overflow = TextOverflow.Ellipsis)
                             if (booking.isFullDay) {
                                 Text("Sehari Penuh • Gantikan KBM", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
                             } else if (booking.overrideKbm) {
@@ -226,18 +238,18 @@ fun BookingDataTable(
                             }
                         }
 
-                        Box(modifier = Modifier.width(130.dp)) {
+                        Box(modifier = Modifier.width(colStatus)) {
                             SimlabStatusBadge(text = booking.bookingStatus.displayName, variant = statusVariant)
                         }
-                        Box(modifier = Modifier.width(105.dp)) {
+                        Box(modifier = Modifier.width(colPhoto)) {
                             ProofPhotoBadge(hasPhoto = booking.proofPhotoBase64.isNotBlank())
                         }
-                        Box(modifier = Modifier.width(130.dp).padding(end = 8.dp)) {
+                        Box(modifier = Modifier.width(colDecider).padding(end = 8.dp)) {
                             Text(booking.decidedByName.ifBlank { "-" }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
 
                         Row(
-                            modifier = Modifier.width(250.dp),
+                            modifier = Modifier.width(colActions),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -295,7 +307,7 @@ fun BookingDataTable(
                     }
                 }
 
-                item { Spacer(modifier = Modifier.height(84.dp)) }
+                item { Spacer(modifier = Modifier.height(if (isFocusMode) 16.dp else 84.dp)) }
             }
         }
     }

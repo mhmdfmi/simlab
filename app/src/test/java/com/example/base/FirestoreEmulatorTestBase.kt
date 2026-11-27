@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -36,7 +37,11 @@ abstract class FirestoreEmulatorTestBase {
         val resId = context.resources.getIdentifier("firestore_database_id", "string", context.packageName)
         databaseId = if (resId != 0) context.getString(resId) else "demo-database"
 
-        val app = if (FirebaseApp.getApps(context).isEmpty()) {
+        val existingDefault = FirebaseApp.getApps(context).firstOrNull { it.name == FirebaseApp.DEFAULT_APP_NAME }
+        val app = if (existingDefault?.options?.projectId != PROJECT_ID) {
+            FirebaseApp.getApps(context).toList().forEach { existing ->
+                runCatching { existing.delete() }
+            }
             val newApp = FirebaseApp.initializeApp(
                 context,
                 FirebaseOptions.Builder()
@@ -55,7 +60,7 @@ abstract class FirestoreEmulatorTestBase {
             newAuth.useEmulator(EMULATOR_HOST, AUTH_PORT)
             newApp
         } else {
-            FirebaseApp.getInstance()
+            existingDefault
         }
 
         firestore = FirebaseFirestore.getInstance(app, databaseId)
@@ -73,9 +78,36 @@ abstract class FirestoreEmulatorTestBase {
                 auth.signInWithEmailAndPassword(email, DEFAULT_PASSWORD).await()
             } catch (_: FirebaseAuthInvalidUserException) {
                 auth.createUserWithEmailAndPassword(email, DEFAULT_PASSWORD).await()
+            } catch (_: FirebaseAuthInvalidCredentialsException) {
+                auth.createUserWithEmailAndPassword(email, DEFAULT_PASSWORD).await()
             }
-            checkNotNull(result.user?.uid) { "User auth failed for $email" }
+            val user = checkNotNull(result.user) { "User auth failed for $email" }
+            if (!user.isEmailVerified) {
+                markEmailVerifiedInEmulator(user.uid)
+                user.reload().await()
+                user.getIdToken(true).await()
+            }
+            user.uid
         }
+    }
+
+    private fun markEmailVerifiedInEmulator(uid: String) {
+        val url = java.net.URL(
+            "http://$EMULATOR_HOST:$AUTH_PORT/identitytoolkit.googleapis.com/v1/projects/$PROJECT_ID/accounts:update?key=fake-api-key-for-emulator"
+        )
+        val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            connectTimeout = 3000
+            readTimeout = 3000
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Authorization", "Bearer owner")
+        }
+        val payload = """{"localId":"$uid","emailVerified":true}"""
+        conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+        val status = conn.responseCode
+        conn.disconnect()
+        check(status in 200..299) { "Failed to mark emulator user $uid verified (HTTP $status)" }
     }
 
     protected fun Throwable.unwrapFirestoreException(): FirebaseFirestoreException? {
@@ -93,6 +125,6 @@ abstract class FirestoreEmulatorTestBase {
         const val AUTH_PORT = 9099
         const val PROJECT_ID = "demo-no-project"
         const val DEFAULT_PASSWORD = "password123"
-        const val AUTH_TIMEOUT_MS = 5000L
+        const val AUTH_TIMEOUT_MS = 10000L
     }
 }

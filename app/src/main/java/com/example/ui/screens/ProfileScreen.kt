@@ -29,11 +29,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MeetingRoom
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -55,13 +57,18 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import com.example.BuildConfig
+import com.example.data.model.Lab
+import com.example.data.model.LoginHistoryEntry
 import com.example.data.model.UserProfile
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.AuthRepository
+import com.example.data.repository.SystemConfigRepository
+import com.example.data.repository.SystemGeneralInfo
 import com.example.ui.components.BadgeVariant
 import com.example.ui.components.DetailRow
 import com.example.ui.components.EditFullProfileDialog
@@ -71,8 +78,6 @@ import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabStatusBadge
 import com.example.ui.components.encodeSchoolLogoFromUri
 import com.example.ui.components.rememberAsyncBase64ImageBitmap
-import com.example.ui.theme.TealDark
-import com.example.ui.theme.TealLight
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -81,7 +86,10 @@ fun ProfileScreen(
     userProfile: UserProfile?,
     authRepository: AuthRepository,
     auditRepository: AuditRepository,
-    onSignOutComplete: () -> Unit
+    onSignOutComplete: () -> Unit,
+    labs: List<Lab> = emptyList(),
+    generalInfo: SystemGeneralInfo = SystemGeneralInfo(),
+    recentLoginHistory: List<LoginHistoryEntry> = emptyList()
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -141,6 +149,33 @@ fun ProfileScreen(
 
     val avatarBitmap = rememberAsyncBase64ImageBitmap(userProfile?.avatarBase64.orEmpty())
     val accentColor = MaterialTheme.colorScheme.primary
+    val onAccentColor = MaterialTheme.colorScheme.onPrimary
+
+    val latestHistory = recentLoginHistory.firstOrNull()
+    val effectiveLastLoginMs = when {
+        (userProfile?.lastLoginAtMs ?: 0L) > 0L -> userProfile!!.lastLoginAtMs
+        (latestHistory?.timestampMs ?: 0L) > 0L -> latestHistory!!.timestampMs
+        else -> 0L
+    }
+    val effectiveLastDevice = userProfile?.lastLoginDevice?.ifBlank { null }
+        ?: latestHistory?.deviceName?.ifBlank { null }
+        ?: "Perangkat ini"
+    val formattedLastLogin = remember(effectiveLastLoginMs, generalInfo.timeZoneId) {
+        SystemConfigRepository.formatTimestampInZone(effectiveLastLoginMs, generalInfo.timeZoneId)
+    }
+
+    val assignedLabObjects = remember(userProfile, labs) {
+        if (userProfile == null) {
+            emptyList()
+        } else {
+            val codes = userProfile.assignedLabIds.filter { it.isNotBlank() && !it.equals("ALL", ignoreCase = true) }
+            labs.filter { lab ->
+                codes.any { ref ->
+                    lab.code.equals(ref, ignoreCase = true) || lab.id.equals(ref, ignoreCase = true)
+                }
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -180,7 +215,7 @@ fun ProfileScreen(
                         modifier = Modifier
                             .size(80.dp)
                             .clip(CircleShape)
-                            .background(TealDark.copy(alpha = 0.2f))
+                            .background(accentColor.copy(alpha = 0.2f))
                             .border(2.dp, accentColor, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
@@ -196,8 +231,8 @@ fun ProfileScreen(
                         modifier = Modifier
                             .size(32.dp)
                             .clip(CircleShape)
-                            .background(TealDark)
-                            .border(1.5.dp, Color.White, CircleShape)
+                            .background(accentColor)
+                            .border(1.5.dp, onAccentColor, CircleShape)
                             .clickable(enabled = !isUploadingAvatar) {
                                 imagePickerLauncher.launch(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -205,7 +240,7 @@ fun ProfileScreen(
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.CameraAlt, contentDescription = "Ganti Foto", tint = Color.White, modifier = Modifier.size(15.dp))
+                        Icon(Icons.Default.CameraAlt, contentDescription = "Ganti Foto", tint = onAccentColor, modifier = Modifier.size(15.dp))
                     }
                 }
 
@@ -222,6 +257,43 @@ fun ProfileScreen(
                     JurusanBadge(
                         majorCode = if (userProfile?.isPermanentCreatorWeb == true) "GLOBAL" else userProfile?.assignedMajorCode.orEmpty(),
                         isSharedRoom = userProfile?.isPermanentCreatorWeb == true
+                    )
+                }
+            }
+        }
+
+        // Last Login Card
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                .padding(16.dp)
+                .testTag("card_profile_last_login")
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.AccessTime, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Terakhir Login", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    }
+                    SimlabStatusBadge(text = generalInfo.shortZoneTag, variant = BadgeVariant.INFO, fontSize = 10.sp)
+                }
+                DetailRow(label = "Waktu Login", value = formattedLastLogin)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Default.PhoneAndroid, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
+                    Text(
+                        text = "Perangkat: $effectiveLastDevice",
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -250,7 +322,7 @@ fun ProfileScreen(
             }
         }
 
-        // Assigned Labs Scope
+        // Assigned Labs / Lab Responsibilities Card
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -258,24 +330,95 @@ fun ProfileScreen(
                 .background(MaterialTheme.colorScheme.surface)
                 .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
                 .padding(16.dp)
+                .testTag("card_profile_lab_responsibilities")
         ) {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.MeetingRoom, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Akses Laboratorium", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.MeetingRoom, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Laboratorium Tanggung Jawab", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    }
+                    when {
+                        userProfile?.hasGlobalLabAccess == true -> SimlabStatusBadge(text = "Akses Global", variant = BadgeVariant.PURPLE, fontSize = 10.sp)
+                        assignedLabObjects.isNotEmpty() -> SimlabStatusBadge(text = "${assignedLabObjects.size} Lab", variant = BadgeVariant.SUCCESS, fontSize = 10.sp)
+                        !userProfile?.assignedLabIds.isNullOrEmpty() -> SimlabStatusBadge(text = "${userProfile!!.assignedLabIds.size} Lab", variant = BadgeVariant.INFO, fontSize = 10.sp)
+                    }
                 }
-                Spacer(modifier = Modifier.height(6.dp))
-                val majorLabel = userProfile?.effectiveMajorLabel() ?: "-"
-                val labsDesc = when {
-                    userProfile?.isPermanentCreatorWeb == true ->
-                        "Semua laboratorium & jurusan"
-                    userProfile?.assignedLabIds.isNullOrEmpty() ->
-                        "Jurusan $majorLabel • Belum ada penugasan lab"
-                    else ->
-                        "Jurusan $majorLabel • ${userProfile!!.assignedLabIds.joinToString(", ")}"
+
+                when {
+                    userProfile?.isPermanentCreatorWeb == true -> {
+                        Text(
+                            text = "Seluruh laboratorium & jurusan di ${generalInfo.schoolName} (${labs.count { it.isActive }} lab aktif).",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            lineHeight = 18.sp
+                        )
+                    }
+                    userProfile?.hasGlobalLabAccess == true -> {
+                        Text(
+                            text = "Cakupan global seluruh laboratorium (${labs.count { it.isActive }} ruangan lab).",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            lineHeight = 18.sp
+                        )
+                    }
+                    assignedLabObjects.isNotEmpty() -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            assignedLabObjects.forEach { lab ->
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(MaterialTheme.colorScheme.background)
+                                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                                        .padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "${lab.name} (${lab.code})",
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        JurusanBadge(majorCode = lab.effectiveMajorCode(), isSharedRoom = lab.isSharedRoom)
+                                    }
+                                    val picText = if (lab.picName.isNotBlank()) " • Penanggung Jawab: ${lab.picName}" else ""
+                                    Text(
+                                        text = "${lab.location.ifBlank { "Gedung Lab" }} • ${lab.capacity} kursi$picText",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    !userProfile?.assignedLabIds.isNullOrEmpty() -> {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            userProfile!!.assignedLabIds.filter { it.isNotBlank() }.forEach { labCode ->
+                                SimlabStatusBadge(text = "Lab $labCode", variant = BadgeVariant.INFO)
+                            }
+                        }
+                    }
+                    else -> {
+                        Text(
+                            text = "Jurusan ${userProfile?.effectiveMajorLabel() ?: "-"} • Belum ada penugasan lab spesifik.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            lineHeight = 18.sp
+                        )
+                    }
                 }
-                Text(labsDesc, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 18.sp)
             }
         }
 
@@ -294,7 +437,7 @@ fun ProfileScreen(
             Text("Keluar dari Akun", fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }
         Text(
-            text = "SIMLAB v${BuildConfig.VERSION_NAME}",
+            text = "${generalInfo.appTitle.ifBlank { "SIMLAB" }} v${BuildConfig.VERSION_NAME}",
             fontSize = 11.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.align(Alignment.CenterHorizontally)

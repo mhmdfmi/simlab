@@ -16,6 +16,7 @@ import com.example.application.ReminderSyncCoordinator
 import com.example.application.SimlabAppUiState
 import com.example.application.SimlabAppViewModel
 import com.example.data.model.UserProfile
+import com.example.data.repository.AppPreferences
 import com.example.data.repository.SimlabRepositories
 import com.example.ui.screens.AnalyticsScreen
 import com.example.ui.screens.AuditTrailScreen
@@ -28,13 +29,20 @@ import com.example.ui.screens.EquipmentLoanScreen
 import com.example.ui.screens.InventoryScreen
 import com.example.ui.screens.LabBookingScreen
 import com.example.ui.screens.NotificationCenterScreen
+import com.example.ui.screens.NotificationDiagnosticsSubScreen
+import com.example.ui.screens.NotificationScheduleSubScreen
+import com.example.ui.screens.NotificationSettingsHubScreen
+import com.example.ui.screens.NotificationSoundSubScreen
+import com.example.ui.screens.PreferencesSettingsScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.RoomsManagementScreen
 import com.example.ui.screens.ScheduleScreen
 import com.example.ui.screens.SchoolClassesMajorsManagementScreen
 import com.example.ui.screens.SchoolPersonnelManagementScreen
 import com.example.ui.screens.SchoolSubjectsManagementScreen
+import com.example.ui.screens.SecuritySettingsScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.SystemGeneralInfoScreen
 import com.example.ui.screens.SystemSettingsScreen
 import com.example.ui.screens.UserManagementScreen
 import com.example.worker.LabReminderNotificationDispatcher
@@ -46,6 +54,7 @@ fun SimlabNavRouter(
     selectedLabId: String,
     userProfile: UserProfile?,
     uiState: SimlabAppUiState,
+    appPreferences: AppPreferences = AppPreferences(),
     appViewModel: SimlabAppViewModel,
     repositories: SimlabRepositories,
     onSelectLab: (String) -> Unit,
@@ -95,7 +104,8 @@ fun SimlabNavRouter(
                 sharedLoans = uiState.sharedLoans,
                 sharedReports = uiState.sharedReports,
                 sharedIsDummyCleaned = uiState.isDummyCleaned,
-                sharedOperationalHours = uiState.operationalHours
+                sharedOperationalHours = uiState.operationalHours,
+                sharedGeneralInfo = uiState.generalInfo
             )
             SimlabNavDestination.ANALYTICS -> AnalyticsScreen(
                 userProfile = userProfile,
@@ -186,18 +196,39 @@ fun SimlabNavRouter(
                 userProfile = userProfile
             )
             SimlabNavDestination.SETTINGS -> {
-                val ctx = LocalContext.current
                 SettingsScreen(
                     userProfile = userProfile,
                     authRepository = repositories.authRepository,
                     auditRepository = repositories.auditRepository,
                     onOpenProfile = { onNavigate(SimlabNavDestination.PROFILE) },
+                    onOpenNotificationSettings = {
+                        onNavigateWithReturn(SimlabNavDestination.NOTIFICATION_SETTINGS, SimlabNavDestination.SETTINGS)
+                    },
+                    onOpenSecuritySettings = { onNavigate(SimlabNavDestination.SECURITY_SETTINGS) },
+                    onOpenPreferencesSettings = { onNavigate(SimlabNavDestination.PREFERENCES_SETTINGS) },
                     onOpenSystemSettings = { onNavigate(SimlabNavDestination.SYSTEM_SETTINGS) },
                     onSignOutComplete = onSignOutComplete,
                     reminderPreferences = uiState.reminderPreferences,
-                    reminderSummary = uiState.reminderSummary,
-                    pushConfig = uiState.pushConfig,
-                    onToggleReminders = { appViewModel.updateReminderEnabled(it) },
+                    appPreferences = appPreferences
+                )
+            }
+            SimlabNavDestination.NOTIFICATION_SETTINGS -> NotificationSettingsHubScreen(
+                userProfile = userProfile,
+                preferences = uiState.reminderPreferences,
+                pushConfig = uiState.pushConfig,
+                onToggleMaster = { appViewModel.updateReminderEnabled(it) },
+                onOpenSoundSubMenu = { onNavigate(SimlabNavDestination.NOTIFICATION_SOUND) },
+                onOpenRemindersSubMenu = { onNavigate(SimlabNavDestination.NOTIFICATION_REMINDERS) },
+                onOpenDiagnosticsSubMenu = {
+                    if (userProfile?.isPermanentCreatorWeb == true) {
+                        onNavigate(SimlabNavDestination.NOTIFICATION_DIAGNOSTICS)
+                    }
+                }
+            )
+            SimlabNavDestination.NOTIFICATION_SOUND -> {
+                val ctx = LocalContext.current
+                NotificationSoundSubScreen(
+                    preferences = uiState.reminderPreferences,
                     onToggleTeamActivity = { appViewModel.updateTeamActivityEnabled(it) },
                     onToggleSound = { enabled ->
                         appViewModel.updateSoundEnabled(enabled) { updated ->
@@ -213,13 +244,43 @@ fun SimlabNavRouter(
                         appViewModel.updateCustomSound(uri, label) { updated ->
                             LabReminderNotificationDispatcher.ensureNotificationChannels(ctx, updated)
                         }
-                    },
-                    onToggleLoanReminder = { appViewModel.updateLoanReminderEnabled(it) },
-                    onToggleKbmReminder = { appViewModel.updateKbmReminderEnabled(it) },
-                    onChangeKbmLeadMinutes = { appViewModel.updateKbmLeadMinutes(it) },
-                    onRunReminderCheckNow = { ReminderSyncCoordinator.runImmediateCheck(ctx) }
+                    }
                 )
             }
+            SimlabNavDestination.NOTIFICATION_REMINDERS -> NotificationScheduleSubScreen(
+                preferences = uiState.reminderPreferences,
+                onToggleLoan = { appViewModel.updateLoanReminderEnabled(it) },
+                onToggleKbm = { appViewModel.updateKbmReminderEnabled(it) },
+                onSelectLeadMinutes = { appViewModel.updateKbmLeadMinutes(it) }
+            )
+            SimlabNavDestination.NOTIFICATION_DIAGNOSTICS -> {
+                if (userProfile?.isPermanentCreatorWeb == true) {
+                    val ctx = LocalContext.current
+                    NotificationDiagnosticsSubScreen(
+                        userProfile = userProfile,
+                        preferences = uiState.reminderPreferences,
+                        reminderSummary = uiState.reminderSummary,
+                        pushConfig = uiState.pushConfig,
+                        onRunReminderCheckNow = { ReminderSyncCoordinator.runImmediateCheck(ctx) }
+                    )
+                } else {
+                    LaunchedEffect(Unit) { onNavigate(SimlabNavDestination.NOTIFICATION_SETTINGS) }
+                }
+            }
+            SimlabNavDestination.SECURITY_SETTINGS -> SecuritySettingsScreen(
+                userProfile = userProfile,
+                appPreferences = appPreferences,
+                appPreferencesRepository = repositories.appPreferencesRepository,
+                securitySessionRepository = repositories.securitySessionRepository,
+                auditRepository = repositories.auditRepository,
+                generalInfo = uiState.generalInfo,
+                recentLoginHistory = uiState.recentLoginHistory,
+                activeSessions = uiState.activeSessions
+            )
+            SimlabNavDestination.PREFERENCES_SETTINGS -> PreferencesSettingsScreen(
+                appPreferences = appPreferences,
+                appPreferencesRepository = repositories.appPreferencesRepository
+            )
             SimlabNavDestination.SYSTEM_SETTINGS -> {
                 if (userProfile?.canManageSystemSettings == true) {
                     SystemSettingsScreen(
@@ -228,6 +289,10 @@ fun SimlabNavRouter(
                         auditRepository = repositories.auditRepository,
                         pushConfig = uiState.pushConfig,
                         reminderPreferences = uiState.reminderPreferences,
+                        generalInfo = uiState.generalInfo,
+                        onNavigateToGeneralInfo = {
+                            onNavigateWithReturn(SimlabNavDestination.SYSTEM_GENERAL_INFO, SimlabNavDestination.SYSTEM_SETTINGS)
+                        },
                         onNavigateToRooms = {
                             onNavigateWithReturn(SimlabNavDestination.ROOMS, SimlabNavDestination.SYSTEM_SETTINGS)
                         },
@@ -246,6 +311,18 @@ fun SimlabNavRouter(
                         onNavigateToSubjects = {
                             onNavigateWithReturn(SimlabNavDestination.SCHOOL_SUBJECTS, SimlabNavDestination.SYSTEM_SETTINGS)
                         }
+                    )
+                } else {
+                    LaunchedEffect(Unit) { onNavigate(SimlabNavDestination.DASHBOARD) }
+                }
+            }
+            SimlabNavDestination.SYSTEM_GENERAL_INFO -> {
+                if (userProfile?.isPermanentCreatorWeb == true) {
+                    SystemGeneralInfoScreen(
+                        currentUserProfile = userProfile,
+                        generalInfo = uiState.generalInfo,
+                        systemConfigRepository = repositories.systemConfigRepository,
+                        auditRepository = repositories.auditRepository
                     )
                 } else {
                     LaunchedEffect(Unit) { onNavigate(SimlabNavDestination.DASHBOARD) }
@@ -347,7 +424,9 @@ fun SimlabNavRouter(
                 unreadCount = uiState.unreadNotificationCount,
                 onMarkNotificationRead = { id -> appViewModel.markNotificationsRead(listOf(id)) },
                 onMarkAllRead = { appViewModel.markAllNotificationsRead() },
-                onOpenSettings = { onNavigate(SimlabNavDestination.SETTINGS) },
+                onOpenSettings = {
+                    onNavigateWithReturn(SimlabNavDestination.NOTIFICATION_SETTINGS, SimlabNavDestination.NOTIFICATIONS)
+                },
                 onNavigateEntity = { entityType ->
                     val target = when (entityType.uppercase()) {
                         "ASSET" -> SimlabNavDestination.INVENTORY
@@ -364,7 +443,10 @@ fun SimlabNavRouter(
                 userProfile = userProfile,
                 authRepository = repositories.authRepository,
                 auditRepository = repositories.auditRepository,
-                onSignOutComplete = onSignOutComplete
+                onSignOutComplete = onSignOutComplete,
+                labs = uiState.allLabs,
+                generalInfo = uiState.generalInfo,
+                recentLoginHistory = uiState.recentLoginHistory
             )
         }
     }

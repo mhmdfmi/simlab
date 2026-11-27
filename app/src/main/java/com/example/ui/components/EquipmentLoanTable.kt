@@ -109,6 +109,8 @@ fun LoanDataTable(
     labs: List<Lab> = emptyList(),
     userProfile: UserProfile?,
     modifier: Modifier = Modifier,
+    isWideMode: Boolean = false,
+    isFocusMode: Boolean = false,
     onViewDetail: (EquipmentLoan) -> Unit,
     onEdit: (EquipmentLoan) -> Unit,
     onDelete: (EquipmentLoan) -> Unit,
@@ -116,6 +118,16 @@ fun LoanDataTable(
 ) {
     val horizontalScrollState = rememberScrollState()
     val dateFormat = remember { SimpleDateFormat("dd/MM/yy HH:mm", Locale.forLanguageTag("id-ID")) }
+    val wScale = if (isWideMode) 1.25f else 1f
+    val colId = 110.dp * wScale
+    val colLab = 95.dp * wScale
+    val colBorrower = 190.dp * wScale
+    val colItems = 230.dp * wScale
+    val colDates = 170.dp * wScale
+    val colStatus = 140.dp * wScale
+    val colPhoto = 105.dp * wScale
+    val colApprover = 130.dp * wScale
+    val colActions = 240.dp
 
     Box(
         modifier = modifier
@@ -135,15 +147,15 @@ fun LoanDataTable(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TableHeaderCell(text = "NO / ID", width = 110.dp)
-                TableHeaderCell(text = "RUANG LAB", width = 95.dp)
-                TableHeaderCell(text = "PEMINJAM", width = 190.dp)
-                TableHeaderCell(text = "DAFTAR ALAT & JUMLAH", width = 230.dp)
-                TableHeaderCell(text = "TGL PINJAM - KEMBALI", width = 170.dp)
-                TableHeaderCell(text = "STATUS", width = 140.dp)
-                TableHeaderCell(text = "BUKTI FOTO", width = 105.dp)
-                TableHeaderCell(text = "PETUGAS APPROVAL", width = 130.dp)
-                TableHeaderCell(text = "AKSI", width = 240.dp)
+                TableHeaderCell(text = "NO / ID", width = colId)
+                TableHeaderCell(text = "RUANG LAB", width = colLab)
+                TableHeaderCell(text = "PEMINJAM", width = colBorrower)
+                TableHeaderCell(text = "DAFTAR ALAT & JUMLAH", width = colItems)
+                TableHeaderCell(text = "TGL PINJAM - KEMBALI", width = colDates)
+                TableHeaderCell(text = "STATUS", width = colStatus)
+                TableHeaderCell(text = "BUKTI FOTO", width = colPhoto)
+                TableHeaderCell(text = "PETUGAS APPROVAL", width = colApprover)
+                TableHeaderCell(text = "AKSI", width = colActions)
             }
 
             LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -174,7 +186,7 @@ fun LoanDataTable(
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(modifier = Modifier.width(110.dp)) {
+                        Box(modifier = Modifier.width(colId)) {
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
@@ -191,7 +203,7 @@ fun LoanDataTable(
                             }
                         }
 
-                        Box(modifier = Modifier.width(95.dp)) {
+                        Box(modifier = Modifier.width(colLab)) {
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
@@ -209,7 +221,7 @@ fun LoanDataTable(
                             }
                         }
 
-                        Column(modifier = Modifier.width(190.dp).padding(end = 10.dp)) {
+                        Column(modifier = Modifier.width(colBorrower).padding(end = 10.dp)) {
                             Text(
                                 text = loan.borrowerName,
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -227,14 +239,14 @@ fun LoanDataTable(
                             )
                         }
 
-                        Column(modifier = Modifier.width(230.dp).padding(end = 10.dp)) {
+                        Column(modifier = Modifier.width(colItems).padding(end = 10.dp)) {
                             val itemsSummary = loan.items.joinToString(", ") { "${it.assetName} (${it.quantity}x)" }
                             Text(
                                 text = itemsSummary.ifBlank { "Alat Lab" },
                                 color = MaterialTheme.colorScheme.onSurface,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
-                                maxLines = 2,
+                                maxLines = if (isWideMode) 3 else 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                             val conditionOutStr = loan.items.firstOrNull()?.conditionOut ?: "GOOD"
@@ -245,7 +257,7 @@ fun LoanDataTable(
                             )
                         }
 
-                        Column(modifier = Modifier.width(170.dp).padding(end = 8.dp)) {
+                        Column(modifier = Modifier.width(colDates).padding(end = 8.dp)) {
                             Text(
                                 text = "$loanDateStr s.d. $dueDateStr",
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -258,15 +270,15 @@ fun LoanDataTable(
                             }
                         }
 
-                        Box(modifier = Modifier.width(140.dp)) {
+                        Box(modifier = Modifier.width(colStatus)) {
                             SimlabStatusBadge(text = loan.loanStatus.displayName, variant = statusVariant)
                         }
 
-                        Box(modifier = Modifier.width(105.dp)) {
+                        Box(modifier = Modifier.width(colPhoto)) {
                             ProofPhotoBadge(hasPhoto = loan.proofPhotoBase64.isNotBlank())
                         }
 
-                        Box(modifier = Modifier.width(130.dp).padding(end = 8.dp)) {
+                        Box(modifier = Modifier.width(colApprover).padding(end = 8.dp)) {
                             Text(
                                 text = loan.approvedByName.ifBlank { "-" },
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -277,7 +289,7 @@ fun LoanDataTable(
                         }
 
                         Row(
-                            modifier = Modifier.width(240.dp),
+                            modifier = Modifier.width(colActions),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -333,7 +345,7 @@ fun LoanDataTable(
                     }
                 }
 
-                item { Spacer(modifier = Modifier.height(84.dp)) }
+                item { Spacer(modifier = Modifier.height(if (isFocusMode) 16.dp else 84.dp)) }
             }
         }
     }

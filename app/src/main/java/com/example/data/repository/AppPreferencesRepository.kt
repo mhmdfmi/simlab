@@ -1,0 +1,261 @@
+package com.example.data.repository
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.UUID
+
+private val Context.appPreferencesDataStore: DataStore<Preferences> by preferencesDataStore(name = "simlab_app_prefs")
+
+enum class AppThemeMode(val code: String, val labelId: String, val labelEn: String) {
+    SYSTEM("SYSTEM", "Ikuti Sistem", "Follow System"),
+    LIGHT("LIGHT", "Terang", "Light"),
+    DARK("DARK", "Gelap", "Dark");
+
+    companion object {
+        fun fromCode(code: String?): AppThemeMode =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: SYSTEM
+    }
+}
+
+enum class AppColorPalette(
+    val code: String,
+    val labelId: String,
+    val labelEn: String,
+    val primaryHex: Long,
+    val primaryLightHex: Long,
+    val secondaryHex: Long
+) {
+    TEAL("TEAL", "Teal Laboratorium", "Lab Teal", 0xFF0F766E, 0xFF2DD4BF, 0xFF0E7490),
+    INDIGO("INDIGO", "Indigo Akademik", "Academic Indigo", 0xFF3730A3, 0xFF818CF8, 0xFF4F46E5),
+    EMERALD("EMERALD", "Zamrud Sains", "Science Emerald", 0xFF047857, 0xFF34D399, 0xFF059669),
+    AMBER("AMBER", "Kuning Teknik", "Tech Amber", 0xFFB45309, 0xFFFBBF24, 0xFFD97706),
+    ROSE("ROSE", "Merah Mawar", "Crimson Rose", 0xFFBE123C, 0xFFFB7185, 0xFFE11D48),
+    VIOLET("VIOLET", "Ungu Digital", "Digital Violet", 0xFF6D28D9, 0xFFA78BFA, 0xFF7C3AED);
+
+    companion object {
+        fun fromCode(code: String?): AppColorPalette =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: TEAL
+    }
+}
+
+enum class UiDisplayStyle(
+    val code: String,
+    val labelId: String,
+    val labelEn: String,
+    val descriptionId: String,
+    val descriptionEn: String,
+    val fontScale: Float
+) {
+    COMFORTABLE(
+        code = "COMFORTABLE",
+        labelId = "Nyaman (Standar)",
+        labelEn = "Comfortable (Default)",
+        descriptionId = "Keseimbangan ruang & ukuran teks standar M3.",
+        descriptionEn = "Balanced spacing & standard Material 3 text scale.",
+        fontScale = 1.0f
+    ),
+    COMPACT(
+        code = "COMPACT",
+        labelId = "Kompak (Padat)",
+        labelEn = "Compact (Dense)",
+        descriptionId = "Menampilkan lebih banyak baris informasi per layar.",
+        descriptionEn = "Fits more rows and information on each screen.",
+        fontScale = 0.92f
+    ),
+    LARGE(
+        code = "LARGE",
+        labelId = "Lega (Besar)",
+        labelEn = "Large (Spacious)",
+        descriptionId = "Teks lebih besar & mudah dibaca untuk presentasi atau jarak jauh.",
+        descriptionEn = "Larger text for effortless readability and presentations.",
+        fontScale = 1.12f
+    );
+
+    companion object {
+        fun fromCode(code: String?): UiDisplayStyle =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: COMFORTABLE
+    }
+}
+
+enum class AppLanguage(val code: String, val label: String) {
+    INDONESIAN("id", "Bahasa Indonesia"),
+    ENGLISH("en", "English");
+
+    companion object {
+        fun fromCode(code: String?): AppLanguage =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: INDONESIAN
+    }
+}
+
+data class AppPreferences(
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val colorPalette: AppColorPalette = AppColorPalette.TEAL,
+    val uiDisplayStyle: UiDisplayStyle = UiDisplayStyle.COMFORTABLE,
+    val language: AppLanguage = AppLanguage.INDONESIAN,
+    val appPinEnabled: Boolean = false,
+    val appPinHash: String = "",
+    val appPinSalt: String = "",
+    val lockOnBackground: Boolean = true,
+    val deviceSessionId: String = ""
+) {
+    val hasConfiguredPin: Boolean
+        get() = appPinEnabled && appPinHash.isNotBlank() && appPinSalt.isNotBlank()
+}
+
+object PinCryptoHelper {
+    private val HEX_CHARS = "0123456789abcdef".toCharArray()
+
+    fun generateSaltHex(byteCount: Int = 16): String {
+        val bytes = ByteArray(byteCount)
+        SecureRandom().nextBytes(bytes)
+        return bytes.toHex()
+    }
+
+    fun hashPin(pin: String, saltHex: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val input = "$saltHex:$pin".toByteArray(Charsets.UTF_8)
+        return digest.digest(input).toHex()
+    }
+
+    fun verifyPin(candidatePin: String, saltHex: String, expectedHash: String): Boolean {
+        if (candidatePin.isBlank() || saltHex.isBlank() || expectedHash.isBlank()) return false
+        val actual = hashPin(candidatePin, saltHex)
+        return MessageDigest.isEqual(
+            actual.toByteArray(Charsets.UTF_8),
+            expectedHash.toByteArray(Charsets.UTF_8)
+        )
+    }
+
+    private fun ByteArray.toHex(): String {
+        val out = CharArray(size * 2)
+        for (i in indices) {
+            val v = this[i].toInt() and 0xFF
+            out[i * 2] = HEX_CHARS[v ushr 4]
+            out[i * 2 + 1] = HEX_CHARS[v and 0x0F]
+        }
+        return String(out)
+    }
+}
+
+class AppPreferencesRepository(private val context: Context) {
+
+    fun observePreferences(): Flow<AppPreferences> {
+        return context.appPreferencesDataStore.data
+            .map { it.toAppPreferences() }
+            .catch { emit(AppPreferences()) }
+    }
+
+    suspend fun getPreferencesOnce(): AppPreferences {
+        return runCatching { context.appPreferencesDataStore.data.first().toAppPreferences() }
+            .getOrDefault(AppPreferences())
+    }
+
+    suspend fun getOrCreateDeviceSessionId(): String {
+        val current = getPreferencesOnce().deviceSessionId
+        if (current.isNotBlank()) return current
+        val generated = "sess_${UUID.randomUUID().toString().replace("-", "").take(20)}"
+        context.appPreferencesDataStore.edit { prefs ->
+            if (prefs[KEY_DEVICE_SESSION_ID].isNullOrBlank()) {
+                prefs[KEY_DEVICE_SESSION_ID] = generated
+            }
+        }
+        return getPreferencesOnce().deviceSessionId.ifBlank { generated }
+    }
+
+    suspend fun setThemeMode(mode: AppThemeMode) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[KEY_THEME_MODE] = mode.code
+        }
+    }
+
+    suspend fun setColorPalette(palette: AppColorPalette) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[KEY_COLOR_PALETTE] = palette.code
+        }
+    }
+
+    suspend fun setUiDisplayStyle(style: UiDisplayStyle) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[KEY_UI_DISPLAY_STYLE] = style.code
+        }
+    }
+
+    suspend fun setLanguage(language: AppLanguage) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[KEY_LANGUAGE] = language.code
+        }
+    }
+
+    suspend fun setLockOnBackground(enabled: Boolean) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[KEY_LOCK_ON_BACKGROUND] = enabled
+        }
+    }
+
+    suspend fun enableOrUpdatePin(pin: String): Result<Unit> {
+        val clean = pin.trim()
+        if (clean.length != 6 || !clean.all { it.isDigit() }) {
+            return Result.failure(IllegalArgumentException("PIN aplikasi harus terdiri dari 6 digit angka."))
+        }
+        val salt = PinCryptoHelper.generateSaltHex()
+        val hash = PinCryptoHelper.hashPin(clean, salt)
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[KEY_PIN_ENABLED] = true
+            prefs[KEY_PIN_SALT] = salt
+            prefs[KEY_PIN_HASH] = hash
+        }
+        return Result.success(Unit)
+    }
+
+    suspend fun disablePin(): Result<Unit> {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[KEY_PIN_ENABLED] = false
+            prefs[KEY_PIN_SALT] = ""
+            prefs[KEY_PIN_HASH] = ""
+        }
+        return Result.success(Unit)
+    }
+
+    suspend fun verifyPin(candidatePin: String): Boolean {
+        val prefs = getPreferencesOnce()
+        if (!prefs.hasConfiguredPin) return true
+        return PinCryptoHelper.verifyPin(candidatePin.trim(), prefs.appPinSalt, prefs.appPinHash)
+    }
+
+    private fun Preferences.toAppPreferences(): AppPreferences {
+        return AppPreferences(
+            themeMode = AppThemeMode.fromCode(this[KEY_THEME_MODE]),
+            colorPalette = AppColorPalette.fromCode(this[KEY_COLOR_PALETTE]),
+            uiDisplayStyle = UiDisplayStyle.fromCode(this[KEY_UI_DISPLAY_STYLE]),
+            language = AppLanguage.fromCode(this[KEY_LANGUAGE]),
+            appPinEnabled = this[KEY_PIN_ENABLED] ?: false,
+            appPinHash = this[KEY_PIN_HASH].orEmpty(),
+            appPinSalt = this[KEY_PIN_SALT].orEmpty(),
+            lockOnBackground = this[KEY_LOCK_ON_BACKGROUND] ?: true,
+            deviceSessionId = this[KEY_DEVICE_SESSION_ID].orEmpty()
+        )
+    }
+
+    companion object {
+        private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
+        private val KEY_COLOR_PALETTE = stringPreferencesKey("color_palette")
+        private val KEY_UI_DISPLAY_STYLE = stringPreferencesKey("ui_display_style")
+        private val KEY_LANGUAGE = stringPreferencesKey("app_language")
+        private val KEY_PIN_ENABLED = booleanPreferencesKey("app_pin_enabled")
+        private val KEY_PIN_HASH = stringPreferencesKey("app_pin_hash")
+        private val KEY_PIN_SALT = stringPreferencesKey("app_pin_salt")
+        private val KEY_LOCK_ON_BACKGROUND = booleanPreferencesKey("lock_on_background")
+        private val KEY_DEVICE_SESSION_ID = stringPreferencesKey("device_session_id")
+    }
+}

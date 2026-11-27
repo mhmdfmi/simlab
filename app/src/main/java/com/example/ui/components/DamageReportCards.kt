@@ -97,11 +97,22 @@ fun ReportDataTable(
     labs: List<Lab> = emptyList(),
     userProfile: UserProfile?,
     modifier: Modifier = Modifier,
+    isWideMode: Boolean = false,
+    isFocusMode: Boolean = false,
     onViewDetail: (DamageReport) -> Unit,
     onUpdateStatus: (DamageReport, DamageReportStatus, String) -> Unit
 ) {
     val horizontalScrollState = rememberScrollState()
     val dateFormat = remember { SimpleDateFormat("dd/MM/yy HH:mm", Locale.forLanguageTag("id-ID")) }
+    val wScale = if (isWideMode) 1.25f else 1f
+    val colId = 110.dp * wScale
+    val colLab = 85.dp * wScale
+    val colAsset = 190.dp * wScale
+    val colSeverity = 110.dp * wScale
+    val colStatus = 140.dp * wScale
+    val colReporter = 180.dp * wScale
+    val colAction = 200.dp * wScale
+    val colActions = 180.dp
 
     Box(
         modifier = modifier
@@ -121,14 +132,14 @@ fun ReportDataTable(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TableHeaderCell(text = "NO / ID", width = 110.dp)
-                TableHeaderCell(text = "RUANG LAB", width = 85.dp)
-                TableHeaderCell(text = "KOMPONEN / ALAT", width = 190.dp)
-                TableHeaderCell(text = "URGENSI", width = 110.dp)
-                TableHeaderCell(text = "STATUS", width = 140.dp)
-                TableHeaderCell(text = "PELAPOR & TANGGAL", width = 180.dp)
-                TableHeaderCell(text = "TINDAK LANJUT / SOLUSI", width = 200.dp)
-                TableHeaderCell(text = "AKSI", width = 180.dp)
+                TableHeaderCell(text = "NO / ID", width = colId)
+                TableHeaderCell(text = "RUANG LAB", width = colLab)
+                TableHeaderCell(text = "KOMPONEN / ALAT", width = colAsset)
+                TableHeaderCell(text = "URGENSI", width = colSeverity)
+                TableHeaderCell(text = "STATUS", width = colStatus)
+                TableHeaderCell(text = "PELAPOR & TANGGAL", width = colReporter)
+                TableHeaderCell(text = "TINDAK LANJUT / SOLUSI", width = colAction)
+                TableHeaderCell(text = "AKSI", width = colActions)
             }
 
             LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -167,7 +178,7 @@ fun ReportDataTable(
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(modifier = Modifier.width(110.dp)) {
+                        Box(modifier = Modifier.width(colId)) {
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
@@ -184,7 +195,7 @@ fun ReportDataTable(
                             }
                         }
 
-                        Box(modifier = Modifier.width(85.dp)) {
+                        Box(modifier = Modifier.width(colLab)) {
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
@@ -202,7 +213,7 @@ fun ReportDataTable(
                             }
                         }
 
-                        Column(modifier = Modifier.width(190.dp).padding(end = 10.dp)) {
+                        Column(modifier = Modifier.width(colAsset).padding(end = 10.dp)) {
                             Text(
                                 text = report.assetName.ifBlank { "Sarana Lab" },
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -215,35 +226,35 @@ fun ReportDataTable(
                                 text = report.description,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 11.sp,
-                                maxLines = 1,
+                                maxLines = if (isWideMode) 2 else 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
 
-                        Box(modifier = Modifier.width(110.dp)) {
+                        Box(modifier = Modifier.width(colSeverity)) {
                             SimlabStatusBadge(text = report.damageSeverity.displayName, variant = severityVariant)
                         }
-                        Box(modifier = Modifier.width(140.dp)) {
+                        Box(modifier = Modifier.width(colStatus)) {
                             SimlabStatusBadge(text = report.reportStatus.displayName, variant = statusVariant)
                         }
 
-                        Column(modifier = Modifier.width(180.dp).padding(end = 8.dp)) {
+                        Column(modifier = Modifier.width(colReporter).padding(end = 8.dp)) {
                             Text(text = report.reporterName, color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(text = dateStr, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 1)
                         }
 
-                        Box(modifier = Modifier.width(200.dp).padding(end = 10.dp)) {
+                        Box(modifier = Modifier.width(colAction).padding(end = 10.dp)) {
                             Text(
                                 text = report.actionTaken.ifBlank { "Menunggu penanganan" },
                                 color = if (report.actionTaken.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 11.sp,
-                                maxLines = 2,
+                                maxLines = if (isWideMode) 3 else 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
 
                         Row(
-                            modifier = Modifier.width(180.dp),
+                            modifier = Modifier.width(colActions),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -308,7 +319,7 @@ fun ReportDataTable(
                     }
                 }
 
-                item { Spacer(modifier = Modifier.height(84.dp)) }
+                item { Spacer(modifier = Modifier.height(if (isFocusMode) 16.dp else 84.dp)) }
             }
         }
     }

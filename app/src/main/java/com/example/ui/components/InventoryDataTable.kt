@@ -90,11 +90,23 @@ fun InventoryDataTable(
     labs: List<Lab> = emptyList(),
     userProfile: UserProfile?,
     modifier: Modifier = Modifier,
+    isWideMode: Boolean = false,
+    isFocusMode: Boolean = false,
     onEditAsset: (Asset) -> Unit,
     onViewDetail: (Asset) -> Unit,
     onDeleteAsset: (Asset) -> Unit
 ) {
     val horizontalScrollState = rememberScrollState()
+    val wScale = if (isWideMode) 1.25f else 1f
+    val colCode = 120.dp * wScale
+    val colName = 230.dp * wScale
+    val colLab = 75.dp * wScale
+    val colCategory = 110.dp * wScale
+    val colCondition = 130.dp * wScale
+    val colCondDetail = 205.dp * wScale
+    val colStatus = 150.dp * wScale
+    val colStock = 145.dp * wScale
+    val colActions = 170.dp
 
     Box(
         modifier = modifier
@@ -114,15 +126,15 @@ fun InventoryDataTable(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TableHeaderCell(text = "KODE", width = 120.dp)
-                TableHeaderCell(text = "NAMA & SPESIFIKASI", width = 230.dp)
-                TableHeaderCell(text = "LAB", width = 75.dp)
-                TableHeaderCell(text = "KATEGORI", width = 110.dp)
-                TableHeaderCell(text = "KONDISI", width = 130.dp)
-                TableHeaderCell(text = "RINCIAN KONDISI (UNIT)", width = 205.dp)
-                TableHeaderCell(text = "STATUS", width = 150.dp)
-                TableHeaderCell(text = "STOK (TERSEDIA)", width = 145.dp)
-                TableHeaderCell(text = "AKSI", width = 170.dp)
+                TableHeaderCell(text = "KODE", width = colCode)
+                TableHeaderCell(text = "NAMA & SPESIFIKASI", width = colName)
+                TableHeaderCell(text = "LAB", width = colLab)
+                TableHeaderCell(text = "KATEGORI", width = colCategory)
+                TableHeaderCell(text = "KONDISI", width = colCondition)
+                TableHeaderCell(text = "RINCIAN KONDISI (UNIT)", width = colCondDetail)
+                TableHeaderCell(text = "STATUS", width = colStatus)
+                TableHeaderCell(text = "STOK (TERSEDIA)", width = colStock)
+                TableHeaderCell(text = "AKSI", width = colActions)
             }
 
             LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -152,7 +164,7 @@ fun InventoryDataTable(
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(modifier = Modifier.width(120.dp)) {
+                        Box(modifier = Modifier.width(colCode)) {
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
@@ -170,13 +182,13 @@ fun InventoryDataTable(
                             }
                         }
 
-                        Column(modifier = Modifier.width(230.dp).padding(end = 12.dp)) {
+                        Column(modifier = Modifier.width(colName).padding(end = 12.dp)) {
                             Text(
                                 text = asset.name,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
+                                maxLines = if (isWideMode) 2 else 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             val spec = "${asset.brand} ${asset.model}".trim()
@@ -191,7 +203,7 @@ fun InventoryDataTable(
                             }
                         }
 
-                        Box(modifier = Modifier.width(75.dp)) {
+                        Box(modifier = Modifier.width(colLab)) {
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
@@ -208,7 +220,7 @@ fun InventoryDataTable(
                             }
                         }
 
-                        Box(modifier = Modifier.width(110.dp).padding(end = 8.dp)) {
+                        Box(modifier = Modifier.width(colCategory).padding(end = 8.dp)) {
                             Text(
                                 text = asset.categoryName.ifBlank { "Alat Lab" },
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -218,7 +230,7 @@ fun InventoryDataTable(
                             )
                         }
 
-                        Box(modifier = Modifier.width(130.dp)) {
+                        Box(modifier = Modifier.width(colCondition)) {
                             val conditionVariant = when (asset.assetCondition) {
                                 AssetCondition.GOOD -> BadgeVariant.SUCCESS
                                 AssetCondition.MINOR_DAMAGE -> BadgeVariant.WARNING
@@ -228,7 +240,7 @@ fun InventoryDataTable(
                             SimlabStatusBadge(text = asset.assetCondition.displayName, variant = conditionVariant)
                         }
 
-                        Column(modifier = Modifier.width(205.dp).padding(end = 8.dp)) {
+                        Column(modifier = Modifier.width(colCondDetail).padding(end = 8.dp)) {
                             Text(
                                 text = "Baik: ${asset.effectiveGoodCount()} • R.Ringan: ${asset.effectiveMinorDamageCount()}",
                                 color = Color(0xFF059669),
@@ -246,7 +258,7 @@ fun InventoryDataTable(
                             )
                         }
 
-                        Box(modifier = Modifier.width(150.dp)) {
+                        Box(modifier = Modifier.width(colStatus)) {
                             val statusVariant = when (asset.assetStatus) {
                                 AssetStatus.AVAILABLE -> BadgeVariant.SUCCESS
                                 AssetStatus.IN_USE -> BadgeVariant.INFO
@@ -256,7 +268,7 @@ fun InventoryDataTable(
                             SimlabStatusBadge(text = asset.assetStatus.displayName, variant = statusVariant)
                         }
 
-                        Column(modifier = Modifier.width(145.dp)) {
+                        Column(modifier = Modifier.width(colStock)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = "${asset.availableStock}",
@@ -282,7 +294,7 @@ fun InventoryDataTable(
                         }
 
                         Row(
-                            modifier = Modifier.width(170.dp),
+                            modifier = Modifier.width(colActions),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -326,7 +338,7 @@ fun InventoryDataTable(
                     }
                 }
 
-                item { Spacer(modifier = Modifier.height(84.dp)) }
+                item { Spacer(modifier = Modifier.height(if (isFocusMode) 16.dp else 84.dp)) }
             }
         }
     }

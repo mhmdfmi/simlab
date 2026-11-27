@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -76,6 +78,8 @@ import com.example.ui.components.ConditionFilterChip
 import com.example.ui.components.InventoryDataTable
 import com.example.ui.components.InventoryDialogHost
 import com.example.ui.components.SimlabEmptyState
+import com.example.ui.components.SimlabFocusTableButton
+import com.example.ui.components.SimlabFocusTableDialog
 import com.example.ui.components.SimlabMiniStatItem
 import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabSearchFilterBar
@@ -93,6 +97,7 @@ enum class InventoryViewMode {
     CARD
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun InventoryScreen(
     userProfile: UserProfile?,
@@ -169,6 +174,8 @@ fun InventoryScreen(
     var assetToViewDetail by remember { mutableStateOf<Asset?>(null) }
     var assetToDelete by remember { mutableStateOf<Asset?>(null) }
     var showExportCategoryDialog by remember { mutableStateOf(false) }
+    var showFocusTableDialog by remember { mutableStateOf(false) }
+    var isFocusWideMode by remember { mutableStateOf(true) }
 
     val filteredAssets = remember(assets, searchQuery, selectedConditionFilter, selectedStatusFilter, sortOrder) {
         val base = assets.filter { asset ->
@@ -355,33 +362,44 @@ fun InventoryScreen(
                 }
             }
 
-            Row(
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .heightIn(min = 38.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .heightIn(min = 40.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(Color(0x1810B981))
-                        .border(1.dp, Color(0xFF10B981).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                        .border(1.dp, Color(0xFF10B981).copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                         .clickable { showExportCategoryDialog = true }
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(Icons.Default.Share, contentDescription = "Ekspor Excel", tint = Color(0xFF10B981), modifier = Modifier.size(15.dp))
-                        Text("Ekspor Excel", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF10B981))
+                        Text("Ekspor Excel", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF10B981))
                     }
                 }
 
-                SimlabViewModeToggle(
-                    isTableMode = viewMode == InventoryViewMode.TABLE,
-                    onModeChange = { isTable -> viewMode = if (isTable) InventoryViewMode.TABLE else InventoryViewMode.CARD }
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (filteredAssets.isNotEmpty()) {
+                        SimlabFocusTableButton(
+                            onClick = { showFocusTableDialog = true },
+                            testTag = "btn_focus_inventory_table"
+                        )
+                    }
+                    SimlabViewModeToggle(
+                        isTableMode = viewMode == InventoryViewMode.TABLE,
+                        onModeChange = { isTable -> viewMode = if (isTable) InventoryViewMode.TABLE else InventoryViewMode.CARD }
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -483,4 +501,27 @@ fun InventoryScreen(
         onDismissDelete = { assetToDelete = null },
         onDismissExport = { showExportCategoryDialog = false }
     )
+
+    if (showFocusTableDialog) {
+        SimlabFocusTableDialog(
+            title = "Mode Fokus • Inventaris Lab",
+            countLabel = "${filteredAssets.size} Aset Ditampilkan",
+            isWideMode = isFocusWideMode,
+            onToggleWideMode = { isFocusWideMode = !isFocusWideMode },
+            onDismiss = { showFocusTableDialog = false }
+        ) {
+            InventoryDataTable(
+                assets = filteredAssets,
+                activeLoans = activeLoans,
+                labs = labs,
+                userProfile = userProfile,
+                isWideMode = isFocusWideMode,
+                isFocusMode = true,
+                modifier = Modifier.fillMaxSize(),
+                onEditAsset = { assetToEdit = it },
+                onViewDetail = { assetToViewDetail = it },
+                onDeleteAsset = { assetToDelete = it }
+            )
+        }
+    }
 }

@@ -22,11 +22,20 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.credentials.CredentialManager
+import android.widget.Toast
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.AccessRequest
 import com.example.data.model.UserProfile
 import com.example.data.repository.AccessBackendClient
+import com.example.data.repository.AppPreferences
 import com.example.data.repository.SimlabRepositories
+import com.example.ui.components.AppPinLockScreen
 import com.example.ui.navigation.BannedAccountScreen
 import com.example.ui.navigation.SimlabAppShell
 import com.example.ui.screens.AuthScreen
@@ -42,6 +51,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 data class NotificationTapRoute(
@@ -72,9 +82,22 @@ class MainActivity : ComponentActivity() {
         val repositories = SimlabRepositories(this)
 
         setContent {
-            SimlabTheme {
+            val loadedAppPrefs by repositories.appPreferencesRepository
+                .observePreferences()
+                .map<AppPreferences, AppPreferences?> { it }
+                .collectAsStateWithLifecycle(initialValue = null)
+            val appPrefs = loadedAppPrefs ?: AppPreferences()
+
+            SimlabTheme(
+                themeMode = appPrefs.themeMode,
+                colorPalette = appPrefs.colorPalette,
+                uiDisplayStyle = appPrefs.uiDisplayStyle,
+                language = appPrefs.language
+            ) {
                 SimlabApp(
                     repositories = repositories,
+                    appPreferences = appPrefs,
+                    appPreferencesLoaded = loadedAppPrefs != null,
                     notificationTapRoute = notificationTapRoute,
                     onConsumedNotificationRoute = { notificationTapRoute = NotificationTapRoute() }
                 )
@@ -114,10 +137,13 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun SimlabApp(
     repositories: SimlabRepositories,
+    appPreferences: AppPreferences = AppPreferences(),
+    appPreferencesLoaded: Boolean = true,
     notificationTapRoute: NotificationTapRoute = NotificationTapRoute(),
     onConsumedNotificationRoute: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
     val integrityStatus = remember { AppIntegrityGuard.verifyAppSigningIntegrity(context) }
@@ -186,6 +212,31 @@ fun SimlabApp(
         else -> AppGateStage.Active(activeUid)
     }
 
+    var initialPinResolved by remember(activeUid) { mutableStateOf(false) }
+    var isPinUnlocked by remember(activeUid) { mutableStateOf(false) }
+
+    LaunchedEffect(activeUid, appPreferencesLoaded) {
+        if (activeUid != null && appPreferencesLoaded && !initialPinResolved) {
+            isPinUnlocked = !appPreferences.hasConfiguredPin
+            initialPinResolved = true
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, activeUid, appPreferences.hasConfiguredPin, appPreferences.lockOnBackground) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (
+                event == Lifecycle.Event.ON_STOP &&
+                activeUid != null &&
+                appPreferences.hasConfiguredPin &&
+                appPreferences.lockOnBackground
+            ) {
+                isPinUnlocked = false
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val performSignOut: () -> Unit = {
         repositories.authRepository.signOut(
             credentialManager = credentialManager,
@@ -196,6 +247,28 @@ fun SimlabApp(
                 currentUser = null
             }
         )
+    }
+
+    val sessionRevoked by remember(activeUid, appPreferences.deviceSessionId, gateStage) {
+        if (gateStage is AppGateStage.Active && activeUid != null && appPreferences.deviceSessionId.isNotBlank()) {
+            repositories.securitySessionRepository.observeIsCurrentSessionRevoked(
+                userId = activeUid,
+                sessionId = appPreferences.deviceSessionId
+            )
+        } else {
+            flowOf(false)
+        }
+    }.collectAsStateWithLifecycle(initialValue = false)
+
+    LaunchedEffect(sessionRevoked) {
+        if (sessionRevoked) {
+            Toast.makeText(
+                context,
+                "Sesi perangkat ini telah diakhiri dari perangkat lain.",
+                Toast.LENGTH_LONG
+            ).show()
+            performSignOut()
+        }
     }
 
     AnimatedContent(
@@ -289,18 +362,33 @@ fun SimlabApp(
             }
             is AppGateStage.Active -> {
                 key(stage.uid) {
-                    SimlabAppShell(
-                        userId = stage.uid,
-                        justSignedIn = justSignedIn,
-                        initialNotificationRoute = notificationTapRoute,
-                        onConsumedInitialNotificationRoute = onConsumedNotificationRoute,
-                        onLoginLogged = { justSignedIn = false },
-                        repositories = repositories,
-                        onSignOutComplete = {
-                            justSignedIn = false
-                            currentUser = null
+                    val showPinLock = appPreferences.hasConfiguredPin && (!initialPinResolved || !isPinUnlocked)
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        SimlabAppShell(
+                            userId = stage.uid,
+                            justSignedIn = justSignedIn,
+                            initialNotificationRoute = notificationTapRoute,
+                            onConsumedInitialNotificationRoute = onConsumedNotificationRoute,
+                            onLoginLogged = { justSignedIn = false },
+                            repositories = repositories,
+                            appPreferences = appPreferences,
+                            onSignOutComplete = {
+                                justSignedIn = false
+                                currentUser = null
+                            }
+                        )
+                        if (showPinLock) {
+                            AppPinLockScreen(
+                                userEmail = resolvedProfile?.email?.ifBlank { null } ?: currentUser?.email.orEmpty(),
+                                onVerifyPin = { pin -> repositories.appPreferencesRepository.verifyPin(pin) },
+                                onUnlocked = { isPinUnlocked = true },
+                                onSignOutRequested = {
+                                    isPinUnlocked = true
+                                    performSignOut()
+                                }
+                            )
                         }
-                    )
+                    }
                 }
             }
         }

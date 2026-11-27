@@ -7,6 +7,7 @@ import com.example.data.model.AuditLog
 import com.example.data.model.DamageReport
 import com.example.data.model.EquipmentLoan
 import com.example.data.model.LabBooking
+import com.example.data.repository.SystemConfigRepository
 import com.example.util.ExcelExportFormatters.buildExcelFilename
 import com.example.util.ExcelExportFormatters.buildHeaderRows
 import com.example.util.ExcelExportFormatters.buildScheduleRow
@@ -38,6 +39,7 @@ object ExcelExportHelper {
             val totalAvailable = assets.sumOf { it.availableStock }
             val totalStock = assets.sumOf { it.totalStock }
 
+            val generalInfo = SystemConfigRepository.getCachedGeneralInfoStatic(context)
             val rows = mutableListOf<XlsxExportWriter.SheetRow>()
             rows.addAll(
                 buildHeaderRows(
@@ -45,7 +47,10 @@ object ExcelExportHelper {
                     labFilter = labFilter,
                     actorName = actorName,
                     totalRowsLabel = "Ringkasan Total: ${assets.size} Item | Total Unit: $totalStock | Baik: $totalGood | Rusak Ringan: $totalMinor | Rusak Berat: $totalHeavy | Hilang: $totalLost",
-                    categoryLabel = categoryLabel
+                    categoryLabel = categoryLabel,
+                    schoolName = generalInfo.schoolName,
+                    appTitle = generalInfo.appTitle,
+                    timeZoneId = generalInfo.timeZoneId
                 )
             )
             rows.add(
@@ -112,7 +117,7 @@ object ExcelExportHelper {
 
             val widths = listOf(6.0, 16.0, 28.0, 14.0, 16.0, 12.0, 14.0, 15.0, 16.0, 14.0, 14.0, 14.0, 12.0, 14.0, 14.0, 12.0, 30.0)
             val file = writeXlsxFile(context, filename, "Inventaris Lab", widths, rows)
-            shareFile(context, file, "Laporan Inventaris Aset Lab")
+            shareFile(context, file, "Laporan Inventaris Aset Lab", generalInfo.schoolName, generalInfo.appTitle)
             Result.success(file)
         } catch (e: Exception) {
             Log.e("ExcelExport", "Gagal ekspor inventaris", e)
@@ -129,6 +134,7 @@ object ExcelExportHelper {
     ): Result<File> {
         return try {
             val filename = buildExcelFilename("SIMLAB_PeminjamanLab", categoryLabel)
+            val generalInfo = SystemConfigRepository.getCachedGeneralInfoStatic(context)
             val rows = mutableListOf<XlsxExportWriter.SheetRow>()
             val images = mutableListOf<XlsxExportWriter.EmbeddedImage>()
 
@@ -139,7 +145,10 @@ object ExcelExportHelper {
                     labFilter = labFilter,
                     actorName = actorName,
                     totalRowsLabel = "Total Peminjaman Lab: ${bookings.size} | Dilengkapi Foto Bukti: $withPhotoCount",
-                    categoryLabel = categoryLabel
+                    categoryLabel = categoryLabel,
+                    schoolName = generalInfo.schoolName,
+                    appTitle = generalInfo.appTitle,
+                    timeZoneId = generalInfo.timeZoneId
                 )
             )
             rows.add(
@@ -195,7 +204,7 @@ object ExcelExportHelper {
 
             val widths = listOf(6.0, 20.0, 16.0, 16.0, 18.0, 18.0, 18.0, 16.0, 12.0, 22.0, 16.0, 28.0, 18.0, 18.0, 24.0, 20.0, 24.0)
             val file = writeXlsxFile(context, filename, "Peminjaman Lab", widths, rows, images)
-            shareFile(context, file, "Laporan Peminjaman Ruang Lab")
+            shareFile(context, file, "Laporan Peminjaman Ruang Lab", generalInfo.schoolName, generalInfo.appTitle)
             Result.success(file)
         } catch (e: Exception) {
             Log.e("ExcelExport", "Gagal ekspor peminjaman lab", e)
@@ -212,6 +221,7 @@ object ExcelExportHelper {
     ): Result<File> {
         return try {
             val filename = buildExcelFilename("SIMLAB_PeminjamanAlat", categoryLabel)
+            val generalInfo = SystemConfigRepository.getCachedGeneralInfoStatic(context)
             val rows = mutableListOf<XlsxExportWriter.SheetRow>()
             val images = mutableListOf<XlsxExportWriter.EmbeddedImage>()
             val withPhotoCount = loans.count { it.proofPhotoBase64.isNotBlank() }
@@ -223,7 +233,10 @@ object ExcelExportHelper {
                     labFilter = labFilter,
                     actorName = actorName,
                     totalRowsLabel = "Total Sesi Pinjam: ${loans.size} | Total Unit Dipinjam: $totalUnitsLoaned | Dilengkapi Foto Bukti: $withPhotoCount",
-                    categoryLabel = categoryLabel
+                    categoryLabel = categoryLabel,
+                    schoolName = generalInfo.schoolName,
+                    appTitle = generalInfo.appTitle,
+                    timeZoneId = generalInfo.timeZoneId
                 )
             )
             rows.add(
@@ -295,7 +308,7 @@ object ExcelExportHelper {
 
             val widths = listOf(6.0, 20.0, 16.0, 14.0, 16.0, 16.0, 16.0, 22.0, 14.0, 14.0, 30.0, 11.0, 22.0, 22.0, 18.0, 24.0, 20.0, 24.0)
             val file = writeXlsxFile(context, filename, "Peminjaman Alat", widths, rows, images)
-            shareFile(context, file, "Laporan Peminjaman Alat Lab")
+            shareFile(context, file, "Laporan Peminjaman Alat Lab", generalInfo.schoolName, generalInfo.appTitle)
             Result.success(file)
         } catch (e: Exception) {
             Log.e("ExcelExport", "Gagal ekspor peminjaman alat", e)
@@ -312,6 +325,7 @@ object ExcelExportHelper {
     ): Result<File> {
         return try {
             val filename = buildExcelFilename("SIMLAB_LaporanKerusakan", categoryLabel)
+            val generalInfo = SystemConfigRepository.getCachedGeneralInfoStatic(context)
             val rows = mutableListOf<XlsxExportWriter.SheetRow>()
             rows.addAll(
                 buildHeaderRows(
@@ -319,7 +333,10 @@ object ExcelExportHelper {
                     labFilter = labFilter,
                     actorName = actorName,
                     totalRowsLabel = "Total Laporan: ${reports.size}",
-                    categoryLabel = categoryLabel
+                    categoryLabel = categoryLabel,
+                    schoolName = generalInfo.schoolName,
+                    appTitle = generalInfo.appTitle,
+                    timeZoneId = generalInfo.timeZoneId
                 )
             )
             rows.add(
@@ -357,7 +374,7 @@ object ExcelExportHelper {
 
             val widths = listOf(6.0, 20.0, 16.0, 26.0, 18.0, 16.0, 20.0, 18.0, 28.0, 34.0)
             val file = writeXlsxFile(context, filename, "Laporan Kerusakan", widths, rows)
-            shareFile(context, file, "Laporan Kerusakan Lab")
+            shareFile(context, file, "Laporan Kerusakan Lab", generalInfo.schoolName, generalInfo.appTitle)
             Result.success(file)
         } catch (e: Exception) {
             Log.e("ExcelExport", "Gagal ekspor laporan kerusakan", e)
@@ -374,6 +391,7 @@ object ExcelExportHelper {
     ): Result<File> {
         return try {
             val filename = buildExcelFilename("SIMLAB_AuditTrail", categoryLabel)
+            val generalInfo = SystemConfigRepository.getCachedGeneralInfoStatic(context)
             val rows = mutableListOf<XlsxExportWriter.SheetRow>()
             rows.addAll(
                 buildHeaderRows(
@@ -381,7 +399,10 @@ object ExcelExportHelper {
                     labFilter = labFilter,
                     actorName = actorName,
                     totalRowsLabel = "Total Log Aktivitas: ${logs.size}",
-                    categoryLabel = categoryLabel
+                    categoryLabel = categoryLabel,
+                    schoolName = generalInfo.schoolName,
+                    appTitle = generalInfo.appTitle,
+                    timeZoneId = generalInfo.timeZoneId
                 )
             )
             rows.add(
@@ -417,7 +438,7 @@ object ExcelExportHelper {
 
             val widths = listOf(6.0, 28.0, 20.0, 14.0, 20.0, 16.0, 20.0, 14.0, 42.0)
             val file = writeXlsxFile(context, filename, "Audit Trail", widths, rows)
-            shareFile(context, file, "Audit Trail Log SIMLAB")
+            shareFile(context, file, "Audit Trail Log ${generalInfo.appTitle.ifBlank { "SIMLAB" }}", generalInfo.schoolName, generalInfo.appTitle)
             Result.success(file)
         } catch (e: Exception) {
             Log.e("ExcelExport", "Gagal ekspor audit trail", e)
@@ -435,6 +456,7 @@ object ExcelExportHelper {
     ): Result<File> {
         return try {
             val filename = buildExcelFilename("SIMLAB_JadwalLab", categoryLabel)
+            val generalInfo = SystemConfigRepository.getCachedGeneralInfoStatic(context)
             val rows = mutableListOf<XlsxExportWriter.SheetRow>()
             rows.addAll(
                 buildHeaderRows(
@@ -442,7 +464,10 @@ object ExcelExportHelper {
                     labFilter = labFilter,
                     actorName = actorName,
                     totalRowsLabel = "Total Jadwal: ${bookings.size}",
-                    categoryLabel = categoryLabel
+                    categoryLabel = categoryLabel,
+                    schoolName = generalInfo.schoolName,
+                    appTitle = generalInfo.appTitle,
+                    timeZoneId = generalInfo.timeZoneId
                 )
             )
             rows.add(
@@ -461,7 +486,7 @@ object ExcelExportHelper {
 
             val widths = listOf(6.0, 14.0, 12.0, 20.0, 26.0, 16.0, 30.0, 22.0, 16.0, 18.0, 16.0)
             val file = writeXlsxFile(context, filename, "Jadwal Lab", widths, rows)
-            shareFile(context, file, "Jadwal Pemakaian Laboratorium ($dayFilter)")
+            shareFile(context, file, "Jadwal Pemakaian Laboratorium ($dayFilter)", generalInfo.schoolName, generalInfo.appTitle)
             Result.success(file)
         } catch (e: Exception) {
             Log.e("ExcelExport", "Gagal ekspor jadwal", e)

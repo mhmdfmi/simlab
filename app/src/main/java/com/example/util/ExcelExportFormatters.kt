@@ -6,11 +6,14 @@ import android.util.Log
 import androidx.core.content.FileProvider
 import com.example.data.model.BookingStatus
 import com.example.data.model.LabBooking
+import com.example.data.repository.SystemConfigRepository
+import com.example.data.repository.SystemGeneralInfo
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 internal object ExcelExportFormatters {
 
@@ -41,21 +44,34 @@ internal object ExcelExportFormatters {
         labFilter: String,
         actorName: String,
         totalRowsLabel: String? = null,
-        categoryLabel: String? = null
+        categoryLabel: String? = null,
+        schoolName: String = SystemGeneralInfo.DEFAULT_SCHOOL_NAME,
+        appTitle: String = SystemGeneralInfo.DEFAULT_APP_TITLE,
+        timeZoneId: String = "Asia/Jakarta"
     ): List<XlsxExportWriter.SheetRow> {
-        val now = humanDateFormat.format(Date())
+        val zoneTag = when (timeZoneId) {
+            "Asia/Makassar" -> "WITA"
+            "Asia/Jayapura" -> "WIT"
+            else -> "WIB"
+        }
+        val tz = runCatching { TimeZone.getTimeZone(timeZoneId) }.getOrElse { TimeZone.getTimeZone("Asia/Jakarta") }
+        val now = SimpleDateFormat("EEEE, dd MMMM yyyy • HH:mm '$zoneTag'", Locale.forLanguageTag("id-ID"))
+            .apply { timeZone = tz }
+            .format(Date())
         val labStr = if (labFilter.isBlank() || labFilter.equals("ALL", ignoreCase = true)) {
             "Seluruh Laboratorium Terdaftar"
         } else {
             "Laboratorium $labFilter"
         }
+        val cleanTitle = appTitle.ifBlank { SystemGeneralInfo.DEFAULT_APP_TITLE }
+        val cleanSchool = schoolName.ifBlank { SystemGeneralInfo.DEFAULT_SCHOOL_NAME }
         val rows = mutableListOf(
             XlsxExportWriter.SheetRow(
-                cells = listOf(XlsxExportWriter.CellValue.Text("SISTEM INFORMASI MANAJEMEN LABORATORIUM TERPADU (SIMLAB)")),
+                cells = listOf(XlsxExportWriter.CellValue.Text("SISTEM INFORMASI MANAJEMEN LABORATORIUM TERPADU ($cleanTitle)")),
                 style = XlsxExportWriter.RowStyle.TITLE
             ),
             XlsxExportWriter.SheetRow(
-                cells = listOf(XlsxExportWriter.CellValue.Text("SMK MUHAMMADIYAH 2 CILEUNGSI")),
+                cells = listOf(XlsxExportWriter.CellValue.Text(cleanSchool.uppercase(Locale.forLanguageTag("id-ID")))),
                 style = XlsxExportWriter.RowStyle.META
             ),
             XlsxExportWriter.SheetRow(
@@ -118,7 +134,13 @@ internal object ExcelExportFormatters {
         return file
     }
 
-    fun shareFile(context: Context, file: File, subject: String) {
+    fun shareFile(
+        context: Context,
+        file: File,
+        subject: String,
+        schoolName: String = SystemGeneralInfo.DEFAULT_SCHOOL_NAME,
+        appTitle: String = SystemGeneralInfo.DEFAULT_APP_TITLE
+    ) {
         try {
             val authority = "${context.packageName}.fileprovider"
             val uri = FileProvider.getUriForFile(context, authority, file)
@@ -126,7 +148,7 @@ internal object ExcelExportFormatters {
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                 type = XLSX_MIME_TYPE
                 putExtra(Intent.EXTRA_SUBJECT, subject)
-                putExtra(Intent.EXTRA_TEXT, "$subject - SIMLAB SMK Muhammadiyah 2 Cileungsi")
+                putExtra(Intent.EXTRA_TEXT, "$subject - ${appTitle.ifBlank { "SIMLAB" }} ${schoolName.ifBlank { SystemGeneralInfo.DEFAULT_SCHOOL_NAME }}")
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }

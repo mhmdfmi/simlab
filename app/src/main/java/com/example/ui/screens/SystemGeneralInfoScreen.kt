@@ -1,0 +1,350 @@
+package com.example.ui.screens
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Domain
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.model.UserProfile
+import com.example.data.repository.AuditRepository
+import com.example.data.repository.SystemConfigRepository
+import com.example.data.repository.SystemGeneralInfo
+import com.example.ui.components.BadgeVariant
+import com.example.ui.components.SimlabPageHeader
+import com.example.ui.components.SimlabStatusBadge
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SystemGeneralInfoScreen(
+    currentUserProfile: UserProfile?,
+    generalInfo: SystemGeneralInfo,
+    systemConfigRepository: SystemConfigRepository,
+    auditRepository: AuditRepository
+) {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+
+    if (currentUserProfile?.isPermanentCreatorWeb != true) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "Akses ditolak. Menu Informasi Umum hanya tersedia untuk Creator Web Permanen.",
+                color = MaterialTheme.colorScheme.error,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp
+            )
+        }
+        return
+    }
+
+    var schoolName by remember { mutableStateOf(generalInfo.schoolName) }
+    var appTitle by remember { mutableStateOf(generalInfo.appTitle) }
+    var npsn by remember { mutableStateOf(generalInfo.npsn) }
+    var principalName by remember { mutableStateOf(generalInfo.principalName) }
+    var schoolAddress by remember { mutableStateOf(generalInfo.schoolAddress) }
+    var city by remember { mutableStateOf(generalInfo.city) }
+    var schoolPhone by remember { mutableStateOf(generalInfo.schoolPhone) }
+    var schoolEmail by remember { mutableStateOf(generalInfo.schoolEmail) }
+    var academicYear by remember { mutableStateOf(generalInfo.academicYear) }
+    var semester by remember { mutableStateOf(generalInfo.semester) }
+    var timeZoneId by remember { mutableStateOf(generalInfo.timeZoneId) }
+    var isSaving by remember { mutableStateOf(false) }
+
+    LaunchedEffect(generalInfo) {
+        if (!isSaving) {
+            schoolName = generalInfo.schoolName
+            appTitle = generalInfo.appTitle
+            npsn = generalInfo.npsn
+            principalName = generalInfo.principalName
+            schoolAddress = generalInfo.schoolAddress
+            city = generalInfo.city
+            schoolPhone = generalInfo.schoolPhone
+            schoolEmail = generalInfo.schoolEmail
+            academicYear = generalInfo.academicYear
+            semester = generalInfo.semester
+            timeZoneId = generalInfo.timeZoneId
+        }
+    }
+
+    val primary = MaterialTheme.colorScheme.primary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        SimlabPageHeader(
+            title = "Informasi Umum",
+            subtitle = "Identitas sekolah, tahun ajaran, & zona waktu sistem",
+            leadingIcon = Icons.Default.Domain,
+            trailingContent = {
+                SimlabStatusBadge(text = "Creator Web", variant = BadgeVariant.PURPLE)
+            }
+        )
+
+        // Section 1: School Identity
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.School, contentDescription = null, tint = primary, modifier = Modifier.size(20.dp))
+                Text("Identitas Sekolah & Aplikasi", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            }
+
+            OutlinedTextField(
+                value = schoolName,
+                onValueChange = { schoolName = it },
+                label = { Text("Nama Sekolah *") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("input_gen_school_name")
+            )
+            OutlinedTextField(
+                value = appTitle,
+                onValueChange = { appTitle = it },
+                label = { Text("Nama Singkat Aplikasi") },
+                placeholder = { Text("SIMLAB") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("input_gen_app_title")
+            )
+            OutlinedTextField(
+                value = npsn,
+                onValueChange = { npsn = it },
+                label = { Text("NPSN") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("input_gen_npsn")
+            )
+            OutlinedTextField(
+                value = principalName,
+                onValueChange = { principalName = it },
+                label = { Text("Nama Kepala Sekolah") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("input_gen_principal")
+            )
+            OutlinedTextField(
+                value = schoolAddress,
+                onValueChange = { schoolAddress = it },
+                label = { Text("Alamat Sekolah") },
+                minLines = 2,
+                maxLines = 3,
+                modifier = Modifier.fillMaxWidth().testTag("input_gen_address")
+            )
+            OutlinedTextField(
+                value = city,
+                onValueChange = { city = it },
+                label = { Text("Kota / Kabupaten") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("input_gen_city")
+            )
+            OutlinedTextField(
+                value = schoolPhone,
+                onValueChange = { schoolPhone = it },
+                label = { Text("Telepon Sekolah") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("input_gen_phone")
+            )
+            OutlinedTextField(
+                value = schoolEmail,
+                onValueChange = { schoolEmail = it },
+                label = { Text("Email Resmi Sekolah") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("input_gen_email")
+            )
+        }
+
+        // Section 2: Academic Period & System Timezone
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.Schedule, contentDescription = null, tint = primary, modifier = Modifier.size(20.dp))
+                Text("Periode Akademik & Zona Waktu", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            }
+
+            OutlinedTextField(
+                value = academicYear,
+                onValueChange = { academicYear = it },
+                label = { Text("Tahun Ajaran") },
+                placeholder = { Text("2026/2027") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("input_gen_academic_year")
+            )
+
+            Text("Semester Aktif", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SystemGeneralInfo.SUPPORTED_SEMESTERS.forEach { sem ->
+                    FilterChip(
+                        selected = semester == sem,
+                        onClick = { semester = sem },
+                        label = { Text("Semester $sem", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = primary,
+                            selectedLabelColor = onPrimary
+                        ),
+                        modifier = Modifier.heightIn(min = 40.dp).testTag("chip_semester_${sem.lowercase()}")
+                    )
+                }
+            }
+
+            Text("Zona Waktu Sistem", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SystemGeneralInfo.SUPPORTED_TIMEZONES.forEach { (tzId, label) ->
+                val selected = timeZoneId == tzId
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (selected) primary.copy(alpha = 0.10f) else MaterialTheme.colorScheme.background)
+                        .border(
+                            width = if (selected) 1.5.dp else 1.dp,
+                            color = if (selected) primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .clickable { timeZoneId = tzId }
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .testTag("tz_option_${tzId.replace("/", "_")}"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = 12.5.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) primary else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (selected) {
+                        Icon(Icons.Default.Check, contentDescription = "Dipilih", tint = primary, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+
+        Button(
+            onClick = {
+                val payload = SystemGeneralInfo(
+                    schoolName = schoolName,
+                    appTitle = appTitle,
+                    npsn = npsn,
+                    schoolAddress = schoolAddress,
+                    city = city,
+                    schoolPhone = schoolPhone,
+                    schoolEmail = schoolEmail,
+                    principalName = principalName,
+                    academicYear = academicYear,
+                    semester = semester,
+                    timeZoneId = timeZoneId,
+                    updatedByName = currentUserProfile.name.ifBlank { currentUserProfile.email }
+                )
+                coroutineScope.launch {
+                    isSaving = true
+                    val res = systemConfigRepository.updateGeneralInfo(
+                        info = payload,
+                        actorId = currentUserProfile.id,
+                        actorName = currentUserProfile.name.ifBlank { currentUserProfile.email },
+                        context = context
+                    )
+                    isSaving = false
+                    res.onSuccess { saved ->
+                        auditRepository.logActivity(
+                            actorId = currentUserProfile.id,
+                            actorName = currentUserProfile.name.ifBlank { "Creator Web" },
+                            actorRole = currentUserProfile.role,
+                            action = "UPDATE_GENERAL_INFO",
+                            entityType = "SYSTEM_CONFIG",
+                            entityId = "general_info",
+                            labId = "GLOBAL",
+                            details = "Memperbarui informasi umum (${saved.schoolName}, ${saved.academicYear} ${saved.semester}, ${saved.shortZoneTag})"
+                        )
+                        Toast.makeText(context, "Informasi umum sistem berhasil disimpan!", Toast.LENGTH_SHORT).show()
+                    }.onFailure { err ->
+                        Toast.makeText(context, err.message ?: "Gagal menyimpan informasi umum.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            },
+            enabled = !isSaving,
+            colors = ButtonDefaults.buttonColors(containerColor = primary, contentColor = onPrimary),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 50.dp)
+                .testTag("btn_save_general_info")
+        ) {
+            if (isSaving) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), color = onPrimary, strokeWidth = 2.dp)
+            } else {
+                Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Simpan Informasi Umum", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+    }
+}

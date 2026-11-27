@@ -1,12 +1,16 @@
 package com.example.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import com.example.data.repository.PushDispatcherConfig
 import com.example.data.repository.ReminderPreferences
@@ -29,7 +33,11 @@ class NotificationSettingsCardTest {
     fun notificationSettingsCard_displaysVercelPushStatusAndBatterySettingsButton() {
         composeRule.setContent {
             SimlabTheme {
-                Box(modifier = Modifier.width(380.dp)) {
+                Column(
+                    modifier = Modifier
+                        .width(380.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
                     NotificationSettingsCard(
                         preferences = ReminderPreferences(remindersEnabled = true),
                         hasNotificationPermission = true,
@@ -55,9 +63,9 @@ class NotificationSettingsCardTest {
         }
 
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Server Push Vercel: Aktif").assertIsDisplayed()
-        composeRule.onNodeWithTag("btn_open_battery_settings").assertIsDisplayed()
-        composeRule.onNodeWithText("Pengaturan Baterai").assertIsDisplayed()
+        composeRule.onNodeWithText("Server Push Vercel: Aktif").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_open_battery_settings").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Pengaturan Baterai").performScrollTo().assertIsDisplayed()
     }
 
     @Test

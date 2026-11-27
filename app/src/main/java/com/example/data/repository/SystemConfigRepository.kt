@@ -13,6 +13,50 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
+data class SystemGeneralInfo(
+    val schoolName: String = DEFAULT_SCHOOL_NAME,
+    val appTitle: String = DEFAULT_APP_TITLE,
+    val npsn: String = "",
+    val schoolAddress: String = "",
+    val city: String = "Cileungsi, Kab. Bogor",
+    val schoolPhone: String = "",
+    val schoolEmail: String = "",
+    val principalName: String = "",
+    val academicYear: String = "2026/2027",
+    val semester: String = "Ganjil",
+    val timeZoneId: String = "Asia/Jakarta",
+    val updatedByName: String = ""
+) {
+    val timeZoneDisplay: String
+        get() = when (timeZoneId) {
+            "Asia/Makassar" -> "WITA (UTC+8)"
+            "Asia/Jayapura" -> "WIT (UTC+9)"
+            else -> "WIB (UTC+7)"
+        }
+
+    val shortZoneTag: String
+        get() = when (timeZoneId) {
+            "Asia/Makassar" -> "WITA"
+            "Asia/Jayapura" -> "WIT"
+            else -> "WIB"
+        }
+
+    companion object {
+        const val DEFAULT_SCHOOL_NAME = "SMK Muhammadiyah 2 Cileungsi"
+        const val DEFAULT_APP_TITLE = "SIMLAB"
+        val SUPPORTED_TIMEZONES = listOf(
+            "Asia/Jakarta" to "WIB — Waktu Indonesia Barat (UTC+7)",
+            "Asia/Makassar" to "WITA — Waktu Indonesia Tengah (UTC+8)",
+            "Asia/Jayapura" to "WIT — Waktu Indonesia Timur (UTC+9)"
+        )
+        val SUPPORTED_SEMESTERS = listOf("Ganjil", "Genap")
+    }
+}
 
 data class SchoolOperationalHours(
     val startTime: String = "07:00",
@@ -70,6 +114,7 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
     private val appStateDoc = db.collection("system_config").document("app_state")
     private val brandingDoc = db.collection("system_config").document("branding")
     private val pushDispatcherDoc = db.collection("system_config").document("push_dispatcher")
+    private val generalInfoDoc = db.collection("system_config").document("general_info")
 
     fun observeIsDummyCleaned(): Flow<Boolean> {
         return appStateDoc.snapshots()
@@ -398,13 +443,180 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    fun getCachedGeneralInfo(context: Context): SystemGeneralInfo = getCachedGeneralInfoStatic(context)
+
+    fun observeGeneralInfo(context: Context? = null): Flow<SystemGeneralInfo> {
+        return generalInfoDoc.snapshots()
+            .map { snapshot ->
+                val info = SystemGeneralInfo(
+                    schoolName = snapshot.getString("schoolName")?.takeIf { it.isNotBlank() }
+                        ?: SystemGeneralInfo.DEFAULT_SCHOOL_NAME,
+                    appTitle = snapshot.getString("appTitle")?.takeIf { it.isNotBlank() }
+                        ?: SystemGeneralInfo.DEFAULT_APP_TITLE,
+                    npsn = snapshot.getString("npsn").orEmpty(),
+                    schoolAddress = snapshot.getString("schoolAddress").orEmpty(),
+                    city = snapshot.getString("city")?.takeIf { it.isNotBlank() }
+                        ?: "Cileungsi, Kab. Bogor",
+                    schoolPhone = snapshot.getString("schoolPhone").orEmpty(),
+                    schoolEmail = snapshot.getString("schoolEmail").orEmpty(),
+                    principalName = snapshot.getString("principalName").orEmpty(),
+                    academicYear = snapshot.getString("academicYear")?.takeIf { it.isNotBlank() }
+                        ?: "2026/2027",
+                    semester = snapshot.getString("semester")?.takeIf { it.isNotBlank() }
+                        ?: "Ganjil",
+                    timeZoneId = snapshot.getString("timeZoneId")?.takeIf {
+                        it in listOf("Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura")
+                    } ?: "Asia/Jakarta",
+                    updatedByName = snapshot.getString("updatedByName").orEmpty()
+                )
+                saveCachedGeneralInfoStatic(context, info)
+                info
+            }
+            .catch { error ->
+                Log.w("SystemConfigRepo", "Gagal memantau informasi umum sistem: ${error.message}")
+                emit(context?.let { getCachedGeneralInfoStatic(it) } ?: SystemGeneralInfo())
+            }
+    }
+
+    suspend fun updateGeneralInfo(
+        info: SystemGeneralInfo,
+        actorId: String,
+        actorName: String,
+        context: Context? = null
+    ): Result<SystemGeneralInfo> {
+        return try {
+            val cleanSchoolName = info.schoolName.trim()
+            if (cleanSchoolName.isBlank()) {
+                return Result.failure(IllegalArgumentException("Nama sekolah tidak boleh kosong."))
+            }
+            val cleanAppTitle = info.appTitle.trim().ifBlank { SystemGeneralInfo.DEFAULT_APP_TITLE }
+            val validTz = if (info.timeZoneId in listOf("Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura")) {
+                info.timeZoneId
+            } else {
+                "Asia/Jakarta"
+            }
+            val validSemester = if (info.semester in SystemGeneralInfo.SUPPORTED_SEMESTERS) {
+                info.semester
+            } else {
+                "Ganjil"
+            }
+            val sanitized = info.copy(
+                schoolName = cleanSchoolName.take(160),
+                appTitle = cleanAppTitle.take(40),
+                npsn = info.npsn.trim().take(30),
+                schoolAddress = info.schoolAddress.trim().take(300),
+                city = info.city.trim().take(100),
+                schoolPhone = info.schoolPhone.trim().take(40),
+                schoolEmail = info.schoolEmail.trim().take(120),
+                principalName = info.principalName.trim().take(120),
+                academicYear = info.academicYear.trim().ifBlank { "2026/2027" }.take(30),
+                semester = validSemester,
+                timeZoneId = validTz,
+                updatedByName = actorName
+            )
+            val payload = mapOf(
+                "schoolName" to sanitized.schoolName,
+                "appTitle" to sanitized.appTitle,
+                "npsn" to sanitized.npsn,
+                "schoolAddress" to sanitized.schoolAddress,
+                "city" to sanitized.city,
+                "schoolPhone" to sanitized.schoolPhone,
+                "schoolEmail" to sanitized.schoolEmail,
+                "principalName" to sanitized.principalName,
+                "academicYear" to sanitized.academicYear,
+                "semester" to sanitized.semester,
+                "timeZoneId" to sanitized.timeZoneId,
+                "updatedBy" to actorId,
+                "updatedByName" to actorName,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            generalInfoDoc.set(payload, SetOptions.merge()).await()
+            saveCachedGeneralInfoStatic(context, sanitized)
+            Result.success(sanitized)
+        } catch (e: Exception) {
+            Log.e("SystemConfigRepo", "Gagal menyimpan informasi umum sistem", e)
+            Result.failure(e)
+        }
+    }
+
     companion object {
         private const val BRANDING_PREFS = "simlab_branding_prefs"
         private const val KEY_CACHED_SCHOOL_LOGO = "school_logo_base64"
         private const val KEY_CACHED_PUSH_URL = "push_dispatcher_url"
         private const val KEY_CACHED_PUSH_ENABLED = "push_dispatcher_enabled"
         private const val KEY_CACHED_PUSH_SYNC_MS = "push_dispatcher_sync_ms"
+        private const val KEY_GEN_SCHOOL_NAME = "gen_school_name"
+        private const val KEY_GEN_APP_TITLE = "gen_app_title"
+        private const val KEY_GEN_NPSN = "gen_npsn"
+        private const val KEY_GEN_ADDRESS = "gen_address"
+        private const val KEY_GEN_CITY = "gen_city"
+        private const val KEY_GEN_PHONE = "gen_phone"
+        private const val KEY_GEN_EMAIL = "gen_email"
+        private const val KEY_GEN_PRINCIPAL = "gen_principal"
+        private const val KEY_GEN_ACADEMIC_YEAR = "gen_academic_year"
+        private const val KEY_GEN_SEMESTER = "gen_semester"
+        private const val KEY_GEN_TIMEZONE = "gen_timezone"
         private const val PUSH_CONFIG_TTL_MS = 5L * 60L * 1000L
         const val MAX_LOGO_BASE64_CHARS = 750_000
+
+        fun getCachedGeneralInfoStatic(context: Context): SystemGeneralInfo {
+            return runCatching {
+                val prefs = context.getSharedPreferences(BRANDING_PREFS, Context.MODE_PRIVATE)
+                SystemGeneralInfo(
+                    schoolName = prefs.getString(KEY_GEN_SCHOOL_NAME, "")?.takeIf { it.isNotBlank() }
+                        ?: SystemGeneralInfo.DEFAULT_SCHOOL_NAME,
+                    appTitle = prefs.getString(KEY_GEN_APP_TITLE, "")?.takeIf { it.isNotBlank() }
+                        ?: SystemGeneralInfo.DEFAULT_APP_TITLE,
+                    npsn = prefs.getString(KEY_GEN_NPSN, "").orEmpty(),
+                    schoolAddress = prefs.getString(KEY_GEN_ADDRESS, "").orEmpty(),
+                    city = prefs.getString(KEY_GEN_CITY, "")?.takeIf { it.isNotBlank() }
+                        ?: "Cileungsi, Kab. Bogor",
+                    schoolPhone = prefs.getString(KEY_GEN_PHONE, "").orEmpty(),
+                    schoolEmail = prefs.getString(KEY_GEN_EMAIL, "").orEmpty(),
+                    principalName = prefs.getString(KEY_GEN_PRINCIPAL, "").orEmpty(),
+                    academicYear = prefs.getString(KEY_GEN_ACADEMIC_YEAR, "")?.takeIf { it.isNotBlank() }
+                        ?: "2026/2027",
+                    semester = prefs.getString(KEY_GEN_SEMESTER, "")?.takeIf { it.isNotBlank() }
+                        ?: "Ganjil",
+                    timeZoneId = prefs.getString(KEY_GEN_TIMEZONE, "")?.takeIf {
+                        it in listOf("Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura")
+                    } ?: "Asia/Jakarta"
+                )
+            }.getOrDefault(SystemGeneralInfo())
+        }
+
+        private fun saveCachedGeneralInfoStatic(context: Context?, info: SystemGeneralInfo) {
+            if (context == null) return
+            runCatching {
+                context.getSharedPreferences(BRANDING_PREFS, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(KEY_GEN_SCHOOL_NAME, info.schoolName)
+                    .putString(KEY_GEN_APP_TITLE, info.appTitle)
+                    .putString(KEY_GEN_NPSN, info.npsn)
+                    .putString(KEY_GEN_ADDRESS, info.schoolAddress)
+                    .putString(KEY_GEN_CITY, info.city)
+                    .putString(KEY_GEN_PHONE, info.schoolPhone)
+                    .putString(KEY_GEN_EMAIL, info.schoolEmail)
+                    .putString(KEY_GEN_PRINCIPAL, info.principalName)
+                    .putString(KEY_GEN_ACADEMIC_YEAR, info.academicYear)
+                    .putString(KEY_GEN_SEMESTER, info.semester)
+                    .putString(KEY_GEN_TIMEZONE, info.timeZoneId)
+                    .apply()
+            }
+        }
+
+        fun formatTimestampInZone(timestampMs: Long, timeZoneId: String = "Asia/Jakarta"): String {
+            if (timestampMs <= 0L) return "Belum tercatat"
+            val tz = runCatching { TimeZone.getTimeZone(timeZoneId) }.getOrElse { TimeZone.getTimeZone("Asia/Jakarta") }
+            val sdf = SimpleDateFormat("dd MMM yyyy • HH:mm", Locale.forLanguageTag("id-ID")).apply {
+                timeZone = tz
+            }
+            val zoneSuffix = when (timeZoneId) {
+                "Asia/Makassar" -> "WITA"
+                "Asia/Jayapura" -> "WIT"
+                else -> "WIB"
+            }
+            return "${sdf.format(Date(timestampMs))} $zoneSuffix"
+        }
     }
 }

@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.Lab
 import com.example.data.model.UserProfile
+import com.example.data.repository.SystemGeneralInfo
 import com.example.ui.theme.TealLight
 
 @Composable
@@ -53,6 +54,8 @@ fun SimlabHeroCard(
     selectedLabId: String,
     onLabSelected: (String) -> Unit,
     schoolLogoBase64: String = "",
+    schoolName: String = SystemGeneralInfo.DEFAULT_SCHOOL_NAME,
+    appTitle: String = SystemGeneralInfo.DEFAULT_APP_TITLE,
     modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -115,7 +118,7 @@ fun SimlabHeroCard(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "SMK Muhammadiyah 2 Cileungsi",
+                        text = schoolName.ifBlank { SystemGeneralInfo.DEFAULT_SCHOOL_NAME },
                         color = Color(0xFFE2E8F0),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
@@ -182,7 +185,7 @@ fun SimlabHeroCard(
                 }
                 Column {
                     Text(
-                        text = "SIMLAB",
+                        text = appTitle.ifBlank { SystemGeneralInfo.DEFAULT_APP_TITLE },
                         color = Color.White,
                         fontSize = 21.sp,
                         fontWeight = FontWeight.Bold,

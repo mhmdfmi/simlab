@@ -66,7 +66,9 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.repository.AppPreferences
 import com.example.data.repository.AuthRepository
+import com.example.data.repository.PushDispatcherConfig
 import com.example.data.repository.ReminderPreferences
 import com.example.worker.LabReminderNotificationDispatcher
 import com.example.ui.theme.SimlabTheme
@@ -653,19 +655,16 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
     }
 
     @Test
-    fun settingsScreen_rendersNotificationPermissionBadgeAndTriggersManualReminderCheck() {
+    fun settingsScreen_rendersMenuHubAndNavigatesToSubMenus() {
         val profile = creatorProfile()
         val authRepo = AuthRepository(firestore)
         val auditRepo = AuditRepository(firestore)
-        val context = ApplicationProvider.getApplicationContext<Context>()
 
-        LabReminderNotificationDispatcher.ensureNotificationChannels(context)
-        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        assertTrue(nm.getNotificationChannel(LabReminderNotificationDispatcher.CHANNEL_LOAN_DUE) != null)
-        assertTrue(nm.getNotificationChannel(LabReminderNotificationDispatcher.CHANNEL_KBM_UPCOMING) != null)
-        assertTrue(LabReminderNotificationDispatcher.toPositiveNotificationId("negative_hash_key_test") >= 1001)
+        var openedNotifications = 0
+        var openedSecurity = 0
+        var openedPreferences = 0
+        var openedSystem = 0
 
-        var checkTriggered = 0
         composeRule.setContent {
             SimlabTheme {
                 Box(modifier = Modifier.width(360.dp).height(780.dp)) {
@@ -674,28 +673,29 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
                         authRepository = authRepo,
                         auditRepository = auditRepo,
                         onOpenProfile = {},
-                        onOpenSystemSettings = {},
+                        onOpenNotificationSettings = { openedNotifications++ },
+                        onOpenSecuritySettings = { openedSecurity++ },
+                        onOpenPreferencesSettings = { openedPreferences++ },
+                        onOpenSystemSettings = { openedSystem++ },
                         onSignOutComplete = {},
-                        reminderPreferences = ReminderPreferences(
-                            remindersEnabled = true,
-                            loanReminderEnabled = true,
-                            kbmReminderEnabled = true,
-                            kbmLeadMinutes = 30
-                        ),
-                        onRunReminderCheckNow = { checkTriggered++ }
+                        reminderPreferences = ReminderPreferences(remindersEnabled = true),
+                        appPreferences = AppPreferences()
                     )
                 }
             }
         }
 
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("card_reminder_preferences").assertIsDisplayed()
-        composeRule.onNodeWithTag("btn_test_reminder_now").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("btn_test_reminder_now").assertWidthIsAtLeast(100.dp)
-        composeRule.onNodeWithText("Uji & Cek Pengingat Sekarang").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("btn_test_reminder_now").performScrollTo().performClick()
+        composeRule.onNodeWithTag("btn_settings_notifications").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("btn_settings_security").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("btn_settings_preferences").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("btn_settings_system").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()
-        assertEquals(1, checkTriggered)
+
+        assertEquals(1, openedNotifications)
+        assertEquals(1, openedSecurity)
+        assertEquals(1, openedPreferences)
+        assertEquals(1, openedSystem)
     }
 
     @Test
@@ -824,7 +824,14 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
     }
 
     @Test
-    fun settingsScreen_notificationSoundAndVibrationControls_renderAndTriggerCallbacks() {
+    fun notificationSubScreens_soundDiagnosticsAndRoleFiltering_renderAndEnforceCreatorAccess() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        LabReminderNotificationDispatcher.ensureNotificationChannels(context)
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        assertTrue(nm.getNotificationChannel(LabReminderNotificationDispatcher.CHANNEL_LOAN_DUE) != null)
+        assertTrue(nm.getNotificationChannel(LabReminderNotificationDispatcher.CHANNEL_KBM_UPCOMING) != null)
+        assertTrue(LabReminderNotificationDispatcher.toPositiveNotificationId("negative_hash_key_test") >= 1001)
+
         val customPrefs = ReminderPreferences(
             remindersEnabled = true,
             teamActivityEnabled = true,
@@ -837,40 +844,93 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
         var teamToggled = false
         var soundToggled = false
         var vibrationToggled = false
-        val profile = creatorProfile()
-        val authRepo = AuthRepository(firestore)
-        val auditRepo = AuditRepository(firestore)
+        var reminderCheckTriggered = 0
+        val creator = creatorProfile()
+        val stafUser = UserProfile(
+            id = "uid-staf",
+            email = "staf.tkj@smk.sch.id",
+            name = "Staf Lab",
+            role = UserRole.STAF_LAB.code,
+            status = UserProfile.STATUS_ACTIVE,
+            assignedMajorId = "MAJOR_TKJ",
+            assignedMajorCode = "TKJ",
+            assignedLabIds = listOf("TKJ1")
+        )
+        val showAsCreator = mutableStateOf(false)
+        val pushCfg = PushDispatcherConfig(endpointUrl = "https://simlab-push.vercel.app", enabled = true)
 
         composeRule.setContent {
             SimlabTheme {
-                Box(modifier = Modifier.width(380.dp).height(900.dp)) {
-                    SettingsScreen(
-                        userProfile = profile,
-                        authRepository = authRepo,
-                        auditRepository = auditRepo,
-                        onOpenProfile = {},
-                        onOpenSystemSettings = {},
-                        onSignOutComplete = {},
-                        reminderPreferences = customPrefs,
-                        onToggleTeamActivity = { teamToggled = true },
-                        onToggleSound = { soundToggled = true },
-                        onToggleVibration = { vibrationToggled = true }
-                    )
+                androidx.compose.foundation.layout.Column(
+                    modifier = Modifier.width(380.dp).height(900.dp)
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        NotificationSettingsHubScreen(
+                            userProfile = if (showAsCreator.value) creator else stafUser,
+                            preferences = customPrefs,
+                            pushConfig = pushCfg,
+                            onToggleMaster = {},
+                            onOpenSoundSubMenu = {},
+                            onOpenRemindersSubMenu = {},
+                            onOpenDiagnosticsSubMenu = {}
+                        )
+                    }
+                    Box(modifier = Modifier.weight(1f)) {
+                        NotificationSoundSubScreen(
+                            preferences = customPrefs,
+                            onToggleTeamActivity = { teamToggled = true },
+                            onToggleSound = { soundToggled = true },
+                            onToggleVibration = { vibrationToggled = true },
+                            onSelectCustomSound = { _, _ -> }
+                        )
+                    }
+                    Box(modifier = Modifier.weight(1f)) {
+                        NotificationDiagnosticsSubScreen(
+                            userProfile = if (showAsCreator.value) creator else stafUser,
+                            preferences = customPrefs,
+                            reminderSummary = com.example.domain.ReminderSummary(),
+                            pushConfig = pushCfg,
+                            onRunReminderCheckNow = { reminderCheckTriggered++ }
+                        )
+                    }
                 }
             }
         }
+
+        // 1) Non-creator role: MUST NOT see Creator diagnostics or test/sync buttons, MUST see OS & Battery buttons
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_notif_sub_diagnostics").assertDoesNotExist()
+        composeRule.onNodeWithTag("btn_test_sound_notification").assertDoesNotExist()
+        composeRule.onNodeWithTag("btn_test_reminder_now").assertDoesNotExist()
+        composeRule.onNodeWithTag("btn_resync_fcm_topics").assertDoesNotExist()
+        composeRule.onNodeWithTag("btn_open_os_notification_settings").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_open_battery_settings").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Pengaturan Notifikasi OS").assertIsDisplayed()
+        composeRule.onNodeWithText("Pengaturan Baterai").assertIsDisplayed()
+
+        // Verify sound controls work
         composeRule.onNodeWithTag("switch_team_notifications").performScrollTo().performClick()
         composeRule.onNodeWithTag("switch_notification_sound").performScrollTo().performClick()
         composeRule.onNodeWithTag("switch_notification_vibration").performScrollTo().performClick()
         composeRule.onNodeWithTag("text_selected_sound_label").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Chime Lab").assertIsDisplayed()
         composeRule.onNodeWithTag("btn_pick_notification_sound").assertIsDisplayed()
-        composeRule.onNodeWithTag("btn_test_sound_notification").performScrollTo().assertIsDisplayed()
         composeRule.waitForIdle()
         assertTrue(teamToggled)
         assertTrue(soundToggled)
         assertTrue(vibrationToggled)
+
+        // 2) Permanent Creator Web: MUST see diagnostics sub-menu + all 3 diagnostic/test/sync controls
+        showAsCreator.value = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_notif_sub_diagnostics").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_test_sound_notification").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_resync_fcm_topics").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_test_reminder_now").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_test_reminder_now").assertWidthIsAtLeast(100.dp)
+        composeRule.onNodeWithTag("btn_test_reminder_now").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, reminderCheckTriggered)
     }
 
     private fun <T> runWithMainLooperPumped(

@@ -426,3 +426,130 @@ test("Active approved & legacy users: retain scoped lab access while blocked fro
   await assertSucceeds(legacyDb.collection("assets").doc("asset_tkj_1").get());
   await assertFails(legacyDb.collection("assets").doc("asset_tkr_1").get());
 });
+
+test("Security subcollections: user can manage own login_history and sessions but is isolated from other users", async () => {
+  await seedLabAndUsers();
+  const stafDb = testEnv
+    .authenticatedContext(STAF_UID, {
+      email: STAF_EMAIL,
+      email_verified: true,
+    })
+    .firestore();
+  const creatorDb = testEnv
+    .authenticatedContext(CREATOR_UID, {
+      email: CREATOR_EMAIL,
+      email_verified: true,
+    })
+    .firestore();
+  const nowMs = Date.now();
+
+  await assertSucceeds(
+    stafDb.collection("users").doc(STAF_UID).update({
+      lastLoginAtMs: nowMs,
+      lastLoginDevice: "Pixel 8",
+    })
+  );
+
+  await assertSucceeds(
+    stafDb
+      .collection("users")
+      .doc(STAF_UID)
+      .collection("login_history")
+      .doc("hist_1")
+      .set({
+        sessionId: "sess-abc-123",
+        deviceName: "Pixel 8",
+        osVersion: "Android 15",
+        appVersion: "1.0.0",
+        provider: "Google",
+        timestampMs: nowMs,
+      })
+  );
+
+  await assertSucceeds(
+    stafDb
+      .collection("users")
+      .doc(STAF_UID)
+      .collection("sessions")
+      .doc("sess-abc-123")
+      .set({
+        sessionId: "sess-abc-123",
+        deviceName: "Pixel 8",
+        osVersion: "Android 15",
+        appVersion: "1.0.0",
+        lastActiveMs: nowMs,
+        isActive: true,
+      })
+  );
+
+  // Cross-user isolation: staf cannot read or delete creator's sessions or login history
+  await assertFails(
+    stafDb.collection("users").doc(CREATOR_UID).collection("sessions").get()
+  );
+  await assertFails(
+    stafDb.collection("users").doc(CREATOR_UID).collection("login_history").get()
+  );
+  // Owner can delete own session
+  await assertSucceeds(
+    stafDb.collection("users").doc(STAF_UID).collection("sessions").doc("sess-abc-123").delete()
+  );
+  // Creator cannot write arbitrary sessions into another user's subcollection
+  await assertFails(
+    creatorDb
+      .collection("users")
+      .doc(STAF_UID)
+      .collection("sessions")
+      .doc("sess-hijack")
+      .set({
+        sessionId: "sess-hijack",
+        deviceName: "Spoof",
+        osVersion: "Android 15",
+        appVersion: "1.0.0",
+        lastActiveMs: nowMs,
+        isActive: true,
+      })
+  );
+});
+
+test("System General Info: readable for branding/info, writable only by Permanent Creator", async () => {
+  await seedLabAndUsers();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const stafDb = testEnv
+    .authenticatedContext(STAF_UID, {
+      email: STAF_EMAIL,
+      email_verified: true,
+    })
+    .firestore();
+  const creatorDb = testEnv
+    .authenticatedContext(CREATOR_UID, {
+      email: CREATOR_EMAIL,
+      email_verified: true,
+    })
+    .firestore();
+
+  await assertSucceeds(
+    creatorDb.collection("system_config").doc("general_info").set({
+      schoolName: "SMK Muhammadiyah 2 Cileungsi",
+      appTitle: "SIMLAB",
+      npsn: "20232445",
+      schoolAddress: "Jl. Raya Cileungsi",
+      city: "Bogor",
+      schoolPhone: "021-123456",
+      schoolEmail: "info@smkm2.sch.id",
+      principalName: "Kepala Sekolah",
+      academicYear: "2026/2027",
+      semester: "Ganjil",
+      timeZoneId: "Asia/Jakarta",
+    })
+  );
+
+  await assertSucceeds(unauthDb.collection("system_config").doc("general_info").get());
+  await assertSucceeds(stafDb.collection("system_config").doc("general_info").get());
+  await assertFails(
+    stafDb.collection("system_config").doc("general_info").set({
+      schoolName: "Hacked School",
+      timeZoneId: "Asia/Jakarta",
+    })
+  );
+});
+

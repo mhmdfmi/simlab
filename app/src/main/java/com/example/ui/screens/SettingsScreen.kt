@@ -1,11 +1,5 @@
 package com.example.ui.screens
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,13 +25,15 @@ import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,26 +50,20 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import androidx.credentials.CredentialManager
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.BuildConfig
 import com.example.data.model.UserProfile
+import com.example.data.repository.AppLanguage
+import com.example.data.repository.AppPreferences
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.AuthRepository
-import com.example.data.repository.PushDispatcherConfig
 import com.example.data.repository.ReminderPreferences
-import com.example.domain.ReminderSummary
 import com.example.ui.components.BadgeVariant
 import com.example.ui.components.LogoutConfirmDialog
-import com.example.ui.components.NotificationSettingsCard
 import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabStatusBadge
 import com.example.ui.components.rememberAsyncBase64ImageBitmap
-import com.example.ui.theme.TealDark
-import com.example.worker.LabReminderNotificationDispatcher
+import com.example.ui.theme.localizedText
 import kotlinx.coroutines.launch
 
 @Composable
@@ -82,54 +72,26 @@ fun SettingsScreen(
     authRepository: AuthRepository,
     auditRepository: AuditRepository,
     onOpenProfile: () -> Unit,
+    onOpenNotificationSettings: () -> Unit = {},
+    onOpenSecuritySettings: () -> Unit = {},
+    onOpenPreferencesSettings: () -> Unit = {},
     onOpenSystemSettings: () -> Unit,
     onSignOutComplete: () -> Unit,
     reminderPreferences: ReminderPreferences = ReminderPreferences(),
-    reminderSummary: ReminderSummary = ReminderSummary(),
-    pushConfig: PushDispatcherConfig = PushDispatcherConfig(),
-    onToggleReminders: (Boolean) -> Unit = {},
-    onToggleTeamActivity: (Boolean) -> Unit = {},
-    onToggleSound: (Boolean) -> Unit = {},
-    onToggleVibration: (Boolean) -> Unit = {},
-    onSelectCustomSound: (uri: String, label: String) -> Unit = { _, _ -> },
-    onToggleLoanReminder: (Boolean) -> Unit = {},
-    onToggleKbmReminder: (Boolean) -> Unit = {},
-    onChangeKbmLeadMinutes: (Int) -> Unit = {},
-    onRunReminderCheckNow: () -> Unit = {}
+    appPreferences: AppPreferences = AppPreferences()
 ) {
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
-    var hasNotificationPermission by remember(context) {
-        mutableStateOf(LabReminderNotificationDispatcher.canPostNotifications(context))
-    }
-
-    DisposableEffect(lifecycleOwner, context) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                hasNotificationPermission = LabReminderNotificationDispatcher.canPostNotifications(context)
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        hasNotificationPermission = granted && LabReminderNotificationDispatcher.canPostNotifications(context)
-        if (granted) {
-            onToggleReminders(true)
-            Toast.makeText(context, "Izin notifikasi diaktifkan", Toast.LENGTH_SHORT).show()
-        } else {
-            Toast.makeText(context, "Izin notifikasi ditolak; pengingat hanya tampil di Dashboard.", Toast.LENGTH_LONG).show()
-        }
-    }
 
     val avatarBitmap = rememberAsyncBase64ImageBitmap(userProfile?.avatarBase64.orEmpty())
     val accentColor = MaterialTheme.colorScheme.primary
+    val paletteLabel = if (appPreferences.language == AppLanguage.ENGLISH) {
+        appPreferences.colorPalette.labelEn
+    } else {
+        appPreferences.colorPalette.labelId
+    }
 
     Column(
         modifier = Modifier
@@ -139,11 +101,18 @@ fun SettingsScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        SimlabPageHeader(title = "Pengaturan")
+        SimlabPageHeader(
+            title = localizedText("Pengaturan", "Settings"),
+            subtitle = localizedText(
+                "Kelola akun, notifikasi, keamanan, dan preferensi aplikasi",
+                "Manage account, notifications, security, and app preferences"
+            )
+        )
 
         SettingsMenuCard(
             title = userProfile?.name?.ifBlank { "Profil Saya" } ?: "Profil Saya",
-            subtitle = userProfile?.email?.ifBlank { "Biodata & akses lab" } ?: "Biodata & akses lab",
+            subtitle = userProfile?.email?.ifBlank { "Biodata, terakhir login & tanggung jawab lab" }
+                ?: "Biodata, terakhir login & tanggung jawab lab",
             badgeText = userProfile?.userRole?.shortName ?: "Akun",
             icon = Icons.Default.AccountCircle,
             accentColor = accentColor,
@@ -152,7 +121,7 @@ fun SettingsScreen(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(CircleShape)
-                        .background(TealDark.copy(alpha = 0.15f))
+                        .background(accentColor.copy(alpha = 0.15f))
                         .border(1.5.dp, accentColor, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
@@ -167,65 +136,70 @@ fun SettingsScreen(
             onClick = onOpenProfile
         )
 
-        NotificationSettingsCard(
-            preferences = reminderPreferences,
-            hasNotificationPermission = hasNotificationPermission,
-            pushConfig = pushConfig,
-            onRequestNotificationPermission = {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                } else {
-                    hasNotificationPermission = LabReminderNotificationDispatcher.canPostNotifications(context)
-                }
-            },
-            onToggleMaster = { enabled ->
-                if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-                    if (!granted) {
-                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    } else {
-                        hasNotificationPermission = LabReminderNotificationDispatcher.canPostNotifications(context)
-                        onToggleReminders(true)
-                    }
-                } else {
-                    onToggleReminders(enabled)
-                }
-            },
-            onToggleTeamActivity = onToggleTeamActivity,
-            onToggleSound = onToggleSound,
-            onToggleVibration = onToggleVibration,
-            onSelectCustomSound = onSelectCustomSound,
-            onToggleLoan = onToggleLoanReminder,
-            onToggleKbm = onToggleKbmReminder,
-            onSelectLeadMinutes = onChangeKbmLeadMinutes,
-            onTestSoundNotification = {
-                val msg = LabReminderNotificationDispatcher.dispatchTestSoundNotification(
-                    context = context,
-                    preferences = reminderPreferences
-                )
-                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-            },
-            onTestReminderNow = {
-                onRunReminderCheckNow()
-                val statusMsg = LabReminderNotificationDispatcher.dispatchManualDiagnosticNotification(
-                    context = context,
-                    summary = reminderSummary,
-                    preferences = reminderPreferences
-                )
-                Toast.makeText(context, statusMsg, Toast.LENGTH_LONG).show()
-            },
-            onSyncFcmNow = {
-                com.example.application.ReminderSyncCoordinator.scheduleFcmTopicSync(context, expedited = true)
-                Toast.makeText(context, "Sinkronisasi ulang saluran FCM dijadwalkan.", Toast.LENGTH_SHORT).show()
-            }
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = localizedText("Aplikasi & Keamanan", "Application & Security"),
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = accentColor,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+
+            SettingsMenuCard(
+                title = localizedText("Notifikasi", "Notifications"),
+                subtitle = localizedText(
+                    "Suara, getar, nada dering, jadwal pengingat & pengaturan OS",
+                    "Sound, vibration, ringtone, reminder schedule & OS settings"
+                ),
+                badgeText = if (reminderPreferences.remindersEnabled) "Aktif" else "Nonaktif",
+                icon = Icons.Default.Notifications,
+                accentColor = accentColor,
+                testTag = "btn_settings_notifications",
+                onClick = onOpenNotificationSettings
+            )
+
+            SettingsMenuCard(
+                title = localizedText("Keamanan", "Security"),
+                subtitle = localizedText(
+                    "PIN aplikasi 6 digit, 5 riwayat login & manajemen sesi",
+                    "6-digit app PIN, 5 recent logins & session management"
+                ),
+                badgeText = if (appPreferences.hasConfiguredPin) "PIN Aktif" else null,
+                icon = Icons.Default.Security,
+                accentColor = Color(0xFF0284C7),
+                testTag = "btn_settings_security",
+                onClick = onOpenSecuritySettings
+            )
+
+            SettingsMenuCard(
+                title = localizedText("Preferensi", "Preferences"),
+                subtitle = localizedText(
+                    "Tema aplikasi, tema warna UI, gaya tampilan & bahasa",
+                    "App theme, UI color palette, display density & language"
+                ),
+                badgeText = paletteLabel,
+                icon = Icons.Default.Palette,
+                accentColor = Color(0xFF059669),
+                testTag = "btn_settings_preferences",
+                onClick = onOpenPreferencesSettings
+            )
+        }
 
         if (userProfile?.canManageSystemSettings == true) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Sistem", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = accentColor, modifier = Modifier.padding(horizontal = 4.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = localizedText("Sistem", "System"),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = accentColor,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
                 SettingsMenuCard(
-                    title = "Pengaturan Sistem",
-                    subtitle = "Logo, ruang lab, kategori, akademik & dokumen",
+                    title = localizedText("Pengaturan Sistem", "System Settings"),
+                    subtitle = localizedText(
+                        "Informasi umum sekolah, logo, ruang lab, akademik & dokumen",
+                        "School info, branding, lab rooms, academics & documents"
+                    ),
                     badgeText = "Creator Web",
                     icon = Icons.Default.AdminPanelSettings,
                     accentColor = Color(0xFF7C3AED),
@@ -247,7 +221,7 @@ fun SettingsScreen(
         ) {
             Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Keluar dari Akun", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Text(localizedText("Keluar dari Akun", "Sign Out"), fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }
         Text(
             text = "SIMLAB v${BuildConfig.VERSION_NAME}",

@@ -41,6 +41,8 @@ data class UserProfile(
     val avatarBase64: String = "",
     val banned: Boolean = false,
     @get:PropertyName("isSystemOwner") @field:PropertyName("isSystemOwner") val isSystemOwner: Boolean = false,
+    val lastLoginAtMs: Long = 0L,
+    val lastLoginDevice: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {

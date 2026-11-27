@@ -2684,11 +2684,11 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
 
         val labs = withTimeout(DEFAULT_TIMEOUT_MS) { labRepo.getLabsOnce() }
 
-        // Verifikasi deterministik penamaan topic FCM (LAB_<LAB>_<JURUSAN>)
-        assertEquals(setOf("LAB_${labTik}_TKJ"), com.example.data.model.LabNotification.buildUserFcmTopics(userA, labs))
-        assertEquals(setOf("LAB_${labTik}_TKJ"), com.example.data.model.LabNotification.buildUserFcmTopics(userB, labs))
-        assertEquals(setOf("LAB_${labTkj1}_TKJ"), com.example.data.model.LabNotification.buildUserFcmTopics(userC, labs))
-        assertEquals(setOf("LAB_${labTik}_TKR"), com.example.data.model.LabNotification.buildUserFcmTopics(userD, labs))
+        // Verifikasi deterministik penamaan topic FCM (USER_<UID> + LAB_<LAB>_<JURUSAN>)
+        assertEquals(setOf("USER_${userA.id}", "LAB_${labTik}_TKJ"), com.example.data.model.LabNotification.buildUserFcmTopics(userA, labs))
+        assertEquals(setOf("USER_${userB.id}", "LAB_${labTik}_TKJ"), com.example.data.model.LabNotification.buildUserFcmTopics(userB, labs))
+        assertEquals(setOf("USER_${userC.id}", "LAB_${labTkj1}_TKJ"), com.example.data.model.LabNotification.buildUserFcmTopics(userC, labs))
+        assertEquals(setOf("USER_${userD.id}", "LAB_${labTik}_TKR"), com.example.data.model.LabNotification.buildUserFcmTopics(userD, labs))
 
         // User A melakukan CREATE pada Lab TIK (TKJ) -> otomatis menerbitkan LabNotification
         withTimeout(DEFAULT_TIMEOUT_MS) {

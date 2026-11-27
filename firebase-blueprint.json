@@ -18,10 +18,43 @@
         "assignedLabIds": { "type": "array" },
         "banned": { "type": "boolean" },
         "isSystemOwner": { "type": "boolean" },
+        "lastLoginAtMs": { "type": "integer" },
+        "lastLoginDevice": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["email", "name", "role", "status", "banned"]
+    },
+    "UserLoginHistory": {
+      "title": "UserLoginHistory",
+      "description": "Riwayat login pengguna (5 riwayat terbaru)",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string" },
+        "deviceName": { "type": "string" },
+        "osVersion": { "type": "string" },
+        "appVersion": { "type": "string" },
+        "provider": { "type": "string" },
+        "timestampMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sessionId", "deviceName", "osVersion", "appVersion", "provider", "timestampMs"]
+    },
+    "UserSession": {
+      "title": "UserSession",
+      "description": "Sesi login aktif perangkat pengguna",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string" },
+        "deviceName": { "type": "string" },
+        "osVersion": { "type": "string" },
+        "appVersion": { "type": "string" },
+        "lastActiveMs": { "type": "integer" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sessionId", "deviceName", "osVersion", "appVersion", "lastActiveMs", "isActive"]
     },
     "UserInvitation": {
       "title": "UserInvitation",
@@ -375,6 +408,17 @@
         "isClassesSeeded": { "type": "boolean" },
         "endpointUrl": { "type": "string" },
         "enabled": { "type": "boolean" },
+        "schoolName": { "type": "string" },
+        "appTitle": { "type": "string" },
+        "npsn": { "type": "string" },
+        "schoolAddress": { "type": "string" },
+        "city": { "type": "string" },
+        "schoolPhone": { "type": "string" },
+        "schoolEmail": { "type": "string" },
+        "principalName": { "type": "string" },
+        "academicYear": { "type": "string" },
+        "semester": { "type": "string" },
+        "timeZoneId": { "type": "string" },
         "updatedBy": { "type": "string" },
         "updatedByName": { "type": "string" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -434,6 +478,14 @@
     "/users/{userId}/fcmTokens/{tokenId}": {
       "schema": { "$ref": "#/entities/UserFcmToken" },
       "description": "Token FCM perangkat aktif milik pengguna"
+    },
+    "/users/{userId}/login_history/{entryId}": {
+      "schema": { "$ref": "#/entities/UserLoginHistory" },
+      "description": "Riwayat masuk akun pengguna"
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/UserSession" },
+      "description": "Daftar sesi aktif perangkat pengguna"
     },
     "/labs/{labId}": {
       "schema": { "$ref": "#/entities/Lab" },

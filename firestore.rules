@@ -227,8 +227,10 @@ service cloud.firestore {
         isNotBanned() &&
         request.auth.uid == userId &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'name', 'phone', 'position', 'nipNim', 'username', 'address', 'avatarBase64', 'updatedAt'
-        ])
+          'name', 'phone', 'position', 'nipNim', 'username', 'address', 'avatarBase64', 'lastLoginAtMs', 'lastLoginDevice', 'updatedAt'
+        ]) &&
+        (!('lastLoginAtMs' in request.resource.data) || request.resource.data.lastLoginAtMs is int) &&
+        (!('lastLoginDevice' in request.resource.data) || (request.resource.data.lastLoginDevice is string && request.resource.data.lastLoginDevice.size() <= 160))
       ) || (
         !isTargetPermanentCreator(resource.data) &&
         !isTargetPermanentCreator(request.resource.data) &&
@@ -261,6 +263,54 @@ service cloud.firestore {
             request.resource.data.topics.size() <= 32
           ));
         allow delete: if isSignedIn() && request.auth.uid == userId;
+      }
+
+      match /login_history/{entryId} {
+        allow read: if isSignedIn() && request.auth.uid == userId && isNotBanned();
+        allow create: if isValidId(entryId) &&
+          isSignedIn() &&
+          request.auth.uid == userId &&
+          isNotBanned() &&
+          request.resource.data.sessionId is string &&
+          request.resource.data.sessionId.size() >= 1 &&
+          request.resource.data.sessionId.size() <= 128 &&
+          request.resource.data.deviceName is string &&
+          request.resource.data.deviceName.size() <= 160 &&
+          request.resource.data.osVersion is string &&
+          request.resource.data.osVersion.size() <= 80 &&
+          request.resource.data.appVersion is string &&
+          request.resource.data.appVersion.size() <= 40 &&
+          request.resource.data.provider is string &&
+          request.resource.data.provider.size() <= 40 &&
+          request.resource.data.timestampMs is int &&
+          request.resource.data.timestampMs > 0;
+        allow update: if false;
+        allow delete: if isSignedIn() && (
+          (request.auth.uid == userId && isNotBanned()) ||
+          isPermanentCreatorEmail()
+        );
+      }
+
+      match /sessions/{sessionId} {
+        allow read: if isSignedIn() && request.auth.uid == userId && isNotBanned();
+        allow create, update: if isValidId(sessionId) &&
+          isSignedIn() &&
+          request.auth.uid == userId &&
+          isNotBanned() &&
+          request.resource.data.sessionId == sessionId &&
+          request.resource.data.deviceName is string &&
+          request.resource.data.deviceName.size() <= 160 &&
+          request.resource.data.osVersion is string &&
+          request.resource.data.osVersion.size() <= 80 &&
+          request.resource.data.appVersion is string &&
+          request.resource.data.appVersion.size() <= 40 &&
+          request.resource.data.lastActiveMs is int &&
+          request.resource.data.lastActiveMs > 0 &&
+          request.resource.data.isActive is bool;
+        allow delete: if isSignedIn() && (
+          (request.auth.uid == userId && isNotBanned()) ||
+          isPermanentCreatorEmail()
+        );
       }
     }
 
@@ -343,7 +393,7 @@ service cloud.firestore {
 
     // --- SYSTEM CONFIG (Hanya Creator Web Permanen yang boleh mengubah) ---
     match /system_config/{configId} {
-      allow get: if configId == 'branding' || isNotBanned();
+      allow get: if configId == 'branding' || configId == 'general_info' || isNotBanned();
       allow list: if isNotBanned();
       allow create, update: if isPermanentCreatorEmail() && (
         configId != 'document_policy' || (
@@ -368,6 +418,32 @@ service cloud.firestore {
             request.resource.data.endpointUrl.matches('^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?(/.*)?$')
           ) &&
           request.resource.data.get('enabled', true) is bool
+        )
+      ) && (
+        configId != 'general_info' || (
+          request.resource.data.schoolName is string &&
+          request.resource.data.schoolName.size() >= 1 &&
+          request.resource.data.schoolName.size() <= 160 &&
+          request.resource.data.get('appTitle', 'SIMLAB') is string &&
+          request.resource.data.get('appTitle', 'SIMLAB').size() >= 1 &&
+          request.resource.data.get('appTitle', 'SIMLAB').size() <= 40 &&
+          request.resource.data.get('npsn', '') is string &&
+          request.resource.data.get('npsn', '').size() <= 30 &&
+          request.resource.data.get('schoolAddress', '') is string &&
+          request.resource.data.get('schoolAddress', '').size() <= 300 &&
+          request.resource.data.get('city', '') is string &&
+          request.resource.data.get('city', '').size() <= 100 &&
+          request.resource.data.get('schoolPhone', '') is string &&
+          request.resource.data.get('schoolPhone', '').size() <= 40 &&
+          request.resource.data.get('schoolEmail', '') is string &&
+          request.resource.data.get('schoolEmail', '').size() <= 120 &&
+          request.resource.data.get('principalName', '') is string &&
+          request.resource.data.get('principalName', '').size() <= 120 &&
+          request.resource.data.get('academicYear', '') is string &&
+          request.resource.data.get('academicYear', '').size() <= 30 &&
+          request.resource.data.get('semester', '') is string &&
+          request.resource.data.get('semester', '').size() <= 20 &&
+          request.resource.data.get('timeZoneId', 'Asia/Jakarta') in ['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura']
         )
       );
       allow delete: if isPermanentCreatorEmail();

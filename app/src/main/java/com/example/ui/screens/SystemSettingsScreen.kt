@@ -75,6 +75,7 @@ import com.example.data.repository.PushDispatcherClient
 import com.example.data.repository.PushDispatcherConfig
 import com.example.data.repository.ReminderPreferences
 import com.example.data.repository.SystemConfigRepository
+import com.example.data.repository.SystemGeneralInfo
 import com.example.ui.components.BadgeVariant
 import com.example.ui.components.SchoolLogoImage
 import com.example.ui.components.SimlabConfirmDialog
@@ -92,6 +93,8 @@ fun SystemSettingsScreen(
     auditRepository: AuditRepository,
     pushConfig: PushDispatcherConfig = PushDispatcherConfig(),
     reminderPreferences: ReminderPreferences = ReminderPreferences(),
+    generalInfo: SystemGeneralInfo = SystemGeneralInfo(),
+    onNavigateToGeneralInfo: () -> Unit = {},
     onNavigateToRooms: () -> Unit,
     onNavigateToCategories: () -> Unit,
     onNavigateToDocumentManagement: () -> Unit,
@@ -232,12 +235,17 @@ fun SystemSettingsScreen(
                             modifier = Modifier.fillMaxSize()
                         )
                     }
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "SMK Muhammadiyah 2 Cileungsi",
-                            fontSize = 13.sp,
+                            text = generalInfo.schoolName,
+                            fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "${generalInfo.appTitle} • T.A. ${generalInfo.academicYear} (${generalInfo.semester}) • ${generalInfo.shortZoneTag}",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -533,14 +541,24 @@ fun SystemSettingsScreen(
             }
         }
 
-        // Section 2: Master Data & Infrastructure Sub-Menus
+        // Section 2: Master Data & General Info Sub-Menus
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                text = "Master Data",
+                text = "Informasi & Master Data",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(horizontal = 4.dp)
+            )
+
+            SettingsMenuCard(
+                title = "Informasi Umum",
+                subtitle = "Nama sekolah, tahun ajaran, semester & zona waktu",
+                badgeText = generalInfo.shortZoneTag,
+                icon = Icons.Default.Settings,
+                accentColor = primary,
+                testTag = "btn_sys_general_info",
+                onClick = onNavigateToGeneralInfo
             )
 
             SettingsMenuCard(

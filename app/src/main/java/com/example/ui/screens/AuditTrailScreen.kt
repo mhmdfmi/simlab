@@ -1,6 +1,11 @@
 package com.example.ui.screens
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,6 +14,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -20,11 +27,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -58,9 +67,13 @@ import com.example.ui.components.DetailRow
 import com.example.ui.components.ExcelCategoryExportDialog
 import com.example.ui.components.ExcelExportCategoryOption
 import com.example.ui.components.SimlabEmptyState
+import com.example.ui.components.SimlabFocusTableButton
+import com.example.ui.components.SimlabFocusTableDialog
 import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabSortToggleChip
 import com.example.ui.components.SimlabStatusBadge
+import com.example.ui.components.SimlabViewModeToggle
+import com.example.ui.components.TableHeaderCell
 import com.example.ui.components.computeAdaptiveColumns
 import com.example.ui.components.simlabAdaptiveGridRows
 import com.example.util.ExcelExportHelper
@@ -69,6 +82,12 @@ import com.example.util.RecordSortUtils
 import java.text.SimpleDateFormat
 import java.util.Locale
 
+enum class AuditViewMode {
+    TABLE,
+    CARD
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AuditTrailScreen(
     selectedLabId: String,
@@ -78,8 +97,11 @@ fun AuditTrailScreen(
     val context = LocalContext.current
     var selectedActionFilter by remember { mutableStateOf<String?>(null) }
     var sortOrder by remember { mutableStateOf(RecordSortOrder.NEWEST) }
+    var viewMode by remember { mutableStateOf(AuditViewMode.TABLE) }
     var selectedLogForDetail by remember { mutableStateOf<AuditLog?>(null) }
     var showExportCategoryDialog by remember { mutableStateOf(false) }
+    var showFocusTableDialog by remember { mutableStateOf(false) }
+    var isFocusWideMode by remember { mutableStateOf(true) }
 
     val actorIdFilter = remember(userProfile) {
         when {
@@ -157,61 +179,98 @@ fun AuditTrailScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = "${filteredLogs.size} Log",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            SimlabSortToggleChip(
-                sortOrder = sortOrder,
-                onToggle = { sortOrder = sortOrder.toggled() },
-                testTag = "btn_sort_audit"
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "${filteredLogs.size} Log",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                SimlabSortToggleChip(
+                    sortOrder = sortOrder,
+                    onToggle = { sortOrder = sortOrder.toggled() },
+                    testTag = "btn_sort_audit"
+                )
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (filteredLogs.isNotEmpty()) {
+                    SimlabFocusTableButton(
+                        onClick = { showFocusTableDialog = true },
+                        testTag = "btn_focus_audit_table"
+                    )
+                }
+                SimlabViewModeToggle(
+                    isTableMode = viewMode == AuditViewMode.TABLE,
+                    onModeChange = { isTable -> viewMode = if (isTable) AuditViewMode.TABLE else AuditViewMode.CARD }
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        if (filteredLogs.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = Alignment.Center
-            ) {
-                SimlabEmptyState(
-                    icon = Icons.Default.History,
-                    title = "Belum Ada Log",
-                    subtitle = "Belum ada aktivitas pada filter ini."
-                )
-            }
-        } else {
-            BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                val isCompact = maxWidth < 380.dp
-                val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 3)
-                LazyColumn(
+        val contentState = when {
+            filteredLogs.isEmpty() -> 0
+            viewMode == AuditViewMode.TABLE -> 1
+            else -> 2
+        }
+
+        AnimatedContent(
+            targetState = contentState,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+            label = "audit_view_mode"
+        ) { state ->
+            when (state) {
+                0 -> Box(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    contentAlignment = Alignment.Center
                 ) {
-                    simlabAdaptiveGridRows(
-                        items = filteredLogs,
-                        columns = columns,
-                        isCompact = isCompact,
-                        keyPrefix = "audit",
-                        keySelector = { it.id }
-                    ) { log, _ ->
-                        AuditItemCard(
-                            log = log,
-                            dateFormat = dateFormat,
-                            onClick = { selectedLogForDetail = log }
-                        )
+                    SimlabEmptyState(
+                        icon = Icons.Default.History,
+                        title = "Belum Ada Log",
+                        subtitle = "Belum ada aktivitas pada filter ini."
+                    )
+                }
+                1 -> AuditDataTable(
+                    logs = filteredLogs,
+                    dateFormat = dateFormat,
+                    modifier = Modifier.fillMaxSize(),
+                    onSelectLog = { selectedLogForDetail = it }
+                )
+                else -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val isCompact = maxWidth < 380.dp
+                    val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 3)
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        simlabAdaptiveGridRows(
+                            items = filteredLogs,
+                            columns = columns,
+                            isCompact = isCompact,
+                            keyPrefix = "audit",
+                            keySelector = { it.id }
+                        ) { log, _ ->
+                            AuditItemCard(
+                                log = log,
+                                dateFormat = dateFormat,
+                                onClick = { selectedLogForDetail = log }
+                            )
+                        }
+                        item(key = "audit_bottom_spacer") { Spacer(modifier = Modifier.height(60.dp)) }
                     }
-                    item(key = "audit_bottom_spacer") { Spacer(modifier = Modifier.height(60.dp)) }
                 }
             }
         }
@@ -318,6 +377,185 @@ fun AuditTrailScreen(
                 }
             }
         )
+    }
+
+    if (showFocusTableDialog) {
+        SimlabFocusTableDialog(
+            title = "Mode Fokus • Riwayat Aktivitas & Audit",
+            countLabel = "${filteredLogs.size} Log Ditampilkan",
+            isWideMode = isFocusWideMode,
+            onToggleWideMode = { isFocusWideMode = !isFocusWideMode },
+            onDismiss = { showFocusTableDialog = false }
+        ) {
+            AuditDataTable(
+                logs = filteredLogs,
+                dateFormat = dateFormat,
+                isWideMode = isFocusWideMode,
+                isFocusMode = true,
+                modifier = Modifier.fillMaxSize(),
+                onSelectLog = { selectedLogForDetail = it }
+            )
+        }
+    }
+}
+
+@Composable
+fun AuditDataTable(
+    logs: List<AuditLog>,
+    dateFormat: SimpleDateFormat,
+    modifier: Modifier = Modifier,
+    isWideMode: Boolean = false,
+    isFocusMode: Boolean = false,
+    onSelectLog: (AuditLog) -> Unit
+) {
+    val horizontalScrollState = rememberScrollState()
+    val wScale = if (isWideMode) 1.25f else 1f
+    val colTime = 160.dp * wScale
+    val colActor = 175.dp * wScale
+    val colRole = 115.dp * wScale
+    val colAction = 140.dp * wScale
+    val colEntity = 120.dp * wScale
+    val colLab = 95.dp * wScale
+    val colDetails = 280.dp * wScale
+    val colDetailBtn = 90.dp
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .horizontalScroll(horizontalScrollState)
+        ) {
+            Row(
+                modifier = Modifier
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TableHeaderCell(text = "WAKTU", width = colTime)
+                TableHeaderCell(text = "AKTOR", width = colActor)
+                TableHeaderCell(text = "PERAN", width = colRole)
+                TableHeaderCell(text = "AKSI", width = colAction)
+                TableHeaderCell(text = "ENTITAS", width = colEntity)
+                TableHeaderCell(text = "LAB", width = colLab)
+                TableHeaderCell(text = "RINCIAN AKTIVITAS", width = colDetails)
+                TableHeaderCell(text = "DETAIL", width = colDetailBtn)
+            }
+
+            LazyColumn(modifier = Modifier.fillMaxSize()) {
+                itemsIndexed(logs, key = { _, item -> item.id }) { index, log ->
+                    val rowBg = if (index % 2 == 0) {
+                        MaterialTheme.colorScheme.surface
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)
+                    }
+                    val dateStr = log.createdAt?.toDate()?.let { dateFormat.format(it) } ?: "-"
+
+                    Row(
+                        modifier = Modifier
+                            .animateItem()
+                            .background(rowBg)
+                            .border(width = 0.5.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+                            .clickable { onSelectLog(log) }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(modifier = Modifier.width(colTime).padding(end = 8.dp)) {
+                            Text(
+                                text = dateStr,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Box(modifier = Modifier.width(colActor).padding(end = 8.dp)) {
+                            Text(
+                                text = log.actorName.ifBlank { "-" },
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Box(modifier = Modifier.width(colRole).padding(end = 8.dp)) {
+                            SimlabStatusBadge(text = log.actorRole, variant = BadgeVariant.PURPLE)
+                        }
+                        Box(modifier = Modifier.width(colAction).padding(end = 8.dp)) {
+                            Text(
+                                text = log.action,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Box(modifier = Modifier.width(colEntity).padding(end = 8.dp)) {
+                            Text(
+                                text = log.entityType,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Box(modifier = Modifier.width(colLab).padding(end = 8.dp)) {
+                            Text(
+                                text = log.labId.ifBlank { "ALL" },
+                                color = MaterialTheme.colorScheme.primary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                        Box(modifier = Modifier.width(colDetails).padding(end = 10.dp)) {
+                            Text(
+                                text = log.details,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontSize = 12.sp,
+                                maxLines = if (isWideMode) 3 else 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .width(colDetailBtn)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                .clickable { onSelectLog(log) }
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Info,
+                                    contentDescription = "Rincian Log",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "Lihat",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+                item { Spacer(modifier = Modifier.height(if (isFocusMode) 16.dp else 64.dp)) }
+            }
+        }
     }
 }
 

@@ -40,6 +40,7 @@ import com.example.application.ReminderSyncCoordinator
 import com.example.application.SimlabAppViewModel
 import com.example.application.SimlabAppViewModelFactory
 import com.example.data.model.UserProfile
+import com.example.data.repository.AppPreferences
 import com.example.data.repository.SimlabRepositories
 import com.example.worker.FcmTopicSyncManager
 import com.example.worker.LabReminderNotificationDispatcher
@@ -54,6 +55,7 @@ fun SimlabAppShell(
     onConsumedInitialNotificationRoute: () -> Unit = {},
     onLoginLogged: () -> Unit,
     repositories: SimlabRepositories,
+    appPreferences: AppPreferences = AppPreferences(),
     onSignOutComplete: () -> Unit
 ) {
     val context = LocalContext.current
@@ -80,7 +82,8 @@ fun SimlabAppShell(
             damageReportRepository = repositories.damageReportRepository,
             categoryRepository = repositories.categoryRepository,
             reminderPreferencesRepository = repositories.reminderPreferencesRepository,
-            labNotificationRepository = repositories.labNotificationRepository
+            labNotificationRepository = repositories.labNotificationRepository,
+            securitySessionRepository = repositories.securitySessionRepository
         )
     )
     val uiState by appViewModel.uiState.collectAsStateWithLifecycle()
@@ -282,8 +285,21 @@ fun SimlabAppShell(
 
     val navigateBack: () -> Unit = {
         currentDestination = when (currentDestination) {
+            SimlabNavDestination.NOTIFICATION_SOUND,
+            SimlabNavDestination.NOTIFICATION_REMINDERS,
+            SimlabNavDestination.NOTIFICATION_DIAGNOSTICS -> SimlabNavDestination.NOTIFICATION_SETTINGS
+            SimlabNavDestination.NOTIFICATION_SETTINGS ->
+                if (subScreenReturnTarget == SimlabNavDestination.NOTIFICATIONS) {
+                    subScreenReturnTarget = SimlabNavDestination.SETTINGS
+                    SimlabNavDestination.NOTIFICATIONS
+                } else {
+                    SimlabNavDestination.SETTINGS
+                }
             SimlabNavDestination.PROFILE,
+            SimlabNavDestination.SECURITY_SETTINGS,
+            SimlabNavDestination.PREFERENCES_SETTINGS,
             SimlabNavDestination.SYSTEM_SETTINGS -> SimlabNavDestination.SETTINGS
+            SimlabNavDestination.SYSTEM_GENERAL_INFO -> SimlabNavDestination.SYSTEM_SETTINGS
             SimlabNavDestination.NOTIFICATIONS -> subScreenReturnTarget
             SimlabNavDestination.ROOMS,
             SimlabNavDestination.CATEGORIES,
@@ -309,6 +325,7 @@ fun SimlabAppShell(
                 schoolLogoBase64 = schoolLogoBase64,
                 drawerItems = drawerItems,
                 currentDestination = currentDestination,
+                generalInfo = uiState.generalInfo,
                 onSelectDestination = { dest ->
                     currentDestination = dest
                     coroutineScope.launch { drawerState.close() }
@@ -376,6 +393,7 @@ fun SimlabAppShell(
                                 selectedLabId = selectedLabId,
                                 userProfile = userProfile,
                                 uiState = uiState,
+                                appPreferences = appPreferences,
                                 appViewModel = appViewModel,
                                 repositories = repositories,
                                 onSelectLab = { selectedLabId = it },

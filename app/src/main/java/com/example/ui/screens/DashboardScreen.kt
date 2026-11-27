@@ -78,6 +78,7 @@ import com.example.data.repository.LoanRepository
 import com.example.data.repository.SchoolOperationalHours
 import com.example.data.repository.SystemAppState
 import com.example.data.repository.SystemConfigRepository
+import com.example.data.repository.SystemGeneralInfo
 import com.example.domain.MultiMajorScopePolicy
 import com.example.domain.ReminderSummary
 import com.example.ui.components.BadgeVariant
@@ -119,7 +120,8 @@ fun DashboardScreen(
     sharedLoans: List<EquipmentLoan>? = null,
     sharedReports: List<DamageReport>? = null,
     sharedIsDummyCleaned: Boolean? = null,
-    sharedOperationalHours: SchoolOperationalHours? = null
+    sharedOperationalHours: SchoolOperationalHours? = null,
+    sharedGeneralInfo: SystemGeneralInfo? = null
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -131,6 +133,14 @@ fun DashboardScreen(
     val appState by appStateFlow.collectAsStateWithLifecycle(initialValue = null)
     val isDummyCleaned = sharedIsDummyCleaned ?: appState?.isDummyCleaned ?: true
     val operationalHours = sharedOperationalHours ?: appState?.operationalHours ?: SchoolOperationalHours()
+    val generalInfoFallbackFlow = remember(sharedGeneralInfo == null, systemConfigRepository) {
+        if (sharedGeneralInfo != null) emptyFlow()
+        else systemConfigRepository.observeGeneralInfo(context)
+    }
+    val observedGeneralInfo by generalInfoFallbackFlow.collectAsStateWithLifecycle(
+        initialValue = systemConfigRepository.getCachedGeneralInfo(context)
+    )
+    val effectiveGeneralInfo = sharedGeneralInfo ?: observedGeneralInfo
     val cachedSchoolLogo = remember { systemConfigRepository.getCachedSchoolLogoBase64(context) }
     val schoolLogoBase64 by systemConfigRepository.observeSchoolLogoBase64(context)
         .collectAsStateWithLifecycle(initialValue = cachedSchoolLogo)
@@ -258,7 +268,9 @@ fun DashboardScreen(
                 labs = labs,
                 selectedLabId = selectedLabId,
                 onLabSelected = onLabSelected,
-                schoolLogoBase64 = schoolLogoBase64
+                schoolLogoBase64 = schoolLogoBase64,
+                schoolName = effectiveGeneralInfo.schoolName,
+                appTitle = effectiveGeneralInfo.appTitle
             )
         }
 
@@ -338,7 +350,10 @@ fun DashboardScreen(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = { onNavigate(SimlabNavDestination.BOOKING) },
-                        colors = ButtonDefaults.buttonColors(containerColor = TealDark),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                     ) {
