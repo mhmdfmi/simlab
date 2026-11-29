@@ -74,7 +74,11 @@ import com.example.ui.components.DetailRow
 import com.example.ui.components.SimlabConfirmDialog
 import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabStatusBadge
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.effectiveRoleShortLabelFor
 import com.example.ui.theme.localizedText
+import com.example.ui.theme.shortLabelFor
 import com.example.util.AppIntegrityGuard
 import kotlinx.coroutines.launch
 
@@ -91,6 +95,7 @@ fun SecuritySettingsScreen(
     activeSessions: List<UserSession>
 ) {
     val context = LocalContext.current
+    val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
     val primary = MaterialTheme.colorScheme.primary
     val onPrimary = MaterialTheme.colorScheme.onPrimary
@@ -143,16 +148,33 @@ fun SecuritySettingsScreen(
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
-            DetailRow(label = "Email Terdaftar", value = userProfile?.email?.ifBlank { "-" } ?: "-")
-            DetailRow(label = "Peran Akses", value = userProfile?.userRole?.displayName ?: "-")
+            DetailRow(
+                label = SimlabStrings.pick(lang, "Email Terdaftar", "Registered Email"),
+                value = userProfile?.email?.ifBlank { "-" } ?: "-"
+            )
+            DetailRow(
+                label = SimlabStrings.pick(lang, "Peran Akses", "Access Role"),
+                value = userProfile?.effectiveRoleShortLabelFor(lang) ?: "-"
+            )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                SimlabStatusBadge(text = "Autentikasi Google: Aktif", variant = BadgeVariant.SUCCESS)
                 SimlabStatusBadge(
-                    text = if (integrityStatus.isTrusted) "Integritas Aplikasi: Terverifikasi" else "Integritas: Perlu Periksa",
+                    text = SimlabStrings.pick(lang, "Autentikasi Google: Aktif", "Google Auth: Active"),
+                    variant = BadgeVariant.SUCCESS
+                )
+                SimlabStatusBadge(
+                    text = if (integrityStatus.isTrusted) {
+                        SimlabStrings.pick(lang, "Integritas Aplikasi: Terverifikasi", "App Integrity: Verified")
+                    } else {
+                        SimlabStrings.pick(lang, "Integritas: Perlu Periksa", "App Integrity: Check Required")
+                    },
                     variant = if (integrityStatus.isTrusted) BadgeVariant.SUCCESS else BadgeVariant.DANGER
                 )
                 SimlabStatusBadge(
-                    text = if (appPreferences.hasConfiguredPin) "PIN Aplikasi: Aktif" else "PIN Aplikasi: Nonaktif",
+                    text = if (appPreferences.hasConfiguredPin) {
+                        SimlabStrings.pick(lang, "PIN Aplikasi: Aktif", "App PIN: Active")
+                    } else {
+                        SimlabStrings.pick(lang, "PIN Aplikasi: Nonaktif", "App PIN: Disabled")
+                    },
                     variant = if (appPreferences.hasConfiguredPin) BadgeVariant.INFO else BadgeVariant.NEUTRAL
                 )
             }
@@ -216,13 +238,13 @@ fun SecuritySettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                         Text(
-                            text = "Kunci saat aplikasi di latar belakang",
+                            text = SimlabStrings.pick(lang, "Kunci saat aplikasi di latar belakang", "Lock when app goes to background"),
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Minta PIN kembali saat aplikasi dibuka ulang",
+                            text = SimlabStrings.pick(lang, "Minta PIN kembali saat aplikasi dibuka ulang", "Require PIN again when reopening the app"),
                             fontSize = 10.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -249,7 +271,11 @@ fun SecuritySettingsScreen(
                 Icon(Icons.Default.Lock, contentDescription = null, tint = primary, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = if (appPreferences.hasConfiguredPin) "Ubah PIN Aplikasi" else "Atur PIN 6 Digit",
+                    text = if (appPreferences.hasConfiguredPin) {
+                        SimlabStrings.pick(lang, "Ubah PIN Aplikasi", "Change App PIN")
+                    } else {
+                        SimlabStrings.pick(lang, "Atur PIN 6 Digit", "Set 6-Digit PIN")
+                    },
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = primary
@@ -282,12 +308,20 @@ fun SecuritySettingsScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
-                SimlabStatusBadge(text = "${recentLoginHistory.take(5).size} Catatan", variant = BadgeVariant.INFO)
+                val entryCount = recentLoginHistory.take(5).size
+                SimlabStatusBadge(
+                    text = SimlabStrings.pick(lang, "$entryCount Catatan", "$entryCount Record(s)"),
+                    variant = BadgeVariant.INFO
+                )
             }
 
             if (recentLoginHistory.isEmpty()) {
                 Text(
-                    text = "Belum ada riwayat login tercatat untuk sesi saat ini.",
+                    text = SimlabStrings.pick(
+                        lang,
+                        "Belum ada riwayat login tercatat untuk sesi saat ini.",
+                        "No login history recorded for the current session yet."
+                    ),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -319,7 +353,7 @@ fun SecuritySettingsScreen(
                         }
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = entry.deviceName.ifBlank { "Perangkat Android" },
+                                text = entry.deviceName.ifBlank { SimlabStrings.pick(lang, "Perangkat Android", "Android Device") },
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -333,7 +367,7 @@ fun SecuritySettingsScreen(
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
-                                text = "${entry.osVersion.ifBlank { "Android" }} • ${entry.provider.ifBlank { "Google" }} • Ketuk untuk detail",
+                                text = "${entry.osVersion.ifBlank { "Android" }} • ${entry.provider.ifBlank { "Google" }} • ${SimlabStrings.pick(lang, "Ketuk untuk detail", "Tap for details")}",
                                 fontSize = 10.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -370,12 +404,19 @@ fun SecuritySettingsScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
-                SimlabStatusBadge(text = "${activeSessions.size} Sesi", variant = BadgeVariant.SUCCESS)
+                SimlabStatusBadge(
+                    text = SimlabStrings.pick(lang, "${activeSessions.size} Sesi", "${activeSessions.size} Session(s)"),
+                    variant = BadgeVariant.SUCCESS
+                )
             }
 
             if (activeSessions.isEmpty()) {
                 Text(
-                    text = "Belum ada sesi perangkat aktif yang tersinkronisasi.",
+                    text = SimlabStrings.pick(
+                        lang,
+                        "Belum ada sesi perangkat aktif yang tersinkronisasi.",
+                        "No active device sessions synchronized yet."
+                    ),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -408,7 +449,7 @@ fun SecuritySettingsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
-                                    text = session.deviceName.ifBlank { "Perangkat" },
+                                    text = session.deviceName.ifBlank { SimlabStrings.pick(lang, "Perangkat", "Device") },
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface,
@@ -417,11 +458,15 @@ fun SecuritySettingsScreen(
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
                                 if (isCurrentDevice) {
-                                    SimlabStatusBadge(text = "Perangkat Ini • Aktif", variant = BadgeVariant.SUCCESS, fontSize = 9.5.sp)
+                                    SimlabStatusBadge(
+                                        text = SimlabStrings.pick(lang, "Perangkat Ini • Aktif", "This Device • Active"),
+                                        variant = BadgeVariant.SUCCESS,
+                                        fontSize = 9.5.sp
+                                    )
                                 }
                             }
                             Text(
-                                text = "Aktif: $activeTime",
+                                text = SimlabStrings.pick(lang, "Aktif: $activeTime", "Active: $activeTime"),
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -439,7 +484,12 @@ fun SecuritySettingsScreen(
                                     .heightIn(min = 48.dp)
                                     .testTag("btn_revoke_session_${session.sessionId}")
                             ) {
-                                Text("Akhiri", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
+                                Text(
+                                    SimlabStrings.pick(lang, "Akhiri", "Revoke"),
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFDC2626)
+                                )
                             }
                         }
                     }
@@ -457,7 +507,11 @@ fun SecuritySettingsScreen(
                         .testTag("btn_revoke_other_sessions")
                 ) {
                     Text(
-                        text = "Keluar dari Semua Sesi Lain ($otherSessionsCount)",
+                        text = SimlabStrings.pick(
+                            lang,
+                            "Keluar dari Semua Sesi Lain ($otherSessionsCount)",
+                            "Sign Out of All Other Sessions ($otherSessionsCount)"
+                        ),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFFDC2626)
@@ -477,9 +531,17 @@ fun SecuritySettingsScreen(
             onSaveNewPin = { newPin ->
                 val res = appPreferencesRepository.enableOrUpdatePin(newPin)
                 res.onSuccess {
-                    Toast.makeText(context, "PIN aplikasi 6 digit berhasil disimpan.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        context,
+                        SimlabStrings.pick(lang, "PIN aplikasi 6 digit berhasil disimpan.", "6-digit app PIN saved."),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }.onFailure { err ->
-                    Toast.makeText(context, err.message ?: "Gagal menyimpan PIN.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(
+                        context,
+                        SimlabStrings.localizeMessage(err.message, lang, "Gagal menyimpan PIN.", "Failed to save PIN."),
+                        Toast.LENGTH_LONG
+                    ).show()
                 }
                 res.isSuccess
             },
@@ -493,7 +555,11 @@ fun SecuritySettingsScreen(
             onVerifyAndDisable = { pin ->
                 if (appPreferencesRepository.verifyPin(pin)) {
                     appPreferencesRepository.disablePin()
-                    Toast.makeText(context, "PIN aplikasi dinonaktifkan.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        context,
+                        SimlabStrings.pick(lang, "PIN aplikasi dinonaktifkan.", "App PIN disabled."),
+                        Toast.LENGTH_SHORT
+                    ).show()
                     true
                 } else {
                     false
@@ -508,20 +574,26 @@ fun SecuritySettingsScreen(
         val formattedTime = SystemConfigRepository.formatTimestampInZone(entry.timestampMs, generalInfo.timeZoneId)
         AlertDialog(
             onDismissRequest = { selectedHistoryDetail = null },
-            title = { Text("Detail Riwayat Login", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            title = {
+                Text(
+                    SimlabStrings.pick(lang, "Detail Riwayat Login", "Login History Details"),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DetailRow(label = "Perangkat", value = entry.deviceName.ifBlank { "-" })
-                    DetailRow(label = "Sistem Operasi", value = entry.osVersion.ifBlank { "-" })
-                    DetailRow(label = "Versi Aplikasi", value = entry.appVersion.ifBlank { "-" })
-                    DetailRow(label = "Metode Masuk", value = entry.provider.ifBlank { "Google" })
-                    DetailRow(label = "Waktu Login", value = formattedTime)
-                    DetailRow(label = "ID Sesi", value = entry.sessionId.ifBlank { "-" })
+                    DetailRow(label = SimlabStrings.pick(lang, "Perangkat", "Device"), value = entry.deviceName.ifBlank { "-" })
+                    DetailRow(label = SimlabStrings.pick(lang, "Sistem Operasi", "Operating System"), value = entry.osVersion.ifBlank { "-" })
+                    DetailRow(label = SimlabStrings.pick(lang, "Versi Aplikasi", "App Version"), value = entry.appVersion.ifBlank { "-" })
+                    DetailRow(label = SimlabStrings.pick(lang, "Metode Masuk", "Sign-In Method"), value = entry.provider.ifBlank { "Google" })
+                    DetailRow(label = SimlabStrings.pick(lang, "Waktu Login", "Login Time"), value = formattedTime)
+                    DetailRow(label = SimlabStrings.pick(lang, "ID Sesi", "Session ID"), value = entry.sessionId.ifBlank { "-" })
                 }
             },
             confirmButton = {
                 TextButton(onClick = { selectedHistoryDetail = null }) {
-                    Text("Tutup")
+                    Text(SimlabStrings.close(lang))
                 }
             }
         )
@@ -529,10 +601,15 @@ fun SecuritySettingsScreen(
 
     // Dialog: Confirm Revoke Single Remote Session
     sessionToRevoke?.let { target ->
+        val targetDevice = target.deviceName.ifBlank { SimlabStrings.pick(lang, "Lainnya", "Other") }
         SimlabConfirmDialog(
-            title = "Akhiri Sesi Perangkat?",
-            message = "Perangkat \"${target.deviceName.ifBlank { "Lainnya" }}\" akan otomatis keluar dari akun SIMLAB Anda.",
-            confirmText = "Akhiri Sesi",
+            title = SimlabStrings.pick(lang, "Akhiri Sesi Perangkat?", "Revoke Device Session?"),
+            message = SimlabStrings.pick(
+                lang,
+                "Perangkat \"$targetDevice\" akan otomatis keluar dari akun SIMLAB Anda.",
+                "Device \"$targetDevice\" will be signed out of your SIMLAB account automatically."
+            ),
+            confirmText = SimlabStrings.pick(lang, "Akhiri Sesi", "Revoke Session"),
             icon = Icons.Default.Devices,
             accentColor = Color(0xFFDC2626),
             confirmButtonTag = "btn_confirm_revoke_session",
@@ -558,9 +635,18 @@ fun SecuritySettingsScreen(
                                 details = "Mengakhiri sesi perangkat ${target.deviceName}"
                             )
                         }
-                        Toast.makeText(context, "Sesi perangkat berhasil diakhiri.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Sesi perangkat berhasil diakhiri.", "Device session revoked."),
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }.onFailure { err ->
-                        Toast.makeText(context, "Gagal mengakhiri sesi: ${err.message}", Toast.LENGTH_LONG).show()
+                        val msg = SimlabStrings.localizeMessage(err.message, lang)
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Gagal mengakhiri sesi: $msg", "Failed to revoke session: $msg"),
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
             }
@@ -570,9 +656,13 @@ fun SecuritySettingsScreen(
     // Dialog: Confirm Revoke All Other Sessions
     if (showRevokeAllConfirm) {
         SimlabConfirmDialog(
-            title = "Keluar dari Semua Sesi Lain?",
-            message = "Semua sesi perangkat lain selain perangkat yang sedang Anda gunakan akan dihentikan.",
-            confirmText = "Akhiri Semua Sesi Lain",
+            title = SimlabStrings.pick(lang, "Keluar dari Semua Sesi Lain?", "Sign Out of All Other Sessions?"),
+            message = SimlabStrings.pick(
+                lang,
+                "Semua sesi perangkat lain selain perangkat yang sedang Anda gunakan akan dihentikan.",
+                "All other device sessions except the one you are currently using will be terminated."
+            ),
+            confirmText = SimlabStrings.pick(lang, "Akhiri Semua Sesi Lain", "Revoke All Other Sessions"),
             icon = Icons.Default.Devices,
             accentColor = Color(0xFFDC2626),
             confirmButtonTag = "btn_confirm_revoke_other_sessions",
@@ -597,9 +687,18 @@ fun SecuritySettingsScreen(
                                 details = "Mengakhiri $count sesi login perangkat lain"
                             )
                         }
-                        Toast.makeText(context, "$count sesi lain berhasil diakhiri.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "$count sesi lain berhasil diakhiri.", "$count other session(s) revoked."),
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }.onFailure { err ->
-                        Toast.makeText(context, "Gagal mengakhiri sesi lain: ${err.message}", Toast.LENGTH_LONG).show()
+                        val msg = SimlabStrings.localizeMessage(err.message, lang)
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Gagal mengakhiri sesi lain: $msg", "Failed to revoke other sessions: $msg"),
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
             }
@@ -614,6 +713,7 @@ private fun SetupAppPinDialog(
     onSaveNewPin: suspend (String) -> Boolean,
     onDismiss: () -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
     var currentPin by remember { mutableStateOf("") }
     var newPin by remember { mutableStateOf("") }
@@ -625,7 +725,11 @@ private fun SetupAppPinDialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
         title = {
             Text(
-                text = if (hasExistingPin) "Ubah PIN Aplikasi" else "Atur PIN Aplikasi (6 Digit)",
+                text = if (hasExistingPin) {
+                    SimlabStrings.pick(lang, "Ubah PIN Aplikasi", "Change App PIN")
+                } else {
+                    SimlabStrings.pick(lang, "Atur PIN Aplikasi (6 Digit)", "Set App PIN (6 Digits)")
+                },
                 fontWeight = FontWeight.Bold,
                 fontSize = 16.sp
             )
@@ -636,7 +740,7 @@ private fun SetupAppPinDialog(
                     OutlinedTextField(
                         value = currentPin,
                         onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) { currentPin = it; errorMsg = null } },
-                        label = { Text("PIN Saat Ini") },
+                        label = { Text(SimlabStrings.pick(lang, "PIN Saat Ini", "Current PIN")) },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -646,7 +750,7 @@ private fun SetupAppPinDialog(
                 OutlinedTextField(
                     value = newPin,
                     onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) { newPin = it; errorMsg = null } },
-                    label = { Text("PIN Baru (6 digit angka)") },
+                    label = { Text(SimlabStrings.pick(lang, "PIN Baru (6 digit angka)", "New PIN (6 digits)")) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -655,7 +759,7 @@ private fun SetupAppPinDialog(
                 OutlinedTextField(
                     value = confirmPin,
                     onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) { confirmPin = it; errorMsg = null } },
-                    label = { Text("Konfirmasi PIN Baru") },
+                    label = { Text(SimlabStrings.pick(lang, "Konfirmasi PIN Baru", "Confirm New PIN")) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -675,18 +779,18 @@ private fun SetupAppPinDialog(
             Button(
                 onClick = {
                     if (newPin.length != 6) {
-                        errorMsg = "PIN baru harus tepat 6 digit angka."
+                        errorMsg = SimlabStrings.pick(lang, "PIN baru harus tepat 6 digit angka.", "New PIN must be exactly 6 digits.")
                         return@Button
                     }
                     if (newPin != confirmPin) {
-                        errorMsg = "Konfirmasi PIN tidak cocok."
+                        errorMsg = SimlabStrings.pick(lang, "Konfirmasi PIN tidak cocok.", "PIN confirmation does not match.")
                         return@Button
                     }
                     coroutineScope.launch {
                         isSaving = true
                         if (hasExistingPin && !onVerifyCurrent(currentPin)) {
                             isSaving = false
-                            errorMsg = "PIN saat ini salah."
+                            errorMsg = SimlabStrings.pick(lang, "PIN saat ini salah.", "Current PIN is incorrect.")
                             return@launch
                         }
                         val ok = onSaveNewPin(newPin)
@@ -701,12 +805,12 @@ private fun SetupAppPinDialog(
                 ),
                 modifier = Modifier.testTag("btn_save_app_pin")
             ) {
-                Text(if (isSaving) "Menyimpan..." else "Simpan PIN")
+                Text(if (isSaving) SimlabStrings.saving(lang) else SimlabStrings.pick(lang, "Simpan PIN", "Save PIN"))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !isSaving) {
-                Text("Batal")
+                Text(SimlabStrings.cancel(lang))
             }
         }
     )
@@ -717,6 +821,7 @@ private fun DisableAppPinDialog(
     onVerifyAndDisable: suspend (String) -> Boolean,
     onDismiss: () -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
     var pin by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
@@ -724,18 +829,28 @@ private fun DisableAppPinDialog(
 
     AlertDialog(
         onDismissRequest = { if (!isProcessing) onDismiss() },
-        title = { Text("Nonaktifkan PIN Aplikasi?", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+        title = {
+            Text(
+                SimlabStrings.pick(lang, "Nonaktifkan PIN Aplikasi?", "Disable App PIN?"),
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Masukkan PIN 6 digit saat ini untuk menonaktifkan kunci aplikasi.",
+                    text = SimlabStrings.pick(
+                        lang,
+                        "Masukkan PIN 6 digit saat ini untuk menonaktifkan kunci aplikasi.",
+                        "Enter your current 6-digit PIN to disable the app lock."
+                    ),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 OutlinedTextField(
                     value = pin,
                     onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) { pin = it; errorMsg = null } },
-                    label = { Text("PIN Saat Ini") },
+                    label = { Text(SimlabStrings.pick(lang, "PIN Saat Ini", "Current PIN")) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -755,26 +870,26 @@ private fun DisableAppPinDialog(
             Button(
                 onClick = {
                     if (pin.length != 6) {
-                        errorMsg = "Masukkan 6 digit PIN Anda."
+                        errorMsg = SimlabStrings.pick(lang, "Masukkan 6 digit PIN Anda.", "Enter your 6-digit PIN.")
                         return@Button
                     }
                     coroutineScope.launch {
                         isProcessing = true
                         val ok = onVerifyAndDisable(pin)
                         isProcessing = false
-                        if (ok) onDismiss() else errorMsg = "PIN salah. Coba lagi."
+                        if (ok) onDismiss() else errorMsg = SimlabStrings.pick(lang, "PIN salah. Coba lagi.", "Incorrect PIN. Try again.")
                     }
                 },
                 enabled = !isProcessing,
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626), contentColor = Color.White),
                 modifier = Modifier.testTag("btn_confirm_disable_pin")
             ) {
-                Text(if (isProcessing) "Memproses..." else "Nonaktifkan")
+                Text(if (isProcessing) SimlabStrings.pick(lang, "Memproses...", "Processing...") else SimlabStrings.pick(lang, "Nonaktifkan", "Disable"))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !isProcessing) {
-                Text("Batal")
+                Text(SimlabStrings.cancel(lang))
             }
         }
     )

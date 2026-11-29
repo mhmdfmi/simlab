@@ -7,8 +7,10 @@ import com.example.data.model.EquipmentLoan
 import com.example.data.model.Lab
 import com.example.data.model.LabBooking
 import com.example.data.model.LabDocument
+import com.example.data.model.MaintenanceTask
 import com.example.data.model.SchoolClass
 import com.example.data.model.SchoolMajor
+import com.example.data.model.StockOpnameSession
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
 
@@ -192,6 +194,36 @@ object MultiMajorScopePolicy {
         return distinct.filter { report ->
             val labObj = labMap[report.labId.trim().uppercase()]
             if (labObj != null) user.hasLabScope(labObj) else user.hasLabScope(report.labId)
+        }
+    }
+
+    fun filterScopedOpnameSessions(
+        sessions: List<StockOpnameSession>,
+        user: UserProfile?,
+        labs: List<Lab>
+    ): List<StockOpnameSession> {
+        val distinct = sessions.distinctBy { it.id }
+        if (user == null || !user.isActiveApproved) return emptyList()
+        if (user.isPermanentCreatorWeb) return distinct
+        val labMap = labs.associateBy { it.code.trim().uppercase() }
+        return distinct.filter { session ->
+            val labObj = labMap[session.labId.trim().uppercase()]
+            if (labObj != null) user.hasLabScope(labObj) else user.hasLabScope(session.labId)
+        }
+    }
+
+    fun filterScopedMaintenanceTasks(
+        tasks: List<MaintenanceTask>,
+        user: UserProfile?,
+        labs: List<Lab>
+    ): List<MaintenanceTask> {
+        val distinct = tasks.distinctBy { it.id }
+        if (user == null || !user.isActiveApproved) return emptyList()
+        if (user.isPermanentCreatorWeb) return distinct
+        val labMap = labs.associateBy { it.code.trim().uppercase() }
+        return distinct.filter { task ->
+            val labObj = labMap[task.labId.trim().uppercase()]
+            if (labObj != null) user.hasLabScope(labObj) else user.hasLabScope(task.labId)
         }
     }
 

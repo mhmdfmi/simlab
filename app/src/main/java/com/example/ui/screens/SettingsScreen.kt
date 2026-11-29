@@ -63,7 +63,9 @@ import com.example.ui.components.LogoutConfirmDialog
 import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabStatusBadge
 import com.example.ui.components.rememberAsyncBase64ImageBitmap
+import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.localizedText
+import com.example.ui.theme.shortLabelFor
 import kotlinx.coroutines.launch
 
 @Composable
@@ -81,6 +83,7 @@ fun SettingsScreen(
     appPreferences: AppPreferences = AppPreferences()
 ) {
     val context = LocalContext.current
+    val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
@@ -109,11 +112,15 @@ fun SettingsScreen(
             )
         )
 
+        val defaultProfileTitle = localizedText("Profil Saya", "My Profile")
+        val defaultProfileSubtitle = localizedText(
+            "Biodata, terakhir login & tanggung jawab ruang lab",
+            "Profile details, last login & lab room responsibilities"
+        )
         SettingsMenuCard(
-            title = userProfile?.name?.ifBlank { "Profil Saya" } ?: "Profil Saya",
-            subtitle = userProfile?.email?.ifBlank { "Biodata, terakhir login & tanggung jawab lab" }
-                ?: "Biodata, terakhir login & tanggung jawab lab",
-            badgeText = userProfile?.userRole?.shortName ?: "Akun",
+            title = userProfile?.name?.ifBlank { defaultProfileTitle } ?: defaultProfileTitle,
+            subtitle = userProfile?.email?.ifBlank { defaultProfileSubtitle } ?: defaultProfileSubtitle,
+            badgeText = userProfile?.userRole?.shortLabelFor(lang) ?: localizedText("Akun", "Account"),
             icon = Icons.Default.AccountCircle,
             accentColor = accentColor,
             leadingContent = {
@@ -126,9 +133,19 @@ fun SettingsScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     if (avatarBitmap != null) {
-                        Image(bitmap = avatarBitmap, contentDescription = "Foto Profil", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        Image(
+                            bitmap = avatarBitmap,
+                            contentDescription = localizedText("Foto Profil", "Profile Photo"),
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop
+                        )
                     } else {
-                        Icon(Icons.Default.AccountCircle, contentDescription = "Profil", tint = accentColor, modifier = Modifier.size(32.dp))
+                        Icon(
+                            Icons.Default.AccountCircle,
+                            contentDescription = localizedText("Profil", "Profile"),
+                            tint = accentColor,
+                            modifier = Modifier.size(32.dp)
+                        )
                     }
                 }
             },
@@ -151,7 +168,11 @@ fun SettingsScreen(
                     "Suara, getar, nada dering, jadwal pengingat & pengaturan OS",
                     "Sound, vibration, ringtone, reminder schedule & OS settings"
                 ),
-                badgeText = if (reminderPreferences.remindersEnabled) "Aktif" else "Nonaktif",
+                badgeText = if (reminderPreferences.remindersEnabled) {
+                    localizedText("Aktif", "Active")
+                } else {
+                    localizedText("Nonaktif", "Inactive")
+                },
                 icon = Icons.Default.Notifications,
                 accentColor = accentColor,
                 testTag = "btn_settings_notifications",
@@ -164,7 +185,7 @@ fun SettingsScreen(
                     "PIN aplikasi 6 digit, 5 riwayat login & manajemen sesi",
                     "6-digit app PIN, 5 recent logins & session management"
                 ),
-                badgeText = if (appPreferences.hasConfiguredPin) "PIN Aktif" else null,
+                badgeText = if (appPreferences.hasConfiguredPin) localizedText("PIN Aktif", "PIN Active") else null,
                 icon = Icons.Default.Security,
                 accentColor = Color(0xFF0284C7),
                 testTag = "btn_settings_security",
@@ -294,6 +315,11 @@ internal fun SettingsMenuCard(
             Spacer(modifier = Modifier.height(2.dp))
             Text(subtitle, fontSize = 11.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Buka $title", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = localizedText("Buka $title", "Open $title"),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(22.dp)
+        )
     }
 }

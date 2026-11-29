@@ -42,8 +42,13 @@ import com.example.data.model.BookingStatus
 import com.example.data.model.Lab
 import com.example.data.model.LabBooking
 import com.example.data.model.UserProfile
+import com.example.data.repository.AppLanguage
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.TealLight
+import com.example.ui.theme.labelFor
+import com.example.ui.theme.localizedText
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -61,10 +66,12 @@ fun BookingItemCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val dateFormat = remember { SimpleDateFormat("EEE, dd MMM yyyy • HH:mm", Locale.forLanguageTag("id-ID")) }
-    val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.forLanguageTag("id-ID")) }
-    val startStr = booking.startTime?.toDate()?.let { dateFormat.format(it) } ?: "Waktu mulai"
-    val endStr = booking.endTime?.toDate()?.let { timeFormat.format(it) } ?: "Selesai"
+    val lang = LocalAppLanguage.current
+    val locale = if (lang == AppLanguage.ENGLISH) Locale.US else Locale.forLanguageTag("id-ID")
+    val dateFormat = remember(lang) { SimpleDateFormat("EEE, dd MMM yyyy • HH:mm", locale) }
+    val timeFormat = remember(lang) { SimpleDateFormat("HH:mm", locale) }
+    val startStr = booking.startTime?.toDate()?.let { dateFormat.format(it) } ?: localizedText("Waktu mulai", "Start time")
+    val endStr = booking.endTime?.toDate()?.let { timeFormat.format(it) } ?: localizedText("Selesai", "End")
 
     val statusVariant = when (booking.bookingStatus) {
         BookingStatus.APPROVED -> BadgeVariant.SUCCESS
@@ -104,19 +111,20 @@ fun BookingItemCard(
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                     ) {
                         val labLabel = when {
-                            booking.labId == "ALL" && booking.majorCode.isNotBlank() && booking.majorCode != Lab.SHARED_MAJOR_CODE -> "Semua Lab ${booking.majorCode}"
-                            booking.labId == "ALL" || booking.applyToAllLabs -> "Semua Lab"
+                            booking.labId == "ALL" && booking.majorCode.isNotBlank() && booking.majorCode != Lab.SHARED_MAJOR_CODE ->
+                                localizedText("Semua Ruang Lab ${booking.majorCode}", "All ${booking.majorCode} Lab Rooms")
+                            booking.labId == "ALL" || booking.applyToAllLabs -> SimlabStrings.allLabRooms(lang)
                             else -> booking.labName.ifBlank { booking.labId }
                         }
                         Text(labLabel, color = TealLight, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                     if (booking.isFullDay) {
-                        SimlabStatusBadge(text = "Sehari Penuh", variant = BadgeVariant.DANGER)
+                        SimlabStatusBadge(text = localizedText("Sehari Penuh", "Full Day"), variant = BadgeVariant.DANGER)
                     } else if (booking.overrideKbm) {
-                        SimlabStatusBadge(text = "Kurangi KBM", variant = BadgeVariant.WARNING)
+                        SimlabStatusBadge(text = localizedText("Kurangi KBM", "Adjust Class"), variant = BadgeVariant.WARNING)
                     }
                     ProofPhotoBadge(hasPhoto = booking.proofPhotoBase64.isNotBlank())
-                    SimlabStatusBadge(text = booking.bookingStatus.displayName, variant = statusVariant)
+                    SimlabStatusBadge(text = booking.bookingStatus.labelFor(lang), variant = statusVariant)
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -155,7 +163,7 @@ fun BookingItemCard(
 
                 if (booking.decidedByName.isNotBlank()) {
                     Text(
-                        text = "Oleh: ${booking.decidedByName}",
+                        text = localizedText("Oleh: ${booking.decidedByName}", "By: ${booking.decidedByName}"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 10.sp,
                         maxLines = 1,
@@ -172,13 +180,13 @@ fun BookingItemCard(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 OutlinedButton(onClick = onViewDetail, shape = RoundedCornerShape(8.dp), modifier = Modifier.height(36.dp)) {
-                    Text("Detail", fontSize = 11.sp)
+                    Text(localizedText("Detail", "Details"), fontSize = 11.sp)
                 }
                 if (canEditCard) {
                     OutlinedButton(onClick = onEdit, shape = RoundedCornerShape(8.dp), modifier = Modifier.height(36.dp)) {
                         Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(13.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Edit", fontSize = 11.sp)
+                        Text(SimlabStrings.edit(lang), fontSize = 11.sp)
                     }
                 }
                 if (canDeleteCard) {
@@ -190,14 +198,14 @@ fun BookingItemCard(
                     ) {
                         Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(13.dp), tint = Color(0xFFEF4444))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Hapus", fontSize = 11.sp, color = Color(0xFFEF4444))
+                        Text(SimlabStrings.delete(lang), fontSize = 11.sp, color = Color(0xFFEF4444))
                     }
                 }
                 if (canAct && booking.bookingStatus == BookingStatus.PENDING) {
                     OutlinedButton(onClick = onReject, shape = RoundedCornerShape(8.dp), modifier = Modifier.height(36.dp)) {
                         Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(13.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Tolak", fontSize = 11.sp)
+                        Text(SimlabStrings.reject(lang), fontSize = 11.sp)
                     }
                     Button(
                         onClick = onApprove,
@@ -207,7 +215,7 @@ fun BookingItemCard(
                     ) {
                         Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(13.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Setujui", fontSize = 11.sp)
+                        Text(SimlabStrings.approve(lang), fontSize = 11.sp)
                     }
                 } else if (canAct && booking.bookingStatus == BookingStatus.APPROVED) {
                     Button(
@@ -218,7 +226,7 @@ fun BookingItemCard(
                     ) {
                         Icon(Icons.Default.DoneAll, contentDescription = null, modifier = Modifier.size(13.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Tandai Selesai", fontSize = 11.sp)
+                        Text(localizedText("Tandai Selesai", "Mark Completed"), fontSize = 11.sp)
                     }
                 }
             }

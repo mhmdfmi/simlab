@@ -42,6 +42,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.localizedText
 
 @Composable
 fun AppPinLockScreen(
@@ -51,13 +54,14 @@ fun AppPinLockScreen(
     onUnlocked: () -> Unit,
     onSignOutRequested: () -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     var enteredPin by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isVerifying by remember { mutableStateOf(false) }
 
     BackHandler(enabled = true) { /* Consume back press while app is locked */ }
 
-    LaunchedEffect(enteredPin) {
+    LaunchedEffect(enteredPin, lang) {
         if (enteredPin.length == 6 && !isVerifying) {
             isVerifying = true
             val valid = onVerifyPin(enteredPin)
@@ -66,7 +70,7 @@ fun AppPinLockScreen(
                 errorMessage = null
                 onUnlocked()
             } else {
-                errorMessage = "PIN salah. Silakan coba lagi."
+                errorMessage = SimlabStrings.pick(lang, "PIN salah. Silakan coba lagi.", "Incorrect PIN. Please try again.")
                 enteredPin = ""
             }
         }
@@ -104,14 +108,14 @@ fun AppPinLockScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Lock,
-                        contentDescription = "Kunci Aplikasi",
+                        contentDescription = localizedText("Kunci Aplikasi", "App Lock"),
                         tint = primary,
                         modifier = Modifier.size(30.dp)
                     )
                 }
 
                 Text(
-                    text = "Masukkan PIN $appTitle",
+                    text = localizedText("Masukkan PIN $appTitle", "Enter $appTitle PIN"),
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
@@ -210,7 +214,7 @@ fun AppPinLockScreen(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Backspace,
-                            contentDescription = "Hapus Digit",
+                            contentDescription = localizedText("Hapus Digit", "Delete Digit"),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(24.dp)
                         )
@@ -223,7 +227,7 @@ fun AppPinLockScreen(
                 modifier = Modifier.testTag("btn_pin_sign_out")
             ) {
                 Text(
-                    text = "Lupa PIN? Keluar Akun",
+                    text = localizedText("Lupa PIN? Keluar Akun", "Forgot PIN? Sign Out"),
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.error

@@ -36,52 +36,62 @@ import com.example.data.model.LabBooking
 import com.example.data.model.SchoolClass
 import com.example.data.model.UserProfile
 import com.example.domain.MultiMajorScopePolicy
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
+import com.example.ui.theme.labelFor
+import com.example.ui.theme.localizeDayName
+import com.example.ui.theme.localizedText
 
 @Composable
 fun ScheduleDetailDialog(
     booking: LabBooking,
     onDismiss: () -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Rincian Jadwal Lab", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+        title = { Text(localizedText("Rincian Jadwal Ruang Lab", "Lab Room Schedule Details"), fontWeight = FontWeight.Bold, fontSize = 16.sp) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val labLabel = when {
-                    booking.labId == "ALL" && booking.majorCode.isNotBlank() && booking.majorCode != Lab.SHARED_MAJOR_CODE -> "Semua Lab Jurusan ${booking.majorCode}"
-                    booking.labId == "ALL" || booking.applyToAllLabs -> "Semua Laboratorium"
+                    booking.labId == "ALL" && booking.majorCode.isNotBlank() && booking.majorCode != Lab.SHARED_MAJOR_CODE ->
+                        localizedText("Semua Ruang Lab Jurusan ${booking.majorCode}", "All ${booking.majorCode} Lab Rooms")
+                    booking.labId == "ALL" || booking.applyToAllLabs -> SimlabStrings.allLabRooms(lang)
                     else -> booking.labName.ifBlank { booking.labId }
                 }
-                DetailRow(label = "Laboratorium", value = labLabel)
+                DetailRow(label = SimlabStrings.labRoom(lang), value = labLabel)
                 DetailRow(
-                    label = "Tipe Jadwal",
+                    label = localizedText("Tipe Jadwal", "Schedule Type"),
                     value = when {
-                        booking.isKbmSchedule() -> "KBM Tetap Mingguan"
-                        booking.isFullDay -> "Kegiatan Sehari Penuh (Override KBM)"
-                        booking.overrideKbm -> "Kegiatan Khusus (Kurangi KBM Tetap)"
-                        else -> "Peminjaman / Praktikum Harian"
+                        booking.isKbmSchedule() -> localizedText("KBM Tetap Mingguan", "Weekly Regular Class")
+                        booking.isFullDay -> localizedText("Kegiatan Sehari Penuh (Timpa KBM)", "Full-Day Activity (Overrides Class)")
+                        booking.overrideKbm -> localizedText("Kegiatan Khusus (Kurangi KBM Tetap)", "Special Activity (Reduces Regular Class)")
+                        else -> localizedText("Peminjaman Lab / Praktikum Harian", "Daily Lab Booking / Practicum")
                     }
                 )
                 if (booking.dateString.isNotBlank()) {
-                    DetailRow(label = "Tanggal", value = "${booking.dateString} (${booking.dayOfWeek})")
+                    DetailRow(label = localizedText("Tanggal", "Date"), value = "${booking.dateString} (${localizeDayName(booking.dayOfWeek, lang)})")
                 } else {
-                    DetailRow(label = "Hari", value = booking.dayOfWeek.ifBlank { "-" })
+                    DetailRow(label = localizedText("Hari", "Day"), value = booking.dayOfWeek.ifBlank { "-" }.let { localizeDayName(it, lang) })
                 }
-                DetailRow(label = "Jam / Sesi", value = booking.lessonHour.ifBlank { "-" })
+                DetailRow(label = localizedText("Jam / Sesi", "Time / Session"), value = booking.lessonHour.ifBlank { "-" })
                 if (booking.transitionMinutes > 0) {
-                    DetailRow(label = "Jeda Transisi", value = "${booking.transitionMinutes} Menit pasca kegiatan")
+                    DetailRow(
+                        label = localizedText("Jeda Transisi", "Transition Buffer"),
+                        value = localizedText("${booking.transitionMinutes} Menit pasca kegiatan", "${booking.transitionMinutes} Minutes after activity")
+                    )
                 }
-                DetailRow(label = "Mata Pelajaran / Kegiatan", value = booking.subjectName.ifBlank { booking.purpose })
-                DetailRow(label = "Guru / Penanggung Jawab", value = booking.teacherName.ifBlank { booking.borrowerName })
-                DetailRow(label = "Kelas / Peserta", value = booking.borrowerClass.ifBlank { "-" })
-                DetailRow(label = "Materi / Tujuan", value = booking.purpose)
-                DetailRow(label = "Status", value = booking.bookingStatus.displayName)
+                DetailRow(label = localizedText("Mata Pelajaran / Kegiatan", "Subject / Activity"), value = booking.subjectName.ifBlank { booking.purpose })
+                DetailRow(label = localizedText("Guru / Penanggung Jawab", "Teacher / Person in Charge"), value = booking.teacherName.ifBlank { booking.borrowerName })
+                DetailRow(label = localizedText("Kelas / Peserta", "Class / Participants"), value = booking.borrowerClass.ifBlank { "-" })
+                DetailRow(label = localizedText("Materi / Tujuan", "Topic / Purpose"), value = booking.purpose)
+                DetailRow(label = "Status", value = booking.bookingStatus.labelFor(lang))
             }
         },
         confirmButton = {
             Button(onClick = onDismiss, colors = ButtonDefaults.buttonColors(containerColor = TealDark)) {
-                Text("Tutup")
+                Text(SimlabStrings.close(lang))
             }
         }
     )
@@ -117,7 +127,7 @@ fun CompactClassSwapChip(
             softWrap = false
         )
         if (canSwap) {
-            Icon(Icons.Default.SwapHoriz, contentDescription = "Ganti Kelas", tint = Color(0xFF0284C7), modifier = Modifier.size(12.dp))
+            Icon(Icons.Default.SwapHoriz, contentDescription = localizedText("Ganti Kelas", "Switch Class"), tint = Color(0xFF0284C7), modifier = Modifier.size(12.dp))
         }
     }
 }
@@ -130,12 +140,13 @@ fun QuickSwapClassDialog(
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val scopedClasses = remember(schoolClasses, userProfile) {
         MultiMajorScopePolicy.filterScopedClassesForUser(schoolClasses, userProfile)
     }
-    val classOptions = remember(scopedClasses) {
+    val classOptions = remember(scopedClasses, lang) {
         scopedClasses.map { cls ->
-            DropdownOptionItem(value = cls.name, label = cls.name, subtitle = "Jurusan ${cls.majorCode}")
+            DropdownOptionItem(value = cls.name, label = cls.name, subtitle = SimlabStrings.pick(lang, "Jurusan ${cls.majorCode}", "Major ${cls.majorCode}"))
         }
     }
     var classInput by remember(booking.id) { mutableStateOf(booking.borrowerClass) }
@@ -149,7 +160,7 @@ fun QuickSwapClassDialog(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Default.SwapHoriz, contentDescription = null, tint = TealDark)
-                Text("Ganti Kelas Jadwal", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(localizedText("Ganti Kelas Jadwal", "Switch Schedule Class"), fontWeight = FontWeight.Bold, fontSize = 16.sp)
             }
         },
         text = {
@@ -162,7 +173,7 @@ fun QuickSwapClassDialog(
                     overflow = TextOverflow.Ellipsis
                 )
                 MasterDropdownWithOther(
-                    label = "Pilih Kelas Baru *",
+                    label = localizedText("Pilih Kelas Baru *", "Select New Class *"),
                     options = classOptions,
                     selectedValue = classInput,
                     isOtherMode = isOtherClass,
@@ -180,8 +191,8 @@ fun QuickSwapClassDialog(
                         classInput = it
                         errorMsg = null
                     },
-                    manualInputLabel = "Ketik Kelas / Peserta Manual *",
-                    manualInputPlaceholder = "mis. Tim LKS / X A",
+                    manualInputLabel = localizedText("Ketik Kelas / Peserta Manual *", "Enter Class / Participants Manually *"),
+                    manualInputPlaceholder = localizedText("mis. Tim LKS / X A", "e.g. Robotics Team / Grade 10 A"),
                     dropdownTestTag = "dropdown_swap_class",
                     manualTestTag = "input_swap_class_other"
                 )
@@ -196,9 +207,9 @@ fun QuickSwapClassDialog(
                     val trimmed = classInput.trim()
                     if (trimmed.isBlank()) {
                         errorMsg = if (isOtherClass) {
-                            "Nama kelas wajib diketik manual karena memilih opsi Lainnya."
+                            SimlabStrings.pick(lang, "Nama kelas wajib diketik manual karena memilih opsi Lainnya.", "Class name must be entered manually when Other is selected.")
                         } else {
-                            "Nama kelas wajib dipilih atau diisi."
+                            SimlabStrings.pick(lang, "Nama kelas wajib dipilih atau diisi.", "Class name is required.")
                         }
                     } else {
                         onConfirm(trimmed)
@@ -206,11 +217,11 @@ fun QuickSwapClassDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = TealDark)
             ) {
-                Text("Simpan Kelas")
+                Text(localizedText("Simpan Kelas", "Save Class"))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Batal") }
+            TextButton(onClick = onDismiss) { Text(SimlabStrings.cancel(lang)) }
         }
     )
 }

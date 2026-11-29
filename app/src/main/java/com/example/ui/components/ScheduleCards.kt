@@ -39,8 +39,14 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.Lab
 import com.example.data.model.LabBooking
 import com.example.data.repository.SchoolOperationalHours
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.TealLight
+import com.example.ui.theme.labelFor
+import com.example.ui.theme.localizeDayName
+import com.example.ui.theme.localizeScheduleAdjustment
+import com.example.ui.theme.localizedText
 import com.example.util.EffectiveKbmEntry
 import com.example.util.ScheduleTimeUtils
 
@@ -56,6 +62,7 @@ fun EffectiveKbmCardItem(
     onSwapClass: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val booking = entry.masterBooking
     val borderColor = when {
         entry.isCompletelyReplaced -> Color(0xFFEF4444).copy(alpha = 0.45f)
@@ -94,7 +101,7 @@ fun EffectiveKbmCardItem(
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = booking.dayOfWeek.ifBlank { "Hari Kerja" },
+                                text = booking.dayOfWeek.ifBlank { localizedText("Hari Kerja", "Workday") }.let { localizeDayName(it, lang) },
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = TealDark,
@@ -126,18 +133,18 @@ fun EffectiveKbmCardItem(
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         when {
-                            entry.isCompletelyReplaced -> SimlabStatusBadge(text = "Digantikan", variant = BadgeVariant.DANGER)
-                            entry.wasAdjusted -> SimlabStatusBadge(text = "Disesuaikan", variant = BadgeVariant.WARNING)
-                            else -> SimlabStatusBadge(text = "KBM Tetap", variant = BadgeVariant.PURPLE)
+                            entry.isCompletelyReplaced -> SimlabStatusBadge(text = localizedText("Digantikan", "Replaced"), variant = BadgeVariant.DANGER)
+                            entry.wasAdjusted -> SimlabStatusBadge(text = localizedText("Disesuaikan", "Adjusted"), variant = BadgeVariant.WARNING)
+                            else -> SimlabStatusBadge(text = localizedText("KBM Tetap", "Regular Class"), variant = BadgeVariant.PURPLE)
                         }
                         if (canEdit) {
                             IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
-                                Icon(Icons.Default.Edit, contentDescription = "Edit Jadwal KBM", tint = TealDark, modifier = Modifier.size(17.dp))
+                                Icon(Icons.Default.Edit, contentDescription = localizedText("Edit Jadwal KBM", "Edit Class Schedule"), tint = TealDark, modifier = Modifier.size(17.dp))
                             }
                         }
                         if (canDelete) {
                             IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
-                                Icon(Icons.Default.Delete, contentDescription = "Hapus Jadwal KBM", tint = Color(0xFFEF4444), modifier = Modifier.size(17.dp))
+                                Icon(Icons.Default.Delete, contentDescription = localizedText("Hapus Jadwal KBM", "Delete Class Schedule"), tint = Color(0xFFEF4444), modifier = Modifier.size(17.dp))
                             }
                         }
                     }
@@ -162,7 +169,7 @@ fun EffectiveKbmCardItem(
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Text(
-                            text = entry.adjustmentReason,
+                            text = localizeScheduleAdjustment(entry.adjustmentReason, lang),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = if (entry.isCompletelyReplaced) Color(0xFFDC2626) else Color(0xFFB45309),
@@ -195,7 +202,7 @@ fun EffectiveKbmCardItem(
                 }
 
                 CompactClassSwapChip(
-                    className = booking.borrowerClass.ifBlank { "Semua Kelas" },
+                    className = booking.borrowerClass.ifBlank { localizedText("Semua Kelas", "All Classes") },
                     canSwap = canSwapClass,
                     onClick = onSwapClass
                 )
@@ -217,11 +224,12 @@ fun SpecialActivityCardItem(
     onSwapClass: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val window = ScheduleTimeUtils.extractBookingWindowOnDate(booking, isoDate, operationalHours)
     val timeLabel = when {
-        booking.isFullDay -> "Sehari Penuh (${operationalHours.startTime}-${operationalHours.endTime})"
+        booking.isFullDay -> localizedText("Sehari Penuh (${operationalHours.startTime}-${operationalHours.endTime})", "Full Day (${operationalHours.startTime}-${operationalHours.endTime})")
         window != null -> "${window.format()} WIB"
-        else -> booking.lessonHour.ifBlank { "Terjadwal" }
+        else -> booking.lessonHour.ifBlank { localizedText("Terjadwal", "Scheduled") }
     }
 
     Box(
@@ -262,18 +270,18 @@ fun SpecialActivityCardItem(
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         when {
-                            booking.isFullDay -> SimlabStatusBadge(text = "Sehari Penuh", variant = BadgeVariant.DANGER)
-                            booking.overrideKbm -> SimlabStatusBadge(text = "Kurangi KBM", variant = BadgeVariant.WARNING)
-                            else -> SimlabStatusBadge(text = booking.bookingStatus.displayName, variant = BadgeVariant.SUCCESS)
+                            booking.isFullDay -> SimlabStatusBadge(text = localizedText("Sehari Penuh", "Full Day"), variant = BadgeVariant.DANGER)
+                            booking.overrideKbm -> SimlabStatusBadge(text = localizedText("Kurangi KBM", "Override Class"), variant = BadgeVariant.WARNING)
+                            else -> SimlabStatusBadge(text = booking.bookingStatus.labelFor(lang), variant = BadgeVariant.SUCCESS)
                         }
                         if (canEdit) {
                             IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
-                                Icon(Icons.Default.Edit, contentDescription = "Edit Kegiatan", tint = TealDark, modifier = Modifier.size(17.dp))
+                                Icon(Icons.Default.Edit, contentDescription = localizedText("Edit Kegiatan", "Edit Activity"), tint = TealDark, modifier = Modifier.size(17.dp))
                             }
                         }
                         if (canDelete) {
                             IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
-                                Icon(Icons.Default.Delete, contentDescription = "Hapus Kegiatan", tint = Color(0xFFEF4444), modifier = Modifier.size(17.dp))
+                                Icon(Icons.Default.Delete, contentDescription = localizedText("Hapus Kegiatan", "Delete Activity"), tint = Color(0xFFEF4444), modifier = Modifier.size(17.dp))
                             }
                         }
                     }
@@ -290,7 +298,10 @@ fun SpecialActivityCardItem(
 
                 if (booking.overrideKbm && booking.transitionMinutes > 0 && !booking.isFullDay) {
                     Text(
-                        text = "Jeda transisi: +${booking.transitionMinutes} mnt sebelum KBM",
+                        text = localizedText(
+                            "Jeda transisi: +${booking.transitionMinutes} mnt sebelum KBM",
+                            "Transition buffer: +${booking.transitionMinutes} min before class"
+                        ),
                         fontSize = 10.sp,
                         color = Color(0xFFB45309),
                         fontWeight = FontWeight.Medium,
@@ -306,12 +317,13 @@ fun SpecialActivityCardItem(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val labLabel = when {
-                    booking.labId == "ALL" && booking.majorCode.isNotBlank() && booking.majorCode != Lab.SHARED_MAJOR_CODE -> "Semua Lab ${booking.majorCode}"
-                    booking.labId == "ALL" || booking.applyToAllLabs -> "Semua Lab"
+                    booking.labId == "ALL" && booking.majorCode.isNotBlank() && booking.majorCode != Lab.SHARED_MAJOR_CODE ->
+                        localizedText("Semua Ruang Lab ${booking.majorCode}", "All ${booking.majorCode} Lab Rooms")
+                    booking.labId == "ALL" || booking.applyToAllLabs -> SimlabStrings.allLabRooms(lang)
                     else -> booking.labName.ifBlank { booking.labId }
                 }
                 Text(
-                    text = "$labLabel • PJ: ${booking.teacherName.ifBlank { booking.borrowerName }}",
+                    text = "$labLabel • ${localizedText("PJ", "PIC")}: ${booking.teacherName.ifBlank { booking.borrowerName }}",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -320,7 +332,7 @@ fun SpecialActivityCardItem(
                 )
 
                 CompactClassSwapChip(
-                    className = booking.borrowerClass.ifBlank { "Kegiatan" },
+                    className = booking.borrowerClass.ifBlank { localizedText("Kegiatan", "Activity") },
                     canSwap = canSwapClass,
                     onClick = onSwapClass
                 )

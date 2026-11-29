@@ -29,16 +29,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Class
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.Domain
 import androidx.compose.material.icons.filled.FolderShared
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -83,6 +88,9 @@ import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabStatusBadge
 import com.example.ui.components.encodeSchoolLogoFromUri
 import com.example.ui.components.rememberAsyncBase64ImageBitmap
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.localizedText
 import com.google.firebase.FirebaseApp
 import kotlinx.coroutines.launch
 
@@ -100,9 +108,15 @@ fun SystemSettingsScreen(
     onNavigateToDocumentManagement: () -> Unit,
     onNavigateToPersonnel: () -> Unit,
     onNavigateToClassesMajors: () -> Unit,
-    onNavigateToSubjects: () -> Unit
+    onNavigateToSubjects: () -> Unit,
+    onNavigateToBackupRestore: () -> Unit = {},
+    onNavigateToDataHealth: () -> Unit = {},
+    onNavigateToBulkImport: () -> Unit = {},
+    onNavigateToGlobalAnnouncements: () -> Unit = {},
+    onNavigateToSecurityAuditRadar: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
 
     val cachedLogo = remember { systemConfigRepository.getCachedSchoolLogoBase64(context) }
@@ -137,7 +151,7 @@ fun SystemSettingsScreen(
                     .onFailure { err ->
                         Toast.makeText(
                             context,
-                            err.message ?: "Gagal memproses file logo sekolah.",
+                            SimlabStrings.localizeMessage(err.message, lang, "Gagal memproses file logo sekolah.", "Failed to process school logo file."),
                             Toast.LENGTH_LONG
                         ).show()
                     }
@@ -153,7 +167,10 @@ fun SystemSettingsScreen(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "Akses ditolak. Menu Pengaturan Sistem hanya tersedia untuk akun Creator Web.",
+                text = localizedText(
+                    "Akses ditolak. Menu Pengaturan Sistem hanya tersedia untuk akun Creator Web.",
+                    "Access denied. System Settings is restricted to Creator Web accounts."
+                ),
                 color = Color(0xFFEF4444),
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp
@@ -174,7 +191,7 @@ fun SystemSettingsScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         SimlabPageHeader(
-            title = "Pengaturan Sistem",
+            title = localizedText("Pengaturan Sistem", "System Settings"),
             leadingIcon = Icons.Default.Settings,
             trailingContent = {
                 SimlabStatusBadge(text = "Creator Web", variant = BadgeVariant.PURPLE)
@@ -205,14 +222,14 @@ fun SystemSettingsScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Logo Sekolah & Branding",
+                            text = localizedText("Logo Sekolah & Branding", "School Logo & Branding"),
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                     SimlabStatusBadge(
-                        text = if (schoolLogoBase64.isNotBlank()) "Logo Kustom" else "Default Sistem",
+                        text = if (schoolLogoBase64.isNotBlank()) localizedText("Logo Kustom", "Custom Logo") else localizedText("Default Sistem", "System Default"),
                         variant = if (schoolLogoBase64.isNotBlank()) BadgeVariant.SUCCESS else BadgeVariant.INFO
                     )
                 }
@@ -231,7 +248,7 @@ fun SystemSettingsScreen(
                     ) {
                         SchoolLogoImage(
                             logoBase64 = schoolLogoBase64,
-                            contentDescription = "Preview Logo Sekolah",
+                            contentDescription = localizedText("Preview Logo Sekolah", "School Logo Preview"),
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -277,7 +294,7 @@ fun SystemSettingsScreen(
                         } else {
                             Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Ubah Logo", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(localizedText("Ubah Logo", "Change Logo"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -323,14 +340,14 @@ fun SystemSettingsScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Server Push (Vercel)",
+                            text = localizedText("Server Push (Vercel)", "Push Server (Vercel)"),
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                     SimlabStatusBadge(
-                        text = if (pushConfig.isConfigured) "Aktif" else "Belum Diatur",
+                        text = if (pushConfig.isConfigured) localizedText("Aktif", "Active") else localizedText("Belum Diatur", "Not Configured"),
                         variant = if (pushConfig.isConfigured) BadgeVariant.SUCCESS else BadgeVariant.WARNING
                     )
                 }
@@ -341,7 +358,7 @@ fun SystemSettingsScreen(
                         pushUrlInput = it
                         pushHealthDiagnostic = null
                     },
-                    label = { Text("URL Server Vercel (HTTPS)", fontSize = 12.sp) },
+                    label = { Text(localizedText("URL Server Vercel (HTTPS)", "Vercel Server URL (HTTPS)"), fontSize = 12.sp) },
                     placeholder = { Text("https://simlab-push.vercel.app", fontSize = 12.sp) },
                     singleLine = true,
                     modifier = Modifier
@@ -355,7 +372,7 @@ fun SystemSettingsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Push Otomatis",
+                        text = localizedText("Push Otomatis", "Auto Push"),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -401,11 +418,15 @@ fun SystemSettingsScreen(
                                             "Memperbarui konfigurasi server push Vercel (nonaktif/kosong)"
                                         }
                                     )
-                                    Toast.makeText(context, "Konfigurasi server push tersimpan!", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(
+                                        context,
+                                        SimlabStrings.pick(lang, "Konfigurasi server push tersimpan!", "Push server config saved!"),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
                                 }.onFailure { err ->
                                     Toast.makeText(
                                         context,
-                                        err.message ?: "Gagal menyimpan URL server push.",
+                                        SimlabStrings.localizeMessage(err.message, lang, "Gagal menyimpan URL server push.", "Failed to save push server URL."),
                                         Toast.LENGTH_LONG
                                     ).show()
                                 }
@@ -422,7 +443,7 @@ fun SystemSettingsScreen(
                         if (isSavingPushConfig) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), color = onPrimary, strokeWidth = 2.dp)
                         } else {
-                            Text("Simpan URL", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(localizedText("Simpan URL", "Save URL"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -449,7 +470,7 @@ fun SystemSettingsScreen(
                                     pushHealthDiagnostic = healthy to detail
                                     Toast.makeText(context, detail, Toast.LENGTH_LONG).show()
                                 }.onFailure { err ->
-                                    val msg = err.message ?: "Gagal menghubungi server Vercel."
+                                    val msg = SimlabStrings.localizeMessage(err.message, lang, "Gagal menghubungi server Vercel.", "Failed to reach Vercel server.")
                                     pushHealthDiagnostic = false to msg
                                     Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                                 }
@@ -465,7 +486,7 @@ fun SystemSettingsScreen(
                         if (isTestingPushHealth) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), color = primary, strokeWidth = 2.dp)
                         } else {
-                            Text("Uji Koneksi", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = primary)
+                            Text(localizedText("Uji Koneksi", "Test Connection"), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = primary)
                         }
                     }
                 }
@@ -499,7 +520,7 @@ fun SystemSettingsScreen(
                     if (isTestingSelfFcm) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), color = primary, strokeWidth = 2.dp)
                     } else {
-                        Text("Uji Push FCM", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = primary)
+                        Text(localizedText("Uji Push FCM", "Test FCM Push"), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = primary)
                     }
                 }
 
@@ -507,7 +528,7 @@ fun SystemSettingsScreen(
                     val lastOk = reminderPreferences.lastPushDispatchOk
                     val noteColor = if (lastOk) primary else Color(0xFFEF4444)
                     Text(
-                        text = "Log Push Terakhir: ${reminderPreferences.lastPushDispatchDetail}",
+                        text = "${localizedText("Log Push Terakhir:", "Last Push Log:")} ${reminderPreferences.lastPushDispatchDetail}",
                         fontSize = 10.sp,
                         lineHeight = 14.sp,
                         color = noteColor
@@ -530,7 +551,7 @@ fun SystemSettingsScreen(
                                 .padding(10.dp)
                         ) {
                             Text(
-                                text = if (healthy) "Terhubung & Siap: $message" else "Perlu Periksa: $message",
+                                text = if (healthy) "${localizedText("Terhubung & Siap:", "Connected & Ready:")} $message" else "${localizedText("Perlu Periksa:", "Needs Attention:")} $message",
                                 fontSize = 11.sp,
                                 lineHeight = 15.sp,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -544,7 +565,7 @@ fun SystemSettingsScreen(
         // Section 2: Master Data & General Info Sub-Menus
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                text = "Informasi & Master Data",
+                text = localizedText("Informasi & Master Data", "Information & Master Data"),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
@@ -552,8 +573,8 @@ fun SystemSettingsScreen(
             )
 
             SettingsMenuCard(
-                title = "Informasi Umum",
-                subtitle = "Nama sekolah, tahun ajaran, semester & zona waktu",
+                title = localizedText("Informasi Umum", "General Information"),
+                subtitle = localizedText("Nama sekolah, tahun ajaran, semester & zona waktu", "School name, academic year, semester & time zone"),
                 badgeText = generalInfo.shortZoneTag,
                 icon = Icons.Default.Settings,
                 accentColor = primary,
@@ -562,8 +583,8 @@ fun SystemSettingsScreen(
             )
 
             SettingsMenuCard(
-                title = "Ruangan Laboratorium",
-                subtitle = "Kapasitas, lokasi, & penanggung jawab lab",
+                title = SimlabStrings.labRooms(lang),
+                subtitle = localizedText("Kapasitas, lokasi, & penanggung jawab Ruang Lab", "Capacity, location, & Lab Room person-in-charge"),
                 icon = Icons.Default.Domain,
                 accentColor = primary,
                 testTag = "btn_sys_rooms",
@@ -571,8 +592,8 @@ fun SystemSettingsScreen(
             )
 
             SettingsMenuCard(
-                title = "Kategori Aset",
-                subtitle = "Daftar kategori inventaris aset",
+                title = localizedText("Kategori Aset", "Asset Categories"),
+                subtitle = localizedText("Daftar kategori inventaris aset", "Asset inventory category list"),
                 icon = Icons.Default.Category,
                 accentColor = Color(0xFF0284C7),
                 testTag = "btn_sys_categories",
@@ -580,8 +601,8 @@ fun SystemSettingsScreen(
             )
 
             SettingsMenuCard(
-                title = "File & Folder Dokumen",
-                subtitle = "Folder, hak akses, & kebijakan upload",
+                title = localizedText("File & Folder Dokumen", "Files & Document Folders"),
+                subtitle = localizedText("Folder, hak akses, & kebijakan unggah", "Folders, permissions, & upload policy"),
                 icon = Icons.Default.FolderShared,
                 accentColor = Color(0xFF7C3AED),
                 testTag = "btn_sys_doc_management",
@@ -589,8 +610,8 @@ fun SystemSettingsScreen(
             )
 
             SettingsMenuCard(
-                title = "Management Guru & Staff",
-                subtitle = "Data guru, wali kelas, & staff",
+                title = localizedText("Manajemen Guru & Staf", "Teachers & Staff Management"),
+                subtitle = localizedText("Data guru, wali kelas, & staf", "Teachers, homeroom teachers, & staff records"),
                 icon = Icons.Default.Group,
                 accentColor = Color(0xFF059669),
                 testTag = "btn_sys_personnel",
@@ -598,8 +619,8 @@ fun SystemSettingsScreen(
             )
 
             SettingsMenuCard(
-                title = "Management Kelas & Jurusan",
-                subtitle = "Jurusan, kelas X–XII, & paralel",
+                title = localizedText("Manajemen Kelas & Jurusan", "Classes & Majors Management"),
+                subtitle = localizedText("Jurusan, kelas X–XII, & paralel", "Majors, grades X–XII, & sections"),
                 icon = Icons.Default.Class,
                 accentColor = Color(0xFFD97706),
                 testTag = "btn_sys_classes_majors",
@@ -607,13 +628,71 @@ fun SystemSettingsScreen(
             )
 
             SettingsMenuCard(
-                title = "Management Mata Pelajaran",
-                subtitle = "Kode mapel & relasi kelas",
+                title = localizedText("Manajemen Mata Pelajaran", "Subjects Management"),
+                subtitle = localizedText("Kode mata pelajaran & relasi kelas", "Subject codes & class mapping"),
                 icon = Icons.AutoMirrored.Filled.MenuBook,
                 accentColor = Color(0xFFDB2777),
                 testTag = "btn_sys_subjects",
                 onClick = onNavigateToSubjects
             )
+        }
+
+        // Section 3: Data Governance & System Security (Creator Web Only)
+        if (currentUserProfile.isPermanentCreatorWeb) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = localizedText("Tata Kelola Data & Keamanan Sistem", "Data Governance & System Security"),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF7C3AED),
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+
+                SettingsMenuCard(
+                    title = SimlabStrings.backupRestore(lang),
+                    subtitle = localizedText("Cadangan JSON, pemulihan database, & Excel global 7-sheet", "JSON snapshots, database restore, & 7-sheet global Excel"),
+                    icon = Icons.Default.Backup,
+                    accentColor = primary,
+                    testTag = "btn_sys_backup_restore",
+                    onClick = onNavigateToBackupRestore
+                )
+
+                SettingsMenuCard(
+                    title = SimlabStrings.dataHealth(lang),
+                    subtitle = localizedText("Pindai inkonsistensi stok, relasi Ruang Lab, & perbaikan atomik", "Scan stock mismatches, broken Lab Room links, & batch repair"),
+                    icon = Icons.Default.HealthAndSafety,
+                    accentColor = Color(0xFF059669),
+                    testTag = "btn_sys_data_health",
+                    onClick = onNavigateToDataHealth
+                )
+
+                SettingsMenuCard(
+                    title = SimlabStrings.bulkImport(lang),
+                    subtitle = localizedText("Unduh template & impor massal Aset / Jadwal KBM", "Download templates & batch import Assets / KBM Schedules"),
+                    icon = Icons.Default.UploadFile,
+                    accentColor = Color(0xFF0284C7),
+                    testTag = "btn_sys_bulk_import",
+                    onClick = onNavigateToBulkImport
+                )
+
+                SettingsMenuCard(
+                    title = SimlabStrings.globalAnnouncements(lang),
+                    subtitle = localizedText("Buat banner pengumuman prioritas di Dashboard pengguna", "Publish targeted priority banners to users' Dashboards"),
+                    icon = Icons.Default.Campaign,
+                    accentColor = Color(0xFFD97706),
+                    testTag = "btn_sys_global_announcements",
+                    onClick = onNavigateToGlobalAnnouncements
+                )
+
+                SettingsMenuCard(
+                    title = SimlabStrings.securityAuditRadar(lang),
+                    subtitle = localizedText("Pantau antrean akses, undangan, akun diblokir, & log sensitif", "Monitor access requests, invites, banned users, & critical logs"),
+                    icon = Icons.Default.Shield,
+                    accentColor = Color(0xFF7C3AED),
+                    testTag = "btn_sys_security_audit_radar",
+                    onClick = onNavigateToSecurityAuditRadar
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -624,7 +703,7 @@ fun SystemSettingsScreen(
         val previewBitmap = rememberAsyncBase64ImageBitmap(newBase64)
         AlertDialog(
             onDismissRequest = { if (!isProcessingLogo) pendingLogoBase64 = null },
-            title = { Text("Terapkan Logo Sekolah Baru?", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            title = { Text(localizedText("Terapkan Logo Sekolah Baru?", "Apply New School Logo?"), fontWeight = FontWeight.Bold, fontSize = 16.sp) },
             text = {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -642,14 +721,17 @@ fun SystemSettingsScreen(
                         ) {
                             Image(
                                 bitmap = previewBitmap,
-                                contentDescription = "Preview Logo Baru",
+                                contentDescription = localizedText("Preview Logo Baru", "New Logo Preview"),
                                 modifier = Modifier.fillMaxSize(),
                                 contentScale = ContentScale.Crop
                             )
                         }
                     }
                     Text(
-                        text = "Logo sekolah di seluruh perangkat pengguna akan langsung diperbarui menggunakan gambar yang Anda unggah.",
+                        text = localizedText(
+                            "Logo sekolah di seluruh perangkat pengguna akan langsung diperbarui menggunakan gambar yang Anda unggah.",
+                            "The school logo across all user devices will be immediately updated with your uploaded image."
+                        ),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -679,11 +761,15 @@ fun SystemSettingsScreen(
                                     details = "Memperbarui logo resmi sekolah pada pengaturan sistem"
                                 )
                                 pendingLogoBase64 = null
-                                Toast.makeText(context, "Logo sekolah berhasil diperbarui!", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(
+                                    context,
+                                    SimlabStrings.pick(lang, "Logo sekolah berhasil diperbarui!", "School logo updated!"),
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             } else {
                                 Toast.makeText(
                                     context,
-                                    "Gagal menyimpan logo: ${res.exceptionOrNull()?.message}",
+                                    SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal menyimpan logo.", "Failed to save logo."),
                                     Toast.LENGTH_LONG
                                 ).show()
                             }
@@ -693,7 +779,7 @@ fun SystemSettingsScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = primary, contentColor = onPrimary),
                     modifier = Modifier.testTag("btn_confirm_save_logo")
                 ) {
-                    Text(if (isProcessingLogo) "Menyimpan..." else "Simpan Logo")
+                    Text(if (isProcessingLogo) SimlabStrings.saving(lang) else localizedText("Simpan Logo", "Save Logo"))
                 }
             },
             dismissButton = {
@@ -701,7 +787,7 @@ fun SystemSettingsScreen(
                     onClick = { pendingLogoBase64 = null },
                     enabled = !isProcessingLogo
                 ) {
-                    Text("Batal")
+                    Text(SimlabStrings.cancel(lang))
                 }
             }
         )
@@ -710,9 +796,13 @@ fun SystemSettingsScreen(
     // Confirmation Dialog for Resetting Logo to Default
     if (showResetLogoConfirm) {
         SimlabConfirmDialog(
-            title = "Reset Logo Sekolah?",
-            message = "Apakah Anda yakin ingin mengembalikan logo sekolah ke gambar bawaan sistem?",
-            confirmText = "Ya, Reset Default",
+            title = localizedText("Reset Logo Sekolah?", "Reset School Logo?"),
+            message = localizedText(
+                "Apakah Anda yakin ingin mengembalikan logo sekolah ke gambar bawaan sistem?",
+                "Are you sure you want to restore the school logo to the system default?"
+            ),
+            confirmText = localizedText("Ya, Reset Default", "Yes, Reset Default"),
+            dismissText = SimlabStrings.cancel(lang),
             icon = Icons.Default.RestartAlt,
             accentColor = Color(0xFFDC2626),
             confirmButtonTag = "btn_confirm_reset_logo",
@@ -738,11 +828,15 @@ fun SystemSettingsScreen(
                             labId = "GLOBAL",
                             details = "Mengembalikan logo sekolah ke ikon bawaan sistem"
                         )
-                        Toast.makeText(context, "Logo sekolah dikembalikan ke default.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Logo sekolah dikembalikan ke default.", "School logo restored to default."),
+                            Toast.LENGTH_SHORT
+                        ).show()
                     } else {
                         Toast.makeText(
                             context,
-                            "Gagal mereset logo: ${res.exceptionOrNull()?.message}",
+                            SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal mereset logo.", "Failed to reset logo."),
                             Toast.LENGTH_LONG
                         ).show()
                     }

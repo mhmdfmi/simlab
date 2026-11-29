@@ -1,0 +1,503 @@
+package com.example.ui.theme
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
+import com.example.data.model.AnnouncementPriority
+import com.example.data.model.AnnouncementScope
+import com.example.data.model.AssetCondition
+import com.example.data.model.AssetStatus
+import com.example.data.model.BookingStatus
+import com.example.data.model.BorrowerType
+import com.example.data.model.ConsumableTxType
+import com.example.data.model.DamageReportStatus
+import com.example.data.model.DamageSeverity
+import com.example.data.model.DocumentCategory
+import com.example.data.model.DocumentFolder
+import com.example.data.model.LabNotification
+import com.example.data.model.LoanStatus
+import com.example.data.model.MaintenanceInterval
+import com.example.data.model.MaintenanceScope
+import com.example.data.model.MaintenanceStatus
+import com.example.data.model.MaintenanceTask
+import com.example.data.model.MaintenanceType
+import com.example.data.model.OpnameItemCheckStatus
+import com.example.data.model.OpnameSessionStatus
+import com.example.data.model.PersonnelType
+import com.example.data.model.SchoolSubject
+import com.example.data.model.ShiftPeriod
+import com.example.data.model.UserProfile
+import com.example.data.model.UserRole
+import com.example.data.repository.AppLanguage
+import com.example.util.AssetSortOption
+import com.example.util.OperationalSortOption
+import com.example.util.RecordSortOrder
+
+/**
+ * Single Source of Truth for bilingual (Indonesian / English) glossary terms,
+ * enum labels, common UI labels, and structured validation/error translations.
+ *
+ * Mandatory Unified Glossary:
+ * - Aset <-> Asset / Assets
+ * - Ruang Lab <-> Lab Room / Lab Rooms
+ * - Peminjaman Alat <-> Equipment Loans
+ * - Peminjaman Lab <-> Lab Bookings
+ * - Perawatan <-> Maintenance
+ * - Bahan Habis Pakai <-> Consumables
+ */
+object SimlabStrings {
+
+    fun pick(lang: AppLanguage, id: String, en: String): String =
+        if (lang == AppLanguage.ENGLISH) en else id
+
+    // --- Unified Glossary Terms ---
+    fun asset(lang: AppLanguage): String = pick(lang, "Aset", "Asset")
+    fun assets(lang: AppLanguage): String = pick(lang, "Aset", "Assets")
+    fun labRoom(lang: AppLanguage): String = pick(lang, "Ruang Lab", "Lab Room")
+    fun labRooms(lang: AppLanguage): String = pick(lang, "Ruang Lab", "Lab Rooms")
+    fun allLabRooms(lang: AppLanguage): String = pick(lang, "Semua Ruang Lab", "All Lab Rooms")
+    fun equipmentLoans(lang: AppLanguage): String = pick(lang, "Peminjaman Alat", "Equipment Loans")
+    fun labBookings(lang: AppLanguage): String = pick(lang, "Peminjaman Lab", "Lab Bookings")
+    fun maintenance(lang: AppLanguage): String = pick(lang, "Perawatan", "Maintenance")
+    fun consumables(lang: AppLanguage): String = pick(lang, "Bahan Habis Pakai", "Consumables")
+    fun workstations(lang: AppLanguage): String = pick(lang, "Unit Workstation", "Workstation Units")
+    fun shiftLogbook(lang: AppLanguage): String = pick(lang, "Buku Log & Shift Lab", "Lab Daily & Shift Logbook")
+    fun assetTimeline360(lang: AppLanguage): String = pick(lang, "Riwayat 360° Aset", "Asset 360° Timeline")
+    fun backupRestore(lang: AppLanguage): String = pick(lang, "Backup & Restore Data", "Backup & Restore")
+    fun dataHealth(lang: AppLanguage): String = pick(lang, "Pemeriksa Data Health", "Data Health Inspector")
+    fun bulkImport(lang: AppLanguage): String = pick(lang, "Import Massal CSV/XLSX", "Bulk CSV/XLSX Import")
+    fun globalAnnouncements(lang: AppLanguage): String = pick(lang, "Pengumuman Global", "Global Announcements")
+    fun securityAuditRadar(lang: AppLanguage): String = pick(lang, "Radar Keamanan & Audit", "Security & Audit Radar")
+
+    // --- Common Actions ---
+    fun save(lang: AppLanguage): String = pick(lang, "Simpan", "Save")
+    fun saving(lang: AppLanguage): String = pick(lang, "Menyimpan...", "Saving...")
+    fun cancel(lang: AppLanguage): String = pick(lang, "Batal", "Cancel")
+    fun close(lang: AppLanguage): String = pick(lang, "Tutup", "Close")
+    fun delete(lang: AppLanguage): String = pick(lang, "Hapus", "Delete")
+    fun edit(lang: AppLanguage): String = pick(lang, "Edit", "Edit")
+    fun add(lang: AppLanguage): String = pick(lang, "Tambah", "Add")
+    fun search(lang: AppLanguage): String = pick(lang, "Cari", "Search")
+    fun filter(lang: AppLanguage): String = pick(lang, "Filter", "Filter")
+    fun sort(lang: AppLanguage): String = pick(lang, "Urutkan", "Sort")
+    fun exportExcel(lang: AppLanguage): String = pick(lang, "Ekspor Excel", "Export Excel")
+    fun all(lang: AppLanguage): String = pick(lang, "Semua", "All")
+    fun back(lang: AppLanguage): String = pick(lang, "Kembali", "Back")
+    fun openMenu(lang: AppLanguage): String = pick(lang, "Buka Menu", "Open Menu")
+    fun settings(lang: AppLanguage): String = pick(lang, "Pengaturan", "Settings")
+    fun notifications(lang: AppLanguage): String = pick(lang, "Pusat Notifikasi", "Notification Center")
+    fun noData(lang: AppLanguage): String = pick(lang, "Belum ada data", "No data available")
+    fun scanQr(lang: AppLanguage): String = pick(lang, "Pindai QR", "Scan QR")
+    fun focusTable(lang: AppLanguage): String = pick(lang, "Tabel Fokus", "Focus Table")
+    fun refresh(lang: AppLanguage): String = pick(lang, "Muat Ulang", "Refresh")
+    fun confirm(lang: AppLanguage): String = pick(lang, "Konfirmasi", "Confirm")
+    fun approve(lang: AppLanguage): String = pick(lang, "Setujui", "Approve")
+    fun reject(lang: AppLanguage): String = pick(lang, "Tolak", "Reject")
+    fun reset(lang: AppLanguage): String = pick(lang, "Reset", "Reset")
+    fun unitCount(count: Int, lang: AppLanguage): String =
+        pick(lang, "$count unit", if (count == 1) "$count unit" else "$count units")
+
+    // --- Common Error & Validation Translator ---
+    fun localizeMessage(raw: String?, lang: AppLanguage, fallbackId: String = "Terjadi kesalahan.", fallbackEn: String = "An unexpected error occurred."): String {
+        val msg = raw?.trim().orEmpty()
+        if (msg.isBlank()) return pick(lang, fallbackId, fallbackEn)
+        if (lang == AppLanguage.INDONESIAN) return msg
+
+        val exactMap = mapOf(
+            "Total stok tidak boleh negatif." to "Total stock cannot be negative.",
+            "Rincian jumlah kondisi aset tidak boleh negatif." to "Asset condition breakdown counts cannot be negative.",
+            "PIN harus berupa 4 hingga 6 digit angka." to "PIN must be 4 to 6 digits.",
+            "Hanya Creator Web Permanen yang dapat mengelola data ini." to "Only Permanent Creator Web can manage this data.",
+            "Akses ditolak." to "Access denied.",
+            "Sesi perangkat ini telah diakhiri dari perangkat lain." to "This device session was terminated from another device.",
+            "Permintaan akses tidak ditemukan atau telah dibatalkan." to "Access request not found or has been cancelled.",
+            "Akses disetujui! Memuat aplikasi..." to "Access approved! Loading application...",
+            "Masih menunggu persetujuan Creator Web." to "Still waiting for Creator Web approval."
+        )
+        exactMap[msg]?.let { return it }
+
+        return msg
+            .replace("Total rincian kondisi (", "Condition breakdown total (")
+            .replace(") harus sama dengan Total Stok (", ") must equal Total Stock (")
+            .replace("Stok tersedia harus berada di antara 0 dan ", "Available stock must be between 0 and ")
+            .replace("Rusak Berat", "Heavy Damage")
+            .replace("Rusak Ringan", "Minor Damage")
+            .replace("Dipinjam", "Borrowed")
+            .replace("Hilang", "Lost")
+            .replace("Gagal menyimpan", "Failed to save")
+            .replace("Gagal menghapus", "Failed to delete")
+            .replace("Gagal memuat", "Failed to load")
+            .replace("Gagal memperbarui", "Failed to update")
+            .replace("Akses ditolak", "Access denied")
+            .replace("tidak boleh kosong", "cannot be empty")
+            .replace("tidak valid", "is invalid")
+            .replace("melebihi stok tersedia", "exceeds available stock")
+            .replace("sudah terdaftar", "already exists")
+            .replace("Tidak ditemukan", "Not found")
+    }
+}
+
+@Composable
+@ReadOnlyComposable
+fun AssetCondition.localizedName(lang: AppLanguage = LocalAppLanguage.current): String = when (this) {
+    AssetCondition.GOOD -> SimlabStrings.pick(lang, "Baik", "Good")
+    AssetCondition.MINOR_DAMAGE -> SimlabStrings.pick(lang, "Rusak Ringan", "Minor Damage")
+    AssetCondition.HEAVY_DAMAGE -> SimlabStrings.pick(lang, "Rusak Berat", "Heavy Damage")
+    AssetCondition.LOST -> SimlabStrings.pick(lang, "Hilang", "Lost")
+}
+
+fun AssetCondition.labelFor(lang: AppLanguage): String = when (this) {
+    AssetCondition.GOOD -> SimlabStrings.pick(lang, "Baik", "Good")
+    AssetCondition.MINOR_DAMAGE -> SimlabStrings.pick(lang, "Rusak Ringan", "Minor Damage")
+    AssetCondition.HEAVY_DAMAGE -> SimlabStrings.pick(lang, "Rusak Berat", "Heavy Damage")
+    AssetCondition.LOST -> SimlabStrings.pick(lang, "Hilang", "Lost")
+}
+
+fun AssetStatus.labelFor(lang: AppLanguage): String = when (this) {
+    AssetStatus.AVAILABLE -> SimlabStrings.pick(lang, "Tersedia", "Available")
+    AssetStatus.IN_USE -> SimlabStrings.pick(lang, "Sedang Dipakai", "In Use")
+    AssetStatus.UNDER_REPAIR -> SimlabStrings.pick(lang, "Dalam Perbaikan", "Under Repair")
+    AssetStatus.DISPOSED -> SimlabStrings.pick(lang, "Nonaktif / Afkir", "Decommissioned")
+}
+
+fun BorrowerType.labelFor(lang: AppLanguage): String = when (this) {
+    BorrowerType.TEACHER -> SimlabStrings.pick(lang, "Guru", "Teacher")
+    BorrowerType.STUDENT -> SimlabStrings.pick(lang, "Siswa", "Student")
+}
+
+fun BookingStatus.labelFor(lang: AppLanguage): String = when (this) {
+    BookingStatus.PENDING -> SimlabStrings.pick(lang, "Menunggu", "Pending")
+    BookingStatus.APPROVED -> SimlabStrings.pick(lang, "Disetujui / Aktif", "Approved / Active")
+    BookingStatus.REJECTED -> SimlabStrings.pick(lang, "Ditolak", "Rejected")
+    BookingStatus.COMPLETED -> SimlabStrings.pick(lang, "Selesai", "Completed")
+    BookingStatus.CANCELLED -> SimlabStrings.pick(lang, "Dibatalkan", "Cancelled")
+}
+
+fun LoanStatus.labelFor(lang: AppLanguage): String = when (this) {
+    LoanStatus.BORROWED -> SimlabStrings.pick(lang, "Dipinjam", "Borrowed")
+    LoanStatus.RETURNED -> SimlabStrings.pick(lang, "Dikembalikan", "Returned")
+    LoanStatus.OVERDUE -> SimlabStrings.pick(lang, "Terlambat", "Overdue")
+    LoanStatus.PARTIALLY_RETURNED -> SimlabStrings.pick(lang, "Sebagian Kembali", "Partially Returned")
+}
+
+fun DamageSeverity.labelFor(lang: AppLanguage): String = when (this) {
+    DamageSeverity.LOW -> SimlabStrings.pick(lang, "Ringan", "Low")
+    DamageSeverity.MEDIUM -> SimlabStrings.pick(lang, "Sedang", "Medium")
+    DamageSeverity.HIGH -> SimlabStrings.pick(lang, "Berat", "High")
+    DamageSeverity.CRITICAL -> SimlabStrings.pick(lang, "Kritis / Bahaya", "Critical")
+}
+
+fun DamageReportStatus.labelFor(lang: AppLanguage): String = when (this) {
+    DamageReportStatus.PENDING -> SimlabStrings.pick(lang, "Menunggu", "Pending")
+    DamageReportStatus.VERIFIED -> SimlabStrings.pick(lang, "Diverifikasi", "Verified")
+    DamageReportStatus.IN_REPAIR -> SimlabStrings.pick(lang, "Dalam Perbaikan", "In Repair")
+    DamageReportStatus.RESOLVED -> SimlabStrings.pick(lang, "Selesai", "Resolved")
+    DamageReportStatus.REJECTED -> SimlabStrings.pick(lang, "Ditolak", "Rejected")
+}
+
+fun MaintenanceScope.labelFor(lang: AppLanguage): String = when (this) {
+    MaintenanceScope.ALL_UNITS -> SimlabStrings.pick(lang, "Semua Unit Aset", "All Asset Units")
+    MaintenanceScope.SPECIFIC_UNITS -> SimlabStrings.pick(lang, "Unit / PC Tertentu", "Specific Unit / PC")
+    MaintenanceScope.LAB_WIDE -> SimlabStrings.pick(lang, "Seluruh Ruang Lab", "Entire Lab Room")
+}
+
+fun MaintenanceScope.shortLabelFor(lang: AppLanguage): String = when (this) {
+    MaintenanceScope.ALL_UNITS -> SimlabStrings.pick(lang, "Semua Unit", "All Units")
+    MaintenanceScope.SPECIFIC_UNITS -> SimlabStrings.pick(lang, "Per Unit/PC", "Per Unit/PC")
+    MaintenanceScope.LAB_WIDE -> SimlabStrings.pick(lang, "Seluruh Lab", "Whole Lab")
+}
+
+fun MaintenanceStatus.labelFor(lang: AppLanguage): String = when (this) {
+    MaintenanceStatus.SCHEDULED -> SimlabStrings.pick(lang, "Terjadwal", "Scheduled")
+    MaintenanceStatus.OVERDUE -> SimlabStrings.pick(lang, "Lewat Jadwal", "Overdue")
+    MaintenanceStatus.COMPLETED -> SimlabStrings.pick(lang, "Selesai", "Completed")
+    MaintenanceStatus.CANCELLED -> SimlabStrings.pick(lang, "Dibatalkan", "Cancelled")
+}
+
+fun MaintenanceType.labelFor(lang: AppLanguage): String = when (this) {
+    MaintenanceType.PREVENTIVE -> SimlabStrings.pick(lang, "Perawatan Rutin", "Preventive Maintenance")
+    MaintenanceType.CALIBRATION -> SimlabStrings.pick(lang, "Kalibrasi Alat", "Calibration")
+    MaintenanceType.CLEANING -> SimlabStrings.pick(lang, "Pembersihan & Debu", "Cleaning & Dusting")
+    MaintenanceType.REPAIR_CHECK -> SimlabStrings.pick(lang, "Cek Ulang Kerusakan", "Repair Inspection")
+}
+
+fun MaintenanceInterval.labelFor(lang: AppLanguage): String = when (this) {
+    MaintenanceInterval.ONE_TIME -> SimlabStrings.pick(lang, "Sekali Saja", "One-Time")
+    MaintenanceInterval.MONTHLY -> SimlabStrings.pick(lang, "Setiap 30 Hari", "Every 30 Days")
+    MaintenanceInterval.QUARTERLY -> SimlabStrings.pick(lang, "Setiap 90 Hari", "Every 90 Days")
+    MaintenanceInterval.SEMESTER -> SimlabStrings.pick(lang, "Setiap 180 Hari", "Every 180 Days")
+}
+
+fun MaintenanceTask.scopeSummaryFor(lang: AppLanguage): String = when (scope) {
+    MaintenanceScope.LAB_WIDE -> SimlabStrings.pick(lang, "Seluruh ${labName.ifBlank { labId }}", "Entire ${labName.ifBlank { labId }}")
+    MaintenanceScope.SPECIFIC_UNITS -> {
+        val unitsLabel = if (targetUnitLabels.size <= 3) {
+            targetUnitLabels.joinToString(", ")
+        } else {
+            "${targetUnitLabels.take(3).joinToString(", ")} +${targetUnitLabels.size - 3}"
+        }
+        "${assetName.ifBlank { SimlabStrings.pick(lang, "Unit", "Unit") }} ($unitsLabel)"
+    }
+    MaintenanceScope.ALL_UNITS -> {
+        val defaultName = SimlabStrings.asset(lang)
+        val suffix = SimlabStrings.pick(lang, "Semua Unit", "All Units")
+        "${assetName.ifBlank { defaultName }} ($suffix)"
+    }
+}
+
+fun OpnameSessionStatus.labelFor(lang: AppLanguage): String = when (this) {
+    OpnameSessionStatus.DRAFT -> SimlabStrings.pick(lang, "Sedang Berjalan", "In Progress")
+    OpnameSessionStatus.FINALIZED -> SimlabStrings.pick(lang, "Selesai & Tersinkron", "Finalized & Synced")
+}
+
+fun OpnameItemCheckStatus.labelFor(lang: AppLanguage): String = when (this) {
+    OpnameItemCheckStatus.PENDING -> SimlabStrings.pick(lang, "Belum Dicek", "Pending")
+    OpnameItemCheckStatus.MATCH -> SimlabStrings.pick(lang, "Sesuai", "Matched")
+    OpnameItemCheckStatus.ADJUSTED -> SimlabStrings.pick(lang, "Penyesuaian", "Adjusted")
+}
+
+fun DocumentCategory.labelFor(lang: AppLanguage): String = when (this) {
+    DocumentCategory.SOP -> SimlabStrings.pick(lang, "Standar Operasional Prosedur", "Standard Operating Procedure")
+    DocumentCategory.BERITA_ACARA -> SimlabStrings.pick(lang, "Berita Acara", "Official Minutes")
+    DocumentCategory.PANDUAN -> SimlabStrings.pick(lang, "Buku Panduan / Modul", "Guidebook / Module")
+    DocumentCategory.TATA_TERTIB -> SimlabStrings.pick(lang, "Tata Tertib & Keselamatan", "Rules & Lab Safety")
+}
+
+fun DocumentFolder.categoryDisplayLabelFor(lang: AppLanguage): String {
+    val norm = DocumentFolder.normalizeCategory(category)
+    return if (norm == DocumentFolder.CATEGORY_ALL) {
+        SimlabStrings.pick(lang, "Semua Kategori", "All Categories")
+    } else {
+        DocumentCategory.fromCode(norm).labelFor(lang)
+    }
+}
+
+fun PersonnelType.labelFor(lang: AppLanguage): String = when (this) {
+    PersonnelType.GURU -> SimlabStrings.pick(lang, "Guru", "Teacher")
+    PersonnelType.STAFF -> SimlabStrings.pick(lang, "Staf", "Staff")
+}
+
+fun SchoolSubject.classScopeLabelFor(lang: AppLanguage): String = when {
+    isGeneralSubject -> SimlabStrings.pick(lang, "Umum (${romanScopeBadge()})", "General (${romanScopeBadge()})")
+    targetClassNames.isNotEmpty() -> {
+        if (targetClassNames.size <= 3) {
+            targetClassNames.joinToString(", ")
+        } else {
+            SimlabStrings.pick(
+                lang,
+                "${targetClassNames.take(2).joinToString(", ")} +${targetClassNames.size - 2} kelas",
+                "${targetClassNames.take(2).joinToString(", ")} +${targetClassNames.size - 2} classes"
+            )
+        }
+    }
+    else -> SimlabStrings.pick(lang, "Semua Kelas", "All Classes")
+}
+
+fun UserRole.labelFor(lang: AppLanguage): String = when (this) {
+    UserRole.CREATOR_WEB -> SimlabStrings.pick(lang, "Creator Web (Super Admin)", "Creator Web (Super Admin)")
+    UserRole.KAPROG -> SimlabStrings.pick(lang, "Kaprog (Kepala Program Jurusan)", "Head of Program")
+    UserRole.KEPALA_LAB_TIK -> SimlabStrings.pick(lang, "Kepala Lab", "Lab Head")
+    UserRole.STAF_LAB -> SimlabStrings.pick(lang, "Staf Laboratorium", "Lab Staff")
+}
+
+fun UserRole.shortLabelFor(lang: AppLanguage): String = when (this) {
+    UserRole.CREATOR_WEB -> "Creator Web"
+    UserRole.KAPROG -> SimlabStrings.pick(lang, "Kaprog", "Program Head")
+    UserRole.KEPALA_LAB_TIK -> SimlabStrings.pick(lang, "Kepala Lab", "Lab Head")
+    UserRole.STAF_LAB -> SimlabStrings.pick(lang, "Staf Lab", "Lab Staff")
+}
+
+fun UserProfile.effectiveRoleShortLabelFor(lang: AppLanguage): String {
+    return if (isPendingApproval) SimlabStrings.pick(lang, "Menunggu ACC", "Pending Approval") else userRole.shortLabelFor(lang)
+}
+
+fun UserProfile.effectiveMajorLabelFor(lang: AppLanguage): String {
+    if (isPermanentCreatorWeb) return SimlabStrings.pick(lang, "Lintas Jurusan (Global)", "Cross-Major (Global)")
+    val code = assignedMajorCode.trim().uppercase()
+    return if (code.isNotBlank()) code else SimlabStrings.pick(lang, "Belum Diatur", "Unassigned")
+}
+
+fun ConsumableTxType.labelFor(lang: AppLanguage): String = when (this) {
+    ConsumableTxType.IN -> SimlabStrings.pick(lang, "Stok Masuk (+)", "Restock (+)")
+    ConsumableTxType.OUT -> SimlabStrings.pick(lang, "Pemakaian (-)", "Usage (-)")
+}
+
+fun ShiftPeriod.labelFor(lang: AppLanguage): String = when (this) {
+    ShiftPeriod.MORNING -> SimlabStrings.pick(lang, "Shift Pagi", "Morning Shift")
+    ShiftPeriod.AFTERNOON -> SimlabStrings.pick(lang, "Shift Siang", "Afternoon Shift")
+    ShiftPeriod.EVENING -> SimlabStrings.pick(lang, "Shift Sore", "Evening Shift")
+}
+
+fun AnnouncementPriority.labelFor(lang: AppLanguage): String = when (this) {
+    AnnouncementPriority.INFO -> SimlabStrings.pick(lang, "Info", "Info")
+    AnnouncementPriority.WARNING -> SimlabStrings.pick(lang, "Peringatan", "Warning")
+    AnnouncementPriority.URGENT -> SimlabStrings.pick(lang, "Mendesak", "Urgent")
+}
+
+fun AnnouncementScope.labelFor(lang: AppLanguage): String = when (this) {
+    AnnouncementScope.ALL -> SimlabStrings.pick(lang, "Semua Pengguna", "All Users")
+    AnnouncementScope.MAJOR -> SimlabStrings.pick(lang, "Jurusan Tertentu", "Specific Major")
+    AnnouncementScope.LAB -> SimlabStrings.pick(lang, "Ruang Lab Tertentu", "Specific Lab Room")
+}
+
+fun RecordSortOrder.labelFor(lang: AppLanguage): String = when (this) {
+    RecordSortOrder.NEWEST -> SimlabStrings.pick(lang, "Terbaru", "Newest")
+    RecordSortOrder.OLDEST -> SimlabStrings.pick(lang, "Terlama", "Oldest")
+}
+
+fun AssetSortOption.labelFor(lang: AppLanguage): String = when (this) {
+    AssetSortOption.NEWEST -> SimlabStrings.pick(lang, "Terbaru", "Newest")
+    AssetSortOption.OLDEST -> SimlabStrings.pick(lang, "Terlama", "Oldest")
+    AssetSortOption.NAME_ASC -> SimlabStrings.pick(lang, "Nama A–Z", "Name A–Z")
+    AssetSortOption.CODE_ASC -> SimlabStrings.pick(lang, "Kode Aset", "Asset Code")
+    AssetSortOption.AVAILABLE_DESC -> SimlabStrings.pick(lang, "Tersedia Terbanyak", "Most Available")
+    AssetSortOption.AVAILABLE_ASC -> SimlabStrings.pick(lang, "Tersedia Tersedikit", "Least Available")
+    AssetSortOption.HEAVY_DAMAGE_DESC -> SimlabStrings.pick(lang, "Rusak Berat Terbanyak", "Most Heavy Damage")
+    AssetSortOption.MINOR_DAMAGE_DESC -> SimlabStrings.pick(lang, "Rusak Ringan Terbanyak", "Most Minor Damage")
+    AssetSortOption.NONACTIVE_DESC -> SimlabStrings.pick(lang, "Nonaktif / Hilang Terbanyak", "Most Non-Active / Lost")
+}
+
+fun OperationalSortOption.labelFor(lang: AppLanguage): String = when (this) {
+    OperationalSortOption.NEWEST -> SimlabStrings.pick(lang, "Terbaru", "Newest")
+    OperationalSortOption.OLDEST -> SimlabStrings.pick(lang, "Terlama", "Oldest")
+    OperationalSortOption.URGENT_FIRST -> SimlabStrings.pick(lang, "Prioritas / Mendesak", "Priority / Urgent")
+    OperationalSortOption.NAME_ASC -> SimlabStrings.pick(lang, "Nama / Subjek A–Z", "Name / Subject A–Z")
+    OperationalSortOption.LAB_ASC -> SimlabStrings.pick(lang, "Ruang Lab A–Z", "Lab Room A–Z")
+}
+
+fun com.example.domain.AnalyticsPeriod.labelFor(lang: AppLanguage): String = when (this) {
+    com.example.domain.AnalyticsPeriod.WEEK_7D -> SimlabStrings.pick(lang, "7 Hari", "7 Days")
+    com.example.domain.AnalyticsPeriod.MONTH_30D -> SimlabStrings.pick(lang, "30 Hari", "30 Days")
+    com.example.domain.AnalyticsPeriod.ALL_TIME -> SimlabStrings.pick(lang, "Semua Waktu", "All Time")
+}
+
+fun localizeConditionString(raw: String, lang: AppLanguage): String {
+    if (lang == AppLanguage.INDONESIAN) return raw
+    return when (raw.trim().uppercase()) {
+        "GOOD", "BAIK" -> "Good"
+        "MINOR_DAMAGE", "RUSAK RINGAN" -> "Minor Damage"
+        "HEAVY_DAMAGE", "RUSAK BERAT" -> "Heavy Damage"
+        "LOST", "HILANG" -> "Lost"
+        else -> raw
+    }
+}
+
+fun localizeWeekdayShortLabel(raw: String, lang: AppLanguage): String {
+    if (lang == AppLanguage.INDONESIAN) return raw
+    return when (raw.trim()) {
+        "Sen", "Senin" -> "Mon"
+        "Sel", "Selasa" -> "Tue"
+        "Rab", "Rabu" -> "Wed"
+        "Kam", "Kamis" -> "Thu"
+        "Jum", "Jumat" -> "Fri"
+        "Sab", "Sabtu" -> "Sat"
+        "Min", "Minggu" -> "Sun"
+        else -> raw
+    }
+}
+
+fun localizeDayName(raw: String, lang: AppLanguage): String {
+    if (lang == AppLanguage.INDONESIAN) return raw
+    return when (raw.trim().lowercase()) {
+        "senin", "monday" -> "Monday"
+        "selasa", "tuesday" -> "Tuesday"
+        "rabu", "wednesday" -> "Wednesday"
+        "kamis", "thursday" -> "Thursday"
+        "jumat", "friday" -> "Friday"
+        "sabtu", "saturday" -> "Saturday"
+        "minggu", "sunday" -> "Sunday"
+        else -> raw
+    }
+}
+
+fun formatDateForLanguage(isoDate: String, lang: AppLanguage): String {
+    return try {
+        val parsed = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).apply { isLenient = false }.parse(isoDate.trim())
+            ?: return isoDate
+        val locale = if (lang == AppLanguage.ENGLISH) java.util.Locale.ENGLISH else java.util.Locale.forLanguageTag("id-ID")
+        java.text.SimpleDateFormat("dd MMM yyyy", locale).format(parsed)
+    } catch (_: Exception) {
+        isoDate
+    }
+}
+
+fun formatShortDateForLanguage(isoDate: String, lang: AppLanguage): String {
+    return try {
+        val parsed = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).apply { isLenient = false }.parse(isoDate.trim())
+            ?: return isoDate
+        val locale = if (lang == AppLanguage.ENGLISH) java.util.Locale.ENGLISH else java.util.Locale.forLanguageTag("id-ID")
+        java.text.SimpleDateFormat("dd MMM", locale).format(parsed)
+    } catch (_: Exception) {
+        isoDate
+    }
+}
+
+fun monthTitleForLanguage(year: Int, monthZeroBased: Int, lang: AppLanguage): String {
+    val cal = java.util.Calendar.getInstance().apply {
+        set(java.util.Calendar.YEAR, year)
+        set(java.util.Calendar.MONTH, monthZeroBased)
+        set(java.util.Calendar.DAY_OF_MONTH, 1)
+    }
+    val locale = if (lang == AppLanguage.ENGLISH) java.util.Locale.ENGLISH else java.util.Locale.forLanguageTag("id-ID")
+    val raw = java.text.SimpleDateFormat("MMMM yyyy", locale).format(cal.time)
+    return raw.replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() }
+}
+
+fun localizeScheduleAdjustment(raw: String, lang: AppLanguage): String {
+    val msg = raw.trim()
+    if (msg.isBlank() || lang == AppLanguage.INDONESIAN) return msg
+    return msg
+        .replace("Hari ", "Day ")
+        .replace(" di luar hari operasional sekolah.", " is outside school operating days.")
+        .replace("Di luar jam operasional sekolah", "Outside school operating hours")
+        .replace("Digantikan sehari penuh oleh kegiatan", "Replaced all day by activity")
+        .replace("Waktu KBM habis digunakan oleh:", "Class hours fully used by:")
+        .replace("Waktu KBM disesuaikan otomatis (asal", "Class hours automatically adjusted (from")
+        .replace(", dikurangi ", ", minus ")
+        .replace("Waktu disesuaikan mengikuti jam operasional sekolah", "Time adjusted to school operating hours")
+}
+
+fun LabNotification.actionLabelFor(lang: AppLanguage): String = when (action.uppercase()) {
+    LabNotification.ACTION_CREATE -> SimlabStrings.pick(lang, "Tambah", "Added")
+    LabNotification.ACTION_DELETE -> SimlabStrings.pick(lang, "Hapus", "Deleted")
+    else -> SimlabStrings.pick(lang, "Ubah", "Updated")
+}
+
+fun LabNotification.entityLabelFor(lang: AppLanguage): String = when (entityType.uppercase()) {
+    "ASSET" -> SimlabStrings.assets(lang)
+    "LAB_BOOKING" -> SimlabStrings.labBookings(lang)
+    "EQUIPMENT_LOAN" -> SimlabStrings.equipmentLoans(lang)
+    "DAMAGE_REPORT" -> SimlabStrings.pick(lang, "Laporan Kerusakan", "Damage Report")
+    "DOCUMENT" -> SimlabStrings.pick(lang, "Dokumen", "Document")
+    "DOCUMENT_FOLDER" -> SimlabStrings.pick(lang, "Folder", "Folder")
+    "DOCUMENT_POLICY" -> SimlabStrings.pick(lang, "Kebijakan Dokumen", "Document Policy")
+    "LAB" -> SimlabStrings.labRoom(lang)
+    "USER" -> SimlabStrings.pick(lang, "Akun Pengguna", "User Account")
+    "MAINTENANCE_TASK" -> SimlabStrings.maintenance(lang)
+    "STOCK_OPNAME" -> SimlabStrings.pick(lang, "Stok Opname", "Stock Opname")
+    "WORKSTATION" -> SimlabStrings.workstations(lang)
+    "CONSUMABLE" -> SimlabStrings.consumables(lang)
+    "LAB_SHIFT_LOG" -> SimlabStrings.shiftLogbook(lang)
+    "GLOBAL_ANNOUNCEMENT" -> SimlabStrings.globalAnnouncements(lang)
+    else -> SimlabStrings.pick(lang, "Data Lab", "Lab Data")
+}
+
+fun LabNotification.actorRoleLabelFor(lang: AppLanguage): String =
+    UserRole.fromCode(actorRole).shortLabelFor(lang)
+
+fun semesterLabelFor(semester: String, lang: AppLanguage): String = when (semester.trim().lowercase()) {
+    "ganjil", "odd" -> SimlabStrings.pick(lang, "Semester Ganjil", "Odd Semester")
+    "genap", "even" -> SimlabStrings.pick(lang, "Semester Genap", "Even Semester")
+    else -> SimlabStrings.pick(lang, "Semester $semester", "$semester Semester")
+}
+
+fun timezoneLabelFor(tzId: String, defaultLabel: String, lang: AppLanguage): String {
+    if (lang == AppLanguage.INDONESIAN) return defaultLabel
+    return when (tzId) {
+        "Asia/Makassar" -> "WITA — Central Indonesia Time (UTC+8)"
+        "Asia/Jayapura" -> "WIT — Eastern Indonesia Time (UTC+9)"
+        "Asia/Jakarta" -> "WIB — Western Indonesia Time (UTC+7)"
+        else -> defaultLabel
+    }
+}
+
+

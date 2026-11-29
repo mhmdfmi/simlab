@@ -99,6 +99,12 @@ data class Asset(
         else -> 0
     }
 
+    fun usableUnits(): Int =
+        (effectiveGoodCount() + effectiveMinorDamageCount()).coerceAtMost(totalStock.coerceAtLeast(0))
+
+    fun nonActiveOrLostCount(): Int =
+        effectiveHeavyDamageCount() + effectiveLostCount()
+
     fun damagedOrLostCount(): Int =
         effectiveMinorDamageCount() + effectiveHeavyDamageCount() + effectiveLostCount()
 
@@ -127,6 +133,6 @@ data class Asset(
     fun borrowedCount(activeLoans: List<EquipmentLoan>? = null): Int {
         if (activeLoans != null) return activeLoanedQuantity(activeLoans)
         if (status == AssetStatus.UNDER_REPAIR.code || status == AssetStatus.DISPOSED.code) return 0
-        return (totalStock - damagedOrLostCount() - availableStock).coerceAtLeast(0)
+        return (usableUnits() - availableStock.coerceAtLeast(0)).coerceAtLeast(0)
     }
 }

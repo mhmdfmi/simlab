@@ -41,6 +41,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.DocumentFolder
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.TealLight
 
@@ -79,6 +81,7 @@ fun FolderBreadcrumbBar(
     onNavigateFolder: (DocumentFolder) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val lang = LocalAppLanguage.current
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -100,12 +103,12 @@ fun FolderBreadcrumbBar(
         ) {
             Icon(
                 imageVector = Icons.Default.FolderOpen,
-                contentDescription = "Semua Folder",
+                contentDescription = SimlabStrings.pick(lang, "Semua Folder", "All Folders"),
                 tint = TealDark,
                 modifier = Modifier.size(14.dp)
             )
             Text(
-                text = "Semua Folder",
+                text = SimlabStrings.pick(lang, "Semua Folder", "All Folders"),
                 fontSize = 11.sp,
                 fontWeight = if (breadcrumbs.isEmpty()) FontWeight.Bold else FontWeight.SemiBold,
                 color = TealDark
@@ -151,6 +154,7 @@ fun AccessibleFolderCard(
     modifier: Modifier = Modifier,
     isCompact: Boolean = false
 ) {
+    val lang = LocalAppLanguage.current
     val titleFontSize = if (isCompact) 12.5.sp else 13.5.sp
     val descFontSize = if (isCompact) 10.5.sp else 11.5.sp
     val metaFontSize = if (isCompact) 10.sp else 11.sp
@@ -172,7 +176,7 @@ fun AccessibleFolderCard(
                 else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
                 RoundedCornerShape(14.dp)
             )
-            .clickable(onClickLabel = "Buka Folder ${folder.name}", onClick = onOpen)
+            .clickable(onClickLabel = SimlabStrings.pick(lang, "Buka Folder ${folder.name}", "Open Folder ${folder.name}"), onClick = onOpen)
             .padding(horizontal = 12.dp, vertical = 12.dp),
         contentAlignment = Alignment.CenterStart
     ) {
@@ -212,7 +216,7 @@ fun AccessibleFolderCard(
                 )
 
                 Text(
-                    text = folder.description.ifBlank { "Tidak ada deskripsi folder" },
+                    text = folder.description.ifBlank { SimlabStrings.pick(lang, "Tidak ada deskripsi folder", "No folder description") },
                     fontSize = descFontSize,
                     lineHeight = (descFontSize.value + 3).sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -222,9 +226,17 @@ fun AccessibleFolderCard(
 
                 Text(
                     text = if (hasContent) {
-                        "$childFolderCount subfolder • $docCount dokumen"
+                        SimlabStrings.pick(
+                            lang,
+                            "$childFolderCount subfolder • $docCount dokumen",
+                            "$childFolderCount subfolder(s) • $docCount doc(s)"
+                        )
                     } else {
-                        "Kosong • 0 subfolder • 0 dokumen"
+                        SimlabStrings.pick(
+                            lang,
+                            "Kosong • 0 subfolder • 0 dokumen",
+                            "Empty • 0 subfolders • 0 docs"
+                        )
                     },
                     fontSize = metaFontSize,
                     fontWeight = FontWeight.SemiBold,
@@ -244,7 +256,7 @@ fun AccessibleFolderCard(
                     ) {
                         Icon(
                             Icons.Default.Edit,
-                            contentDescription = "Edit Folder",
+                            contentDescription = SimlabStrings.pick(lang, "Edit Folder", "Edit Folder"),
                             tint = TealLight,
                             modifier = Modifier.size(18.dp)
                         )
@@ -257,7 +269,7 @@ fun AccessibleFolderCard(
                     ) {
                         Icon(
                             Icons.Default.Delete,
-                            contentDescription = "Hapus Folder",
+                            contentDescription = SimlabStrings.pick(lang, "Hapus Folder", "Delete Folder"),
                             tint = Color(0xFFEF4444),
                             modifier = Modifier.size(18.dp)
                         )
@@ -270,7 +282,7 @@ fun AccessibleFolderCard(
                 ) {
                     Icon(
                         imageVector = Icons.Default.ChevronRight,
-                        contentDescription = "Buka Folder",
+                        contentDescription = SimlabStrings.pick(lang, "Buka Folder", "Open Folder"),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp)
                     )

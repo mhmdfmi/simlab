@@ -49,8 +49,12 @@ import androidx.compose.ui.unit.sp
 import com.example.domain.AssetConditionSummary
 import com.example.domain.LabUtilizationStat
 import com.example.domain.WeekdayActivityPoint
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.TealLight
+import com.example.ui.theme.localizeWeekdayShortLabel
+import com.example.ui.theme.localizedText
 
 @Composable
 fun LabUtilizationBarChart(
@@ -80,14 +84,17 @@ fun LabUtilizationBarChart(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(
-            text = "Utilisasi Jam Pemakaian per Lab",
+            text = localizedText("Utilisasi Jam Pemakaian per Ruang Lab", "Usage Hours per Lab Room"),
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
             color = textColor
         )
         if (stats.isEmpty() || stats.all { it.totalMinutes == 0 }) {
             Text(
-                text = "Belum ada aktivitas jadwal atau peminjaman lab pada periode ini.",
+                text = localizedText(
+                    "Belum ada aktivitas jadwal atau peminjaman lab pada periode ini.",
+                    "No schedule or lab booking activity in this period."
+                ),
                 fontSize = 12.sp,
                 color = mutedColor
             )
@@ -187,13 +194,19 @@ fun LabUtilizationBarChart(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${item.bookingCount} jadwal (${item.kbmSessionCount} KBM tetap)",
+                            text = localizedText(
+                                "${item.bookingCount} jadwal (${item.kbmSessionCount} KBM tetap)",
+                                "${item.bookingCount} bookings (${item.kbmSessionCount} regular classes)"
+                            ),
                             fontSize = 11.sp,
                             color = mutedColor
                         )
                     }
                     Text(
-                        text = item.roundedHoursLabel,
+                        text = localizedText(
+                            item.roundedHoursLabel,
+                            item.roundedHoursLabel.replace(" jam", " hrs")
+                        ),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = primaryColor
@@ -210,12 +223,13 @@ fun AssetHealthDonutChart(
     health: AssetConditionSummary,
     modifier: Modifier = Modifier
 ) {
-    val slices = remember(health) {
+    val lang = LocalAppLanguage.current
+    val slices = remember(health, lang) {
         listOf(
-            Triple("Baik", health.goodUnits, Color(0xFF10B981)),
-            Triple("Rusak Ringan", health.minorDamageUnits, Color(0xFFF59E0B)),
-            Triple("Rusak Berat", health.heavyDamageUnits, Color(0xFFEF4444)),
-            Triple("Hilang", health.lostUnits, Color(0xFF64748B))
+            Triple(SimlabStrings.pick(lang, "Baik", "Good"), health.goodUnits, Color(0xFF10B981)),
+            Triple(SimlabStrings.pick(lang, "Rusak Ringan", "Minor Damage"), health.minorDamageUnits, Color(0xFFF59E0B)),
+            Triple(SimlabStrings.pick(lang, "Rusak Berat", "Heavy Damage"), health.heavyDamageUnits, Color(0xFFEF4444)),
+            Triple(SimlabStrings.pick(lang, "Hilang", "Lost"), health.lostUnits, Color(0xFF64748B))
         )
     }
     val total = health.totalUnits
@@ -235,7 +249,7 @@ fun AssetHealthDonutChart(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = "Kondisi & Ketersediaan Aset",
+            text = localizedText("Kondisi & Ketersediaan Aset", "Asset Condition & Availability"),
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface
@@ -243,7 +257,10 @@ fun AssetHealthDonutChart(
 
         if (total == 0) {
             Text(
-                text = "Belum ada data unit aset pada cakupan jurusan ini.",
+                text = localizedText(
+                    "Belum ada data unit aset pada cakupan jurusan ini.",
+                    "No asset unit data available in this major scope."
+                ),
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -279,7 +296,7 @@ fun AssetHealthDonutChart(
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("$total", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Text("Total Unit", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(localizedText("Total Unit", "Total Units"), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
 
@@ -313,9 +330,12 @@ fun AssetHealthDonutChart(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            SimlabStatusBadge(text = "Sedang Dipinjam: ${health.borrowedUnits} unit", variant = BadgeVariant.INFO)
             SimlabStatusBadge(
-                text = "Perlu Perhatian: ${health.damagedOrLostUnits} unit",
+                text = localizedText("Sedang Dipinjam: ${health.borrowedUnits} unit", "Currently Borrowed: ${health.borrowedUnits} units"),
+                variant = BadgeVariant.INFO
+            )
+            SimlabStatusBadge(
+                text = localizedText("Perlu Perhatian: ${health.damagedOrLostUnits} unit", "Needs Attention: ${health.damagedOrLostUnits} units"),
                 variant = if (health.damagedOrLostUnits > 0) BadgeVariant.WARNING else BadgeVariant.SUCCESS
             )
         }
@@ -327,6 +347,7 @@ fun WeekdayActivityTrendChart(
     points: List<WeekdayActivityPoint>,
     modifier: Modifier = Modifier
 ) {
+    val lang = LocalAppLanguage.current
     val maxVal = remember(points) { points.maxOfOrNull { it.count }?.coerceAtLeast(1) ?: 1 }
     val accent = Color(0xFF0E7490)
     val labelAccent = MaterialTheme.colorScheme.primary
@@ -348,7 +369,7 @@ fun WeekdayActivityTrendChart(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
-            text = "Sebaran Aktivitas Praktikum (Senin–Sabtu)",
+            text = localizedText("Sebaran Aktivitas Praktikum (Senin–Sabtu)", "Practicum Activity Distribution (Mon–Sat)"),
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface
@@ -356,7 +377,10 @@ fun WeekdayActivityTrendChart(
 
         if (points.all { it.count == 0 }) {
             Text(
-                text = "Belum ada distribusi jadwal pada hari operasional.",
+                text = localizedText(
+                    "Belum ada distribusi jadwal pada hari operasional.",
+                    "No schedule distribution on operational days yet."
+                ),
                 fontSize = 12.sp,
                 color = muted
             )
@@ -389,7 +413,7 @@ fun WeekdayActivityTrendChart(
             points.forEach { p ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("${p.count}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = labelAccent)
-                    Text(p.dayLabel, fontSize = 10.sp, color = muted)
+                    Text(localizeWeekdayShortLabel(p.dayLabel, lang), fontSize = 10.sp, color = muted)
                 }
             }
         }

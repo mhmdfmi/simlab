@@ -39,9 +39,14 @@ import com.example.NotificationTapRoute
 import com.example.application.ReminderSyncCoordinator
 import com.example.application.SimlabAppViewModel
 import com.example.application.SimlabAppViewModelFactory
+import com.example.data.model.Asset
 import com.example.data.model.UserProfile
 import com.example.data.repository.AppPreferences
 import com.example.data.repository.SimlabRepositories
+import com.example.domain.MultiMajorScopePolicy
+import com.example.ui.components.AssetQuickActionSheet
+import com.example.ui.components.AssetTimelineSheet
+import com.example.ui.components.QrScannerDialog
 import com.example.worker.FcmTopicSyncManager
 import com.example.worker.LabReminderNotificationDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -83,7 +88,13 @@ fun SimlabAppShell(
             categoryRepository = repositories.categoryRepository,
             reminderPreferencesRepository = repositories.reminderPreferencesRepository,
             labNotificationRepository = repositories.labNotificationRepository,
-            securitySessionRepository = repositories.securitySessionRepository
+            securitySessionRepository = repositories.securitySessionRepository,
+            stockOpnameRepository = repositories.stockOpnameRepository,
+            maintenanceRepository = repositories.maintenanceRepository,
+            workstationRepository = repositories.workstationRepository,
+            consumableRepository = repositories.consumableRepository,
+            labShiftLogRepository = repositories.labShiftLogRepository,
+            globalAnnouncementRepository = repositories.globalAnnouncementRepository
         )
     )
     val uiState by appViewModel.uiState.collectAsStateWithLifecycle()
@@ -100,6 +111,13 @@ fun SimlabAppShell(
     var notificationsPermitted by remember(context) {
         mutableStateOf(LabReminderNotificationDispatcher.canPostNotifications(context))
     }
+    var showGlobalQrScanner by remember { mutableStateOf(false) }
+    var scannedAssetForQuickAction by remember { mutableStateOf<Asset?>(null) }
+    var prefilledLoanAsset by remember { mutableStateOf<Asset?>(null) }
+    var prefilledReportAsset by remember { mutableStateOf<Asset?>(null) }
+    var prefilledMaintenanceAsset by remember { mutableStateOf<Asset?>(null) }
+    var highlightedInventoryAssetId by remember { mutableStateOf<String?>(null) }
+    var timelineAsset by remember { mutableStateOf<Asset?>(null) }
 
     LaunchedEffect(initialNotificationRoute) {
         if (initialNotificationRoute.openNotifications) {
@@ -299,7 +317,12 @@ fun SimlabAppShell(
             SimlabNavDestination.SECURITY_SETTINGS,
             SimlabNavDestination.PREFERENCES_SETTINGS,
             SimlabNavDestination.SYSTEM_SETTINGS -> SimlabNavDestination.SETTINGS
-            SimlabNavDestination.SYSTEM_GENERAL_INFO -> SimlabNavDestination.SYSTEM_SETTINGS
+            SimlabNavDestination.SYSTEM_GENERAL_INFO,
+            SimlabNavDestination.BACKUP_RESTORE,
+            SimlabNavDestination.DATA_HEALTH,
+            SimlabNavDestination.BULK_IMPORT,
+            SimlabNavDestination.GLOBAL_ANNOUNCEMENTS,
+            SimlabNavDestination.SECURITY_AUDIT_RADAR -> SimlabNavDestination.SYSTEM_SETTINGS
             SimlabNavDestination.NOTIFICATIONS -> subScreenReturnTarget
             SimlabNavDestination.ROOMS,
             SimlabNavDestination.CATEGORIES,
@@ -402,6 +425,15 @@ fun SimlabAppShell(
                                     subScreenReturnTarget = returnTarget
                                     currentDestination = dest
                                 },
+                                onOpenQrScanner = { showGlobalQrScanner = true },
+                                highlightedInventoryAssetId = highlightedInventoryAssetId,
+                                onConsumeHighlightedInventoryAsset = { highlightedInventoryAssetId = null },
+                                prefilledLoanAsset = prefilledLoanAsset,
+                                onConsumePrefilledLoanAsset = { prefilledLoanAsset = null },
+                                prefilledReportAsset = prefilledReportAsset,
+                                onConsumePrefilledReportAsset = { prefilledReportAsset = null },
+                                prefilledMaintenanceAsset = prefilledMaintenanceAsset,
+                                onConsumePrefilledMaintenanceAsset = { prefilledMaintenanceAsset = null },
                                 onSignOutComplete = onSignOutComplete
                             )
                         }
@@ -409,5 +441,71 @@ fun SimlabAppShell(
                 }
             }
         }
+    }
+
+    if (showGlobalQrScanner) {
+        val scopedAssets = remember(uiState.sharedAssets, userProfile, uiState.allLabs) {
+            MultiMajorScopePolicy.filterScopedAssets(uiState.sharedAssets, userProfile, uiState.allLabs)
+        }
+        QrScannerDialog(
+            assets = scopedAssets,
+            onDismiss = { showGlobalQrScanner = false },
+            onAssetFound = { asset, _ ->
+                showGlobalQrScanner = false
+                scannedAssetForQuickAction = asset
+            }
+        )
+    }
+
+    val quickAsset = scannedAssetForQuickAction
+    if (quickAsset != null) {
+        AssetQuickActionSheet(
+            asset = quickAsset,
+            activeLoans = uiState.sharedLoans,
+            canOperate = userProfile?.isActiveApproved == true,
+            inOpnameMode = false,
+            onDismiss = { scannedAssetForQuickAction = null },
+            onBorrowAsset = { target ->
+                scannedAssetForQuickAction = null
+                prefilledLoanAsset = target
+                currentDestination = SimlabNavDestination.LOAN
+            },
+            onReportDamage = { target ->
+                scannedAssetForQuickAction = null
+                prefilledReportAsset = target
+                currentDestination = SimlabNavDestination.REPORTS
+            },
+            onScheduleMaintenance = { target ->
+                scannedAssetForQuickAction = null
+                prefilledMaintenanceAsset = target
+                currentDestination = SimlabNavDestination.MAINTENANCE
+            },
+            onViewDetail = { target ->
+                scannedAssetForQuickAction = null
+                highlightedInventoryAssetId = target.id
+                currentDestination = SimlabNavDestination.INVENTORY
+            },
+            onOpenTimeline = { target ->
+                scannedAssetForQuickAction = null
+                timelineAsset = target
+            }
+        )
+    }
+
+    val activeTimelineAsset = timelineAsset
+    if (activeTimelineAsset != null) {
+        val timelineAuditLogs by repositories.auditRepository
+            .observeAuditLogs(labIdFilter = activeTimelineAsset.labId)
+            .collectAsStateWithLifecycle(initialValue = emptyList())
+        AssetTimelineSheet(
+            asset = activeTimelineAsset,
+            loans = uiState.sharedLoans,
+            reports = uiState.sharedReports,
+            maintenanceTasks = uiState.sharedMaintenanceTasks,
+            workstations = uiState.sharedWorkstations,
+            auditLogs = timelineAuditLogs,
+            opnameSessions = uiState.sharedOpnameSessions,
+            onDismiss = { timelineAsset = null }
+        )
     }
 }

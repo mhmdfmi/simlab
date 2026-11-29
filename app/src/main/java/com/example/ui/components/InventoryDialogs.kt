@@ -47,8 +47,13 @@ import com.example.data.model.AssetCondition
 import com.example.data.model.AssetStatus
 import com.example.data.model.Lab
 import com.example.data.repository.InventoryRepository
+import com.example.domain.AssetStockPolicy
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.TealLight
+import com.example.ui.theme.labelFor
+import com.example.ui.theme.localizedText
 import kotlinx.coroutines.launch
 
 @Composable
@@ -60,6 +65,7 @@ fun EditAssetDialog(
     onDismiss: () -> Unit,
     onSave: (Asset) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
     val matchedCategory = remember(asset.categoryId, asset.categoryName, categories) {
         categories.firstOrNull {
@@ -91,18 +97,45 @@ fun EditAssetDialog(
     var notes by remember { mutableStateOf(asset.notes) }
     var validationError by remember { mutableStateOf<String?>(null) }
 
+    fun clampAvailableToUsable(g: Int, m: Int) {
+        val maxUsable = (g + m).coerceAtLeast(0)
+        val curAvail = availableStockStr.toIntOrNull() ?: 0
+        if (curAvail > maxUsable) {
+            availableStockStr = maxUsable.toString()
+        }
+    }
+
     fun syncTotalFromBreakdown(g: String, m: String, h: String, l: String) {
-        val sum = (g.toIntOrNull() ?: 0) + (m.toIntOrNull() ?: 0) + (h.toIntOrNull() ?: 0) + (l.toIntOrNull() ?: 0)
+        val gInt = g.toIntOrNull() ?: 0
+        val mInt = m.toIntOrNull() ?: 0
+        val hInt = h.toIntOrNull() ?: 0
+        val lInt = l.toIntOrNull() ?: 0
+        val sum = gInt + mInt + hInt + lInt
         totalStockStr = sum.toString()
+        clampAvailableToUsable(gInt, mInt)
+        if ((gInt + mInt) == 0 && sum > 0) {
+            status = AssetStatus.DISPOSED.code
+            availableStockStr = "0"
+        } else if (status == AssetStatus.DISPOSED.code && (gInt + mInt) > 0) {
+            status = AssetStatus.AVAILABLE.code
+        }
         validationError = null
     }
+
+    val previewGood = goodCountStr.toIntOrNull() ?: 0
+    val previewMinor = minorCountStr.toIntOrNull() ?: 0
+    val previewHeavy = heavyCountStr.toIntOrNull() ?: 0
+    val previewLost = lostCountStr.toIntOrNull() ?: 0
+    val previewTotal = totalStockStr.toIntOrNull() ?: 0
+    val previewUsable = (previewGood + previewMinor).coerceAtMost(previewTotal.coerceAtLeast(0))
+    val previewNonActive = previewHeavy + previewLost
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.Edit, contentDescription = null, tint = TealLight)
-                Text("Ubah Data Inventaris", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text(localizedText("Edit Data Aset", "Edit Asset Data"), fontWeight = FontWeight.Bold, fontSize = 18.sp)
             }
         },
         text = {
@@ -120,7 +153,10 @@ fun EditAssetDialog(
                         .padding(10.dp)
                 ) {
                     Text(
-                        text = "Perbarui kondisi fisik, status pemeliharaan (maintenance), atau stok jika ada alat rusak.",
+                        text = localizedText(
+                            "Perbarui kondisi fisik, status perawatan, atau stok apabila ada unit rusak/hilang.",
+                            "Update physical condition, maintenance status, or stock counts when units are damaged or lost."
+                        ),
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -129,12 +165,12 @@ fun EditAssetDialog(
                 OutlinedTextField(
                     value = code,
                     onValueChange = { code = it },
-                    label = { Text("Kode Aset") },
+                    label = { Text(localizedText("Kode Aset", "Asset Code")) },
                     trailingIcon = {
                         IconButton(onClick = {
                             coroutineScope.launch { code = inventoryRepository.getNextAssetCode(selectedLabId) }
                         }) {
-                            Icon(Icons.Default.Autorenew, contentDescription = "Generate Kode Aset Otomatis", tint = TealLight)
+                            Icon(Icons.Default.Autorenew, contentDescription = localizedText("Buat Kode Aset Otomatis", "Auto-generate Asset Code"), tint = TealLight)
                         }
                     },
                     singleLine = true,
@@ -144,12 +180,12 @@ fun EditAssetDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Nama Barang") },
+                    label = { Text(localizedText("Nama Aset", "Asset Name")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Text("Lokasi Laboratorium:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(localizedText("Lokasi Ruang Lab:", "Lab Room Location:"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 val labCodes = remember(labs, asset.labId) {
                     labs.map { it.code }.ifEmpty { listOf(asset.labId).filter { it.isNotBlank() } }
                 }
@@ -172,14 +208,14 @@ fun EditAssetDialog(
                     OutlinedTextField(
                         value = brand,
                         onValueChange = { brand = it },
-                        label = { Text("Merk") },
+                        label = { Text(localizedText("Merk", "Brand")) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
                         value = model,
                         onValueChange = { model = it },
-                        label = { Text("Model / Tipe") },
+                        label = { Text(localizedText("Model / Tipe", "Model / Type")) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -194,7 +230,7 @@ fun EditAssetDialog(
                     }
                 )
 
-                Text("Kondisi Fisik Alat:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(localizedText("Kondisi Fisik Aset:", "Physical Condition:"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -203,14 +239,14 @@ fun EditAssetDialog(
                 ) {
                     AssetCondition.entries.forEach { cond ->
                         ConditionFilterChip(
-                            label = cond.displayName,
+                            label = cond.labelFor(lang),
                             isSelected = condition == cond.code,
                             onClick = { condition = cond.code }
                         )
                     }
                 }
 
-                Text("Status Operasional:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(localizedText("Status Operasional:", "Operational Status:"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -219,11 +255,13 @@ fun EditAssetDialog(
                 ) {
                     AssetStatus.entries.forEach { st ->
                         ConditionFilterChip(
-                            label = st.displayName,
+                            label = st.labelFor(lang),
                             isSelected = status == st.code,
                             onClick = {
                                 status = st.code
-                                if (st == AssetStatus.UNDER_REPAIR && (availableStockStr.toIntOrNull() ?: 0) > 0) {
+                                if (st == AssetStatus.DISPOSED) {
+                                    availableStockStr = "0"
+                                } else if (st == AssetStatus.UNDER_REPAIR && (availableStockStr.toIntOrNull() ?: 0) > 0) {
                                     val cur = availableStockStr.toIntOrNull() ?: 1
                                     availableStockStr = (cur - 1).coerceAtLeast(0).toString()
                                 }
@@ -232,20 +270,23 @@ fun EditAssetDialog(
                     }
                 }
 
-                if (status != AssetStatus.UNDER_REPAIR.code) {
+                if (status != AssetStatus.UNDER_REPAIR.code && previewUsable > 0) {
                     OutlinedButton(
                         onClick = {
                             status = AssetStatus.UNDER_REPAIR.code
-                            condition = AssetCondition.MINOR_DAMAGE.code
                             availableStockStr = "0"
-                            if (notes.isBlank()) notes = "Sedang maintenance / perbaikan."
+                            if (notes.isBlank()) notes = SimlabStrings.pick(lang, "Sedang dalam perawatan / perbaikan.", "Currently under maintenance / repair.")
                         },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Icon(Icons.Default.Build, contentDescription = null, modifier = Modifier.size(14.dp), tint = Color(0xFFF59E0B))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Set ke Mode Maintenance (Stok Tersedia = 0)", fontSize = 11.sp, color = Color(0xFFF59E0B))
+                        Text(
+                            localizedText("Set ke Mode Perawatan (Tersedia = 0)", "Set to Maintenance Mode (Available = 0)"),
+                            fontSize = 11.sp,
+                            color = Color(0xFFF59E0B)
+                        )
                     }
                 }
 
@@ -257,14 +298,19 @@ fun EditAssetDialog(
                             totalStockStr = clean
                             val newTot = clean.toIntOrNull()
                             if (newTot != null) {
-                                val damagedSum = (minorCountStr.toIntOrNull() ?: 0) +
-                                    (heavyCountStr.toIntOrNull() ?: 0) +
-                                    (lostCountStr.toIntOrNull() ?: 0)
-                                if (newTot >= damagedSum) goodCountStr = (newTot - damagedSum).toString()
+                                val mInt = minorCountStr.toIntOrNull() ?: 0
+                                val hInt = heavyCountStr.toIntOrNull() ?: 0
+                                val lInt = lostCountStr.toIntOrNull() ?: 0
+                                val damagedSum = mInt + hInt + lInt
+                                if (newTot >= damagedSum) {
+                                    val newGood = newTot - damagedSum
+                                    goodCountStr = newGood.toString()
+                                    clampAvailableToUsable(newGood, mInt)
+                                }
                             }
                             validationError = null
                         },
-                        label = { Text("Total Stok") },
+                        label = { Text(localizedText("Total Stok", "Total Stock")) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -274,13 +320,14 @@ fun EditAssetDialog(
                             availableStockStr = it.filter { ch -> ch.isDigit() }
                             validationError = null
                         },
-                        label = { Text("Stok Tersedia") },
+                        enabled = previewUsable > 0 && status != AssetStatus.DISPOSED.code,
+                        label = { Text(localizedText("Tersedia (Maks $previewUsable)", "Available (Max $previewUsable)")) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                 }
 
-                Text("Rincian Kondisi Unit (Harus = Total Stok):", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(localizedText("Rincian Kondisi Unit (Harus = Total Stok):", "Unit Condition Breakdown (Must equal Total Stock):"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = goodCountStr,
@@ -289,7 +336,7 @@ fun EditAssetDialog(
                             goodCountStr = clean
                             syncTotalFromBreakdown(clean, minorCountStr, heavyCountStr, lostCountStr)
                         },
-                        label = { Text("Baik") },
+                        label = { Text(AssetCondition.GOOD.labelFor(lang)) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -300,7 +347,7 @@ fun EditAssetDialog(
                             minorCountStr = clean
                             syncTotalFromBreakdown(goodCountStr, clean, heavyCountStr, lostCountStr)
                         },
-                        label = { Text("Rusak Ringan") },
+                        label = { Text(AssetCondition.MINOR_DAMAGE.labelFor(lang)) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -313,7 +360,7 @@ fun EditAssetDialog(
                             heavyCountStr = clean
                             syncTotalFromBreakdown(goodCountStr, minorCountStr, clean, lostCountStr)
                         },
-                        label = { Text("Rusak Berat") },
+                        label = { Text(AssetCondition.HEAVY_DAMAGE.labelFor(lang)) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -324,17 +371,35 @@ fun EditAssetDialog(
                             lostCountStr = clean
                             syncTotalFromBreakdown(goodCountStr, minorCountStr, heavyCountStr, clean)
                         },
-                        label = { Text("Hilang") },
+                        label = { Text(AssetCondition.LOST.labelFor(lang)) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = localizedText(
+                            "Siap Pakai: $previewUsable unit • Nonaktif/Hilang: $previewNonActive unit • Maks Tersedia: $previewUsable unit",
+                            "Usable: $previewUsable units • Inactive/Lost: $previewNonActive units • Max Available: $previewUsable units"
+                        ),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (previewUsable == 0 && previewTotal > 0) Color(0xFFEF4444) else MaterialTheme.colorScheme.onSurface
                     )
                 }
 
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    label = { Text("Catatan Kendala / Riwayat Perbaikan") },
-                    placeholder = { Text("Contoh: Komponen bermasalah, dalam perbaikan teknisi...") },
+                    label = { Text(localizedText("Catatan Kendala / Riwayat Perawatan", "Issue / Maintenance Notes")) },
+                    placeholder = { Text(localizedText("Contoh: Komponen bermasalah, dalam perbaikan teknisi...", "e.g. Hardware fault, technician servicing...")) },
                     minLines = 2,
                     maxLines = 4,
                     modifier = Modifier.fillMaxWidth()
@@ -354,26 +419,44 @@ fun EditAssetDialog(
                     val m = minorCountStr.toIntOrNull() ?: 0
                     val h = heavyCountStr.toIntOrNull() ?: 0
                     val l = lostCountStr.toIntOrNull() ?: 0
+                    val maxAvail = (g + m).coerceAtLeast(0)
 
                     when {
                         tot == null || tot < 0 -> {
-                            validationError = "Total stok harus berupa angka >= 0."
-                            return@Button
-                        }
-                        avail == null || avail < 0 || avail > tot -> {
-                            validationError = "Stok tersedia harus di antara 0 s.d. $tot unit."
+                            validationError = SimlabStrings.pick(lang, "Total stok harus berupa angka >= 0.", "Total stock must be a number >= 0.")
                             return@Button
                         }
                         g < 0 || m < 0 || h < 0 || l < 0 -> {
-                            validationError = "Jumlah tiap kondisi tidak boleh negatif."
+                            validationError = SimlabStrings.pick(lang, "Jumlah tiap kondisi tidak boleh negatif.", "Condition counts cannot be negative.")
                             return@Button
                         }
                         g + m + h + l != tot -> {
-                            validationError = "Jumlah rincian kondisi (${g + m + h + l}) harus sama dengan Total Stok ($tot)."
+                            validationError = SimlabStrings.pick(
+                                lang,
+                                "Jumlah rincian kondisi (${g + m + h + l}) harus sama dengan Total Stok ($tot).",
+                                "Condition breakdown sum (${g + m + h + l}) must equal Total Stock ($tot)."
+                            )
+                            return@Button
+                        }
+                        avail == null || avail < 0 || (maxAvail > 0 && avail > maxAvail) -> {
+                            validationError = SimlabStrings.pick(
+                                lang,
+                                "Stok tersedia maks $maxAvail unit ($tot total - $h rusak berat - $l hilang).",
+                                "Available stock max $maxAvail units ($tot total - $h heavy damage - $l lost)."
+                            )
                             return@Button
                         }
                     }
 
+                    val effectiveAvail = if (maxAvail <= 0 || status == AssetStatus.DISPOSED.code) 0 else avail
+                    val resolvedCond = AssetStockPolicy.resolveSummaryCondition(g, m, h, l, condition)
+                    val resolvedStatus = AssetStockPolicy.resolveOperationalStatus(
+                        requestedStatus = status,
+                        totalStock = tot,
+                        usableUnits = maxAvail,
+                        availableStock = effectiveAvail,
+                        loanedQuantity = 0
+                    )
                     val matchedLab = labs.firstOrNull { it.code.equals(selectedLabId, ignoreCase = true) }
                     onSave(
                         asset.copy(
@@ -386,10 +469,10 @@ fun EditAssetDialog(
                             categoryName = categoryName,
                             brand = brand,
                             model = model,
-                            condition = condition,
-                            status = status,
+                            condition = resolvedCond,
+                            status = resolvedStatus,
                             totalStock = tot,
-                            availableStock = avail,
+                            availableStock = effectiveAvail,
                             goodCount = g,
                             minorDamageCount = m,
                             heavyDamageCount = h,
@@ -400,12 +483,11 @@ fun EditAssetDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = TealDark)
             ) {
-                Text("Simpan Perubahan")
+                Text(localizedText("Simpan Perubahan", "Save Changes"))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Batal") }
+            TextButton(onClick = onDismiss) { Text(SimlabStrings.cancel(lang)) }
         }
     )
 }
-

@@ -23,6 +23,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.UserProfile
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
 
 @Composable
@@ -31,6 +33,7 @@ fun EditFullProfileDialog(
     onDismiss: () -> Unit,
     onSubmit: (name: String, phone: String, position: String, nipNim: String, username: String, address: String) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     var name by remember { mutableStateOf(user.name) }
     var username by remember { mutableStateOf(user.username) }
     var nipNim by remember { mutableStateOf(user.nipNim) }
@@ -40,7 +43,13 @@ fun EditFullProfileDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit Profil Pengelola Lab", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+        title = {
+            Text(
+                SimlabStrings.pick(lang, "Edit Profil Pengelola Lab", "Edit Lab Manager Profile"),
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp
+            )
+        },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -49,39 +58,39 @@ fun EditFullProfileDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Nama Lengkap") },
+                    label = { Text(SimlabStrings.pick(lang, "Nama Lengkap", "Full Name")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = username,
                     onValueChange = { username = it },
-                    label = { Text("Username") },
-                    placeholder = { Text("mis. pengelola_lab") },
+                    label = { Text(SimlabStrings.pick(lang, "Username", "Username")) },
+                    placeholder = { Text(SimlabStrings.pick(lang, "mis. pengelola_lab", "e.g. lab_manager")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = nipNim,
                     onValueChange = { nipNim = it },
-                    label = { Text("NIP / NBM / NIM") },
-                    placeholder = { Text("mis. 19850110 201101 1 002") },
+                    label = { Text(SimlabStrings.pick(lang, "NIP / NBM / NIM", "Employee / Student ID")) },
+                    placeholder = { Text(SimlabStrings.pick(lang, "mis. 19850110 201101 1 002", "e.g. 19850110 201101 1 002")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = position,
                     onValueChange = { position = it },
-                    label = { Text("Jabatan / Unit Kerja") },
-                    placeholder = { Text("mis. Guru Produktif / Teknisi Lab") },
+                    label = { Text(SimlabStrings.pick(lang, "Jabatan / Unit Kerja", "Position / Work Unit")) },
+                    placeholder = { Text(SimlabStrings.pick(lang, "mis. Guru Produktif / Teknisi Lab", "e.g. Vocational Teacher / Lab Technician")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = phone,
                     onValueChange = { phone = it },
-                    label = { Text("Nomor WhatsApp / Kontak") },
-                    placeholder = { Text("mis. 08123456789") },
+                    label = { Text(SimlabStrings.pick(lang, "Nomor WhatsApp / Kontak", "WhatsApp / Contact Number")) },
+                    placeholder = { Text(SimlabStrings.pick(lang, "mis. 08123456789", "e.g. 08123456789")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -89,8 +98,8 @@ fun EditFullProfileDialog(
                 OutlinedTextField(
                     value = address,
                     onValueChange = { address = it },
-                    label = { Text("Alamat Lengkap") },
-                    placeholder = { Text("mis. Cileungsi, Bogor") },
+                    label = { Text(SimlabStrings.pick(lang, "Alamat Lengkap", "Full Address")) },
+                    placeholder = { Text(SimlabStrings.pick(lang, "mis. Cileungsi, Bogor", "e.g. Cileungsi, Bogor")) },
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -101,12 +110,12 @@ fun EditFullProfileDialog(
                 enabled = name.isNotBlank(),
                 colors = ButtonDefaults.buttonColors(containerColor = TealDark)
             ) {
-                Text("Simpan")
+                Text(SimlabStrings.save(lang))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Batal")
+                Text(SimlabStrings.cancel(lang))
             }
         }
     )

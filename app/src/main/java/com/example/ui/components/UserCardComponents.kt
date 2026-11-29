@@ -53,6 +53,11 @@ import com.example.data.model.AccessRequest
 import com.example.data.model.Lab
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.effectiveMajorLabelFor
+import com.example.ui.theme.labelFor
+import com.example.ui.theme.shortLabelFor
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -67,6 +72,7 @@ fun UserCardItem(
     onDelete: () -> Unit,
     onToggleBan: (Boolean) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     var roleDropdownExpanded by remember { mutableStateOf(false) }
     val primary = MaterialTheme.colorScheme.primary
 
@@ -74,9 +80,9 @@ fun UserCardItem(
     val isPermanentCreator = user.isPermanentCreatorWeb
     val currentIsPermanentCreator = currentUser?.isPermanentCreatorWeb == true
     val canEditLabs = !isPermanentCreator && !isSelf && currentIsPermanentCreator
-    val labsText = remember(user.assignedLabIds, user.hasGlobalLabAccess, labs) {
+    val labsText = remember(user.assignedLabIds, user.hasGlobalLabAccess, labs, lang) {
         if (user.assignedLabIds.isEmpty()) {
-            if (user.hasGlobalLabAccess) "Semua Lab" else "Belum ada lab"
+            if (user.hasGlobalLabAccess) SimlabStrings.allLabRooms(lang) else SimlabStrings.pick(lang, "Belum ada Ruang Lab", "No Lab Room yet")
         } else {
             val labMap = labs.associateBy { it.code }
             user.assignedLabIds.joinToString(", ") { code -> labMap[code]?.name ?: code }
@@ -106,7 +112,7 @@ fun UserCardItem(
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = user.name.ifBlank { "Pengguna" },
+                            text = user.name.ifBlank { SimlabStrings.pick(lang, "Pengguna", "User") },
                             color = MaterialTheme.colorScheme.onSurface,
                             fontSize = if (isCompact) 13.5.sp else 14.sp,
                             fontWeight = FontWeight.Bold,
@@ -116,7 +122,12 @@ fun UserCardItem(
                         )
                         if (isPermanentCreator) {
                             Spacer(modifier = Modifier.width(6.dp))
-                            Icon(Icons.Default.Shield, contentDescription = "Creator Permanen", tint = Color(0xFFB45309), modifier = Modifier.size(14.dp))
+                            Icon(
+                                Icons.Default.Shield,
+                                contentDescription = SimlabStrings.pick(lang, "Creator Permanen", "Permanent Creator"),
+                                tint = Color(0xFFB45309),
+                                modifier = Modifier.size(14.dp)
+                            )
                         } else if (user.isSystemOwner) {
                             Spacer(modifier = Modifier.width(6.dp))
                             Icon(Icons.Default.Security, contentDescription = "Creator Web", tint = primary, modifier = Modifier.size(14.dp))
@@ -134,12 +145,22 @@ fun UserCardItem(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (!isPermanentCreator || isSelf) {
                         IconButton(onClick = onEditDetails, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Default.Edit, contentDescription = "Edit User", tint = primary, modifier = Modifier.size(18.dp))
+                            Icon(
+                                Icons.Default.Edit,
+                                contentDescription = SimlabStrings.pick(lang, "Edit Pengguna", "Edit User"),
+                                tint = primary,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
                     if (!isPermanentCreator && !isSelf) {
                         IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Default.Delete, contentDescription = "Hapus User", tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = SimlabStrings.pick(lang, "Hapus Pengguna", "Delete User"),
+                                tint = Color(0xFFEF4444),
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
                 }
@@ -150,10 +171,10 @@ fun UserCardItem(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 SimlabStatusBadge(
-                    text = if (user.banned) "Nonaktif" else "Aktif",
+                    text = if (user.banned) SimlabStrings.pick(lang, "Nonaktif", "Inactive") else SimlabStrings.pick(lang, "Aktif", "Active"),
                     variant = if (user.banned) BadgeVariant.DANGER else BadgeVariant.SUCCESS
                 )
-                JurusanBadge(majorCode = user.effectiveMajorLabel())
+                JurusanBadge(majorCode = user.effectiveMajorLabelFor(lang))
                 if (user.position.isNotBlank()) {
                     SimlabStatusBadge(text = user.position, variant = BadgeVariant.NEUTRAL)
                 }
@@ -164,7 +185,7 @@ fun UserCardItem(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Role:", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(SimlabStrings.pick(lang, "Role:", "Role:"), fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                 if (isPermanentCreator || isSelf) {
                     Row(
@@ -182,7 +203,11 @@ fun UserCardItem(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = if (isPermanentCreator) "Creator Permanen" else "${user.userRole.shortName} (Sendiri)",
+                            text = if (isPermanentCreator) {
+                                SimlabStrings.pick(lang, "Creator Permanen", "Permanent Creator")
+                            } else {
+                                "${user.userRole.shortLabelFor(lang)} (${SimlabStrings.pick(lang, "Sendiri", "You")})"
+                            },
                             color = if (isPermanentCreator) Color(0xFFB45309) else primary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
@@ -199,7 +224,7 @@ fun UserCardItem(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = user.userRole.shortName,
+                                text = user.userRole.shortLabelFor(lang),
                                 color = primary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
@@ -212,7 +237,7 @@ fun UserCardItem(
                         ) {
                             UserRole.entries.forEach { roleEnum ->
                                 DropdownMenuItem(
-                                    text = { Text("${roleEnum.shortName} (${roleEnum.displayName})", fontSize = 12.sp) },
+                                    text = { Text("${roleEnum.shortLabelFor(lang)} (${roleEnum.labelFor(lang)})", fontSize = 12.sp) },
                                     onClick = {
                                         onRoleChange(roleEnum.code)
                                         roleDropdownExpanded = false
@@ -234,7 +259,7 @@ fun UserCardItem(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Lab (${user.effectiveMajorLabel()}):",
+                        text = "${SimlabStrings.labRoom(lang)} (${user.effectiveMajorLabelFor(lang)}):",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 10.5.sp
                     )
@@ -256,7 +281,7 @@ fun UserCardItem(
                     ) {
                         Icon(Icons.Default.MeetingRoom, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Jurusan & Lab", fontSize = 10.5.sp)
+                        Text(SimlabStrings.pick(lang, "Jurusan & Ruang Lab", "Major & Lab Rooms"), fontSize = 10.5.sp)
                     }
                 }
             }
@@ -276,7 +301,10 @@ fun UserCardItem(
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (user.banned) "Aktifkan" else "Nonaktifkan", fontSize = 11.sp)
+                        Text(
+                            if (user.banned) SimlabStrings.pick(lang, "Aktifkan", "Activate") else SimlabStrings.pick(lang, "Nonaktifkan", "Deactivate"),
+                            fontSize = 11.sp
+                        )
                     }
                 }
             }
@@ -293,16 +321,17 @@ fun AccessRequestCard(
     onApprove: () -> Unit,
     onReject: () -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val remainingMs = request.remainingMillis(nowMs)
     val isExpired = request.isExpired(nowMs)
-    val remainingLabel = remember(remainingMs, isExpired) {
+    val remainingLabel = remember(remainingMs, isExpired, lang) {
         if (isExpired) {
-            "Kedaluwarsa"
+            SimlabStrings.pick(lang, "Kedaluwarsa", "Expired")
         } else {
             val totalMinutes = remainingMs / 60_000L
             val hours = totalMinutes / 60L
             val minutes = totalMinutes % 60L
-            "Sisa ${hours}j ${minutes}m"
+            SimlabStrings.pick(lang, "Sisa ${hours}j ${minutes}m", "${hours}h ${minutes}m left")
         }
     }
 
@@ -326,7 +355,7 @@ fun AccessRequestCard(
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = request.displayName.ifBlank { "Pemohon Akses" },
+                    text = request.displayName.ifBlank { SimlabStrings.pick(lang, "Pemohon Akses", "Access Applicant") },
                     color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
@@ -362,7 +391,7 @@ fun AccessRequestCard(
             ) {
                 Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Setujui & Atur Lab", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(SimlabStrings.pick(lang, "Setujui & Atur Ruang Lab", "Approve & Assign Lab Rooms"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
             OutlinedButton(
                 onClick = onReject,
@@ -372,7 +401,7 @@ fun AccessRequestCard(
             ) {
                 Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Tolak & Hapus", color = Color(0xFFEF4444), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(SimlabStrings.pick(lang, "Tolak & Hapus", "Reject & Delete"), color = Color(0xFFEF4444), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -387,22 +416,25 @@ fun UserInvitationCard(
     onResend: () -> Unit,
     onRevoke: () -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val primary = MaterialTheme.colorScheme.primary
-    val roleLabel = remember(invitation.role) { UserRole.fromCode(invitation.role).shortName }
-    val labNames = remember(invitation.assignedLabIds, labs) {
+    val roleLabel = remember(invitation.role, lang) { UserRole.fromCode(invitation.role).shortLabelFor(lang) }
+    val labNames = remember(invitation.assignedLabIds, labs, lang) {
         if (invitation.assignedLabIds.isEmpty()) {
-            "Belum ada lab"
+            SimlabStrings.pick(lang, "Belum ada Ruang Lab", "No Lab Room yet")
         } else {
             val map = labs.associateBy { it.code }
             invitation.assignedLabIds.joinToString(", ") { code -> map[code]?.name ?: code }
         }
     }
     val (badgeLabel, badgeVariant) = when {
-        invitation.status == com.example.data.model.UserInvitation.STATUS_COMPLETED -> "Aktif" to BadgeVariant.SUCCESS
-        invitation.status == com.example.data.model.UserInvitation.STATUS_REVOKED -> "Dicabut" to BadgeVariant.DANGER
+        invitation.status == com.example.data.model.UserInvitation.STATUS_COMPLETED ->
+            SimlabStrings.pick(lang, "Aktif", "Active") to BadgeVariant.SUCCESS
+        invitation.status == com.example.data.model.UserInvitation.STATUS_REVOKED ->
+            SimlabStrings.pick(lang, "Dicabut", "Revoked") to BadgeVariant.DANGER
         invitation.isExpired() || invitation.status == com.example.data.model.UserInvitation.STATUS_EXPIRED ->
-            "Kedaluwarsa" to BadgeVariant.DANGER
-        else -> "Menunggu Setup Web" to BadgeVariant.WARNING
+            SimlabStrings.pick(lang, "Kedaluwarsa", "Expired") to BadgeVariant.DANGER
+        else -> SimlabStrings.pick(lang, "Menunggu Setup Web", "Awaiting Web Setup") to BadgeVariant.WARNING
     }
 
     Column(
@@ -429,7 +461,11 @@ fun UserInvitationCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "Diundang oleh ${invitation.invitedByName.ifBlank { "Creator Web" }}",
+                    text = SimlabStrings.pick(
+                        lang,
+                        "Diundang oleh ${invitation.invitedByName.ifBlank { "Creator Web" }}",
+                        "Invited by ${invitation.invitedByName.ifBlank { "Creator Web" }}"
+                    ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 11.sp
                 )
@@ -450,7 +486,7 @@ fun UserInvitationCard(
         }
 
         Text(
-            text = "Lab: $labNames",
+            text = "${SimlabStrings.labRoom(lang)}: $labNames",
             color = primary,
             fontSize = 11.5.sp,
             fontWeight = FontWeight.Medium,
@@ -470,7 +506,11 @@ fun UserInvitationCard(
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.height(48.dp)
                 ) {
-                    Text("Kirim Ulang Link", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        SimlabStrings.pick(lang, "Kirim Ulang Link", "Resend Link"),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
                 OutlinedButton(
                     onClick = onRevoke,
@@ -478,7 +518,12 @@ fun UserInvitationCard(
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.height(48.dp)
                 ) {
-                    Text("Cabut Undangan", color = Color(0xFFEF4444), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        SimlabStrings.pick(lang, "Cabut Undangan", "Revoke Invite"),
+                        color = Color(0xFFEF4444),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
         }

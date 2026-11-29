@@ -41,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,11 +80,16 @@ import com.example.ui.components.SimlabFocusTableDialog
 import com.example.ui.components.SimlabMiniStatItem
 import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabSearchFilterBar
-import com.example.ui.components.SimlabSortToggleChip
+import com.example.ui.components.SimlabSortMenuChip
 import com.example.ui.components.SimlabUniformStatGrid
 import com.example.ui.components.SimlabViewModeToggle
 import com.example.ui.components.computeAdaptiveColumns
 import com.example.ui.components.simlabAdaptiveGridRows
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.labelFor
+import com.example.ui.theme.localizedText
+import com.example.util.OperationalSortOption
 import com.example.util.RecordSortOrder
 import com.example.util.RecordSortUtils
 import kotlinx.coroutines.flow.emptyFlow
@@ -106,9 +112,12 @@ fun EquipmentLoanScreen(
     schoolClasses: List<SchoolClass> = emptyList(),
     schoolMajors: List<SchoolMajor> = emptyList(),
     sharedLoans: List<EquipmentLoan>? = null,
-    sharedAssets: List<Asset>? = null
+    sharedAssets: List<Asset>? = null,
+    prefilledAsset: Asset? = null,
+    onConsumePrefilledAsset: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
     val scopedLabs = remember(labs, userProfile) {
         MultiMajorScopePolicy.scopedLabsForUser(userProfile, labs)
@@ -119,10 +128,11 @@ fun EquipmentLoanScreen(
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedStatusFilter by remember { mutableStateOf<String?>(null) }
-    var sortOrder by remember { mutableStateOf(RecordSortOrder.NEWEST) }
+    var sortOption by remember { mutableStateOf(OperationalSortOption.NEWEST) }
     var viewMode by remember { mutableStateOf(LoanViewMode.TABLE) }
 
     var showCreateDialog by remember { mutableStateOf(false) }
+    var pendingCreateAsset by remember { mutableStateOf<Asset?>(null) }
     var loanToViewDetail by remember { mutableStateOf<EquipmentLoan?>(null) }
     var loanToEdit by remember { mutableStateOf<EquipmentLoan?>(null) }
     var loanToReturn by remember { mutableStateOf<EquipmentLoan?>(null) }
@@ -130,6 +140,14 @@ fun EquipmentLoanScreen(
     var showExportCategoryDialog by remember { mutableStateOf(false) }
     var showFocusTableDialog by remember { mutableStateOf(false) }
     var isFocusWideMode by remember { mutableStateOf(true) }
+
+    LaunchedEffect(prefilledAsset) {
+        if (prefilledAsset != null) {
+            pendingCreateAsset = prefilledAsset
+            showCreateDialog = true
+            onConsumePrefilledAsset()
+        }
+    }
 
     val activeLoansFlow = remember(sharedLoans == null, selectedLabId, allowedLabIds, loanRepository) {
         if (sharedLoans != null) emptyFlow() else loanRepository.observeActiveLoans(selectedLabId, allowedLabIds)
@@ -163,7 +181,7 @@ fun EquipmentLoanScreen(
         MultiMajorScopePolicy.filterScopedLoans(merged, userProfile, labs)
     }
 
-    val filteredLoans = remember(allLoans, searchQuery, selectedStatusFilter, sortOrder) {
+    val filteredLoans = remember(allLoans, searchQuery, selectedStatusFilter, sortOption) {
         val base = allLoans.filter { loan ->
             val matchesQuery = searchQuery.isBlank() ||
                 loan.borrowerName.contains(searchQuery, ignoreCase = true) ||
@@ -173,7 +191,7 @@ fun EquipmentLoanScreen(
             val matchesStatus = selectedStatusFilter == null || loan.status == selectedStatusFilter
             matchesQuery && matchesStatus
         }
-        RecordSortUtils.sortLoans(base, sortOrder)
+        RecordSortUtils.sortLoans(base, sortOption)
     }
 
     val totalCount = allLoans.size
@@ -182,12 +200,36 @@ fun EquipmentLoanScreen(
     val returnedCount = remember(allLoans) { allLoans.count { it.status == LoanStatus.RETURNED.code } }
 
     val primary = MaterialTheme.colorScheme.primary
-    val statItems = remember(totalCount, borrowedCount, overdueCount, returnedCount, primary) {
+    val statItems = remember(totalCount, borrowedCount, overdueCount, returnedCount, primary, lang) {
         listOf(
-            SimlabMiniStatItem("Total Pinjaman", totalCount.toString(), "Semua", Icons.Default.Handyman, primary),
-            SimlabMiniStatItem("Dipinjam", borrowedCount.toString(), "Aktif", Icons.Default.HourglassTop, Color(0xFF0284C7)),
-            SimlabMiniStatItem("Terlambat", overdueCount.toString(), "Lewat tenggat", Icons.Default.Warning, Color(0xFFEF4444)),
-            SimlabMiniStatItem("Dikembalikan", returnedCount.toString(), "Selesai", Icons.Default.CheckCircle, Color(0xFF10B981))
+            SimlabMiniStatItem(
+                SimlabStrings.pick(lang, "Total Pinjaman", "Total Loans"),
+                totalCount.toString(),
+                SimlabStrings.all(lang),
+                Icons.Default.Handyman,
+                primary
+            ),
+            SimlabMiniStatItem(
+                SimlabStrings.pick(lang, "Dipinjam", "Borrowed"),
+                borrowedCount.toString(),
+                SimlabStrings.pick(lang, "Aktif", "Active"),
+                Icons.Default.HourglassTop,
+                Color(0xFF0284C7)
+            ),
+            SimlabMiniStatItem(
+                SimlabStrings.pick(lang, "Terlambat", "Overdue"),
+                overdueCount.toString(),
+                SimlabStrings.pick(lang, "Lewat tenggat", "Past due"),
+                Icons.Default.Warning,
+                Color(0xFFEF4444)
+            ),
+            SimlabMiniStatItem(
+                SimlabStrings.pick(lang, "Dikembalikan", "Returned"),
+                returnedCount.toString(),
+                SimlabStrings.pick(lang, "Selesai", "Completed"),
+                Icons.Default.CheckCircle,
+                Color(0xFF10B981)
+            )
         )
     }
 
@@ -202,7 +244,7 @@ fun EquipmentLoanScreen(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.testTag("fab_add_loan")
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = "Pinjam Alat")
+                    Icon(Icons.Default.Add, contentDescription = localizedText("Catat Peminjaman Alat", "Record Equipment Loan"))
                 }
             }
         }
@@ -217,7 +259,7 @@ fun EquipmentLoanScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             SimlabPageHeader(
-                title = "Peminjaman Alat",
+                title = SimlabStrings.equipmentLoans(lang),
                 leadingIcon = Icons.Default.Handyman
             )
 
@@ -230,7 +272,7 @@ fun EquipmentLoanScreen(
             SimlabSearchFilterBar(
                 query = searchQuery,
                 onQueryChanged = { searchQuery = it },
-                placeholder = "Cari peminjam atau alat..."
+                placeholder = localizedText("Cari peminjam atau aset...", "Search borrower or asset...")
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -241,19 +283,23 @@ fun EquipmentLoanScreen(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                ConditionFilterChip("Semua Peminjaman ($totalCount)", isSelected = selectedStatusFilter == null, onClick = { selectedStatusFilter = null })
                 ConditionFilterChip(
-                    "Sedang Dipinjam ($borrowedCount)",
+                    localizedText("Semua Peminjaman ($totalCount)", "All Loans ($totalCount)"),
+                    isSelected = selectedStatusFilter == null,
+                    onClick = { selectedStatusFilter = null }
+                )
+                ConditionFilterChip(
+                    localizedText("Sedang Dipinjam ($borrowedCount)", "Borrowed ($borrowedCount)"),
                     isSelected = selectedStatusFilter == LoanStatus.BORROWED.code,
                     onClick = { selectedStatusFilter = if (selectedStatusFilter == LoanStatus.BORROWED.code) null else LoanStatus.BORROWED.code }
                 )
                 ConditionFilterChip(
-                    "Terlambat ($overdueCount)",
+                    localizedText("Terlambat ($overdueCount)", "Overdue ($overdueCount)"),
                     isSelected = selectedStatusFilter == LoanStatus.OVERDUE.code,
                     onClick = { selectedStatusFilter = if (selectedStatusFilter == LoanStatus.OVERDUE.code) null else LoanStatus.OVERDUE.code }
                 )
                 ConditionFilterChip(
-                    "Dikembalikan ($returnedCount)",
+                    localizedText("Dikembalikan ($returnedCount)", "Returned ($returnedCount)"),
                     isSelected = selectedStatusFilter == LoanStatus.RETURNED.code,
                     onClick = { selectedStatusFilter = if (selectedStatusFilter == LoanStatus.RETURNED.code) null else LoanStatus.RETURNED.code }
                 )
@@ -270,10 +316,21 @@ fun EquipmentLoanScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(modifier = Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
-                    Text("${filteredLoans.size} Transaksi", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        localizedText("${filteredLoans.size} Transaksi", "${filteredLoans.size} Transactions"),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
 
-                SimlabSortToggleChip(sortOrder = sortOrder, onToggle = { sortOrder = sortOrder.toggled() }, testTag = "btn_sort_loan")
+                SimlabSortMenuChip(
+                    options = OperationalSortOption.entries,
+                    selectedOption = sortOption,
+                    optionLabel = { it.labelFor(lang) },
+                    onSelect = { sortOption = it },
+                    testTag = "btn_sort_loan"
+                )
             }
 
             FlowRow(
@@ -294,8 +351,8 @@ fun EquipmentLoanScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Default.Share, contentDescription = "Ekspor Excel", tint = Color(0xFF10B981), modifier = Modifier.size(15.dp))
-                        Text("Ekspor Excel", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF10B981))
+                        Icon(Icons.Default.Share, contentDescription = SimlabStrings.exportExcel(lang), tint = Color(0xFF10B981), modifier = Modifier.size(15.dp))
+                        Text(SimlabStrings.exportExcel(lang), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF10B981))
                     }
                 }
 
@@ -334,8 +391,8 @@ fun EquipmentLoanScreen(
                     0 -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         SimlabEmptyState(
                             icon = Icons.Default.Handyman,
-                            title = "Tidak Ada Transaksi",
-                            subtitle = "Ubah filter atau kata kunci pencarian."
+                            title = localizedText("Tidak Ada Transaksi", "No Transactions"),
+                            subtitle = localizedText("Ubah filter atau kata kunci pencarian.", "Adjust filters or search keywords.")
                         )
                     }
                     1 -> LoanDataTable(
@@ -398,7 +455,11 @@ fun EquipmentLoanScreen(
         loanToDelete = loanToDelete,
         loanToReturn = loanToReturn,
         showExportCategoryDialog = showExportCategoryDialog,
-        onDismissCreate = { showCreateDialog = false },
+        initialAsset = pendingCreateAsset,
+        onDismissCreate = {
+            showCreateDialog = false
+            pendingCreateAsset = null
+        },
         onDismissDetail = { loanToViewDetail = null },
         onDismissEdit = { loanToEdit = null },
         onDismissDelete = { loanToDelete = null },
@@ -408,8 +469,11 @@ fun EquipmentLoanScreen(
 
     if (showFocusTableDialog) {
         SimlabFocusTableDialog(
-            title = "Mode Fokus • Peminjaman Alat Lab",
-            countLabel = "${filteredLoans.size} Transaksi Ditampilkan",
+            title = "${localizedText("Mode Fokus", "Focus Mode")} • ${SimlabStrings.equipmentLoans(lang)}",
+            countLabel = localizedText(
+                "${filteredLoans.size} Transaksi Ditampilkan",
+                "${filteredLoans.size} Transactions Shown"
+            ),
             isWideMode = isFocusWideMode,
             onToggleWideMode = { isFocusWideMode = !isFocusWideMode },
             onDismiss = { showFocusTableDialog = false }

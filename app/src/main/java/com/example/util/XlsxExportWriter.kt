@@ -7,6 +7,7 @@ import java.util.zip.ZipOutputStream
 
 /**
  * Pure-Kotlin OOXML (.xlsx) workbook writer supporting:
+ * - Single-sheet or Multi-sheet workbooks
  * - Styled titles, headers, borders, zebra rows, numeric cells, and summary/total rows
  * - Embedded JPEG images anchored cleanly inside target cells (Excel, LibreOffice, Google Sheets)
  */
@@ -46,6 +47,12 @@ object XlsxExportWriter {
         val jpegBytes: ByteArray
     )
 
+    data class WorkbookSheet(
+        val name: String,
+        val columnWidths: List<Double>,
+        val rows: List<SheetRow>
+    )
+
     fun writeXlsx(
         outputStream: OutputStream,
         sheetName: String,
@@ -53,15 +60,15 @@ object XlsxExportWriter {
         rows: List<SheetRow>,
         images: List<EmbeddedImage> = emptyList()
     ) {
-        val safeSheetName = sanitizeSheetName(sheetName)
+        val safeSheetName = sanitizeSheetName(sheetName, emptySet())
         val hasImages = images.isNotEmpty()
         val imageRowIndices = images.map { it.rowIndex }.toSet()
 
         ZipOutputStream(outputStream).use { zip ->
-            writeZipEntry(zip, "[Content_Types].xml", buildContentTypesXml(hasImages))
+            writeZipEntry(zip, "[Content_Types].xml", buildContentTypesXml(1, hasImages))
             writeZipEntry(zip, "_rels/.rels", buildRootRelsXml())
-            writeZipEntry(zip, "xl/workbook.xml", buildWorkbookXml(safeSheetName))
-            writeZipEntry(zip, "xl/_rels/workbook.xml.rels", buildWorkbookRelsXml())
+            writeZipEntry(zip, "xl/workbook.xml", buildWorkbookXml(listOf(safeSheetName)))
+            writeZipEntry(zip, "xl/_rels/workbook.xml.rels", buildWorkbookRelsXml(1))
             writeZipEntry(zip, "xl/styles.xml", buildStylesXml())
             writeZipEntry(
                 zip,
@@ -82,6 +89,39 @@ object XlsxExportWriter {
         }
     }
 
+    fun writeMultiSheetXlsx(
+        outputStream: OutputStream,
+        sheets: List<WorkbookSheet>
+    ) {
+        val effectiveSheets = if (sheets.isEmpty()) {
+            listOf(WorkbookSheet("Summary", listOf(20.0), emptyList()))
+        } else {
+            sheets
+        }
+        val usedNames = mutableSetOf<String>()
+        val safeNames = effectiveSheets.map { sheet ->
+            val unique = sanitizeSheetName(sheet.name, usedNames)
+            usedNames.add(unique.lowercase())
+            unique
+        }
+
+        ZipOutputStream(outputStream).use { zip ->
+            writeZipEntry(zip, "[Content_Types].xml", buildContentTypesXml(effectiveSheets.size, hasImages = false))
+            writeZipEntry(zip, "_rels/.rels", buildRootRelsXml())
+            writeZipEntry(zip, "xl/workbook.xml", buildWorkbookXml(safeNames))
+            writeZipEntry(zip, "xl/_rels/workbook.xml.rels", buildWorkbookRelsXml(effectiveSheets.size))
+            writeZipEntry(zip, "xl/styles.xml", buildStylesXml())
+            effectiveSheets.forEachIndexed { index, sheet ->
+                val sheetFile = "xl/worksheets/sheet${index + 1}.xml"
+                writeZipEntry(
+                    zip,
+                    sheetFile,
+                    buildWorksheetXml(sheet.columnWidths, sheet.rows, emptySet(), hasImages = false)
+                )
+            }
+        }
+    }
+
     private fun writeZipEntry(zip: ZipOutputStream, path: String, content: String) {
         zip.putNextEntry(ZipEntry(path))
         zip.write(content.toByteArray(StandardCharsets.UTF_8))
@@ -98,9 +138,17 @@ object XlsxExportWriter {
         return sb.reverse().toString()
     }
 
-    private fun sanitizeSheetName(name: String): String {
-        val cleaned = name.replace(Regex("[:\\\\/?*\\[\\]]"), " ").trim().ifBlank { "Laporan" }
-        return if (cleaned.length > 31) cleaned.take(31) else cleaned
+    private fun sanitizeSheetName(name: String, usedLower: Set<String>): String {
+        val cleaned = name.replace(Regex("[:\\\\/?*\\[\\]]"), " ").trim().ifBlank { "Report" }
+        val base = if (cleaned.length > 31) cleaned.take(31) else cleaned
+        if (base.lowercase() !in usedLower) return base
+        var suffix = 2
+        while (true) {
+            val tag = " $suffix"
+            val candidate = (base.take(31 - tag.length) + tag).trim()
+            if (candidate.lowercase() !in usedLower) return candidate
+            suffix++
+        }
     }
 
     private fun escapeXml(input: String): String {
@@ -122,7 +170,7 @@ object XlsxExportWriter {
         return sb.toString()
     }
 
-    private fun buildContentTypesXml(hasImages: Boolean): String = buildString {
+    private fun buildContentTypesXml(sheetCount: Int, hasImages: Boolean): String = buildString {
         append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
         append("""<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">""")
         append("""<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>""")
@@ -131,7 +179,9 @@ object XlsxExportWriter {
             append("""<Default Extension="jpg" ContentType="image/jpeg"/>""")
         }
         append("""<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>""")
-        append("""<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>""")
+        for (idx in 1..sheetCount) {
+            append("""<Override PartName="/xl/worksheets/sheet$idx.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>""")
+        }
         append("""<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>""")
         if (hasImages) {
             append("""<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>""")
@@ -144,18 +194,27 @@ object XlsxExportWriter {
 <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
 </Relationships>"""
 
-    private fun buildWorkbookXml(sheetName: String): String = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-<sheets>
-<sheet name="${escapeXml(sheetName)}" sheetId="1" r:id="rId1"/>
-</sheets>
-</workbook>"""
+    private fun buildWorkbookXml(sheetNames: List<String>): String = buildString {
+        append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
+        append("""<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">""")
+        append("<sheets>")
+        sheetNames.forEachIndexed { idx, name ->
+            val id = idx + 1
+            append("""<sheet name="${escapeXml(name)}" sheetId="$id" r:id="rId$id"/>""")
+        }
+        append("</sheets>")
+        append("</workbook>")
+    }
 
-    private fun buildWorkbookRelsXml(): String = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
-<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
-</Relationships>"""
+    private fun buildWorkbookRelsXml(sheetCount: Int): String = buildString {
+        append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
+        append("""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">""")
+        for (idx in 1..sheetCount) {
+            append("""<Relationship Id="rId$idx" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet$idx.xml"/>""")
+        }
+        append("""<Relationship Id="rId${sheetCount + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>""")
+        append("</Relationships>")
+    }
 
     private fun buildStylesXml(): String = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
@@ -289,7 +348,7 @@ object XlsxExportWriter {
             append("""<xdr:to><xdr:col>${img.colIndex + 1}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${img.rowIndex + 1}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>""")
             append("<xdr:pic>")
             append("<xdr:nvPicPr>")
-            append("""<xdr:cNvPr id="$id" name="FotoBukti$id"/>""")
+            append("""<xdr:cNvPr id="$id" name="ProofPhoto$id"/>""")
             append("""<xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr>""")
             append("</xdr:nvPicPr>")
             append("<xdr:blipFill>")

@@ -460,6 +460,204 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["token", "platform"]
+    },
+    "StockOpnameSession": {
+      "title": "StockOpnameSession",
+      "description": "Sesi audit stock opname inventaris per laboratorium",
+      "type": "object",
+      "properties": {
+        "labId": { "type": "string" },
+        "labName": { "type": "string" },
+        "majorId": { "type": "string" },
+        "majorCode": { "type": "string" },
+        "title": { "type": "string" },
+        "periodLabel": { "type": "string" },
+        "status": { "type": "string", "enum": ["DRAFT", "FINALIZED"] },
+        "notes": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdByName": { "type": "string" },
+        "finalizedBy": { "type": "string" },
+        "finalizedByName": { "type": "string" },
+        "totalItems": { "type": "integer" },
+        "checkedItems": { "type": "integer" },
+        "discrepancyItems": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "finalizedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["labId", "title", "status", "createdBy", "totalItems", "checkedItems", "discrepancyItems"]
+    },
+    "StockOpnameItem": {
+      "title": "StockOpnameItem",
+      "description": "Item pengecekan fisik per aset pada sesi stock opname",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string" },
+        "assetId": { "type": "string" },
+        "assetCode": { "type": "string" },
+        "assetName": { "type": "string" },
+        "categoryName": { "type": "string" },
+        "labId": { "type": "string" },
+        "systemTotalStock": { "type": "integer" },
+        "systemGoodCount": { "type": "integer" },
+        "systemMinorCount": { "type": "integer" },
+        "systemHeavyCount": { "type": "integer" },
+        "systemLostCount": { "type": "integer" },
+        "physicalGoodCount": { "type": "integer" },
+        "physicalMinorCount": { "type": "integer" },
+        "physicalHeavyCount": { "type": "integer" },
+        "physicalLostCount": { "type": "integer" },
+        "checkStatus": { "type": "string", "enum": ["PENDING", "MATCH", "ADJUSTED"] },
+        "scannedViaQr": { "type": "boolean" },
+        "notes": { "type": "string" },
+        "checkedByUid": { "type": "string" },
+        "checkedByName": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["assetId", "labId", "physicalGoodCount", "physicalMinorCount", "physicalHeavyCount", "physicalLostCount", "checkStatus"]
+    },
+    "MaintenanceTask": {
+      "title": "MaintenanceTask",
+      "description": "Jadwal perawatan rutin dan kalibrasi per aset, per unit/PC tertentu, atau seluruh ruang lab",
+      "type": "object",
+      "properties": {
+        "labId": { "type": "string" },
+        "labName": { "type": "string" },
+        "majorId": { "type": "string" },
+        "majorCode": { "type": "string" },
+        "assetId": { "type": "string" },
+        "assetCode": { "type": "string" },
+        "assetName": { "type": "string" },
+        "scopeType": { "type": "string", "enum": ["ALL_UNITS", "SPECIFIC_UNITS", "LAB_WIDE"] },
+        "targetUnitLabels": { "type": "array" },
+        "title": { "type": "string" },
+        "taskType": { "type": "string", "enum": ["PREVENTIVE", "CALIBRATION", "CLEANING", "REPAIR_CHECK"] },
+        "intervalDays": { "type": "integer" },
+        "recurring": { "type": "boolean" },
+        "scheduledAtMs": { "type": "integer" },
+        "completedAtMs": { "type": "integer" },
+        "status": { "type": "string", "enum": ["SCHEDULED", "OVERDUE", "COMPLETED", "CANCELLED"] },
+        "technicianNotes": { "type": "string" },
+        "applyConditionToAsset": { "type": "boolean" },
+        "createdBy": { "type": "string" },
+        "createdByName": { "type": "string" },
+        "completedBy": { "type": "string" },
+        "completedByName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["labId", "scopeType", "title", "status", "scheduledAtMs", "intervalDays", "createdBy"]
+    },
+    "WorkstationUnit": {
+      "title": "WorkstationUnit",
+      "description": "Unit workstation individual per PC/perangkat (PC-01, PC-02, dst.) yang tersinkron ke aset induk",
+      "type": "object",
+      "properties": {
+        "assetId": { "type": "string" },
+        "assetCode": { "type": "string" },
+        "assetName": { "type": "string" },
+        "labId": { "type": "string" },
+        "majorId": { "type": "string" },
+        "majorCode": { "type": "string" },
+        "unitLabel": { "type": "string" },
+        "serialNumber": { "type": "string" },
+        "specsSummary": { "type": "string" },
+        "condition": { "type": "string", "enum": ["GOOD", "MINOR_DAMAGE", "HEAVY_DAMAGE", "LOST"] },
+        "notes": { "type": "string" },
+        "lastMaintenanceAtMs": { "type": "integer" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["assetId", "assetName", "labId", "unitLabel", "condition", "createdBy"]
+    },
+    "ConsumableItem": {
+      "title": "ConsumableItem",
+      "description": "Master stok bahan habis pakai praktikum (Kabel UTP, RJ45, Tinta, dll.)",
+      "type": "object",
+      "properties": {
+        "labId": { "type": "string" },
+        "majorId": { "type": "string" },
+        "majorCode": { "type": "string" },
+        "code": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "unit": { "type": "string" },
+        "currentStock": { "type": "integer" },
+        "minStock": { "type": "integer" },
+        "notes": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["labId", "code", "name", "category", "unit", "currentStock", "minStock", "createdBy"]
+    },
+    "ConsumableTransaction": {
+      "title": "ConsumableTransaction",
+      "description": "Riwayat mutasi keluar/masuk bahan habis pakai per laboratorium",
+      "type": "object",
+      "properties": {
+        "consumableId": { "type": "string" },
+        "consumableName": { "type": "string" },
+        "labId": { "type": "string" },
+        "majorId": { "type": "string" },
+        "majorCode": { "type": "string" },
+        "txType": { "type": "string", "enum": ["IN", "OUT"] },
+        "quantity": { "type": "integer" },
+        "beforeStock": { "type": "integer" },
+        "afterStock": { "type": "integer" },
+        "purposeOrSource": { "type": "string" },
+        "actorId": { "type": "string" },
+        "actorName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["consumableId", "consumableName", "labId", "txType", "quantity", "beforeStock", "afterStock", "actorId", "actorName"]
+    },
+    "LabShiftLog": {
+      "title": "LabShiftLog",
+      "description": "Buku log harian dan catatan serah terima shift teknisi ruang lab",
+      "type": "object",
+      "properties": {
+        "labId": { "type": "string" },
+        "labName": { "type": "string" },
+        "majorId": { "type": "string" },
+        "majorCode": { "type": "string" },
+        "dateString": { "type": "string" },
+        "shiftPeriod": { "type": "string", "enum": ["MORNING", "AFTERNOON", "EVENING"] },
+        "powerOk": { "type": "boolean" },
+        "networkOk": { "type": "boolean" },
+        "acOk": { "type": "boolean" },
+        "cleanlinessOk": { "type": "boolean" },
+        "securityLockOk": { "type": "boolean" },
+        "summaryNotes": { "type": "string" },
+        "handoverNotes": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdByName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["labId", "dateString", "shiftPeriod", "powerOk", "networkOk", "acOk", "cleanlinessOk", "securityLockOk", "summaryNotes", "createdBy", "createdByName"]
+    },
+    "GlobalAnnouncement": {
+      "title": "GlobalAnnouncement",
+      "description": "Pengumuman resmi Creator Web untuk seluruh pengguna atau cakupan jurusan/lab tertentu",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "priority": { "type": "string", "enum": ["INFO", "WARNING", "URGENT"] },
+        "targetScope": { "type": "string", "enum": ["ALL", "MAJOR", "LAB"] },
+        "targetId": { "type": "string" },
+        "targetLabel": { "type": "string" },
+        "isPinned": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "expiresAtMs": { "type": "integer" },
+        "createdBy": { "type": "string" },
+        "createdByName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "message", "priority", "targetScope", "isPinned", "isActive", "expiresAtMs", "createdBy", "createdByName"]
     }
   },
   "firestore": {
@@ -546,6 +744,38 @@
     "/system_config/{configId}": {
       "schema": { "$ref": "#/entities/SystemConfig" },
       "description": "Konfigurasi dan status global aplikasi"
+    },
+    "/stock_opname_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/StockOpnameSession" },
+      "description": "Sesi audit stock opname per laboratorium"
+    },
+    "/stock_opname_sessions/{sessionId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/StockOpnameItem" },
+      "description": "Daftar item audit fisik di dalam sesi stock opname"
+    },
+    "/maintenance_tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/MaintenanceTask" },
+      "description": "Jadwal perawatan rutin dan kalibrasi aset/unit lab"
+    },
+    "/asset_workstations/{unitId}": {
+      "schema": { "$ref": "#/entities/WorkstationUnit" },
+      "description": "Daftar unit workstation individual per aset komputer/perangkat"
+    },
+    "/consumables/{itemId}": {
+      "schema": { "$ref": "#/entities/ConsumableItem" },
+      "description": "Stok bahan habis pakai praktikum per laboratorium"
+    },
+    "/consumable_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ConsumableTransaction" },
+      "description": "Buku mutasi keluar/masuk bahan habis pakai"
+    },
+    "/lab_shift_logs/{logId}": {
+      "schema": { "$ref": "#/entities/LabShiftLog" },
+      "description": "Buku log harian dan serah terima shift lab"
+    },
+    "/global_announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/GlobalAnnouncement" },
+      "description": "Pengumuman global Creator Web untuk pengguna SIMLAB"
     }
   }
 }

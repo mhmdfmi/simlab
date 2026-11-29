@@ -41,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.model.Asset
 import com.example.data.model.DamageReport
 import com.example.data.model.DamageReportStatus
 import com.example.data.model.Lab
@@ -73,12 +75,15 @@ import com.example.ui.components.SimlabFocusTableDialog
 import com.example.ui.components.SimlabMiniStatItem
 import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabSearchFilterBar
-import com.example.ui.components.SimlabSortToggleChip
+import com.example.ui.components.SimlabSortMenuChip
 import com.example.ui.components.SimlabUniformStatGrid
 import com.example.ui.components.SimlabViewModeToggle
 import com.example.ui.components.computeAdaptiveColumns
 import com.example.ui.components.simlabAdaptiveGridRows
-import com.example.util.RecordSortOrder
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.labelFor
+import com.example.util.OperationalSortOption
 import com.example.util.RecordSortUtils
 import kotlinx.coroutines.flow.emptyFlow
 
@@ -95,9 +100,13 @@ fun DamageReportScreen(
     selectedLabId: String,
     damageReportRepository: DamageReportRepository,
     auditRepository: AuditRepository,
-    sharedReports: List<DamageReport>? = null
+    sharedReports: List<DamageReport>? = null,
+    sharedAssets: List<Asset>? = null,
+    prefilledAsset: Asset? = null,
+    onConsumePrefilledAsset: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
 
     val allowedLabIds = remember(userProfile, labs) {
@@ -109,16 +118,25 @@ fun DamageReportScreen(
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedStatusFilter by remember { mutableStateOf<String?>(null) }
-    var sortOrder by remember { mutableStateOf(RecordSortOrder.NEWEST) }
+    var sortOption by remember { mutableStateOf(OperationalSortOption.NEWEST) }
     var viewMode by remember { mutableStateOf(ReportViewMode.TABLE) }
 
     var showCreateDialog by remember { mutableStateOf(false) }
+    var pendingCreateAsset by remember { mutableStateOf<Asset?>(null) }
     var reportToViewDetail by remember { mutableStateOf<DamageReport?>(null) }
     var pendingStatusUpdate by remember { mutableStateOf<Triple<DamageReport, DamageReportStatus, String>?>(null) }
     var reportToDelete by remember { mutableStateOf<DamageReport?>(null) }
     var showExportCategoryDialog by remember { mutableStateOf(false) }
     var showFocusTableDialog by remember { mutableStateOf(false) }
     var isFocusWideMode by remember { mutableStateOf(true) }
+
+    LaunchedEffect(prefilledAsset) {
+        if (prefilledAsset != null) {
+            pendingCreateAsset = prefilledAsset
+            showCreateDialog = true
+            onConsumePrefilledAsset()
+        }
+    }
 
     val reportsFallbackFlow = remember(sharedReports == null, selectedLabId, allowedLabIds, damageReportRepository) {
         if (sharedReports != null) emptyFlow() else damageReportRepository.observeReports(selectedLabId, allowedLabIds)
@@ -131,8 +149,11 @@ fun DamageReportScreen(
         } else observedReports
         MultiMajorScopePolicy.filterScopedReports(base, userProfile, labs)
     }
+    val scopedAssets = remember(sharedAssets, userProfile, labs) {
+        sharedAssets?.let { MultiMajorScopePolicy.filterScopedAssets(it, userProfile, labs) } ?: emptyList()
+    }
 
-    val filteredReports = remember(reports, searchQuery, selectedStatusFilter, sortOrder) {
+    val filteredReports = remember(reports, searchQuery, selectedStatusFilter, sortOption) {
         val base = reports.filter { report ->
             val matchesQuery = searchQuery.isBlank() ||
                 report.assetName.contains(searchQuery, ignoreCase = true) ||
@@ -142,7 +163,7 @@ fun DamageReportScreen(
             val matchesStatus = selectedStatusFilter == null || report.status == selectedStatusFilter
             matchesQuery && matchesStatus
         }
-        RecordSortUtils.sortByTimestamp(base, sortOrder) { it.createdAt?.seconds ?: 0L }
+        RecordSortUtils.sortReports(base, sortOption)
     }
 
     val totalCount = reports.size
@@ -150,12 +171,12 @@ fun DamageReportScreen(
     val inRepairCount = remember(reports) { reports.count { it.status == DamageReportStatus.IN_REPAIR.code || it.status == DamageReportStatus.VERIFIED.code } }
     val resolvedCount = remember(reports) { reports.count { it.status == DamageReportStatus.RESOLVED.code } }
 
-    val statItems = remember(totalCount, pendingCount, inRepairCount, resolvedCount) {
+    val statItems = remember(totalCount, pendingCount, inRepairCount, resolvedCount, lang) {
         listOf(
-            SimlabMiniStatItem("Total Laporan", totalCount.toString(), "Semua", Icons.Default.ReportProblem, Color(0xFFEF4444)),
-            SimlabMiniStatItem("Menunggu", pendingCount.toString(), "Baru", Icons.Default.HourglassTop, Color(0xFFF59E0B)),
-            SimlabMiniStatItem("Perbaikan", inRepairCount.toString(), "Servis", Icons.Default.Construction, Color(0xFF8B5CF6)),
-            SimlabMiniStatItem("Selesai", resolvedCount.toString(), "Normal", Icons.Default.CheckCircle, Color(0xFF10B981))
+            SimlabMiniStatItem(SimlabStrings.pick(lang, "Total Laporan", "Total Reports"), totalCount.toString(), SimlabStrings.all(lang), Icons.Default.ReportProblem, Color(0xFFEF4444)),
+            SimlabMiniStatItem(DamageReportStatus.PENDING.labelFor(lang), pendingCount.toString(), SimlabStrings.pick(lang, "Baru", "New"), Icons.Default.HourglassTop, Color(0xFFF59E0B)),
+            SimlabMiniStatItem(SimlabStrings.pick(lang, "Perbaikan", "In Repair"), inRepairCount.toString(), SimlabStrings.pick(lang, "Servis", "Service"), Icons.Default.Construction, Color(0xFF8B5CF6)),
+            SimlabMiniStatItem(DamageReportStatus.RESOLVED.labelFor(lang), resolvedCount.toString(), SimlabStrings.pick(lang, "Normal", "Resolved"), Icons.Default.CheckCircle, Color(0xFF10B981))
         )
     }
 
@@ -170,7 +191,7 @@ fun DamageReportScreen(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.testTag("fab_add_report")
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = "Catat Kerusakan")
+                    Icon(Icons.Default.Add, contentDescription = SimlabStrings.pick(lang, "Catat Kerusakan", "Report Damage"))
                 }
             }
         }
@@ -185,7 +206,7 @@ fun DamageReportScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             SimlabPageHeader(
-                title = "Laporan Kerusakan",
+                title = SimlabStrings.pick(lang, "Laporan Kerusakan", "Damage Reports"),
                 leadingIcon = Icons.Default.ReportProblem
             )
 
@@ -198,7 +219,7 @@ fun DamageReportScreen(
             SimlabSearchFilterBar(
                 query = searchQuery,
                 onQueryChanged = { searchQuery = it },
-                placeholder = "Cari alat atau pelapor..."
+                placeholder = SimlabStrings.pick(lang, "Cari aset atau pelapor...", "Search asset or reporter...")
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -209,24 +230,24 @@ fun DamageReportScreen(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                ConditionFilterChip("Semua Laporan ($totalCount)", isSelected = selectedStatusFilter == null, onClick = { selectedStatusFilter = null })
+                ConditionFilterChip(SimlabStrings.pick(lang, "Semua Laporan ($totalCount)", "All Reports ($totalCount)"), isSelected = selectedStatusFilter == null, onClick = { selectedStatusFilter = null })
                 ConditionFilterChip(
-                    "Baru / Menunggu ($pendingCount)",
+                    SimlabStrings.pick(lang, "Baru / Menunggu ($pendingCount)", "New / Pending ($pendingCount)"),
                     isSelected = selectedStatusFilter == DamageReportStatus.PENDING.code,
                     onClick = { selectedStatusFilter = if (selectedStatusFilter == DamageReportStatus.PENDING.code) null else DamageReportStatus.PENDING.code }
                 )
                 ConditionFilterChip(
-                    "Diverifikasi",
+                    DamageReportStatus.VERIFIED.labelFor(lang),
                     isSelected = selectedStatusFilter == DamageReportStatus.VERIFIED.code,
                     onClick = { selectedStatusFilter = if (selectedStatusFilter == DamageReportStatus.VERIFIED.code) null else DamageReportStatus.VERIFIED.code }
                 )
                 ConditionFilterChip(
-                    "Dalam Perbaikan ($inRepairCount)",
+                    "${DamageReportStatus.IN_REPAIR.labelFor(lang)} ($inRepairCount)",
                     isSelected = selectedStatusFilter == DamageReportStatus.IN_REPAIR.code,
                     onClick = { selectedStatusFilter = if (selectedStatusFilter == DamageReportStatus.IN_REPAIR.code) null else DamageReportStatus.IN_REPAIR.code }
                 )
                 ConditionFilterChip(
-                    "Selesai ($resolvedCount)",
+                    "${DamageReportStatus.RESOLVED.labelFor(lang)} ($resolvedCount)",
                     isSelected = selectedStatusFilter == DamageReportStatus.RESOLVED.code,
                     onClick = { selectedStatusFilter = if (selectedStatusFilter == DamageReportStatus.RESOLVED.code) null else DamageReportStatus.RESOLVED.code }
                 )
@@ -244,16 +265,18 @@ fun DamageReportScreen(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(modifier = Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
                     Text(
-                        text = "${filteredReports.size} Laporan",
+                        text = SimlabStrings.pick(lang, "${filteredReports.size} Laporan", "${filteredReports.size} Reports"),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
-                SimlabSortToggleChip(
-                    sortOrder = sortOrder,
-                    onToggle = { sortOrder = sortOrder.toggled() },
+                SimlabSortMenuChip(
+                    options = OperationalSortOption.entries,
+                    selectedOption = sortOption,
+                    optionLabel = { it.labelFor(lang) },
+                    onSelect = { sortOption = it },
                     testTag = "btn_sort_report"
                 )
             }
@@ -276,8 +299,8 @@ fun DamageReportScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Default.Share, contentDescription = "Ekspor Excel", tint = Color(0xFF10B981), modifier = Modifier.size(15.dp))
-                        Text("Ekspor Excel", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF10B981))
+                        Icon(Icons.Default.Share, contentDescription = SimlabStrings.exportExcel(lang), tint = Color(0xFF10B981), modifier = Modifier.size(15.dp))
+                        Text(SimlabStrings.exportExcel(lang), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF10B981))
                     }
                 }
 
@@ -319,8 +342,8 @@ fun DamageReportScreen(
                     ) {
                         SimlabEmptyState(
                             icon = Icons.Default.ReportProblem,
-                            title = "Tidak Ada Laporan",
-                            subtitle = "Ubah filter atau kata kunci pencarian.",
+                            title = SimlabStrings.pick(lang, "Tidak Ada Laporan", "No Reports Found"),
+                            subtitle = SimlabStrings.pick(lang, "Ubah filter atau kata kunci pencarian.", "Adjust your filter or search keywords."),
                             accentColor = Color(0xFFEF4444)
                         )
                     }
@@ -383,7 +406,12 @@ fun DamageReportScreen(
         pendingStatusUpdate = pendingStatusUpdate,
         reportToDelete = reportToDelete,
         showExportCategoryDialog = showExportCategoryDialog,
-        onDismissCreate = { showCreateDialog = false },
+        initialAsset = pendingCreateAsset,
+        labAssets = scopedAssets,
+        onDismissCreate = {
+            showCreateDialog = false
+            pendingCreateAsset = null
+        },
         onDismissDetail = { reportToViewDetail = null },
         onRequestDelete = { reportToDelete = it },
         onDismissStatusUpdate = { pendingStatusUpdate = null },
@@ -393,8 +421,8 @@ fun DamageReportScreen(
 
     if (showFocusTableDialog) {
         SimlabFocusTableDialog(
-            title = "Mode Fokus • Laporan Kerusakan",
-            countLabel = "${filteredReports.size} Laporan Ditampilkan",
+            title = SimlabStrings.pick(lang, "Mode Fokus • Laporan Kerusakan", "Focus Mode • Damage Reports"),
+            countLabel = SimlabStrings.pick(lang, "${filteredReports.size} Laporan Ditampilkan", "${filteredReports.size} Reports Shown"),
             isWideMode = isFocusWideMode,
             onToggleWideMode = { isFocusWideMode = !isFocusWideMode },
             onDismiss = { showFocusTableDialog = false }

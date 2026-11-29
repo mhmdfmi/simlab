@@ -44,8 +44,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.DocumentCategory
 import com.example.data.model.LabDocument
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.TealLight
+import com.example.ui.theme.labelFor
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -60,6 +63,7 @@ fun DocumentItemCard(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val lang = LocalAppLanguage.current
     val badgeVariant = when (doc.documentCategory) {
         DocumentCategory.SOP -> BadgeVariant.SUCCESS
         DocumentCategory.BERITA_ACARA -> BadgeVariant.PURPLE
@@ -110,7 +114,7 @@ fun DocumentItemCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        val labBadge = if (doc.labId == "ALL") "Semua Lab" else doc.labId.ifBlank { "ALL" }
+                        val labBadge = if (doc.labId == "ALL") SimlabStrings.allLabRooms(lang) else doc.labId.ifBlank { "ALL" }
                         SimlabStatusBadge(text = labBadge, variant = BadgeVariant.INFO)
                         if (doc.majorCode.isNotBlank() && doc.majorCode != "UMUM") {
                             JurusanBadge(majorCode = doc.majorCode)
@@ -135,7 +139,7 @@ fun DocumentItemCard(
                             }
                         }
                         SimlabStatusBadge(
-                            text = doc.documentCategory.displayName,
+                            text = doc.documentCategory.labelFor(lang),
                             variant = badgeVariant
                         )
                     }
@@ -174,7 +178,8 @@ fun DocumentItemCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Ukuran: ${doc.fileSize} • ${doc.uploadedByName.ifBlank { "Pengelola Lab" }}",
+                    text = SimlabStrings.pick(lang, "Ukuran: ${doc.fileSize} • ", "Size: ${doc.fileSize} • ") +
+                        doc.uploadedByName.ifBlank { SimlabStrings.pick(lang, "Pengelola Lab", "Lab Manager") },
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
                     fontSize = metaSize,
                     maxLines = 1,
@@ -202,7 +207,7 @@ fun DocumentItemCard(
                         }
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = if (isDownloading) "Mengunduh..." else "Unduh",
+                            text = if (isDownloading) SimlabStrings.pick(lang, "Mengunduh...", "Downloading...") else SimlabStrings.pick(lang, "Unduh", "Download"),
                             color = TealDark,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
@@ -215,13 +220,13 @@ fun DocumentItemCard(
                             onClick = onEdit,
                             modifier = Modifier.size(36.dp)
                         ) {
-                            Icon(Icons.Default.Edit, contentDescription = "Edit Dokumen", tint = TealLight, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.Edit, contentDescription = SimlabStrings.pick(lang, "Edit Dokumen", "Edit Document"), tint = TealLight, modifier = Modifier.size(16.dp))
                         }
                         IconButton(
                             onClick = onDelete,
                             modifier = Modifier.size(36.dp)
                         ) {
-                            Icon(Icons.Default.Delete, contentDescription = "Hapus Dokumen", tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.Delete, contentDescription = SimlabStrings.pick(lang, "Hapus Dokumen", "Delete Document"), tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))
                         }
                     }
                 }
@@ -236,22 +241,23 @@ fun DocumentDetailDialog(
     onDismiss: () -> Unit,
     onDownload: (LabDocument) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(doc.title, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                DetailRow("Laboratorium", if (doc.labId == "ALL") "Semua Lab" else doc.labId)
+                DetailRow(SimlabStrings.labRoom(lang), if (doc.labId == "ALL") SimlabStrings.allLabRooms(lang) else doc.labId)
                 if (doc.majorCode.isNotBlank()) {
-                    DetailRow("Jurusan / Cakupan", doc.majorCode)
+                    DetailRow(SimlabStrings.pick(lang, "Jurusan / Cakupan", "Major / Scope"), doc.majorCode)
                 }
-                DetailRow("Folder", doc.folderName.ifBlank { "Umum (Tanpa Folder)" })
-                DetailRow("Kategori", doc.documentCategory.displayName)
-                DetailRow("Nama Berkas", if (doc.fileName.isNotBlank()) doc.fileName else "Belum terlampir")
-                DetailRow("Ukuran Berkas", doc.fileSize)
-                DetailRow("Tipe MIME", if (doc.mimeType.isNotBlank()) doc.mimeType else "application/pdf")
-                DetailRow("Pengunggah", doc.uploadedByName.ifBlank { "Pengelola Lab" })
-                DetailRow("Deskripsi", doc.description)
+                DetailRow(SimlabStrings.pick(lang, "Folder", "Folder"), doc.folderName.ifBlank { SimlabStrings.pick(lang, "Umum (Tanpa Folder)", "General (No Folder)") })
+                DetailRow(SimlabStrings.pick(lang, "Kategori", "Category"), doc.documentCategory.labelFor(lang))
+                DetailRow(SimlabStrings.pick(lang, "Nama Berkas", "File Name"), if (doc.fileName.isNotBlank()) doc.fileName else SimlabStrings.pick(lang, "Belum terlampir", "Not attached"))
+                DetailRow(SimlabStrings.pick(lang, "Ukuran Berkas", "File Size"), doc.fileSize)
+                DetailRow(SimlabStrings.pick(lang, "Tipe MIME", "MIME Type"), if (doc.mimeType.isNotBlank()) doc.mimeType else "application/pdf")
+                DetailRow(SimlabStrings.pick(lang, "Pengunggah", "Uploaded By"), doc.uploadedByName.ifBlank { SimlabStrings.pick(lang, "Pengelola Lab", "Lab Manager") })
+                DetailRow(SimlabStrings.pick(lang, "Deskripsi", "Description"), doc.description)
             }
         },
         confirmButton = {
@@ -261,12 +267,12 @@ fun DocumentDetailDialog(
             ) {
                 Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Unduh Berkas")
+                Text(SimlabStrings.pick(lang, "Unduh Berkas", "Download File"))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Tutup")
+                Text(SimlabStrings.close(lang))
             }
         }
     )

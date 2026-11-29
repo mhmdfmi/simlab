@@ -78,6 +78,10 @@ import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabStatusBadge
 import com.example.ui.components.encodeSchoolLogoFromUri
 import com.example.ui.components.rememberAsyncBase64ImageBitmap
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.effectiveMajorLabelFor
+import com.example.ui.theme.effectiveRoleShortLabelFor
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -92,6 +96,7 @@ fun ProfileScreen(
     recentLoginHistory: List<LoginHistoryEntry> = emptyList()
 ) {
     val context = LocalContext.current
+    val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
     var showEditProfileDialog by remember { mutableStateOf(false) }
@@ -112,7 +117,12 @@ fun ProfileScreen(
                         maxBase64Chars = 250_000
                     )
                     val base64String = encodedRes.getOrElse { err ->
-                        Toast.makeText(context, "Gagal memproses gambar: ${err.message}", Toast.LENGTH_SHORT).show()
+                        val msg = SimlabStrings.localizeMessage(err.message, lang)
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Gagal memproses gambar: $msg", "Failed to process image: $msg"),
+                            Toast.LENGTH_SHORT
+                        ).show()
                         return@launch
                     }
                     val res = authRepository.updateUserProfile(
@@ -136,9 +146,17 @@ fun ProfileScreen(
                             labId = "GLOBAL",
                             details = "Memperbarui foto profil pengguna ${userProfile.name}"
                         )
-                        Toast.makeText(context, "Foto profil berhasil diperbarui!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Foto profil berhasil diperbarui!", "Profile photo updated!"),
+                            Toast.LENGTH_SHORT
+                        ).show()
                     } else {
-                        Toast.makeText(context, "Gagal mengunggah foto profil", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Gagal mengunggah foto profil", "Failed to upload profile photo"),
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
                 } finally {
                     isUploadingAvatar = false
@@ -159,7 +177,7 @@ fun ProfileScreen(
     }
     val effectiveLastDevice = userProfile?.lastLoginDevice?.ifBlank { null }
         ?: latestHistory?.deviceName?.ifBlank { null }
-        ?: "Perangkat ini"
+        ?: SimlabStrings.pick(lang, "Perangkat ini", "This device")
     val formattedLastLogin = remember(effectiveLastLoginMs, generalInfo.timeZoneId) {
         SystemConfigRepository.formatTimestampInZone(effectiveLastLoginMs, generalInfo.timeZoneId)
     }
@@ -186,7 +204,7 @@ fun ProfileScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         SimlabPageHeader(
-            title = "Profil Akun",
+            title = SimlabStrings.pick(lang, "Profil Akun", "Account Profile"),
             trailingContent = {
                 OutlinedButton(
                     onClick = { showEditProfileDialog = true },
@@ -195,7 +213,11 @@ fun ProfileScreen(
                 ) {
                     Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Edit Profil", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        SimlabStrings.pick(lang, "Edit Profil", "Edit Profile"),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         )
@@ -222,7 +244,12 @@ fun ProfileScreen(
                         if (isUploadingAvatar) {
                             CircularProgressIndicator(modifier = Modifier.size(26.dp), strokeWidth = 2.dp, color = accentColor)
                         } else if (avatarBitmap != null) {
-                            Image(bitmap = avatarBitmap, contentDescription = "Foto Profil", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            Image(
+                                bitmap = avatarBitmap,
+                                contentDescription = SimlabStrings.pick(lang, "Foto Profil", "Profile Photo"),
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
                         } else {
                             Icon(Icons.Default.AccountCircle, contentDescription = "Avatar", tint = accentColor, modifier = Modifier.size(60.dp))
                         }
@@ -240,12 +267,23 @@ fun ProfileScreen(
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.CameraAlt, contentDescription = "Ganti Foto", tint = onAccentColor, modifier = Modifier.size(15.dp))
+                        Icon(
+                            Icons.Default.CameraAlt,
+                            contentDescription = SimlabStrings.pick(lang, "Ganti Foto", "Change Photo"),
+                            tint = onAccentColor,
+                            modifier = Modifier.size(15.dp)
+                        )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
-                Text(userProfile?.name?.ifBlank { "Pengelola Lab" } ?: "Pengelola Lab", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text(
+                    userProfile?.name?.ifBlank { SimlabStrings.pick(lang, "Pengelola Lab", "Lab Manager") }
+                        ?: SimlabStrings.pick(lang, "Pengelola Lab", "Lab Manager"),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
                 if (!userProfile?.username.isNullOrBlank()) {
                     Text("@${userProfile!!.username}", fontSize = 12.sp, color = accentColor, fontWeight = FontWeight.SemiBold)
                 }
@@ -253,7 +291,11 @@ fun ProfileScreen(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SimlabStatusBadge(text = userProfile?.userRole?.shortName ?: "Staf Lab", variant = BadgeVariant.PURPLE)
+                    SimlabStatusBadge(
+                        text = userProfile?.effectiveRoleShortLabelFor(lang)
+                            ?: SimlabStrings.pick(lang, "Staf Lab", "Lab Staff"),
+                        variant = BadgeVariant.PURPLE
+                    )
                     JurusanBadge(
                         majorCode = if (userProfile?.isPermanentCreatorWeb == true) "GLOBAL" else userProfile?.assignedMajorCode.orEmpty(),
                         isSharedRoom = userProfile?.isPermanentCreatorWeb == true
@@ -281,15 +323,20 @@ fun ProfileScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.AccessTime, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Terakhir Login", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        Text(
+                            SimlabStrings.pick(lang, "Terakhir Login", "Last Login"),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                     }
                     SimlabStatusBadge(text = generalInfo.shortZoneTag, variant = BadgeVariant.INFO, fontSize = 10.sp)
                 }
-                DetailRow(label = "Waktu Login", value = formattedLastLogin)
+                DetailRow(label = SimlabStrings.pick(lang, "Waktu Login", "Login Time"), value = formattedLastLogin)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Default.PhoneAndroid, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
                     Text(
-                        text = "Perangkat: $effectiveLastDevice",
+                        text = SimlabStrings.pick(lang, "Perangkat: $effectiveLastDevice", "Device: $effectiveLastDevice"),
                         fontSize = 11.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -312,13 +359,18 @@ fun ProfileScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Info, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Biodata & Kontak", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Text(
+                        SimlabStrings.pick(lang, "Biodata & Kontak", "Profile & Contact"),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                 }
-                DetailRow(label = "Jurusan", value = userProfile?.effectiveMajorLabel() ?: "-")
-                DetailRow(label = "NIP / NIM", value = userProfile?.nipNim?.ifBlank { "-" } ?: "-")
-                DetailRow(label = "Jabatan", value = userProfile?.position?.ifBlank { "-" } ?: "-")
-                DetailRow(label = "Telepon", value = userProfile?.phone?.ifBlank { "-" } ?: "-")
-                DetailRow(label = "Alamat", value = userProfile?.address?.ifBlank { "-" } ?: "-")
+                DetailRow(label = SimlabStrings.pick(lang, "Jurusan", "Major"), value = userProfile?.effectiveMajorLabelFor(lang) ?: "-")
+                DetailRow(label = SimlabStrings.pick(lang, "NIP / NIM", "Employee / Student ID"), value = userProfile?.nipNim?.ifBlank { "-" } ?: "-")
+                DetailRow(label = SimlabStrings.pick(lang, "Jabatan", "Position"), value = userProfile?.position?.ifBlank { "-" } ?: "-")
+                DetailRow(label = SimlabStrings.pick(lang, "Telepon", "Phone"), value = userProfile?.phone?.ifBlank { "-" } ?: "-")
+                DetailRow(label = SimlabStrings.pick(lang, "Alamat", "Address"), value = userProfile?.address?.ifBlank { "-" } ?: "-")
             }
         }
 
@@ -341,27 +393,54 @@ fun ProfileScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.MeetingRoom, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Laboratorium Tanggung Jawab", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        Text(
+                            SimlabStrings.pick(lang, "Ruang Lab Tanggung Jawab", "Assigned Lab Rooms"),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                     }
                     when {
-                        userProfile?.hasGlobalLabAccess == true -> SimlabStatusBadge(text = "Akses Global", variant = BadgeVariant.PURPLE, fontSize = 10.sp)
-                        assignedLabObjects.isNotEmpty() -> SimlabStatusBadge(text = "${assignedLabObjects.size} Lab", variant = BadgeVariant.SUCCESS, fontSize = 10.sp)
-                        !userProfile?.assignedLabIds.isNullOrEmpty() -> SimlabStatusBadge(text = "${userProfile!!.assignedLabIds.size} Lab", variant = BadgeVariant.INFO, fontSize = 10.sp)
+                        userProfile?.hasGlobalLabAccess == true -> SimlabStatusBadge(
+                            text = SimlabStrings.pick(lang, "Akses Global", "Global Access"),
+                            variant = BadgeVariant.PURPLE,
+                            fontSize = 10.sp
+                        )
+                        assignedLabObjects.isNotEmpty() -> SimlabStatusBadge(
+                            text = "${assignedLabObjects.size} ${SimlabStrings.labRoom(lang)}",
+                            variant = BadgeVariant.SUCCESS,
+                            fontSize = 10.sp
+                        )
+                        !userProfile?.assignedLabIds.isNullOrEmpty() -> SimlabStatusBadge(
+                            text = "${userProfile!!.assignedLabIds.size} ${SimlabStrings.labRoom(lang)}",
+                            variant = BadgeVariant.INFO,
+                            fontSize = 10.sp
+                        )
                     }
                 }
 
                 when {
                     userProfile?.isPermanentCreatorWeb == true -> {
+                        val activeLabsCount = labs.count { it.isActive }
                         Text(
-                            text = "Seluruh laboratorium & jurusan di ${generalInfo.schoolName} (${labs.count { it.isActive }} lab aktif).",
+                            text = SimlabStrings.pick(
+                                lang,
+                                "Seluruh Ruang Lab & jurusan di ${generalInfo.schoolName} ($activeLabsCount ruang lab aktif).",
+                                "All Lab Rooms & majors at ${generalInfo.schoolName} ($activeLabsCount active lab rooms)."
+                            ),
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 18.sp
                         )
                     }
                     userProfile?.hasGlobalLabAccess == true -> {
+                        val activeLabsCount = labs.count { it.isActive }
                         Text(
-                            text = "Cakupan global seluruh laboratorium (${labs.count { it.isActive }} ruangan lab).",
+                            text = SimlabStrings.pick(
+                                lang,
+                                "Cakupan global seluruh Ruang Lab ($activeLabsCount ruang lab).",
+                                "Global coverage across all Lab Rooms ($activeLabsCount lab rooms)."
+                            ),
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 18.sp
@@ -393,9 +472,13 @@ fun ProfileScreen(
                                         )
                                         JurusanBadge(majorCode = lab.effectiveMajorCode(), isSharedRoom = lab.isSharedRoom)
                                     }
-                                    val picText = if (lab.picName.isNotBlank()) " • Penanggung Jawab: ${lab.picName}" else ""
+                                    val picText = if (lab.picName.isNotBlank()) {
+                                        SimlabStrings.pick(lang, " • Penanggung Jawab: ${lab.picName}", " • PIC: ${lab.picName}")
+                                    } else ""
+                                    val seatLabel = SimlabStrings.pick(lang, "${lab.capacity} kursi", "${lab.capacity} seats")
+                                    val locLabel = lab.location.ifBlank { SimlabStrings.pick(lang, "Gedung Lab", "Lab Building") }
                                     Text(
-                                        text = "${lab.location.ifBlank { "Gedung Lab" }} • ${lab.capacity} kursi$picText",
+                                        text = "$locLabel • $seatLabel$picText",
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -406,13 +489,17 @@ fun ProfileScreen(
                     !userProfile?.assignedLabIds.isNullOrEmpty() -> {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             userProfile!!.assignedLabIds.filter { it.isNotBlank() }.forEach { labCode ->
-                                SimlabStatusBadge(text = "Lab $labCode", variant = BadgeVariant.INFO)
+                                SimlabStatusBadge(text = "${SimlabStrings.labRoom(lang)} $labCode", variant = BadgeVariant.INFO)
                             }
                         }
                     }
                     else -> {
                         Text(
-                            text = "Jurusan ${userProfile?.effectiveMajorLabel() ?: "-"} • Belum ada penugasan lab spesifik.",
+                            text = SimlabStrings.pick(
+                                lang,
+                                "Jurusan ${userProfile?.effectiveMajorLabelFor(lang) ?: "-"} • Belum ada penugasan Ruang Lab spesifik.",
+                                "Major ${userProfile?.effectiveMajorLabelFor(lang) ?: "-"} • No specific Lab Room assigned yet."
+                            ),
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 18.sp
@@ -434,7 +521,11 @@ fun ProfileScreen(
         ) {
             Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Keluar dari Akun", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Text(
+                SimlabStrings.pick(lang, "Keluar dari Akun", "Sign Out"),
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp
+            )
         }
         Text(
             text = "${generalInfo.appTitle.ifBlank { "SIMLAB" }} v${BuildConfig.VERSION_NAME}",
@@ -463,10 +554,19 @@ fun ProfileScreen(
                             labId = "GLOBAL",
                             details = "Memperbarui profil & biodata akun ${userProfile.email}"
                         )
-                        Toast.makeText(context, "Profil berhasil diperbarui!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Profil berhasil diperbarui!", "Profile updated!"),
+                            Toast.LENGTH_SHORT
+                        ).show()
                         showEditProfileDialog = false
                     } else {
-                        Toast.makeText(context, "Gagal update: ${res.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                        val msg = SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang)
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Gagal update: $msg", "Update failed: $msg"),
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
             }

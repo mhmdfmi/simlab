@@ -51,6 +51,9 @@ import com.example.data.model.DamageReportStatus
 import com.example.data.model.DamageSeverity
 import com.example.data.model.Lab
 import com.example.data.model.UserProfile
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.labelFor
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -102,8 +105,10 @@ fun ReportDataTable(
     onViewDetail: (DamageReport) -> Unit,
     onUpdateStatus: (DamageReport, DamageReportStatus, String) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val horizontalScrollState = rememberScrollState()
-    val dateFormat = remember { SimpleDateFormat("dd/MM/yy HH:mm", Locale.forLanguageTag("id-ID")) }
+    val dateLocale = if (lang == com.example.data.repository.AppLanguage.ENGLISH) Locale.ENGLISH else Locale.forLanguageTag("id-ID")
+    val dateFormat = remember(lang) { SimpleDateFormat("dd/MM/yy HH:mm", dateLocale) }
     val wScale = if (isWideMode) 1.25f else 1f
     val colId = 110.dp * wScale
     val colLab = 85.dp * wScale
@@ -132,14 +137,14 @@ fun ReportDataTable(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TableHeaderCell(text = "NO / ID", width = colId)
-                TableHeaderCell(text = "RUANG LAB", width = colLab)
-                TableHeaderCell(text = "KOMPONEN / ALAT", width = colAsset)
-                TableHeaderCell(text = "URGENSI", width = colSeverity)
-                TableHeaderCell(text = "STATUS", width = colStatus)
-                TableHeaderCell(text = "PELAPOR & TANGGAL", width = colReporter)
-                TableHeaderCell(text = "TINDAK LANJUT / SOLUSI", width = colAction)
-                TableHeaderCell(text = "AKSI", width = colActions)
+                TableHeaderCell(text = SimlabStrings.pick(lang, "NO / ID", "NO / ID"), width = colId)
+                TableHeaderCell(text = SimlabStrings.labRoom(lang).uppercase(), width = colLab)
+                TableHeaderCell(text = SimlabStrings.pick(lang, "ASET / KOMPONEN", "ASSET / COMPONENT"), width = colAsset)
+                TableHeaderCell(text = SimlabStrings.pick(lang, "URGENSI", "SEVERITY"), width = colSeverity)
+                TableHeaderCell(text = SimlabStrings.pick(lang, "STATUS", "STATUS"), width = colStatus)
+                TableHeaderCell(text = SimlabStrings.pick(lang, "PELAPOR & TANGGAL", "REPORTER & DATE"), width = colReporter)
+                TableHeaderCell(text = SimlabStrings.pick(lang, "TINDAK LANJUT / SOLUSI", "ACTION TAKEN / SOLUTION"), width = colAction)
+                TableHeaderCell(text = SimlabStrings.pick(lang, "AKSI", "ACTIONS"), width = colActions)
             }
 
             LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -215,7 +220,7 @@ fun ReportDataTable(
 
                         Column(modifier = Modifier.width(colAsset).padding(end = 10.dp)) {
                             Text(
-                                text = report.assetName.ifBlank { "Sarana Lab" },
+                                text = report.assetName.ifBlank { SimlabStrings.pick(lang, "Sarana Lab", "Lab Facility") },
                                 color = MaterialTheme.colorScheme.onSurface,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -232,10 +237,10 @@ fun ReportDataTable(
                         }
 
                         Box(modifier = Modifier.width(colSeverity)) {
-                            SimlabStatusBadge(text = report.damageSeverity.displayName, variant = severityVariant)
+                            SimlabStatusBadge(text = report.damageSeverity.labelFor(lang), variant = severityVariant)
                         }
                         Box(modifier = Modifier.width(colStatus)) {
-                            SimlabStatusBadge(text = report.reportStatus.displayName, variant = statusVariant)
+                            SimlabStatusBadge(text = report.reportStatus.labelFor(lang), variant = statusVariant)
                         }
 
                         Column(modifier = Modifier.width(colReporter).padding(end = 8.dp)) {
@@ -245,7 +250,7 @@ fun ReportDataTable(
 
                         Box(modifier = Modifier.width(colAction).padding(end = 10.dp)) {
                             Text(
-                                text = report.actionTaken.ifBlank { "Menunggu penanganan" },
+                                text = report.actionTaken.ifBlank { SimlabStrings.pick(lang, "Menunggu penanganan", "Awaiting action") },
                                 color = if (report.actionTaken.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 11.sp,
                                 maxLines = if (isWideMode) 3 else 2,
@@ -265,12 +270,18 @@ fun ReportDataTable(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .background(Color(0x2014B8A6))
-                                                .clickable { onUpdateStatus(report, DamageReportStatus.VERIFIED, "Sudah diverifikasi pengelola") }
+                                                .clickable {
+                                                    onUpdateStatus(
+                                                        report,
+                                                        DamageReportStatus.VERIFIED,
+                                                        SimlabStrings.pick(lang, "Sudah diverifikasi pengelola", "Verified by lab staff")
+                                                    )
+                                                }
                                                 .padding(horizontal = 8.dp, vertical = 6.dp)
                                         ) {
                                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                Icon(Icons.Default.Check, contentDescription = "Verifikasi", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(13.dp))
-                                                Text("Verifikasi", color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                Icon(Icons.Default.Check, contentDescription = SimlabStrings.pick(lang, "Verifikasi", "Verify"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(13.dp))
+                                                Text(SimlabStrings.pick(lang, "Verifikasi", "Verify"), color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                             }
                                         }
                                     }
@@ -279,12 +290,18 @@ fun ReportDataTable(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .background(Color(0x20F59E0B))
-                                                .clickable { onUpdateStatus(report, DamageReportStatus.IN_REPAIR, "Sedang diperbaiki teknisi") }
+                                                .clickable {
+                                                    onUpdateStatus(
+                                                        report,
+                                                        DamageReportStatus.IN_REPAIR,
+                                                        SimlabStrings.pick(lang, "Sedang diperbaiki teknisi", "Currently under technician repair")
+                                                    )
+                                                }
                                                 .padding(horizontal = 8.dp, vertical = 6.dp)
                                         ) {
                                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                Icon(Icons.Default.Construction, contentDescription = "Perbaiki", tint = Color(0xFFF59E0B), modifier = Modifier.size(13.dp))
-                                                Text("Mulai Servis", color = Color(0xFFF59E0B), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                Icon(Icons.Default.Construction, contentDescription = SimlabStrings.pick(lang, "Perbaiki", "Repair"), tint = Color(0xFFF59E0B), modifier = Modifier.size(13.dp))
+                                                Text(SimlabStrings.pick(lang, "Mulai Servis", "Start Repair"), color = Color(0xFFF59E0B), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                             }
                                         }
                                     }
@@ -293,12 +310,18 @@ fun ReportDataTable(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .background(Color(0x2010B981))
-                                                .clickable { onUpdateStatus(report, DamageReportStatus.RESOLVED, "Perbaikan selesai, alat berfungsi normal") }
+                                                .clickable {
+                                                    onUpdateStatus(
+                                                        report,
+                                                        DamageReportStatus.RESOLVED,
+                                                        SimlabStrings.pick(lang, "Perbaikan selesai, aset berfungsi normal", "Repair completed, asset functioning normally")
+                                                    )
+                                                }
                                                 .padding(horizontal = 8.dp, vertical = 6.dp)
                                         ) {
                                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                Icon(Icons.Default.DoneAll, contentDescription = "Selesai", tint = Color(0xFF10B981), modifier = Modifier.size(13.dp))
-                                                Text("Selesai", color = Color(0xFF10B981), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                Icon(Icons.Default.DoneAll, contentDescription = DamageReportStatus.RESOLVED.labelFor(lang), tint = Color(0xFF10B981), modifier = Modifier.size(13.dp))
+                                                Text(DamageReportStatus.RESOLVED.labelFor(lang), color = Color(0xFF10B981), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                             }
                                         }
                                     }
@@ -313,7 +336,7 @@ fun ReportDataTable(
                                     .clickable { onViewDetail(report) },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.Info, contentDescription = "Detail", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Info, contentDescription = SimlabStrings.pick(lang, "Detail", "Details"), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                             }
                         }
                     }
@@ -334,8 +357,10 @@ fun DamageReportItemCard(
     onViewDetail: () -> Unit,
     onUpdateStatus: (DamageReportStatus, String) -> Unit
 ) {
-    val dateFormat = remember { SimpleDateFormat("dd MMM yyyy • HH:mm", Locale.forLanguageTag("id-ID")) }
-    val dateStr = report.createdAt?.toDate()?.let { dateFormat.format(it) } ?: "Waktu lapor"
+    val lang = LocalAppLanguage.current
+    val dateLocale = if (lang == com.example.data.repository.AppLanguage.ENGLISH) Locale.ENGLISH else Locale.forLanguageTag("id-ID")
+    val dateFormat = remember(lang) { SimpleDateFormat("dd MMM yyyy • HH:mm", dateLocale) }
+    val dateStr = report.createdAt?.toDate()?.let { dateFormat.format(it) } ?: SimlabStrings.pick(lang, "Waktu lapor", "Report time")
 
     val statusVariant = when (report.reportStatus) {
         DamageReportStatus.PENDING -> BadgeVariant.WARNING
@@ -370,20 +395,20 @@ fun DamageReportItemCard(
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                     ) {
                         Text(
-                            text = "${report.labName.ifBlank { report.labId }} • ${report.damageSeverity.displayName}",
+                            text = "${report.labName.ifBlank { report.labId }} • ${report.damageSeverity.labelFor(lang)}",
                             color = Color(0xFFEF4444),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1
                         )
                     }
-                    SimlabStatusBadge(text = report.reportStatus.displayName, variant = statusVariant)
+                    SimlabStatusBadge(text = report.reportStatus.labelFor(lang), variant = statusVariant)
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = report.assetName.ifBlank { "Sarana Lab" },
+                    text = report.assetName.ifBlank { SimlabStrings.pick(lang, "Sarana Lab", "Lab Facility") },
                     color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
@@ -415,7 +440,7 @@ fun DamageReportItemCard(
                 if (report.actionTaken.isNotBlank()) {
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Tindak lanjut: ${report.actionTaken}",
+                        text = SimlabStrings.pick(lang, "Tindak lanjut: ${report.actionTaken}", "Action taken: ${report.actionTaken}"),
                         color = MaterialTheme.colorScheme.primary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -437,7 +462,7 @@ fun DamageReportItemCard(
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.height(36.dp)
                 ) {
-                    Text("Detail", fontSize = 11.sp)
+                    Text(SimlabStrings.pick(lang, "Detail", "Details"), fontSize = 11.sp)
                 }
 
                 if (canAct && report.reportStatus != DamageReportStatus.RESOLVED) {
@@ -445,38 +470,53 @@ fun DamageReportItemCard(
                     when (report.reportStatus) {
                         DamageReportStatus.PENDING -> {
                             Button(
-                                onClick = { onUpdateStatus(DamageReportStatus.VERIFIED, "Sudah dicek fisik oleh pengelola") },
+                                onClick = {
+                                    onUpdateStatus(
+                                        DamageReportStatus.VERIFIED,
+                                        SimlabStrings.pick(lang, "Sudah dicek fisik oleh pengelola", "Physically inspected by lab staff")
+                                    )
+                                },
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier.height(36.dp)
                             ) {
                                 Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(13.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Verifikasi", fontSize = 11.sp)
+                                Text(SimlabStrings.pick(lang, "Verifikasi", "Verify"), fontSize = 11.sp)
                             }
                         }
                         DamageReportStatus.VERIFIED -> {
                             Button(
-                                onClick = { onUpdateStatus(DamageReportStatus.IN_REPAIR, "Sedang diperbaiki teknisi") },
+                                onClick = {
+                                    onUpdateStatus(
+                                        DamageReportStatus.IN_REPAIR,
+                                        SimlabStrings.pick(lang, "Sedang diperbaiki teknisi", "Currently under technician repair")
+                                    )
+                                },
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B)),
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier.height(36.dp)
                             ) {
                                 Icon(Icons.Default.Construction, contentDescription = null, modifier = Modifier.size(13.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Mulai Servis", fontSize = 11.sp)
+                                Text(SimlabStrings.pick(lang, "Mulai Servis", "Start Repair"), fontSize = 11.sp)
                             }
                         }
                         DamageReportStatus.IN_REPAIR -> {
                             Button(
-                                onClick = { onUpdateStatus(DamageReportStatus.RESOLVED, "Perbaikan selesai, alat kembali berfungsi normal") },
+                                onClick = {
+                                    onUpdateStatus(
+                                        DamageReportStatus.RESOLVED,
+                                        SimlabStrings.pick(lang, "Perbaikan selesai, aset kembali berfungsi normal", "Repair completed, asset is working normally again")
+                                    )
+                                },
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)),
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier.height(36.dp)
                             ) {
                                 Icon(Icons.Default.DoneAll, contentDescription = null, modifier = Modifier.size(13.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Tandai Selesai", fontSize = 11.sp)
+                                Text(SimlabStrings.pick(lang, "Tandai Selesai", "Mark Resolved"), fontSize = 11.sp)
                             }
                         }
                         else -> Unit

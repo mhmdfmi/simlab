@@ -56,6 +56,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.DocumentUploadPolicy
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -66,6 +68,7 @@ fun UploadPolicySettingsTab(
     onSavePolicy: (allowedExtensions: List<String>, maxFileSizeMb: Double) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val lang = LocalAppLanguage.current
     val primary = MaterialTheme.colorScheme.primary
     val onPrimary = MaterialTheme.colorScheme.onPrimary
     var selectedExtensions by remember(currentPolicy) { mutableStateOf(currentPolicy.normalizedExtensions.toSet()) }
@@ -96,8 +99,8 @@ fun UploadPolicySettingsTab(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Default.Storage, contentDescription = null, tint = Color(0xFF0284C7))
                         Column {
-                            Text("Kapasitas Maksimal", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                            Text("Maks. 8 MB", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(SimlabStrings.pick(lang, "Kapasitas Maksimal", "Maximum File Size"), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Text(SimlabStrings.pick(lang, "Maks. 8 MB", "Max 8 MB"), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     SimlabStatusBadge(
@@ -150,7 +153,7 @@ fun UploadPolicySettingsTab(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.Extension, contentDescription = null, tint = primary)
-                    Text("Ekstensi Diizinkan", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(SimlabStrings.pick(lang, "Ekstensi Diizinkan", "Allowed Extensions"), fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
 
                 Row(
@@ -160,13 +163,13 @@ fun UploadPolicySettingsTab(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     OutlinedButton(onClick = { selectedExtensions = setOf("pdf"); errorMsg = null }, shape = RoundedCornerShape(8.dp), modifier = Modifier.heightIn(min = 36.dp)) {
-                        Text("Hanya PDF", fontSize = 11.sp)
+                        Text(SimlabStrings.pick(lang, "Hanya PDF", "PDF Only"), fontSize = 11.sp)
                     }
                     OutlinedButton(onClick = { selectedExtensions = setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt"); errorMsg = null }, shape = RoundedCornerShape(8.dp), modifier = Modifier.heightIn(min = 36.dp)) {
-                        Text("Dokumen Kantor", fontSize = 11.sp)
+                        Text(SimlabStrings.pick(lang, "Dokumen Kantor", "Office Docs"), fontSize = 11.sp)
                     }
                     OutlinedButton(onClick = { selectedExtensions = DocumentUploadPolicy.DEFAULT_ALLOWED_EXTENSIONS.toSet(); errorMsg = null }, shape = RoundedCornerShape(8.dp), modifier = Modifier.heightIn(min = 36.dp)) {
-                        Text("Reset Standar", fontSize = 11.sp)
+                        Text(SimlabStrings.pick(lang, "Reset Standar", "Reset Default"), fontSize = 11.sp)
                     }
                 }
 
@@ -232,8 +235,8 @@ fun UploadPolicySettingsTab(
                     OutlinedTextField(
                         value = customExtInput,
                         onValueChange = { customExtInput = it },
-                        label = { Text("Tambah Ekstensi Kustom") },
-                        placeholder = { Text("mis. pkt, ova, md") },
+                        label = { Text(SimlabStrings.pick(lang, "Tambah Ekstensi Kustom", "Add Custom Extension")) },
+                        placeholder = { Text(SimlabStrings.pick(lang, "mis. pkt, ova, md", "e.g. pkt, ova, md")) },
                         singleLine = true,
                         modifier = Modifier
                             .weight(1f)
@@ -243,7 +246,11 @@ fun UploadPolicySettingsTab(
                         onClick = {
                             val normalized = DocumentUploadPolicy.normalizeExtension(customExtInput)
                             if (normalized == null) {
-                                errorMsg = "Ekstensi tidak valid (gunakan huruf/angka saja, mis. pkt)."
+                                errorMsg = SimlabStrings.pick(
+                                    lang,
+                                    "Ekstensi tidak valid (gunakan huruf/angka saja, mis. pkt).",
+                                    "Invalid extension (use letters/numbers only, e.g. pkt)."
+                                )
                             } else {
                                 selectedExtensions = selectedExtensions + normalized
                                 customExtInput = ""
@@ -255,7 +262,7 @@ fun UploadPolicySettingsTab(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Tambah", fontSize = 12.sp)
+                        Text(SimlabStrings.add(lang), fontSize = 12.sp)
                     }
                 }
             }
@@ -274,11 +281,11 @@ fun UploadPolicySettingsTab(
         Button(
             onClick = {
                 if (selectedExtensions.isEmpty()) {
-                    errorMsg = "Minimal 1 ekstensi file wajib diaktifkan."
+                    errorMsg = SimlabStrings.pick(lang, "Minimal 1 ekstensi file wajib diaktifkan.", "At least 1 file extension must be enabled.")
                     return@Button
                 }
                 if (maxSizeMb > DocumentUploadPolicy.SYSTEM_MAX_FILE_SIZE_MB) {
-                    errorMsg = "Kapasitas maksimal sistem adalah 8 MB."
+                    errorMsg = SimlabStrings.pick(lang, "Kapasitas maksimal sistem adalah 8 MB.", "Maximum system upload limit is 8 MB.")
                     return@Button
                 }
                 onSavePolicy(selectedExtensions.toList().sorted(), maxSizeMb)
@@ -292,7 +299,7 @@ fun UploadPolicySettingsTab(
         ) {
             Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Simpan Kebijakan", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Text(SimlabStrings.pick(lang, "Simpan Kebijakan", "Save Policy"), fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }
 
         Spacer(modifier = Modifier.height(24.dp))

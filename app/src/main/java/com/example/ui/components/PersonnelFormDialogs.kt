@@ -48,7 +48,11 @@ import com.example.data.model.PersonnelType
 import com.example.data.model.SchoolClass
 import com.example.data.model.SchoolPersonnel
 import com.example.data.model.SchoolSubject
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
+import com.example.ui.theme.classScopeLabelFor
+import com.example.ui.theme.labelFor
 
 @Composable
 internal fun AddEditPersonnelDialog(
@@ -65,6 +69,7 @@ internal fun AddEditPersonnelDialog(
         homeroomClassId: String?
     ) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     var personnelType by remember { mutableStateOf(initialPersonnel?.personnelType ?: PersonnelType.GURU) }
     var name by remember { mutableStateOf(initialPersonnel?.name ?: "") }
     var nip by remember { mutableStateOf(initialPersonnel?.nip ?: "") }
@@ -82,17 +87,23 @@ internal fun AddEditPersonnelDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (isEdit) "Ubah Data Guru & Staff" else "Tambah Guru / Staff", fontWeight = FontWeight.Bold) },
+        title = {
+            Text(
+                if (isEdit) SimlabStrings.pick(lang, "Ubah Data Guru & Staf", "Edit Teacher & Staff")
+                else SimlabStrings.pick(lang, "Tambah Guru / Staf", "Add Teacher / Staff"),
+                fontWeight = FontWeight.Bold
+            )
+        },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("Kategori Personil *:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(SimlabStrings.pick(lang, "Kategori Personil *:", "Personnel Category *:"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ConditionFilterChip(label = "Guru", isSelected = personnelType == PersonnelType.GURU, onClick = { personnelType = PersonnelType.GURU; validationError = null })
+                    ConditionFilterChip(label = PersonnelType.GURU.labelFor(lang), isSelected = personnelType == PersonnelType.GURU, onClick = { personnelType = PersonnelType.GURU; validationError = null })
                     ConditionFilterChip(
-                        label = "Staff",
+                        label = PersonnelType.STAFF.labelFor(lang),
                         isSelected = personnelType == PersonnelType.STAFF,
                         onClick = {
                             personnelType = PersonnelType.STAFF
@@ -106,8 +117,8 @@ internal fun AddEditPersonnelDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it; validationError = null },
-                    label = { Text("Nama Lengkap & Gelar *") },
-                    placeholder = { Text("mis. Ahmad Fauzi, S.Pd") },
+                    label = { Text(SimlabStrings.pick(lang, "Nama Lengkap & Gelar *", "Full Name & Title *")) },
+                    placeholder = { Text(SimlabStrings.pick(lang, "mis. Ahmad Fauzi, S.Pd", "e.g. Ahmad Fauzi, B.Ed")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("input_personnel_name")
                 )
@@ -115,8 +126,8 @@ internal fun AddEditPersonnelDialog(
                 OutlinedTextField(
                     value = nip,
                     onValueChange = { nip = it; validationError = null },
-                    label = { Text("NIP / NUPTK (Opsional)") },
-                    placeholder = { Text("mis. 198805122020121001") },
+                    label = { Text(SimlabStrings.pick(lang, "NIP / NUPTK (Opsional)", "Employee ID (Optional)")) },
+                    placeholder = { Text(SimlabStrings.pick(lang, "mis. 198805122020121001", "e.g. 198805122020121001")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("input_personnel_nip")
                 )
@@ -128,13 +139,33 @@ internal fun AddEditPersonnelDialog(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Default.Info, contentDescription = null, tint = Color(0xFF7C3AED), modifier = Modifier.size(18.dp))
-                            Text("Kategori Staff otomatis mengosongkan data Mata Pelajaran dan Wali Kelas.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
+                            Text(
+                                SimlabStrings.pick(
+                                    lang,
+                                    "Kategori Staf otomatis mengosongkan data Mata Pelajaran dan Wali Kelas.",
+                                    "Staff category automatically clears Subjects and Homeroom Class data."
+                                ),
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
                         }
                     }
                 } else {
-                    Text("Mata Pelajaran yang Diampu * (boleh lebih dari satu):", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        SimlabStrings.pick(lang, "Mata Pelajaran yang Diampu * (boleh lebih dari satu):", "Assigned Subjects * (multiple allowed):"),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                     if (subjects.isEmpty()) {
-                        Text("Belum ada Mata Pelajaran. Silakan tambahkan dulu di Management Mata Pelajaran.", fontSize = 11.sp, color = Color(0xFFEF4444))
+                        Text(
+                            SimlabStrings.pick(
+                                lang,
+                                "Belum ada Mata Pelajaran. Silakan tambahkan dulu di Manajemen Mata Pelajaran.",
+                                "No subjects yet. Please add one in Subjects Management first."
+                            ),
+                            fontSize = 11.sp,
+                            color = Color(0xFFEF4444)
+                        )
                     } else {
                         Column(
                             modifier = Modifier.fillMaxWidth().heightIn(max = 190.dp).clip(RoundedCornerShape(10.dp))
@@ -154,22 +185,22 @@ internal fun AddEditPersonnelDialog(
                                     Checkbox(checked = isChecked, onCheckedChange = { c -> selectedSubjectIds = if (c) selectedSubjectIds + subj.id else selectedSubjectIds - subj.id; validationError = null }, colors = CheckboxDefaults.colors(checkedColor = TealDark))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(subj.name, fontSize = 12.sp, fontWeight = if (isChecked) FontWeight.Bold else FontWeight.Medium)
-                                        val codePart = if (subj.code.isNotBlank()) "Kode: ${subj.code} • " else ""
-                                        Text("$codePart${subj.classScopeLabel()}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        val codePart = if (subj.code.isNotBlank()) "${SimlabStrings.pick(lang, "Kode", "Code")}: ${subj.code} • " else ""
+                                        Text("$codePart${subj.classScopeLabelFor(lang)}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             }
                         }
                     }
 
-                    Text("Wali Kelas (Opsional - Boleh Kosong):", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(SimlabStrings.pick(lang, "Wali Kelas (Opsional - Boleh Kosong):", "Homeroom Class (Optional):"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     Box(modifier = Modifier.fillMaxWidth()) {
                         OutlinedTextField(
-                            value = selectedClassObj?.name ?: "Tidak Menjadi Wali Kelas",
+                            value = selectedClassObj?.name ?: SimlabStrings.pick(lang, "Tidak Menjadi Wali Kelas", "No Homeroom Class"),
                             onValueChange = {},
                             readOnly = true,
-                            label = { Text("Wali Kelas") },
-                            trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = "Pilih Wali Kelas") },
+                            label = { Text(SimlabStrings.pick(lang, "Wali Kelas", "Homeroom Class")) },
+                            trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = SimlabStrings.pick(lang, "Pilih Wali Kelas", "Select Homeroom Class")) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth().testTag("dropdown_homeroom_class")
                         )
@@ -180,7 +211,13 @@ internal fun AddEditPersonnelDialog(
                             modifier = Modifier.widthIn(min = 240.dp, max = 340.dp).heightIn(max = 280.dp)
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Tidak Menjadi Wali Kelas (Kosongkan)", fontWeight = if (selectedHomeroomClassId.isBlank()) FontWeight.Bold else FontWeight.Normal, color = TealDark) },
+                                text = {
+                                    Text(
+                                        SimlabStrings.pick(lang, "Tidak Menjadi Wali Kelas (Kosongkan)", "No Homeroom Class (Clear)"),
+                                        fontWeight = if (selectedHomeroomClassId.isBlank()) FontWeight.Bold else FontWeight.Normal,
+                                        color = TealDark
+                                    )
+                                },
                                 onClick = { selectedHomeroomClassId = ""; homeroomDropdownExpanded = false; validationError = null }
                             )
                             classes.forEach { cls ->
@@ -189,7 +226,7 @@ internal fun AddEditPersonnelDialog(
                                     text = {
                                         Column {
                                             Text(cls.name, fontSize = 13.sp, fontWeight = if (selectedHomeroomClassId == cls.id) FontWeight.Bold else FontWeight.Medium)
-                                            if (occupant != null) Text("Sudah diampu: ${occupant.name}", fontSize = 10.sp, color = Color(0xFFD97706))
+                                            if (occupant != null) Text(SimlabStrings.pick(lang, "Sudah diampu: ${occupant.name}", "Assigned to: ${occupant.name}"), fontSize = 10.sp, color = Color(0xFFD97706))
                                         }
                                     },
                                     onClick = { selectedHomeroomClassId = cls.id; homeroomDropdownExpanded = false; validationError = null }
@@ -207,8 +244,8 @@ internal fun AddEditPersonnelDialog(
                 onClick = {
                     val trimmedName = name.trim()
                     when {
-                        trimmedName.isBlank() -> validationError = "Nama lengkap wajib diisi."
-                        personnelType == PersonnelType.GURU && selectedSubjectIds.isEmpty() -> validationError = "Guru wajib mengampu minimal 1 Mata Pelajaran."
+                        trimmedName.isBlank() -> validationError = SimlabStrings.pick(lang, "Nama lengkap wajib diisi.", "Full name is required.")
+                        personnelType == PersonnelType.GURU && selectedSubjectIds.isEmpty() -> validationError = SimlabStrings.pick(lang, "Guru wajib mengampu minimal 1 Mata Pelajaran.", "Teacher must teach at least 1 subject.")
                         personnelType == PersonnelType.GURU -> onSave(PersonnelType.GURU, trimmedName, nip.trim(), selectedSubjectIds.toList(), selectedHomeroomClassId.ifBlank { null })
                         else -> onSave(PersonnelType.STAFF, trimmedName, nip.trim(), emptyList(), null)
                     }
@@ -216,9 +253,12 @@ internal fun AddEditPersonnelDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = TealDark),
                 modifier = Modifier.testTag("btn_save_personnel")
             ) {
-                Text(if (isEdit) "Simpan Perubahan" else "Simpan Data")
+                Text(
+                    if (isEdit) SimlabStrings.pick(lang, "Simpan Perubahan", "Save Changes")
+                    else SimlabStrings.pick(lang, "Simpan Data", "Save Data")
+                )
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(SimlabStrings.cancel(lang)) } }
     )
 }

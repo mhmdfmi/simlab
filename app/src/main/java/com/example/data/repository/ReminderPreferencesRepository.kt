@@ -22,6 +22,7 @@ data class ReminderPreferences(
     val teamActivityEnabled: Boolean = true,
     val loanReminderEnabled: Boolean = true,
     val kbmReminderEnabled: Boolean = true,
+    val maintenanceReminderEnabled: Boolean = true,
     val kbmLeadMinutes: Int = 30,
     val soundEnabled: Boolean = true,
     val vibrationEnabled: Boolean = true,
@@ -77,6 +78,12 @@ class ReminderPreferencesRepository(private val context: Context) {
     suspend fun setKbmReminderEnabled(enabled: Boolean) {
         context.reminderDataStore.edit { prefs ->
             prefs[KEY_KBM_REMINDER_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setMaintenanceReminderEnabled(enabled: Boolean) {
+        context.reminderDataStore.edit { prefs ->
+            prefs[KEY_MAINTENANCE_REMINDER_ENABLED] = enabled
         }
     }
 
@@ -240,6 +247,7 @@ class ReminderPreferencesRepository(private val context: Context) {
             teamActivityEnabled = this[KEY_TEAM_ACTIVITY_ENABLED] ?: true,
             loanReminderEnabled = this[KEY_LOAN_REMINDER_ENABLED] ?: true,
             kbmReminderEnabled = this[KEY_KBM_REMINDER_ENABLED] ?: true,
+            maintenanceReminderEnabled = this[KEY_MAINTENANCE_REMINDER_ENABLED] ?: true,
             kbmLeadMinutes = (this[KEY_KBM_LEAD_MINUTES] ?: 30).coerceIn(5, 120),
             soundEnabled = this[KEY_SOUND_ENABLED] ?: true,
             vibrationEnabled = this[KEY_VIBRATION_ENABLED] ?: true,
@@ -269,6 +277,7 @@ class ReminderPreferencesRepository(private val context: Context) {
         private val KEY_TEAM_ACTIVITY_ENABLED = booleanPreferencesKey("team_activity_enabled")
         private val KEY_LOAN_REMINDER_ENABLED = booleanPreferencesKey("loan_reminder_enabled")
         private val KEY_KBM_REMINDER_ENABLED = booleanPreferencesKey("kbm_reminder_enabled")
+        private val KEY_MAINTENANCE_REMINDER_ENABLED = booleanPreferencesKey("maintenance_reminder_enabled")
         private val KEY_KBM_LEAD_MINUTES = intPreferencesKey("kbm_lead_minutes")
         private val KEY_SOUND_ENABLED = booleanPreferencesKey("sound_enabled")
         private val KEY_VIBRATION_ENABLED = booleanPreferencesKey("vibration_enabled")

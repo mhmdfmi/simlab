@@ -46,7 +46,12 @@ import com.example.data.model.BookingStatus
 import com.example.data.model.Lab
 import com.example.data.model.LabBooking
 import com.example.data.model.UserProfile
+import com.example.data.repository.AppLanguage
 import com.example.domain.MultiMajorScopePolicy
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.labelFor
+import com.example.ui.theme.localizedText
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -122,9 +127,11 @@ fun BookingDataTable(
     onRejectPrompt: (LabBooking) -> Unit,
     onComplete: (LabBooking) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
+    val locale = if (lang == AppLanguage.ENGLISH) Locale.US else Locale.forLanguageTag("id-ID")
     val horizontalScrollState = rememberScrollState()
-    val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.forLanguageTag("id-ID")) }
-    val dateFormat = remember { SimpleDateFormat("dd/MM/yy", Locale.forLanguageTag("id-ID")) }
+    val timeFormat = remember(lang) { SimpleDateFormat("HH:mm", locale) }
+    val dateFormat = remember(lang) { SimpleDateFormat("dd/MM/yy", locale) }
     val wScale = if (isWideMode) 1.25f else 1f
     val colId = 110.dp * wScale
     val colLab = 105.dp * wScale
@@ -155,14 +162,14 @@ fun BookingDataTable(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TableHeaderCell(text = "NO / ID", width = colId)
-                TableHeaderCell(text = "RUANG LAB", width = colLab)
-                TableHeaderCell(text = "PEMINJAM", width = colBorrower)
-                TableHeaderCell(text = "WAKTU PEMAKAIAN", width = colTime)
-                TableHeaderCell(text = "TUJUAN KEGIATAN", width = colPurpose)
+                TableHeaderCell(text = SimlabStrings.labRoom(lang).uppercase(), width = colLab)
+                TableHeaderCell(text = localizedText("PEMINJAM", "BORROWER"), width = colBorrower)
+                TableHeaderCell(text = localizedText("WAKTU PEMAKAIAN", "USAGE TIME"), width = colTime)
+                TableHeaderCell(text = localizedText("TUJUAN KEGIATAN", "PURPOSE"), width = colPurpose)
                 TableHeaderCell(text = "STATUS", width = colStatus)
-                TableHeaderCell(text = "BUKTI FOTO", width = colPhoto)
-                TableHeaderCell(text = "DISETUJUI OLEH", width = colDecider)
-                TableHeaderCell(text = "AKSI", width = colActions)
+                TableHeaderCell(text = localizedText("BUKTI FOTO", "PROOF PHOTO"), width = colPhoto)
+                TableHeaderCell(text = localizedText("DISETUJUI OLEH", "APPROVED BY"), width = colDecider)
+                TableHeaderCell(text = localizedText("AKSI", "ACTIONS"), width = colActions)
             }
 
             LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -211,8 +218,9 @@ fun BookingDataTable(
                                     .padding(horizontal = 6.dp, vertical = 3.dp)
                             ) {
                                 val labLabel = when {
-                                    booking.labId == "ALL" && booking.majorCode.isNotBlank() && booking.majorCode != Lab.SHARED_MAJOR_CODE -> "Semua Lab ${booking.majorCode}"
-                                    booking.labId == "ALL" || booking.applyToAllLabs -> "Semua Lab"
+                                    booking.labId == "ALL" && booking.majorCode.isNotBlank() && booking.majorCode != Lab.SHARED_MAJOR_CODE ->
+                                        localizedText("Semua Ruang Lab ${booking.majorCode}", "All ${booking.majorCode} Lab Rooms")
+                                    booking.labId == "ALL" || booking.applyToAllLabs -> SimlabStrings.allLabRooms(lang)
                                     else -> booking.labName.ifBlank { booking.labId }
                                 }
                                 Text(labLabel, color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -221,7 +229,7 @@ fun BookingDataTable(
 
                         Column(modifier = Modifier.width(colBorrower).padding(end = 12.dp)) {
                             Text(booking.borrowerName, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${booking.borrowerTypeEnum.displayName} • ${booking.borrowerClass}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${booking.borrowerTypeEnum.labelFor(lang)} • ${booking.borrowerClass}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
 
                         Column(modifier = Modifier.width(colTime).padding(end = 8.dp)) {
@@ -232,14 +240,14 @@ fun BookingDataTable(
                         Column(modifier = Modifier.width(colPurpose).padding(end = 10.dp)) {
                             Text(booking.purpose, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = if (isWideMode) 3 else 2, overflow = TextOverflow.Ellipsis)
                             if (booking.isFullDay) {
-                                Text("Sehari Penuh • Gantikan KBM", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
+                                Text(localizedText("Sehari Penuh • Gantikan KBM", "Full Day • Replaces Class"), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
                             } else if (booking.overrideKbm) {
-                                Text("Kurangi KBM Tetap", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706))
+                                Text(localizedText("Kurangi KBM Tetap", "Adjusts Regular Class"), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706))
                             }
                         }
 
                         Box(modifier = Modifier.width(colStatus)) {
-                            SimlabStatusBadge(text = booking.bookingStatus.displayName, variant = statusVariant)
+                            SimlabStatusBadge(text = booking.bookingStatus.labelFor(lang), variant = statusVariant)
                         }
                         Box(modifier = Modifier.width(colPhoto)) {
                             ProofPhotoBadge(hasPhoto = booking.proofPhotoBase64.isNotBlank())
@@ -258,16 +266,16 @@ fun BookingDataTable(
                                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0x2010B981)).clickable { onApprove(booking) }.padding(horizontal = 8.dp, vertical = 6.dp)
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Icon(Icons.Default.Check, contentDescription = "Setujui", tint = Color(0xFF10B981), modifier = Modifier.size(13.dp))
-                                        Text("Setujui", color = Color(0xFF10B981), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Icon(Icons.Default.Check, contentDescription = SimlabStrings.approve(lang), tint = Color(0xFF10B981), modifier = Modifier.size(13.dp))
+                                        Text(SimlabStrings.approve(lang), color = Color(0xFF10B981), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                                 Box(
                                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0x15EF4444)).clickable { onRejectPrompt(booking) }.padding(horizontal = 8.dp, vertical = 6.dp)
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Icon(Icons.Default.Close, contentDescription = "Tolak", tint = Color(0xFFEF4444), modifier = Modifier.size(13.dp))
-                                        Text("Tolak", color = Color(0xFFEF4444), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Icon(Icons.Default.Close, contentDescription = SimlabStrings.reject(lang), tint = Color(0xFFEF4444), modifier = Modifier.size(13.dp))
+                                        Text(SimlabStrings.reject(lang), color = Color(0xFFEF4444), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             } else if (canAct && booking.bookingStatus == BookingStatus.APPROVED) {
@@ -275,8 +283,8 @@ fun BookingDataTable(
                                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0x200284C7)).clickable { onComplete(booking) }.padding(horizontal = 8.dp, vertical = 6.dp)
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Icon(Icons.Default.DoneAll, contentDescription = "Selesai", tint = Color(0xFF0284C7), modifier = Modifier.size(13.dp))
-                                        Text("Selesai", color = Color(0xFF0284C7), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Icon(Icons.Default.DoneAll, contentDescription = localizedText("Selesai", "Complete"), tint = Color(0xFF0284C7), modifier = Modifier.size(13.dp))
+                                        Text(localizedText("Selesai", "Complete"), color = Color(0xFF0284C7), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -285,14 +293,14 @@ fun BookingDataTable(
                                 modifier = Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)).clickable { onViewDetail(booking) },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.Info, contentDescription = "Detail", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Info, contentDescription = localizedText("Detail", "Details"), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                             }
                             if (canEditRow) {
                                 Box(
                                     modifier = Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x2014B8A6)).clickable { onEdit(booking) },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Default.Edit, contentDescription = "Edit", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Edit, contentDescription = SimlabStrings.edit(lang), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                                 }
                             }
                             if (canDeleteRow) {
@@ -300,7 +308,7 @@ fun BookingDataTable(
                                     modifier = Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x20EF4444)).clickable { onDelete(booking) },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Hapus", tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Delete, contentDescription = SimlabStrings.delete(lang), tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))
                                 }
                             }
                         }

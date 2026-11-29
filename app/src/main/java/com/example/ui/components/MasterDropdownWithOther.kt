@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.TealDark
+import com.example.ui.theme.localizedText
 
 data class DropdownOptionItem(
     val value: String,
@@ -64,20 +65,27 @@ fun MasterDropdownWithOther(
     manualInputLabel: String,
     manualInputPlaceholder: String,
     modifier: Modifier = Modifier,
-    placeholderText: String = "Pilih dari daftar...",
-    emptyListHint: String = "Daftar kosong — pilih Lainnya untuk input manual",
-    otherOptionLabel: String = "Lainnya",
+    placeholderText: String? = null,
+    emptyListHint: String? = null,
+    otherOptionLabel: String? = null,
     dropdownTestTag: String = "dropdown_master",
     manualTestTag: String = "input_master_other"
 ) {
     var expanded by remember { mutableStateOf(false) }
+
+    val resolvedPlaceholder = placeholderText ?: localizedText("Pilih dari daftar...", "Select from list...")
+    val resolvedEmptyHint = emptyListHint ?: localizedText(
+        "Daftar kosong — pilih Lainnya untuk input manual",
+        "List is empty — select Other for manual input"
+    )
+    val resolvedOtherLabel = otherOptionLabel ?: localizedText("Lainnya", "Other")
 
     val matchedOption = remember(options, selectedValue) {
         options.firstOrNull { it.value.equals(selectedValue.trim(), ignoreCase = true) }
     }
 
     val displayText = when {
-        isOtherMode -> "$otherOptionLabel (Input Manual)"
+        isOtherMode -> "$resolvedOtherLabel (${localizedText("Input Manual", "Manual Input")})"
         matchedOption != null -> matchedOption.label
         selectedValue.isNotBlank() -> selectedValue
         else -> ""
@@ -93,11 +101,11 @@ fun MasterDropdownWithOther(
                 onValueChange = {},
                 readOnly = true,
                 label = { Text(label) },
-                placeholder = { Text(placeholderText) },
+                placeholder = { Text(resolvedPlaceholder) },
                 trailingIcon = {
                     Icon(
                         imageVector = Icons.Default.ArrowDropDown,
-                        contentDescription = "Buka pilihan $label"
+                        contentDescription = localizedText("Buka pilihan $label", "Open $label options")
                     )
                 },
                 singleLine = true,
@@ -123,7 +131,7 @@ fun MasterDropdownWithOther(
                     DropdownMenuItem(
                         text = {
                             Text(
-                                text = emptyListHint,
+                                text = resolvedEmptyHint,
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -166,7 +174,7 @@ fun MasterDropdownWithOther(
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
 
-                // Opsi terakhir wajib: Lainnya
+                // Opsi terakhir wajib: Lainnya / Other
                 DropdownMenuItem(
                     text = {
                         Row(
@@ -181,13 +189,13 @@ fun MasterDropdownWithOther(
                             )
                             Column {
                                 Text(
-                                    text = otherOptionLabel,
+                                    text = resolvedOtherLabel,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = TealDark
                                 )
                                 Text(
-                                    text = "Ketik manual jika tidak ada di daftar",
+                                    text = localizedText("Ketik manual jika tidak ada di daftar", "Enter manually if not listed"),
                                     fontSize = 10.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -211,9 +219,12 @@ fun MasterDropdownWithOther(
                 supportingText = {
                     Text(
                         text = if (selectedValue.isBlank()) {
-                            "Wajib diketik manual karena memilih opsi $otherOptionLabel"
+                            localizedText(
+                                "Wajib diketik manual karena memilih opsi $resolvedOtherLabel",
+                                "Manual entry required when selecting $resolvedOtherLabel"
+                            )
                         } else {
-                            "Input manual aktif"
+                            localizedText("Input manual aktif", "Manual input active")
                         },
                         fontSize = 10.sp,
                         color = if (selectedValue.isBlank()) Color(0xFFD97706) else TealDark

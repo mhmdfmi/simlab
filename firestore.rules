@@ -1271,5 +1271,343 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if isPermanentCreatorEmail() && resource.data.actorId == 'system-seed';
     }
+
+    // --- STOCK OPNAME SESSIONS & ITEMS ---
+    function isValidStockOpnameSession(data) {
+      return data.labId is string &&
+        data.labId.size() >= 1 &&
+        data.labId.size() <= 30 &&
+        data.labId != 'ALL' &&
+        data.title is string &&
+        data.title.size() >= 1 &&
+        data.title.size() <= 120 &&
+        data.status in ['DRAFT', 'FINALIZED'] &&
+        data.totalItems is int &&
+        data.totalItems >= 0 &&
+        data.checkedItems is int &&
+        data.checkedItems >= 0 &&
+        data.checkedItems <= data.totalItems &&
+        data.discrepancyItems is int &&
+        data.discrepancyItems >= 0 &&
+        data.discrepancyItems <= data.totalItems;
+    }
+
+    function isValidOpnameItem(data) {
+      return data.assetId is string &&
+        data.assetId.size() >= 1 &&
+        data.labId is string &&
+        data.labId.size() >= 1 &&
+        data.physicalGoodCount is int &&
+        data.physicalGoodCount >= 0 &&
+        data.physicalMinorCount is int &&
+        data.physicalMinorCount >= 0 &&
+        data.physicalHeavyCount is int &&
+        data.physicalHeavyCount >= 0 &&
+        data.physicalLostCount is int &&
+        data.physicalLostCount >= 0 &&
+        data.checkStatus in ['PENDING', 'MATCH', 'ADJUSTED'];
+    }
+
+    function parentOpnameData(sessionId) {
+      return get(/databases/$(database)/documents/stock_opname_sessions/$(sessionId)).data;
+    }
+
+    match /stock_opname_sessions/{sessionId} {
+      allow read: if hasLabScope(resource.data.labId);
+      allow create: if hasLabScope(request.resource.data.labId) &&
+        isValidStockOpnameSession(request.resource.data) &&
+        request.resource.data.status == 'DRAFT' &&
+        request.resource.data.createdBy == request.auth.uid;
+      allow update: if hasLabScope(resource.data.labId) &&
+        request.resource.data.labId == resource.data.labId &&
+        resource.data.status == 'DRAFT' &&
+        isValidStockOpnameSession(request.resource.data);
+      allow delete: if resource.data.status == 'DRAFT' && (
+        canAdminLab(resource.data.labId) ||
+        (hasLabScope(resource.data.labId) && resource.data.createdBy == request.auth.uid)
+      );
+
+      match /items/{itemId} {
+        allow read: if exists(/databases/$(database)/documents/stock_opname_sessions/$(sessionId)) &&
+          hasLabScope(parentOpnameData(sessionId).labId);
+        allow create: if exists(/databases/$(database)/documents/stock_opname_sessions/$(sessionId)) &&
+          hasLabScope(parentOpnameData(sessionId).labId) &&
+          parentOpnameData(sessionId).status == 'DRAFT' &&
+          request.resource.data.labId == parentOpnameData(sessionId).labId &&
+          isValidOpnameItem(request.resource.data);
+        allow update: if exists(/databases/$(database)/documents/stock_opname_sessions/$(sessionId)) &&
+          hasLabScope(parentOpnameData(sessionId).labId) &&
+          parentOpnameData(sessionId).status == 'DRAFT' &&
+          request.resource.data.labId == resource.data.labId &&
+          isValidOpnameItem(request.resource.data);
+        allow delete: if exists(/databases/$(database)/documents/stock_opname_sessions/$(sessionId)) &&
+          parentOpnameData(sessionId).status == 'DRAFT' && (
+            canAdminLab(parentOpnameData(sessionId).labId) ||
+            (hasLabScope(parentOpnameData(sessionId).labId) && parentOpnameData(sessionId).createdBy == request.auth.uid)
+          );
+      }
+    }
+
+    // --- PREVENTIVE MAINTENANCE & CALIBRATION TASKS ---
+    function isValidMaintenanceTask(data) {
+      return data.labId is string &&
+        data.labId.size() >= 1 &&
+        data.labId.size() <= 30 &&
+        data.labId != 'ALL' &&
+        data.title is string &&
+        data.title.size() >= 1 &&
+        data.title.size() <= 150 &&
+        data.scopeType in ['ALL_UNITS', 'SPECIFIC_UNITS', 'LAB_WIDE'] &&
+        data.status in ['SCHEDULED', 'OVERDUE', 'COMPLETED', 'CANCELLED'] &&
+        data.scheduledAtMs is int &&
+        data.scheduledAtMs > 0 &&
+        data.intervalDays is int &&
+        data.intervalDays >= 0 &&
+        data.intervalDays <= 730 &&
+        data.targetUnitLabels is list &&
+        data.targetUnitLabels.size() <= 100 &&
+        (data.scopeType != 'SPECIFIC_UNITS' || data.targetUnitLabels.size() >= 1);
+    }
+
+    match /maintenance_tasks/{taskId} {
+      allow read: if hasLabScope(resource.data.labId);
+      allow create: if hasLabScope(request.resource.data.labId) &&
+        isValidMaintenanceTask(request.resource.data) &&
+        request.resource.data.createdBy == request.auth.uid;
+      allow update: if hasLabScope(resource.data.labId) &&
+        hasLabScope(request.resource.data.labId) &&
+        isValidMaintenanceTask(request.resource.data);
+      allow delete: if canAdminLab(resource.data.labId) ||
+        (hasLabScope(resource.data.labId) && resource.data.createdBy == request.auth.uid);
+    }
+
+    // --- ASSET WORKSTATIONS (Unit Individual per PC / Perangkat) ---
+    function isValidWorkstationUnit(data) {
+      return data.assetId is string &&
+        data.assetId.size() >= 1 &&
+        data.assetId.size() <= 128 &&
+        (!('assetCode' in data) || (data.assetCode is string && data.assetCode.size() <= 50)) &&
+        data.assetName is string &&
+        data.assetName.size() >= 1 &&
+        data.assetName.size() <= 150 &&
+        data.labId is string &&
+        data.labId.size() >= 1 &&
+        data.labId.size() <= 30 &&
+        data.labId != 'ALL' &&
+        (!('majorId' in data) || (data.majorId is string && data.majorId.size() <= 128)) &&
+        (!('majorCode' in data) || (data.majorCode is string && data.majorCode.size() <= 20)) &&
+        data.unitLabel is string &&
+        data.unitLabel.size() >= 1 &&
+        data.unitLabel.size() <= 40 &&
+        (!('serialNumber' in data) || (data.serialNumber is string && data.serialNumber.size() <= 80)) &&
+        (!('specsSummary' in data) || (data.specsSummary is string && data.specsSummary.size() <= 200)) &&
+        data.condition in ['GOOD', 'MINOR_DAMAGE', 'HEAVY_DAMAGE', 'LOST'] &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+        (!('lastMaintenanceAtMs' in data) || (data.lastMaintenanceAtMs is int && data.lastMaintenanceAtMs >= 0)) &&
+        data.createdBy is string &&
+        data.createdBy.size() >= 1 &&
+        data.createdBy.size() <= 128;
+    }
+
+    match /asset_workstations/{unitId} {
+      allow read: if hasLabScope(resource.data.labId);
+      allow create: if isValidId(unitId) &&
+        hasLabScope(request.resource.data.labId) &&
+        isValidWorkstationUnit(request.resource.data) &&
+        request.resource.data.createdBy == request.auth.uid;
+      allow update: if isValidId(unitId) &&
+        hasLabScope(resource.data.labId) &&
+        hasLabScope(request.resource.data.labId) &&
+        request.resource.data.labId == resource.data.labId &&
+        request.resource.data.assetId == resource.data.assetId &&
+        request.resource.data.createdBy == resource.data.createdBy &&
+        isValidWorkstationUnit(request.resource.data);
+      allow delete: if isValidId(unitId) && (
+        canAdminLab(resource.data.labId) ||
+        (hasLabScope(resource.data.labId) && resource.data.createdBy == request.auth.uid)
+      );
+    }
+
+    // --- CONSUMABLES (Bahan Habis Pakai & Mutasi Stok) ---
+    function isValidConsumableItem(data) {
+      return data.labId is string &&
+        data.labId.size() >= 1 &&
+        data.labId.size() <= 30 &&
+        data.labId != 'ALL' &&
+        (!('majorId' in data) || (data.majorId is string && data.majorId.size() <= 128)) &&
+        (!('majorCode' in data) || (data.majorCode is string && data.majorCode.size() <= 20)) &&
+        data.code is string &&
+        data.code.size() >= 1 &&
+        data.code.size() <= 50 &&
+        data.name is string &&
+        data.name.size() >= 1 &&
+        data.name.size() <= 120 &&
+        data.category is string &&
+        data.category.size() >= 1 &&
+        data.category.size() <= 60 &&
+        data.unit is string &&
+        data.unit.size() >= 1 &&
+        data.unit.size() <= 24 &&
+        data.currentStock is int &&
+        data.currentStock >= 0 &&
+        data.currentStock <= 1000000 &&
+        data.minStock is int &&
+        data.minStock >= 0 &&
+        data.minStock <= 1000000 &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+        data.createdBy is string &&
+        data.createdBy.size() >= 1 &&
+        data.createdBy.size() <= 128;
+    }
+
+    match /consumables/{itemId} {
+      allow read: if hasLabScope(resource.data.labId);
+      allow create: if isValidId(itemId) &&
+        hasLabScope(request.resource.data.labId) &&
+        isValidConsumableItem(request.resource.data) &&
+        request.resource.data.createdBy == request.auth.uid;
+      allow update: if isValidId(itemId) &&
+        hasLabScope(resource.data.labId) &&
+        hasLabScope(request.resource.data.labId) &&
+        request.resource.data.labId == resource.data.labId &&
+        request.resource.data.createdBy == resource.data.createdBy &&
+        isValidConsumableItem(request.resource.data);
+      allow delete: if isValidId(itemId) && canAdminLab(resource.data.labId);
+    }
+
+    function isValidConsumableLog(data) {
+      return data.consumableId is string &&
+        data.consumableId.size() >= 1 &&
+        data.consumableId.size() <= 128 &&
+        data.consumableName is string &&
+        data.consumableName.size() >= 1 &&
+        data.consumableName.size() <= 120 &&
+        data.labId is string &&
+        data.labId.size() >= 1 &&
+        data.labId.size() <= 30 &&
+        data.labId != 'ALL' &&
+        (!('majorId' in data) || (data.majorId is string && data.majorId.size() <= 128)) &&
+        (!('majorCode' in data) || (data.majorCode is string && data.majorCode.size() <= 20)) &&
+        data.txType in ['IN', 'OUT'] &&
+        data.quantity is int &&
+        data.quantity > 0 &&
+        data.quantity <= 1000000 &&
+        data.beforeStock is int &&
+        data.beforeStock >= 0 &&
+        data.afterStock is int &&
+        data.afterStock >= 0 &&
+        (!('purposeOrSource' in data) || (data.purposeOrSource is string && data.purposeOrSource.size() <= 240)) &&
+        data.actorId is string &&
+        data.actorId.size() >= 1 &&
+        data.actorId.size() <= 128 &&
+        data.actorName is string &&
+        data.actorName.size() >= 1 &&
+        data.actorName.size() <= 120;
+    }
+
+    match /consumable_logs/{logId} {
+      allow read: if hasLabScope(resource.data.labId);
+      allow create: if isValidId(logId) &&
+        hasLabScope(request.resource.data.labId) &&
+        isValidConsumableLog(request.resource.data) &&
+        request.resource.data.actorId == request.auth.uid;
+      allow update: if false;
+      allow delete: if isValidId(logId) && canAdminLab(resource.data.labId);
+    }
+
+    // --- LAB DAILY SHIFT LOGBOOK (Buku Log Harian & Serah Terima Shift) ---
+    function isValidLabShiftLog(data) {
+      return data.labId is string &&
+        data.labId.size() >= 1 &&
+        data.labId.size() <= 30 &&
+        data.labId != 'ALL' &&
+        (!('labName' in data) || (data.labName is string && data.labName.size() <= 120)) &&
+        (!('majorId' in data) || (data.majorId is string && data.majorId.size() <= 128)) &&
+        (!('majorCode' in data) || (data.majorCode is string && data.majorCode.size() <= 20)) &&
+        data.dateString is string &&
+        data.dateString.size() >= 8 &&
+        data.dateString.size() <= 20 &&
+        data.shiftPeriod in ['MORNING', 'AFTERNOON', 'EVENING'] &&
+        data.powerOk is bool &&
+        data.networkOk is bool &&
+        data.acOk is bool &&
+        data.cleanlinessOk is bool &&
+        data.securityLockOk is bool &&
+        data.summaryNotes is string &&
+        data.summaryNotes.size() >= 1 &&
+        data.summaryNotes.size() <= 500 &&
+        (!('handoverNotes' in data) || (data.handoverNotes is string && data.handoverNotes.size() <= 500)) &&
+        data.createdBy is string &&
+        data.createdBy.size() >= 1 &&
+        data.createdBy.size() <= 128 &&
+        data.createdByName is string &&
+        data.createdByName.size() >= 1 &&
+        data.createdByName.size() <= 120;
+    }
+
+    match /lab_shift_logs/{logId} {
+      allow read: if hasLabScope(resource.data.labId);
+      allow create: if isValidId(logId) &&
+        hasLabScope(request.resource.data.labId) &&
+        isValidLabShiftLog(request.resource.data) &&
+        request.resource.data.createdBy == request.auth.uid;
+      allow update: if isValidId(logId) &&
+        hasLabScope(resource.data.labId) &&
+        hasLabScope(request.resource.data.labId) &&
+        request.resource.data.labId == resource.data.labId &&
+        request.resource.data.createdBy == resource.data.createdBy &&
+        isValidLabShiftLog(request.resource.data) && (
+          canAdminLab(resource.data.labId) ||
+          resource.data.createdBy == request.auth.uid
+        );
+      allow delete: if isValidId(logId) && (
+        canAdminLab(resource.data.labId) ||
+        (hasLabScope(resource.data.labId) && resource.data.createdBy == request.auth.uid)
+      );
+    }
+
+    // --- GLOBAL ANNOUNCEMENTS (Eksklusif Dikelola Creator Web Permanen) ---
+    function isValidGlobalAnnouncement(data) {
+      return data.title is string &&
+        data.title.size() >= 1 &&
+        data.title.size() <= 140 &&
+        data.message is string &&
+        data.message.size() >= 1 &&
+        data.message.size() <= 600 &&
+        data.priority in ['INFO', 'WARNING', 'URGENT'] &&
+        data.targetScope in ['ALL', 'MAJOR', 'LAB'] &&
+        (!('targetId' in data) || (data.targetId is string && data.targetId.size() <= 128)) &&
+        (!('targetLabel' in data) || (data.targetLabel is string && data.targetLabel.size() <= 100)) &&
+        data.isPinned is bool &&
+        data.isActive is bool &&
+        data.expiresAtMs is int &&
+        data.expiresAtMs >= 0 &&
+        data.createdBy is string &&
+        data.createdBy.size() >= 1 &&
+        data.createdBy.size() <= 128 &&
+        data.createdByName is string &&
+        data.createdByName.size() >= 1 &&
+        data.createdByName.size() <= 120;
+    }
+
+    match /global_announcements/{announcementId} {
+      allow get, list: if isPermanentCreatorEmail() || (
+        isNotBanned() &&
+        resource.data.isActive == true
+      );
+      allow create: if isValidId(announcementId) &&
+        isPermanentCreatorEmail() &&
+        isNotBanned() &&
+        isValidGlobalAnnouncement(request.resource.data) &&
+        request.resource.data.createdBy == request.auth.uid;
+      allow update: if isValidId(announcementId) &&
+        isPermanentCreatorEmail() &&
+        isNotBanned() &&
+        request.resource.data.createdBy == resource.data.createdBy &&
+        isValidGlobalAnnouncement(request.resource.data);
+      allow delete: if isValidId(announcementId) &&
+        isPermanentCreatorEmail() &&
+        isNotBanned();
+    }
   }
 }

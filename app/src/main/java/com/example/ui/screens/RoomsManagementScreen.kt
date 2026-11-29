@@ -75,6 +75,8 @@ import com.example.ui.components.SimlabStatusBadge
 import com.example.ui.components.SimlabUniformStatGrid
 import com.example.ui.components.computeAdaptiveColumns
 import com.example.ui.components.simlabAdaptiveGridRows
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import kotlinx.coroutines.launch
 
 @Composable
@@ -86,6 +88,7 @@ fun RoomsManagementScreen(
     majors: List<SchoolMajor> = emptyList()
 ) {
     val context = LocalContext.current
+    val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
     var showAddDialog by remember { mutableStateOf(false) }
     var labToEdit by remember { mutableStateOf<Lab?>(null) }
@@ -126,7 +129,7 @@ fun RoomsManagementScreen(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.testTag("fab_add_room")
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = "Tambah Ruangan")
+                    Icon(Icons.Default.Add, contentDescription = SimlabStrings.pick(lang, "Tambah Ruang Lab", "Add Lab Room"))
                 }
             }
         }
@@ -141,7 +144,7 @@ fun RoomsManagementScreen(
             Spacer(modifier = Modifier.height(14.dp))
 
             SimlabPageHeader(
-                title = "Kelola Ruangan Laboratorium",
+                title = SimlabStrings.pick(lang, "Kelola Ruang Lab", "Manage Lab Rooms"),
                 leadingIcon = Icons.Default.MeetingRoom
             )
 
@@ -158,7 +161,11 @@ fun RoomsManagementScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Menu ini khusus Creator Web Permanen.",
+                        text = SimlabStrings.pick(
+                            lang,
+                            "Menu ini khusus Creator Web Permanen.",
+                            "This menu is restricted to Permanent Web Creator."
+                        ),
                         color = Color(0xFFEF4444),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold
@@ -174,19 +181,19 @@ fun RoomsManagementScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         item(key = "rooms_stats") {
-                            val stats = remember(filteredLabs.size, activeCount, totalCapacity, primary) {
+                            val stats = remember(filteredLabs.size, activeCount, totalCapacity, primary, lang) {
                                 listOf(
                                     SimlabMiniStatItem(
-                                        title = "RUANG LAB",
+                                        title = SimlabStrings.pick(lang, "RUANG LAB", "LAB ROOMS"),
                                         value = "${filteredLabs.size}",
-                                        subtitle = "$activeCount Aktif",
+                                        subtitle = SimlabStrings.pick(lang, "$activeCount Aktif", "$activeCount Active"),
                                         icon = Icons.Default.MeetingRoom,
                                         accentColor = primary
                                     ),
                                     SimlabMiniStatItem(
-                                        title = "KAPASITAS",
+                                        title = SimlabStrings.pick(lang, "KAPASITAS", "CAPACITY"),
                                         value = "$totalCapacity",
-                                        subtitle = "Kursi",
+                                        subtitle = SimlabStrings.pick(lang, "Kursi", "Seats"),
                                         icon = Icons.Default.People,
                                         accentColor = Color(0xFF0284C7)
                                     )
@@ -203,13 +210,13 @@ fun RoomsManagementScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 ConditionFilterChip(
-                                    label = "Semua",
+                                    label = SimlabStrings.all(lang),
                                     count = allLabs.size,
                                     isSelected = selectedMajorFilter == "ALL",
                                     onClick = { selectedMajorFilter = "ALL" }
                                 )
                                 ConditionFilterChip(
-                                    label = "Ruang Bersama",
+                                    label = SimlabStrings.pick(lang, "Ruang Bersama", "Shared Rooms"),
                                     count = sharedLabCount,
                                     isSelected = selectedMajorFilter == Lab.SHARED_MAJOR_ID,
                                     onClick = { selectedMajorFilter = Lab.SHARED_MAJOR_ID }
@@ -229,9 +236,15 @@ fun RoomsManagementScreen(
                             item(key = "rooms_empty") {
                                 SimlabEmptyState(
                                     icon = Icons.Default.MeetingRoom,
-                                    title = "Belum Ada Ruangan",
-                                    subtitle = "Tidak ada ruang lab pada filter ini.",
-                                    actionLabel = if (selectedMajorFilter != "ALL") "Tampilkan Semua" else null,
+                                    title = SimlabStrings.pick(lang, "Belum Ada Ruang Lab", "No Lab Rooms Yet"),
+                                    subtitle = SimlabStrings.pick(
+                                        lang,
+                                        "Tidak ada ruang lab pada filter ini.",
+                                        "No lab rooms match this filter."
+                                    ),
+                                    actionLabel = if (selectedMajorFilter != "ALL") {
+                                        SimlabStrings.pick(lang, "Tampilkan Semua", "Show All")
+                                    } else null,
                                     onActionClick = { selectedMajorFilter = "ALL" }
                                 )
                             }
@@ -282,10 +295,22 @@ fun RoomsManagementScreen(
                             majorCode = newLab.majorCode,
                             details = "Menambahkan ruang lab '${newLab.name}' ($normalizedCode, ${newLab.effectiveMajorCode()})"
                         )
-                        Toast.makeText(context, "Ruangan ${newLab.name} berhasil ditambahkan!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Ruang lab ${newLab.name} berhasil ditambahkan!", "Lab room ${newLab.name} added!"),
+                            Toast.LENGTH_SHORT
+                        ).show()
                         showAddDialog = false
                     } else {
-                        Toast.makeText(context, "Gagal menambahkan: ${res.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(
+                                lang,
+                                "Gagal menambahkan: ${res.exceptionOrNull()?.message}",
+                                "Failed to add: ${SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang)}"
+                            ),
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
             }
@@ -323,10 +348,22 @@ fun RoomsManagementScreen(
                             majorCode = majorCode,
                             details = "Memperbarui ruang lab '$updatedName' (${currentLab.code}, $majorCode)"
                         )
-                        Toast.makeText(context, "Data ${currentLab.code} berhasil diperbarui!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Data ${currentLab.code} berhasil diperbarui!", "${currentLab.code} updated!"),
+                            Toast.LENGTH_SHORT
+                        ).show()
                         labToEdit = null
                     } else {
-                        Toast.makeText(context, "Gagal update: ${res.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(
+                                lang,
+                                "Gagal memperbarui: ${res.exceptionOrNull()?.message}",
+                                "Failed to update: ${SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang)}"
+                            ),
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
             }
@@ -336,9 +373,20 @@ fun RoomsManagementScreen(
     labToDelete?.let { currentLab ->
         AlertDialog(
             onDismissRequest = { labToDelete = null },
-            title = { Text("Hapus Ruang Laboratorium?", fontWeight = FontWeight.Bold) },
+            title = {
+                Text(
+                    SimlabStrings.pick(lang, "Hapus Ruang Lab?", "Delete Lab Room?"),
+                    fontWeight = FontWeight.Bold
+                )
+            },
             text = {
-                Text("Apakah Anda yakin ingin menghapus data ruangan ${currentLab.name} (${currentLab.code})? Tindakan ini tidak dapat dibatalkan.")
+                Text(
+                    SimlabStrings.pick(
+                        lang,
+                        "Apakah Anda yakin ingin menghapus data ruang lab ${currentLab.name} (${currentLab.code})? Tindakan ini tidak dapat dibatalkan.",
+                        "Are you sure you want to delete lab room ${currentLab.name} (${currentLab.code})? This action cannot be undone."
+                    )
+                )
             },
             confirmButton = {
                 Button(
@@ -358,20 +406,32 @@ fun RoomsManagementScreen(
                                     majorCode = currentLab.majorCode,
                                     details = "Menghapus ruang lab '${currentLab.name}' (${currentLab.code})"
                                 )
-                                Toast.makeText(context, "Ruang lab ${currentLab.code} berhasil dihapus", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(
+                                    context,
+                                    SimlabStrings.pick(lang, "Ruang lab ${currentLab.code} berhasil dihapus", "Lab room ${currentLab.code} deleted"),
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             } else {
-                                Toast.makeText(context, "Gagal menghapus: ${res.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                                Toast.makeText(
+                                    context,
+                                    SimlabStrings.pick(
+                                        lang,
+                                        "Gagal menghapus: ${res.exceptionOrNull()?.message}",
+                                        "Failed to delete: ${SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang)}"
+                                    ),
+                                    Toast.LENGTH_LONG
+                                ).show()
                             }
                             labToDelete = null
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
                 ) {
-                    Text("Hapus Ruangan")
+                    Text(SimlabStrings.pick(lang, "Hapus Ruang Lab", "Delete Lab Room"))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { labToDelete = null }) { Text("Batal") }
+                TextButton(onClick = { labToDelete = null }) { Text(SimlabStrings.cancel(lang)) }
             }
         )
     }
@@ -386,6 +446,7 @@ fun LabRoomCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val primary = MaterialTheme.colorScheme.primary
     Column(
         modifier = Modifier
@@ -419,10 +480,20 @@ fun LabRoomCard(
                 if (canEdit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Default.Edit, contentDescription = "Edit Lab", tint = primary, modifier = Modifier.size(18.dp))
+                            Icon(
+                                Icons.Default.Edit,
+                                contentDescription = SimlabStrings.pick(lang, "Ubah Ruang Lab", "Edit Lab Room"),
+                                tint = primary,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                         IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Default.Delete, contentDescription = "Hapus Lab", tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = SimlabStrings.pick(lang, "Hapus Ruang Lab", "Delete Lab Room"),
+                                tint = Color(0xFFEF4444),
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
                 }
@@ -443,7 +514,7 @@ fun LabRoomCard(
             ) {
                 JurusanBadge(majorCode = lab.effectiveMajorCode(), isSharedRoom = lab.isSharedRoom)
                 SimlabStatusBadge(
-                    text = if (lab.isActive) "Aktif" else "Nonaktif",
+                    text = if (lab.isActive) SimlabStrings.pick(lang, "Aktif", "Active") else SimlabStrings.pick(lang, "Nonaktif", "Inactive"),
                     variant = if (lab.isActive) BadgeVariant.SUCCESS else BadgeVariant.NEUTRAL
                 )
             }
@@ -455,7 +526,7 @@ fun LabRoomCard(
                 Icon(Icons.Default.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "${lab.location} • ${lab.capacity} Kursi",
+                    text = SimlabStrings.pick(lang, "${lab.location} • ${lab.capacity} Kursi", "${lab.location} • ${lab.capacity} Seats"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 11.5.sp,
                     maxLines = 1,
@@ -466,7 +537,7 @@ fun LabRoomCard(
                 Icon(Icons.Default.Person, contentDescription = null, tint = primary, modifier = Modifier.size(14.dp))
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "PIC: ${lab.picName.ifBlank { "-" }}",
+                    text = SimlabStrings.pick(lang, "PIC: ${lab.picName.ifBlank { "-" }}", "PIC: ${lab.picName.ifBlank { "-" }}"),
                     color = primary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,

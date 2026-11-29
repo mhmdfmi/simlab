@@ -60,6 +60,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AuditLog
 import com.example.data.model.UserProfile
+import com.example.data.model.UserRole
+import com.example.data.repository.AppLanguage
 import com.example.data.repository.AuditRepository
 import com.example.ui.components.BadgeVariant
 import com.example.ui.components.ConditionFilterChip
@@ -70,14 +72,18 @@ import com.example.ui.components.SimlabEmptyState
 import com.example.ui.components.SimlabFocusTableButton
 import com.example.ui.components.SimlabFocusTableDialog
 import com.example.ui.components.SimlabPageHeader
-import com.example.ui.components.SimlabSortToggleChip
+import com.example.ui.components.SimlabSortMenuChip
 import com.example.ui.components.SimlabStatusBadge
 import com.example.ui.components.SimlabViewModeToggle
 import com.example.ui.components.TableHeaderCell
 import com.example.ui.components.computeAdaptiveColumns
 import com.example.ui.components.simlabAdaptiveGridRows
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.labelFor
+import com.example.ui.theme.shortLabelFor
 import com.example.util.ExcelExportHelper
-import com.example.util.RecordSortOrder
+import com.example.util.OperationalSortOption
 import com.example.util.RecordSortUtils
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -95,8 +101,9 @@ fun AuditTrailScreen(
     userProfile: UserProfile?
 ) {
     val context = LocalContext.current
+    val lang = LocalAppLanguage.current
     var selectedActionFilter by remember { mutableStateOf<String?>(null) }
-    var sortOrder by remember { mutableStateOf(RecordSortOrder.NEWEST) }
+    var sortOption by remember { mutableStateOf(OperationalSortOption.NEWEST) }
     var viewMode by remember { mutableStateOf(AuditViewMode.TABLE) }
     var selectedLogForDetail by remember { mutableStateOf<AuditLog?>(null) }
     var showExportCategoryDialog by remember { mutableStateOf(false) }
@@ -111,14 +118,15 @@ fun AuditTrailScreen(
         }
     }
     val auditLogs by auditRepository.observeAuditLogs(selectedLabId, actorIdFilter).collectAsState(initial = emptyList())
-    val dateFormat = remember { SimpleDateFormat("dd MMM yyyy • HH:mm:ss", Locale.forLanguageTag("id-ID")) }
+    val dateLocale = if (lang == AppLanguage.ENGLISH) Locale.ENGLISH else Locale.forLanguageTag("id-ID")
+    val dateFormat = remember(lang) { SimpleDateFormat("dd MMM yyyy • HH:mm:ss", dateLocale) }
 
-    val filteredLogs = remember(auditLogs, selectedActionFilter, sortOrder) {
+    val filteredLogs = remember(auditLogs, selectedActionFilter, sortOption) {
         val distinctLogs = auditLogs.distinctBy { it.id }
         val filtered = distinctLogs.filter { log ->
             selectedActionFilter == null || log.action.contains(selectedActionFilter!!, ignoreCase = true)
         }
-        RecordSortUtils.sortByTimestamp(filtered, sortOrder) { it.createdAt?.seconds ?: 0L }
+        RecordSortUtils.sortAuditLogs(filtered, sortOption)
     }
 
     val actionFilters = remember { listOf("LOGIN", "LOGOUT", "CREATE", "UPDATE", "DELETE", "APPROVE", "REJECT", "RETURN", "CLEAR") }
@@ -137,7 +145,7 @@ fun AuditTrailScreen(
         Spacer(modifier = Modifier.height(12.dp))
 
         SimlabPageHeader(
-            title = "Riwayat Aktivitas & Audit",
+            title = SimlabStrings.pick(lang, "Riwayat Aktivitas & Audit", "Activity & Audit Trail"),
             leadingIcon = Icons.Default.History,
             trailingContent = {
                 OutlinedButton(
@@ -148,7 +156,7 @@ fun AuditTrailScreen(
                 ) {
                     Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Ekspor", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(SimlabStrings.pick(lang, "Ekspor", "Export"), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -162,7 +170,7 @@ fun AuditTrailScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             ConditionFilterChip(
-                label = "Semua Aksi",
+                label = SimlabStrings.pick(lang, "Semua Aksi", "All Actions"),
                 count = auditLogs.size,
                 isSelected = selectedActionFilter == null,
                 onClick = { selectedActionFilter = null }
@@ -189,14 +197,16 @@ fun AuditTrailScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "${filteredLogs.size} Log",
+                    text = SimlabStrings.pick(lang, "${filteredLogs.size} Log", "${filteredLogs.size} Logs"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.SemiBold
                 )
-                SimlabSortToggleChip(
-                    sortOrder = sortOrder,
-                    onToggle = { sortOrder = sortOrder.toggled() },
+                SimlabSortMenuChip(
+                    options = OperationalSortOption.entries,
+                    selectedOption = sortOption,
+                    optionLabel = { it.labelFor(lang) },
+                    onSelect = { sortOption = it },
                     testTag = "btn_sort_audit"
                 )
             }
@@ -239,8 +249,8 @@ fun AuditTrailScreen(
                 ) {
                     SimlabEmptyState(
                         icon = Icons.Default.History,
-                        title = "Belum Ada Log",
-                        subtitle = "Belum ada aktivitas pada filter ini."
+                        title = SimlabStrings.pick(lang, "Belum Ada Log", "No Logs Yet"),
+                        subtitle = SimlabStrings.pick(lang, "Belum ada aktivitas pada filter ini.", "No activity recorded for this filter.")
                     )
                 }
                 1 -> AuditDataTable(
@@ -280,53 +290,58 @@ fun AuditTrailScreen(
         val dateStr = log.createdAt?.toDate()?.let { dateFormat.format(it) } ?: "-"
         AlertDialog(
             onDismissRequest = { selectedLogForDetail = null },
-            title = { Text("Rincian Log Audit", fontWeight = FontWeight.Bold) },
+            title = { Text(SimlabStrings.pick(lang, "Rincian Log Audit", "Audit Log Details"), fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    DetailRow("ID Log", log.id)
-                    DetailRow("Nama Aktor", log.actorName)
-                    DetailRow("Peran Aktor", log.actorRole)
-                    DetailRow("Jenis Aksi", log.action)
-                    DetailRow("Entitas", log.entityType)
-                    DetailRow("Laboratorium", log.labId.ifBlank { "Semua Lab" })
-                    DetailRow("Waktu Kejadian", dateStr)
-                    DetailRow("Rincian Perubahan", log.details)
+                    DetailRow(SimlabStrings.pick(lang, "ID Log", "Log ID"), log.id)
+                    DetailRow(SimlabStrings.pick(lang, "Nama Aktor", "Actor Name"), log.actorName)
+                    DetailRow(SimlabStrings.pick(lang, "Peran Aktor", "Actor Role"), UserRole.fromCode(log.actorRole).shortLabelFor(lang))
+                    DetailRow(SimlabStrings.pick(lang, "Jenis Aksi", "Action Type"), log.action)
+                    DetailRow(SimlabStrings.pick(lang, "Entitas", "Entity"), log.entityType)
+                    DetailRow(SimlabStrings.labRoom(lang), log.labId.ifBlank { SimlabStrings.allLabRooms(lang) })
+                    DetailRow(SimlabStrings.pick(lang, "Waktu Kejadian", "Timestamp"), dateStr)
+                    DetailRow(SimlabStrings.pick(lang, "Rincian Perubahan", "Change Details"), log.details)
                 }
             },
             confirmButton = {
                 Button(onClick = { selectedLogForDetail = null }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)) {
-                    Text("Tutup")
+                    Text(SimlabStrings.close(lang))
                 }
             }
         )
     }
 
     if (showExportCategoryDialog) {
-        val exportOptions = remember(filteredLogs) {
+        val exportOptions = remember(filteredLogs, lang) {
             listOf(
-                ExcelExportCategoryOption("ALL", "Semua Log Tampil", "Seluruh catatan audit sesuai filter aktif", filteredLogs.size),
+                ExcelExportCategoryOption(
+                    "ALL",
+                    SimlabStrings.pick(lang, "Semua Log Tampil", "All Visible Logs"),
+                    SimlabStrings.pick(lang, "Seluruh catatan audit sesuai filter aktif", "All audit records matching the active filter"),
+                    filteredLogs.size
+                ),
                 ExcelExportCategoryOption(
                     "CREATE",
-                    "Aktivitas Pembuatan (CREATE)",
-                    "Penambahan aset, jadwal, dokumen, & master data",
+                    SimlabStrings.pick(lang, "Aktivitas Pembuatan (CREATE)", "Creation Activities (CREATE)"),
+                    SimlabStrings.pick(lang, "Penambahan aset, jadwal, dokumen, & master data", "Adding assets, schedules, documents, & master data"),
                     filteredLogs.count { it.action.contains("CREATE", ignoreCase = true) }
                 ),
                 ExcelExportCategoryOption(
                     "UPDATE",
-                    "Aktivitas Perubahan (UPDATE / SWAP)",
-                    "Pembaruan data & pergantian kelas/jadwal",
+                    SimlabStrings.pick(lang, "Aktivitas Perubahan (UPDATE / SWAP)", "Modification Activities (UPDATE / SWAP)"),
+                    SimlabStrings.pick(lang, "Pembaruan data & pergantian kelas/jadwal", "Data updates & class/schedule swaps"),
                     filteredLogs.count { it.action.contains("UPDATE", ignoreCase = true) || it.action.contains("SWAP", ignoreCase = true) }
                 ),
                 ExcelExportCategoryOption(
                     "DELETE",
-                    "Aktivitas Penghapusan (DELETE / CLEAR)",
-                    "Penghapusan data atau pembersihan sistem",
+                    SimlabStrings.pick(lang, "Aktivitas Penghapusan (DELETE / CLEAR)", "Deletion Activities (DELETE / CLEAR)"),
+                    SimlabStrings.pick(lang, "Penghapusan data atau pembersihan sistem", "Data deletion or system cleanup"),
                     filteredLogs.count { it.action.contains("DELETE", ignoreCase = true) || it.action.contains("CLEAR", ignoreCase = true) }
                 ),
                 ExcelExportCategoryOption(
                     "WORKFLOW",
-                    "Persetujuan, Pengembalian & Perbaikan",
-                    "Approve, Reject, Complete, Return, & Status Laporan",
+                    SimlabStrings.pick(lang, "Persetujuan, Pengembalian & Perbaikan", "Approvals, Returns & Repairs"),
+                    SimlabStrings.pick(lang, "Approve, Reject, Complete, Return, & Status Laporan", "Approve, Reject, Complete, Return, & Report Status"),
                     filteredLogs.count {
                         it.action.contains("APPROVE", ignoreCase = true) ||
                             it.action.contains("REJECT", ignoreCase = true) ||
@@ -337,14 +352,14 @@ fun AuditTrailScreen(
                 ),
                 ExcelExportCategoryOption(
                     "AUTH",
-                    "Autentikasi (LOGIN / LOGOUT)",
-                    "Riwayat masuk & keluar sesi pengguna",
+                    SimlabStrings.pick(lang, "Autentikasi (LOGIN / LOGOUT)", "Authentication (LOGIN / LOGOUT)"),
+                    SimlabStrings.pick(lang, "Riwayat masuk & keluar sesi pengguna", "User session sign-in & sign-out history"),
                     filteredLogs.count { it.action.contains("LOGIN", ignoreCase = true) || it.action.contains("LOGOUT", ignoreCase = true) }
                 )
             )
         }
         ExcelCategoryExportDialog(
-            title = "Ekspor Excel Log Audit",
+            title = SimlabStrings.pick(lang, "Ekspor Excel Log Audit", "Export Audit Logs to Excel"),
             options = exportOptions,
             onDismiss = { showExportCategoryDialog = false },
             onExport = { chosen ->
@@ -367,13 +382,19 @@ fun AuditTrailScreen(
                     context = context,
                     logs = exportRows,
                     labFilter = selectedLabId,
-                    actorName = userProfile?.name ?: "Pengelola Lab",
-                    categoryLabel = if (chosen.key == "ALL") null else chosen.label
+                    actorName = userProfile?.name ?: SimlabStrings.pick(lang, "Pengelola Lab", "Lab Manager"),
+                    categoryLabel = if (chosen.key == "ALL") null else chosen.label,
+                    language = lang
                 )
                 if (result.isSuccess) {
-                    Toast.makeText(context, "Berkas Excel Audit (${chosen.label}) berhasil dibuat!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        context,
+                        SimlabStrings.pick(lang, "Berkas Excel Audit (${chosen.label}) berhasil dibuat!", "Audit Excel file (${chosen.label}) created!"),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 } else {
-                    Toast.makeText(context, "Gagal ekspor: ${result.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                    val errMsg = SimlabStrings.localizeMessage(result.exceptionOrNull()?.message, lang)
+                    Toast.makeText(context, SimlabStrings.pick(lang, "Gagal ekspor: $errMsg", "Export failed: $errMsg"), Toast.LENGTH_LONG).show()
                 }
             }
         )
@@ -381,8 +402,8 @@ fun AuditTrailScreen(
 
     if (showFocusTableDialog) {
         SimlabFocusTableDialog(
-            title = "Mode Fokus • Riwayat Aktivitas & Audit",
-            countLabel = "${filteredLogs.size} Log Ditampilkan",
+            title = SimlabStrings.pick(lang, "Mode Fokus • Riwayat Aktivitas & Audit", "Focus Mode • Activity & Audit Trail"),
+            countLabel = SimlabStrings.pick(lang, "${filteredLogs.size} Log Ditampilkan", "${filteredLogs.size} Logs Shown"),
             isWideMode = isFocusWideMode,
             onToggleWideMode = { isFocusWideMode = !isFocusWideMode },
             onDismiss = { showFocusTableDialog = false }
@@ -408,6 +429,7 @@ fun AuditDataTable(
     isFocusMode: Boolean = false,
     onSelectLog: (AuditLog) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val horizontalScrollState = rememberScrollState()
     val wScale = if (isWideMode) 1.25f else 1f
     val colTime = 160.dp * wScale
@@ -437,14 +459,14 @@ fun AuditDataTable(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TableHeaderCell(text = "WAKTU", width = colTime)
-                TableHeaderCell(text = "AKTOR", width = colActor)
-                TableHeaderCell(text = "PERAN", width = colRole)
-                TableHeaderCell(text = "AKSI", width = colAction)
-                TableHeaderCell(text = "ENTITAS", width = colEntity)
-                TableHeaderCell(text = "LAB", width = colLab)
-                TableHeaderCell(text = "RINCIAN AKTIVITAS", width = colDetails)
-                TableHeaderCell(text = "DETAIL", width = colDetailBtn)
+                TableHeaderCell(text = SimlabStrings.pick(lang, "WAKTU", "TIMESTAMP"), width = colTime)
+                TableHeaderCell(text = SimlabStrings.pick(lang, "AKTOR", "ACTOR"), width = colActor)
+                TableHeaderCell(text = SimlabStrings.pick(lang, "PERAN", "ROLE"), width = colRole)
+                TableHeaderCell(text = SimlabStrings.pick(lang, "AKSI", "ACTION"), width = colAction)
+                TableHeaderCell(text = SimlabStrings.pick(lang, "ENTITAS", "ENTITY"), width = colEntity)
+                TableHeaderCell(text = SimlabStrings.labRoom(lang).uppercase(), width = colLab)
+                TableHeaderCell(text = SimlabStrings.pick(lang, "RINCIAN AKTIVITAS", "ACTIVITY DETAILS"), width = colDetails)
+                TableHeaderCell(text = SimlabStrings.pick(lang, "DETAIL", "DETAIL"), width = colDetailBtn)
             }
 
             LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -485,7 +507,7 @@ fun AuditDataTable(
                             )
                         }
                         Box(modifier = Modifier.width(colRole).padding(end = 8.dp)) {
-                            SimlabStatusBadge(text = log.actorRole, variant = BadgeVariant.PURPLE)
+                            SimlabStatusBadge(text = UserRole.fromCode(log.actorRole).shortLabelFor(lang), variant = BadgeVariant.PURPLE)
                         }
                         Box(modifier = Modifier.width(colAction).padding(end = 8.dp)) {
                             Text(
@@ -508,7 +530,7 @@ fun AuditDataTable(
                         }
                         Box(modifier = Modifier.width(colLab).padding(end = 8.dp)) {
                             Text(
-                                text = log.labId.ifBlank { "ALL" },
+                                text = log.labId.ifBlank { SimlabStrings.all(lang) },
                                 color = MaterialTheme.colorScheme.primary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
@@ -539,12 +561,12 @@ fun AuditDataTable(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Info,
-                                    contentDescription = "Rincian Log",
+                                    contentDescription = SimlabStrings.pick(lang, "Rincian Log", "Log Details"),
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
-                                    text = "Lihat",
+                                    text = SimlabStrings.pick(lang, "Lihat", "View"),
                                     color = MaterialTheme.colorScheme.primary,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold
@@ -565,7 +587,8 @@ fun AuditItemCard(
     dateFormat: SimpleDateFormat,
     onClick: () -> Unit
 ) {
-    val dateStr = log.createdAt?.toDate()?.let { dateFormat.format(it) } ?: "Waktu aktivitas"
+    val lang = LocalAppLanguage.current
+    val dateStr = log.createdAt?.toDate()?.let { dateFormat.format(it) } ?: SimlabStrings.pick(lang, "Waktu aktivitas", "Activity time")
 
     Box(
         modifier = Modifier
@@ -603,7 +626,7 @@ fun AuditItemCard(
                             modifier = Modifier.weight(1f, fill = false)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        SimlabStatusBadge(text = log.actorRole, variant = BadgeVariant.PURPLE)
+                        SimlabStatusBadge(text = UserRole.fromCode(log.actorRole).shortLabelFor(lang), variant = BadgeVariant.PURPLE)
                     }
 
                     if (log.labId.isNotBlank()) {
@@ -637,7 +660,7 @@ fun AuditItemCard(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "Aksi: ${log.action}",
+                        text = SimlabStrings.pick(lang, "Aksi: ${log.action}", "Action: ${log.action}"),
                         color = MaterialTheme.colorScheme.primary,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,

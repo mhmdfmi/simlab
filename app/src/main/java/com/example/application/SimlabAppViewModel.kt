@@ -7,25 +7,36 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.model.Asset
 import com.example.data.model.AssetCategory
+import com.example.data.model.ConsumableItem
+import com.example.data.model.ConsumableTransaction
 import com.example.data.model.DamageReport
 import com.example.data.model.EquipmentLoan
+import com.example.data.model.GlobalAnnouncement
 import com.example.data.model.Lab
 import com.example.data.model.LabBooking
 import com.example.data.model.LabNotification
+import com.example.data.model.LabShiftLog
 import com.example.data.model.LoginHistoryEntry
+import com.example.data.model.MaintenanceTask
 import com.example.data.model.SchoolClass
 import com.example.data.model.SchoolMajor
 import com.example.data.model.SchoolPersonnel
 import com.example.data.model.SchoolSubject
+import com.example.data.model.StockOpnameSession
 import com.example.data.model.UserProfile
 import com.example.data.model.UserSession
+import com.example.data.model.WorkstationUnit
 import com.example.data.repository.BookingRepository
 import com.example.data.repository.CategoryRepository
+import com.example.data.repository.ConsumableRepository
 import com.example.data.repository.DamageReportRepository
+import com.example.data.repository.GlobalAnnouncementRepository
 import com.example.data.repository.InventoryRepository
 import com.example.data.repository.LabNotificationRepository
 import com.example.data.repository.LabRepository
+import com.example.data.repository.LabShiftLogRepository
 import com.example.data.repository.LoanRepository
+import com.example.data.repository.MaintenanceRepository
 import com.example.data.repository.PushDispatcherConfig
 import com.example.data.repository.ReminderPreferences
 import com.example.data.repository.ReminderPreferencesRepository
@@ -33,9 +44,11 @@ import com.example.data.repository.SchoolAcademicRepository
 import com.example.data.repository.SchoolOperationalHours
 import com.example.data.repository.SchoolPersonnelRepository
 import com.example.data.repository.SecuritySessionRepository
+import com.example.data.repository.StockOpnameRepository
 import com.example.data.repository.SystemAppState
 import com.example.data.repository.SystemConfigRepository
 import com.example.data.repository.SystemGeneralInfo
+import com.example.data.repository.WorkstationRepository
 import com.example.domain.AnalyticsCalculator
 import com.example.domain.AnalyticsPeriod
 import com.example.domain.AnalyticsSummary
@@ -70,6 +83,13 @@ data class SimlabAppUiState(
     val sharedBookings: List<LabBooking> = emptyList(),
     val sharedLoans: List<EquipmentLoan> = emptyList(),
     val sharedReports: List<DamageReport> = emptyList(),
+    val sharedOpnameSessions: List<StockOpnameSession> = emptyList(),
+    val sharedMaintenanceTasks: List<MaintenanceTask> = emptyList(),
+    val sharedWorkstations: List<WorkstationUnit> = emptyList(),
+    val sharedConsumables: List<ConsumableItem> = emptyList(),
+    val sharedConsumableLogs: List<ConsumableTransaction> = emptyList(),
+    val sharedShiftLogs: List<LabShiftLog> = emptyList(),
+    val sharedAnnouncements: List<GlobalAnnouncement> = emptyList(),
     val isDummyCleaned: Boolean = true,
     val operationalHours: SchoolOperationalHours = SchoolOperationalHours(),
     val generalInfo: SystemGeneralInfo = SystemGeneralInfo(),
@@ -91,9 +111,19 @@ private data class ScopedOperationalBundle(
     val bookings: List<LabBooking> = emptyList(),
     val loans: List<EquipmentLoan> = emptyList(),
     val reports: List<DamageReport> = emptyList(),
+    val opnameSessions: List<StockOpnameSession> = emptyList(),
+    val maintenanceTasks: List<MaintenanceTask> = emptyList(),
     val teamNotifications: List<LabNotification> = emptyList(),
     val recentLoginHistory: List<LoginHistoryEntry> = emptyList(),
     val activeSessions: List<UserSession> = emptyList()
+)
+
+private data class LabOperationsExtraBundle(
+    val workstations: List<WorkstationUnit> = emptyList(),
+    val consumables: List<ConsumableItem> = emptyList(),
+    val consumableLogs: List<ConsumableTransaction> = emptyList(),
+    val shiftLogs: List<LabShiftLog> = emptyList(),
+    val announcements: List<GlobalAnnouncement> = emptyList()
 )
 
 private data class MasterMetadataBundle(
@@ -131,7 +161,13 @@ class SimlabAppViewModel(
     categoryRepository: CategoryRepository,
     private val reminderPreferencesRepository: ReminderPreferencesRepository,
     private val labNotificationRepository: LabNotificationRepository,
-    private val securitySessionRepository: SecuritySessionRepository? = null
+    private val securitySessionRepository: SecuritySessionRepository? = null,
+    private val stockOpnameRepository: StockOpnameRepository? = null,
+    private val maintenanceRepository: MaintenanceRepository? = null,
+    private val workstationRepository: WorkstationRepository? = null,
+    private val consumableRepository: ConsumableRepository? = null,
+    private val labShiftLogRepository: LabShiftLogRepository? = null,
+    private val globalAnnouncementRepository: GlobalAnnouncementRepository? = null
 ) : ViewModel() {
 
     private val analyticsPeriodState = MutableStateFlow(AnalyticsPeriod.MONTH_30D)
@@ -180,41 +216,72 @@ class SimlabAppViewModel(
                 ?: flowOf(emptyList())
             val sessionsFlow = securitySessionRepository?.observeSessions(profile.id)
                 ?: flowOf(emptyList())
+            val opnameFlow = stockOpnameRepository?.observeSessions(labIdFilter = "ALL", allowedLabIds = allowedLabCodes)
+                ?: flowOf(emptyList())
+            val maintenanceFlow = maintenanceRepository?.observeTasks(labIdFilter = "ALL", allowedLabIds = allowedLabCodes)
+                ?: flowOf(emptyList())
             combine(
                 inventoryRepository.observeAssets(labIdFilter = "ALL", allowedLabIds = allowedLabCodes),
                 bookingRepository.observeAllBookings(labIdFilter = "ALL", allowedLabIds = allowedLabCodes),
                 loanRepository.observeAllLoans(labIdFilter = "ALL", allowedLabIds = allowedLabCodes),
                 damageReportRepository.observeReports(labIdFilter = "ALL", allowedLabIds = allowedLabCodes),
+                opnameFlow,
+                maintenanceFlow,
                 labNotificationRepository.observeTeamNotifications(profile, labs),
                 historyFlow,
                 sessionsFlow
             ) { values ->
                 @Suppress("UNCHECKED_CAST")
-                val assets = values[0] as List<Asset>
-                @Suppress("UNCHECKED_CAST")
-                val bookings = values[1] as List<LabBooking>
-                @Suppress("UNCHECKED_CAST")
-                val loans = values[2] as List<EquipmentLoan>
-                @Suppress("UNCHECKED_CAST")
-                val reports = values[3] as List<DamageReport>
-                @Suppress("UNCHECKED_CAST")
-                val teamNotifications = values[4] as List<LabNotification>
-                @Suppress("UNCHECKED_CAST")
-                val loginHistory = values[5] as List<LoginHistoryEntry>
-                @Suppress("UNCHECKED_CAST")
-                val sessions = values[6] as List<UserSession>
                 ScopedOperationalBundle(
-                    assets = assets,
-                    bookings = bookings,
-                    loans = loans,
-                    reports = reports,
-                    teamNotifications = teamNotifications,
-                    recentLoginHistory = loginHistory,
-                    activeSessions = sessions
+                    assets = values[0] as List<Asset>,
+                    bookings = values[1] as List<LabBooking>,
+                    loans = values[2] as List<EquipmentLoan>,
+                    reports = values[3] as List<DamageReport>,
+                    opnameSessions = values[4] as List<StockOpnameSession>,
+                    maintenanceTasks = values[5] as List<MaintenanceTask>,
+                    teamNotifications = values[6] as List<LabNotification>,
+                    recentLoginHistory = values[7] as List<LoginHistoryEntry>,
+                    activeSessions = values[8] as List<UserSession>
                 )
             }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ScopedOperationalBundle())
+
+    private val labOpsExtraFlow: StateFlow<LabOperationsExtraBundle> = combine(
+        userProfileFlow,
+        labsFlow
+    ) { profile, labs ->
+        Triple(profile, labs, MultiMajorScopePolicy.scopedLabCodesForUser(profile, labs))
+    }.flatMapLatest { (profile, labs, allowedLabCodes) ->
+        if (profile == null || profile.banned) {
+            flowOf(LabOperationsExtraBundle())
+        } else {
+            val wsFlow = workstationRepository?.observeWorkstations(labIdFilter = "ALL", allowedLabIds = allowedLabCodes)
+                ?: flowOf(emptyList())
+            val consFlow = consumableRepository?.observeConsumables(labIdFilter = "ALL", allowedLabIds = allowedLabCodes)
+                ?: flowOf(emptyList())
+            val consLogsFlow = consumableRepository?.observeConsumableLogs(labIdFilter = "ALL", allowedLabIds = allowedLabCodes)
+                ?: flowOf(emptyList())
+            val shiftFlow = labShiftLogRepository?.observeShiftLogs(labIdFilter = "ALL", allowedLabIds = allowedLabCodes)
+                ?: flowOf(emptyList())
+            val annFlow = if (profile.isPermanentCreatorWeb) {
+                globalAnnouncementRepository?.observeAllAnnouncements() ?: flowOf(emptyList())
+            } else {
+                val allowedSet = MultiMajorScopePolicy.scopedLabsForUser(profile, labs).map { it.code }.toSet()
+                (globalAnnouncementRepository?.observeActiveAnnouncements() ?: flowOf(emptyList()))
+                    .map { list -> list.filter { it.isVisibleToUser(profile, allowedSet) } }
+            }
+            combine(wsFlow, consFlow, consLogsFlow, shiftFlow, annFlow) { ws, cons, logs, shifts, anns ->
+                LabOperationsExtraBundle(
+                    workstations = ws,
+                    consumables = cons,
+                    consumableLogs = logs,
+                    shiftLogs = shifts,
+                    announcements = anns
+                )
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LabOperationsExtraBundle())
 
     private val masterMetadataFlow = combine(
         userProfileFlow,
@@ -262,7 +329,6 @@ class SimlabAppViewModel(
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MasterMetadataBundle())
 
-    // Analytics calculation decoupled from ReminderPreferences and moved off Main thread
     private val analyticsSummaryFlow: StateFlow<AnalyticsSummary> = combine(
         userProfileFlow,
         labsFlow,
@@ -297,7 +363,6 @@ class SimlabAppViewModel(
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AnalyticsSummary())
 
-    // Reminder evaluation moved off Main thread and isolated cleanly
     private val reminderEvalFlow: StateFlow<ReminderEvalOutput> = combine(
         userProfileFlow,
         labsFlow,
@@ -312,7 +377,8 @@ class SimlabAppViewModel(
             loans = bundle.loans,
             bookings = bundle.bookings,
             schoolHours = hours,
-            preferences = remPrefs
+            preferences = remPrefs,
+            maintenanceTasks = bundle.maintenanceTasks
         )
         val nextDelayMs = LabReminderEvaluator.nextTriggerDelayMillis(
             user = profile,
@@ -320,7 +386,8 @@ class SimlabAppViewModel(
             loans = bundle.loans,
             bookings = bundle.bookings,
             schoolHours = hours,
-            preferences = remPrefs
+            preferences = remPrefs,
+            maintenanceTasks = bundle.maintenanceTasks
         )
         val unreadTeamCount = bundle.teamNotifications.count { notif ->
             notif.id !in remPrefs.readNotificationIds &&
@@ -329,7 +396,8 @@ class SimlabAppViewModel(
         }
         val unreadAlertCount =
             summary.kbmAlerts.count { "rem_${it.dedupeKey}" !in remPrefs.readNotificationIds } +
-                summary.loanAlerts.count { "rem_${it.dedupeKey}" !in remPrefs.readNotificationIds }
+                summary.loanAlerts.count { "rem_${it.dedupeKey}" !in remPrefs.readNotificationIds } +
+                summary.maintenanceAlerts.count { "rem_${it.dedupeKey}" !in remPrefs.readNotificationIds }
 
         ReminderEvalOutput(
             summary = summary,
@@ -345,6 +413,7 @@ class SimlabAppViewModel(
         masterMetadataFlow,
         reminderPrefsFlow,
         scopedDataFlow,
+        labOpsExtraFlow,
         reminderEvalFlow,
         analyticsSummaryFlow,
         analyticsPeriodState,
@@ -354,10 +423,11 @@ class SimlabAppViewModel(
         val meta = values[1] as MasterMetadataBundle
         val remPrefs = values[2] as ReminderPreferences
         val bundle = values[3] as ScopedOperationalBundle
-        val remEval = values[4] as ReminderEvalOutput
-        val analytics = values[5] as AnalyticsSummary
-        val period = values[6] as AnalyticsPeriod
-        val majorFilter = values[7] as String
+        val extra = values[4] as LabOperationsExtraBundle
+        val remEval = values[5] as ReminderEvalOutput
+        val analytics = values[6] as AnalyticsSummary
+        val period = values[7] as AnalyticsPeriod
+        val majorFilter = values[8] as String
 
         SimlabAppUiState(
             userProfile = profile,
@@ -372,6 +442,13 @@ class SimlabAppViewModel(
             sharedBookings = bundle.bookings,
             sharedLoans = bundle.loans,
             sharedReports = bundle.reports,
+            sharedOpnameSessions = bundle.opnameSessions,
+            sharedMaintenanceTasks = bundle.maintenanceTasks,
+            sharedWorkstations = extra.workstations,
+            sharedConsumables = extra.consumables,
+            sharedConsumableLogs = extra.consumableLogs,
+            sharedShiftLogs = extra.shiftLogs,
+            sharedAnnouncements = extra.announcements,
             isDummyCleaned = if (meta.hasLoadedAppState) meta.appState.isDummyCleaned else true,
             operationalHours = meta.appState.operationalHours,
             generalInfo = meta.generalInfo,
@@ -411,6 +488,10 @@ class SimlabAppViewModel(
 
     fun updateKbmReminderEnabled(enabled: Boolean) {
         viewModelScope.launch { reminderPreferencesRepository.setKbmReminderEnabled(enabled) }
+    }
+
+    fun updateMaintenanceReminderEnabled(enabled: Boolean) {
+        viewModelScope.launch { reminderPreferencesRepository.setMaintenanceReminderEnabled(enabled) }
     }
 
     fun updateKbmLeadMinutes(minutes: Int) {
@@ -460,6 +541,7 @@ class SimlabAppViewModel(
                 addAll(snapshot.teamNotifications.mapNotNull { it.id.takeIf { id -> id.isNotBlank() } })
                 addAll(snapshot.reminderSummary.kbmAlerts.map { "rem_${it.dedupeKey}" })
                 addAll(snapshot.reminderSummary.loanAlerts.map { "rem_${it.dedupeKey}" })
+                addAll(snapshot.reminderSummary.maintenanceAlerts.map { "rem_${it.dedupeKey}" })
             }
             if (idsToRead.isNotEmpty()) {
                 reminderPreferencesRepository.markNotificationsRead(idsToRead)
@@ -483,7 +565,13 @@ class SimlabAppViewModelFactory(
     private val categoryRepository: CategoryRepository,
     private val reminderPreferencesRepository: ReminderPreferencesRepository,
     private val labNotificationRepository: LabNotificationRepository,
-    private val securitySessionRepository: SecuritySessionRepository? = null
+    private val securitySessionRepository: SecuritySessionRepository? = null,
+    private val stockOpnameRepository: StockOpnameRepository? = null,
+    private val maintenanceRepository: MaintenanceRepository? = null,
+    private val workstationRepository: WorkstationRepository? = null,
+    private val consumableRepository: ConsumableRepository? = null,
+    private val labShiftLogRepository: LabShiftLogRepository? = null,
+    private val globalAnnouncementRepository: GlobalAnnouncementRepository? = null
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -501,7 +589,13 @@ class SimlabAppViewModelFactory(
             categoryRepository = categoryRepository,
             reminderPreferencesRepository = reminderPreferencesRepository,
             labNotificationRepository = labNotificationRepository,
-            securitySessionRepository = securitySessionRepository
+            securitySessionRepository = securitySessionRepository,
+            stockOpnameRepository = stockOpnameRepository,
+            maintenanceRepository = maintenanceRepository,
+            workstationRepository = workstationRepository,
+            consumableRepository = consumableRepository,
+            labShiftLogRepository = labShiftLogRepository,
+            globalAnnouncementRepository = globalAnnouncementRepository
         ) as T
     }
 }

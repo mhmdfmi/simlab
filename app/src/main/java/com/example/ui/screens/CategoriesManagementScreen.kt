@@ -64,6 +64,8 @@ import com.example.ui.components.SimlabStatusBadge
 import com.example.ui.components.SimlabUniformStatGrid
 import com.example.ui.components.computeAdaptiveColumns
 import com.example.ui.components.simlabAdaptiveGridRows
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import kotlinx.coroutines.launch
 
 @Composable
@@ -73,6 +75,7 @@ fun CategoriesManagementScreen(
     auditRepository: AuditRepository
 ) {
     val context = LocalContext.current
+    val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
     val categories by categoryRepository.observeCategories().collectAsState(initial = emptyList())
     val isCreator = currentUserProfile?.canManageCategories == true
@@ -95,18 +98,18 @@ fun CategoriesManagementScreen(
             ) {
                 Icon(
                     imageVector = Icons.Default.Lock,
-                    contentDescription = "Akses Dibatasi",
+                    contentDescription = SimlabStrings.pick(lang, "Akses Dibatasi", "Access Restricted"),
                     tint = Color(0xFFEF4444),
                     modifier = Modifier.size(48.dp)
                 )
                 Text(
-                    text = "Akses Khusus Creator Web",
+                    text = SimlabStrings.pick(lang, "Akses Khusus Creator Web", "Web Creator Access Only"),
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "Menu ini khusus Creator Web.",
+                    text = SimlabStrings.pick(lang, "Menu ini khusus Creator Web.", "This menu is restricted to Web Creator."),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -128,7 +131,7 @@ fun CategoriesManagementScreen(
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.testTag("fab_add_category")
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Tambah Kategori")
+                Icon(Icons.Default.Add, contentDescription = SimlabStrings.pick(lang, "Tambah Kategori", "Add Category"))
             }
         }
     ) { innerPadding ->
@@ -142,7 +145,7 @@ fun CategoriesManagementScreen(
             Spacer(modifier = Modifier.height(14.dp))
 
             SimlabPageHeader(
-                title = "Kelola Kategori Inventaris",
+                title = SimlabStrings.pick(lang, "Kelola Kategori Aset", "Manage Asset Categories"),
                 leadingIcon = Icons.Default.Category
             )
 
@@ -157,17 +160,17 @@ fun CategoriesManagementScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item(key = "categories_stats") {
-                        val stats = remember(categories.size, primary) {
+                        val stats = remember(categories.size, primary, lang) {
                             listOf(
                                 SimlabMiniStatItem(
-                                    title = "KATEGORI",
+                                    title = SimlabStrings.pick(lang, "KATEGORI", "CATEGORIES"),
                                     value = "${categories.size}",
-                                    subtitle = "Aktif",
+                                    subtitle = SimlabStrings.pick(lang, "Aktif", "Active"),
                                     icon = Icons.Default.Category,
                                     accentColor = primary
                                 ),
                                 SimlabMiniStatItem(
-                                    title = "AKSES",
+                                    title = SimlabStrings.pick(lang, "AKSES", "ACCESS"),
                                     value = "Creator Web",
                                     subtitle = "Cloud",
                                     icon = Icons.Default.Lock,
@@ -182,9 +185,9 @@ fun CategoriesManagementScreen(
                         item(key = "categories_empty") {
                             SimlabEmptyState(
                                 icon = Icons.Default.Category,
-                                title = "Belum Ada Kategori",
-                                subtitle = "Belum ada kategori inventaris.",
-                                actionLabel = "Tambah Kategori",
+                                title = SimlabStrings.pick(lang, "Belum Ada Kategori", "No Categories Yet"),
+                                subtitle = SimlabStrings.pick(lang, "Belum ada kategori aset.", "No asset categories available yet."),
+                                actionLabel = SimlabStrings.pick(lang, "Tambah Kategori", "Add Category"),
                                 onActionClick = { showAddDialog = true }
                             )
                         }
@@ -231,10 +234,22 @@ fun CategoriesManagementScreen(
                             labId = "GLOBAL",
                             details = "Menambahkan kategori inventaris baru: $normalized"
                         )
-                        Toast.makeText(context, "Kategori $normalized berhasil ditambahkan", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Kategori $normalized berhasil ditambahkan", "Category $normalized added"),
+                            Toast.LENGTH_SHORT
+                        ).show()
                         showAddDialog = false
                     } else {
-                        Toast.makeText(context, "Gagal menambah kategori: ${res.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(
+                                lang,
+                                "Gagal menambah kategori: ${res.exceptionOrNull()?.message}",
+                                "Failed to add category: ${SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang)}"
+                            ),
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
             }
@@ -260,10 +275,22 @@ fun CategoriesManagementScreen(
                             labId = "GLOBAL",
                             details = "Memperbarui kategori ${editing.name} -> $normalized"
                         )
-                        Toast.makeText(context, "Kategori $normalized berhasil diperbarui", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Kategori $normalized berhasil diperbarui", "Category $normalized updated"),
+                            Toast.LENGTH_SHORT
+                        ).show()
                         categoryToEdit = null
                     } else {
-                        Toast.makeText(context, "Gagal memperbarui kategori: ${res.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(
+                                lang,
+                                "Gagal memperbarui kategori: ${res.exceptionOrNull()?.message}",
+                                "Failed to update category: ${SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang)}"
+                            ),
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
             }
@@ -288,10 +315,23 @@ fun CategoriesManagementScreen(
                             labId = "GLOBAL",
                             details = "Menghapus kategori inventaris: ${deleting.name}"
                         )
-                        Toast.makeText(context, "Kategori ${deleting.name} berhasil dihapus", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Kategori ${deleting.name} berhasil dihapus", "Category ${deleting.name} deleted"),
+                            Toast.LENGTH_SHORT
+                        ).show()
                         categoryToDelete = null
                     } else {
-                        Toast.makeText(context, res.exceptionOrNull()?.message ?: "Gagal menghapus kategori", Toast.LENGTH_LONG).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.localizeMessage(
+                                res.exceptionOrNull()?.message,
+                                lang,
+                                "Gagal menghapus kategori",
+                                "Failed to delete category"
+                            ),
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
             }
@@ -306,6 +346,7 @@ private fun CategoryItemCard(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val lang = LocalAppLanguage.current
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -346,7 +387,11 @@ private fun CategoryItemCard(
                         .size(48.dp)
                         .testTag("btn_edit_category_${category.name}")
                 ) {
-                    Icon(Icons.Default.Edit, contentDescription = "Ubah Kategori", tint = MaterialTheme.colorScheme.primary)
+                    Icon(
+                        Icons.Default.Edit,
+                        contentDescription = SimlabStrings.pick(lang, "Ubah Kategori", "Edit Category"),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
                 }
                 IconButton(
                     onClick = onDelete,
@@ -354,7 +399,11 @@ private fun CategoryItemCard(
                         .size(48.dp)
                         .testTag("btn_delete_category_${category.name}")
                 ) {
-                    Icon(Icons.Default.Delete, contentDescription = "Hapus Kategori", tint = Color(0xFFEF4444))
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = SimlabStrings.pick(lang, "Hapus Kategori", "Delete Category"),
+                        tint = Color(0xFFEF4444)
+                    )
                 }
             }
         }
@@ -367,6 +416,7 @@ private fun AddEditCategoryDialog(
     onDismiss: () -> Unit,
     onSave: (name: String, description: String) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     var name by remember { mutableStateOf(initialCategory?.name ?: "") }
     var description by remember { mutableStateOf(initialCategory?.description ?: "") }
     var validationError by remember { mutableStateOf<String?>(null) }
@@ -377,7 +427,11 @@ private fun AddEditCategoryDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = if (isEdit) "Ubah Kategori Aset" else "Tambah Kategori Aset",
+                text = if (isEdit) {
+                    SimlabStrings.pick(lang, "Ubah Kategori Aset", "Edit Asset Category")
+                } else {
+                    SimlabStrings.pick(lang, "Tambah Kategori Aset", "Add Asset Category")
+                },
                 fontWeight = FontWeight.Bold
             )
         },
@@ -389,8 +443,8 @@ private fun AddEditCategoryDialog(
                         name = it.uppercase()
                         validationError = null
                     },
-                    label = { Text("Nama Kategori (Huruf Kapital)") },
-                    placeholder = { Text("mis. JARINGAN, SERVER, LAPTOP") },
+                    label = { Text(SimlabStrings.pick(lang, "Nama Kategori (Huruf Kapital)", "Category Name (Uppercase)")) },
+                    placeholder = { Text(SimlabStrings.pick(lang, "mis. JARINGAN, SERVER, LAPTOP", "e.g., NETWORK, SERVER, LAPTOP")) },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -399,8 +453,8 @@ private fun AddEditCategoryDialog(
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("Keterangan / Cakupan Perangkat") },
-                    placeholder = { Text("mis. Perangkat router, switch, access point...") },
+                    label = { Text(SimlabStrings.pick(lang, "Keterangan / Cakupan Perangkat", "Description / Device Scope")) },
+                    placeholder = { Text(SimlabStrings.pick(lang, "mis. Perangkat router, switch, access point...", "e.g., Routers, switches, access points...")) },
                     minLines = 2,
                     maxLines = 3,
                     modifier = Modifier
@@ -422,11 +476,11 @@ private fun AddEditCategoryDialog(
                 onClick = {
                     val trimmed = name.trim().uppercase()
                     if (trimmed.isBlank()) {
-                        validationError = "Nama kategori tidak boleh kosong."
+                        validationError = SimlabStrings.pick(lang, "Nama kategori tidak boleh kosong.", "Category name cannot be empty.")
                         return@Button
                     }
                     if (trimmed.length > 60) {
-                        validationError = "Nama kategori maksimal 60 karakter."
+                        validationError = SimlabStrings.pick(lang, "Nama kategori maksimal 60 karakter.", "Category name must be at most 60 characters.")
                         return@Button
                     }
                     onSave(trimmed, description)
@@ -437,12 +491,15 @@ private fun AddEditCategoryDialog(
                 ),
                 modifier = Modifier.testTag("btn_save_category")
             ) {
-                Text(if (isEdit) "Simpan Perubahan" else "Simpan Kategori")
+                Text(
+                    if (isEdit) SimlabStrings.pick(lang, "Simpan Perubahan", "Save Changes")
+                    else SimlabStrings.pick(lang, "Simpan Kategori", "Save Category")
+                )
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Batal")
+                Text(SimlabStrings.cancel(lang))
             }
         }
     )
@@ -454,23 +511,35 @@ private fun DeleteCategoryConfirmDialog(
     onDismiss: () -> Unit,
     onConfirmDelete: () -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Hapus Kategori \"${category.name}\"?", fontWeight = FontWeight.Bold) },
+        title = {
+            Text(
+                SimlabStrings.pick(lang, "Hapus Kategori \"${category.name}\"?", "Delete Category \"${category.name}\"?"),
+                fontWeight = FontWeight.Bold
+            )
+        },
         text = {
-            Text("Kategori \"${category.name}\" akan dihapus dari pilihan dropdown inventaris. Jika masih ada aset yang menggunakan kategori ini, penghapusan akan ditolak secara otomatis untuk menjaga konsistensi data.")
+            Text(
+                SimlabStrings.pick(
+                    lang,
+                    "Kategori \"${category.name}\" akan dihapus dari pilihan dropdown aset. Jika masih ada aset yang menggunakan kategori ini, penghapusan akan ditolak secara otomatis untuk menjaga konsistensi data.",
+                    "Category \"${category.name}\" will be removed from asset dropdown options. If any asset still uses this category, deletion will be blocked automatically to maintain data integrity."
+                )
+            )
         },
         confirmButton = {
             Button(
                 onClick = onConfirmDelete,
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
             ) {
-                Text("Hapus")
+                Text(SimlabStrings.delete(lang))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Batal")
+                Text(SimlabStrings.cancel(lang))
             }
         }
     )

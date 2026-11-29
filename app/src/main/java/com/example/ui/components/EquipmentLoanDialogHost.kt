@@ -24,6 +24,10 @@ import com.example.data.model.SchoolPersonnel
 import com.example.data.model.UserProfile
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.LoanRepository
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.labelFor
+import com.example.ui.theme.localizedText
 import com.example.util.ExcelExportHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -49,6 +53,7 @@ fun EquipmentLoanDialogHost(
     loanToDelete: EquipmentLoan?,
     loanToReturn: EquipmentLoan?,
     showExportCategoryDialog: Boolean,
+    initialAsset: Asset? = null,
     onDismissCreate: () -> Unit,
     onDismissDetail: () -> Unit,
     onDismissEdit: () -> Unit,
@@ -56,6 +61,7 @@ fun EquipmentLoanDialogHost(
     onDismissReturn: () -> Unit,
     onDismissExport: () -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     if (showCreateDialog) {
         val defaultScopedLab = if (selectedLabId != "ALL" && scopedLabs.any { it.code == selectedLabId }) {
             selectedLabId
@@ -65,11 +71,12 @@ fun EquipmentLoanDialogHost(
         CreateLoanDialog(
             labs = scopedLabs,
             defaultLabId = defaultScopedLab,
-            availableAssets = allSystemAssets.filter { it.availableStock > 0 },
+            availableAssets = allSystemAssets.filter { com.example.domain.AssetStockPolicy.isActuallyAvailable(it) },
             userProfile = userProfile,
             schoolPersonnel = schoolPersonnel,
             schoolClasses = schoolClasses,
             schoolMajors = schoolMajors,
+            initialAsset = initialAsset,
             onDismiss = onDismissCreate,
             onSubmit = { newLoan ->
                 coroutineScope.launch {
@@ -85,10 +92,20 @@ fun EquipmentLoanDialogHost(
                             labId = newLoan.labId,
                             details = "Mencatat peminjaman alat oleh ${newLoan.borrowerName} (${newLoan.borrowerClass}): ${newLoan.items.joinToString { "${it.assetName} (${it.quantity}x)" }}"
                         )
-                        Toast.makeText(context, "Peminjaman alat berhasil dicatat!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Peminjaman alat berhasil dicatat!", "Equipment loan recorded successfully!"),
+                            Toast.LENGTH_SHORT
+                        ).show()
                         onDismissCreate()
                     } else {
-                        Toast.makeText(context, res.exceptionOrNull()?.message ?: "Gagal mencatat peminjaman", Toast.LENGTH_LONG).show()
+                        val err = SimlabStrings.localizeMessage(
+                            res.exceptionOrNull()?.message,
+                            lang,
+                            "Gagal mencatat peminjaman",
+                            "Failed to record loan"
+                        )
+                        Toast.makeText(context, err, Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -121,10 +138,20 @@ fun EquipmentLoanDialogHost(
                             labId = updated.labId,
                             details = "Memperbarui peminjaman alat oleh ${updated.borrowerName} (${updated.status})"
                         )
-                        Toast.makeText(context, "Peminjaman alat diperbarui", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Peminjaman alat diperbarui", "Equipment loan updated"),
+                            Toast.LENGTH_SHORT
+                        ).show()
                         onDismissEdit()
                     } else {
-                        Toast.makeText(context, "Gagal update: ${result.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                        val err = SimlabStrings.localizeMessage(
+                            result.exceptionOrNull()?.message,
+                            lang,
+                            "Gagal memperbarui peminjaman",
+                            "Failed to update loan"
+                        )
+                        Toast.makeText(context, err, Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -134,8 +161,15 @@ fun EquipmentLoanDialogHost(
     loanToDelete?.let { loan ->
         AlertDialog(
             onDismissRequest = onDismissDelete,
-            title = { Text("Hapus Data Peminjaman Alat?", fontWeight = FontWeight.Bold) },
-            text = { Text("Apakah Anda yakin ingin menghapus data peminjaman oleh ${loan.borrowerName} (${loan.items.joinToString { it.assetName }})?") },
+            title = { Text(localizedText("Hapus Data Peminjaman Alat?", "Delete Equipment Loan?"), fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    localizedText(
+                        "Apakah Anda yakin ingin menghapus data peminjaman oleh ${loan.borrowerName} (${loan.items.joinToString { it.assetName }})?",
+                        "Are you sure you want to delete the loan by ${loan.borrowerName} (${loan.items.joinToString { it.assetName }})?"
+                    )
+                )
+            },
             confirmButton = {
                 Button(
                     onClick = {
@@ -152,26 +186,40 @@ fun EquipmentLoanDialogHost(
                                     labId = loan.labId,
                                     details = "Menghapus riwayat peminjaman alat oleh ${loan.borrowerName}"
                                 )
-                                Toast.makeText(context, "Data peminjaman alat dihapus", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(
+                                    context,
+                                    SimlabStrings.pick(lang, "Data peminjaman alat dihapus", "Equipment loan deleted"),
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             } else {
-                                Toast.makeText(context, "Gagal menghapus: ${res.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                                val err = SimlabStrings.localizeMessage(
+                                    res.exceptionOrNull()?.message,
+                                    lang,
+                                    "Gagal menghapus peminjaman",
+                                    "Failed to delete loan"
+                                )
+                                Toast.makeText(context, err, Toast.LENGTH_LONG).show()
                             }
                             onDismissDelete()
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
-                ) { Text("Hapus Peminjaman") }
+                ) { Text(localizedText("Hapus Peminjaman", "Delete Loan")) }
             },
-            dismissButton = { TextButton(onClick = onDismissDelete) { Text("Batal") } }
+            dismissButton = { TextButton(onClick = onDismissDelete) { Text(SimlabStrings.cancel(lang)) } }
         )
     }
 
     loanToReturn?.let { loan ->
-        val itemSummary = loan.items.joinToString(", ") { "${it.assetName} (${it.quantity}x)" }.ifBlank { "Alat Lab" }
+        val itemSummary = loan.items.joinToString(", ") { "${it.assetName} (${it.quantity}x)" }
+            .ifBlank { localizedText("Aset Lab", "Lab Asset") }
         SimlabConfirmDialog(
-            title = "Konfirmasi Pengembalian Alat",
-            message = "Pastikan alat telah diterima kembali dalam kondisi baik. Proses pengembalian untuk ${loan.borrowerName} ($itemSummary)? Stok inventaris akan otomatis dipulihkan.",
-            confirmText = "Ya, Kembalikan",
+            title = localizedText("Konfirmasi Pengembalian Alat", "Confirm Equipment Return"),
+            message = localizedText(
+                "Pastikan aset telah diterima kembali dalam kondisi baik. Proses pengembalian untuk ${loan.borrowerName} ($itemSummary)? Stok inventaris akan otomatis dipulihkan.",
+                "Ensure the assets have been returned in good condition. Process return for ${loan.borrowerName} ($itemSummary)? Inventory stock will be restored automatically."
+            ),
+            confirmText = localizedText("Ya, Kembalikan", "Yes, Return"),
             icon = Icons.AutoMirrored.Filled.AssignmentReturn,
             accentColor = Color(0xFF10B981),
             confirmButtonTag = "btn_confirm_return_loan",
@@ -190,9 +238,19 @@ fun EquipmentLoanDialogHost(
                             labId = loan.labId,
                             details = "Memproses pengembalian alat oleh ${loan.borrowerName}: $itemSummary"
                         )
-                        Toast.makeText(context, "Pengembalian alat berhasil diproses. Stok dikembalikan.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Pengembalian alat berhasil diproses. Stok dikembalikan.", "Equipment return processed. Stock restored."),
+                            Toast.LENGTH_SHORT
+                        ).show()
                     } else {
-                        Toast.makeText(context, result.exceptionOrNull()?.message ?: "Gagal memproses pengembalian", Toast.LENGTH_LONG).show()
+                        val err = SimlabStrings.localizeMessage(
+                            result.exceptionOrNull()?.message,
+                            lang,
+                            "Gagal memproses pengembalian",
+                            "Failed to process return"
+                        )
+                        Toast.makeText(context, err, Toast.LENGTH_LONG).show()
                     }
                 }
             },
@@ -201,18 +259,35 @@ fun EquipmentLoanDialogHost(
     }
 
     if (showExportCategoryDialog) {
-        val exportOptions = remember(filteredLoans) {
-            val allOpt = ExcelExportCategoryOption("ALL", "Semua Transaksi Tampil", "Seluruh peminjaman alat sesuai filter aktif", filteredLoans.size)
+        val exportOptions = remember(filteredLoans, lang) {
+            val allOpt = ExcelExportCategoryOption(
+                "ALL",
+                SimlabStrings.pick(lang, "Semua Transaksi Tampil", "All Visible Transactions"),
+                SimlabStrings.pick(lang, "Seluruh peminjaman alat sesuai filter aktif", "All equipment loans matching active filters"),
+                filteredLoans.size
+            )
             val borrowerOpts = BorrowerType.entries.map { bt ->
-                ExcelExportCategoryOption("BORROWER_${bt.code}", "Peminjam: ${bt.displayName}", "Transaksi peminjam kategori ${bt.displayName}", filteredLoans.count { it.borrowerType == bt.code })
+                val btLabel = bt.labelFor(lang)
+                ExcelExportCategoryOption(
+                    "BORROWER_${bt.code}",
+                    SimlabStrings.pick(lang, "Peminjam: $btLabel", "Borrower: $btLabel"),
+                    SimlabStrings.pick(lang, "Transaksi peminjam kategori $btLabel", "Loans for borrower type $btLabel"),
+                    filteredLoans.count { it.borrowerType == bt.code }
+                )
             }
             val statusOpts = LoanStatus.entries.map { st ->
-                ExcelExportCategoryOption("STATUS_${st.code}", "Status: ${st.displayName}", "Transaksi dengan status ${st.displayName}", filteredLoans.count { it.status == st.code })
+                val stLabel = st.labelFor(lang)
+                ExcelExportCategoryOption(
+                    "STATUS_${st.code}",
+                    SimlabStrings.pick(lang, "Status: $stLabel", "Status: $stLabel"),
+                    SimlabStrings.pick(lang, "Transaksi dengan status $stLabel", "Transactions with status $stLabel"),
+                    filteredLoans.count { it.status == st.code }
+                )
             }
             listOf(allOpt) + borrowerOpts + statusOpts
         }
         ExcelCategoryExportDialog(
-            title = "Ekspor Excel Peminjaman Alat",
+            title = "${SimlabStrings.exportExcel(lang)} ${SimlabStrings.equipmentLoans(lang)}",
             options = exportOptions,
             onDismiss = onDismissExport,
             onExport = { chosen ->
@@ -227,9 +302,14 @@ fun EquipmentLoanDialogHost(
                     loans = exportRows,
                     labFilter = selectedLabId,
                     actorName = userProfile?.name ?: "Pengelola Lab",
-                    categoryLabel = if (chosen.key == "ALL") null else chosen.label
+                    categoryLabel = if (chosen.key == "ALL") null else chosen.label,
+                    language = lang
                 )
-                Toast.makeText(context, "Membuka ekspor Excel (${chosen.label})...", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    context,
+                    SimlabStrings.pick(lang, "Membuka ekspor Excel (${chosen.label})...", "Opening Excel export (${chosen.label})..."),
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         )
     }

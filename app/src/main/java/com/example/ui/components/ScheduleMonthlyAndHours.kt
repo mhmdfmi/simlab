@@ -48,8 +48,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.LabBooking
 import com.example.data.repository.SchoolOperationalHours
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.TealLight
+import com.example.ui.theme.localizeDayName
+import com.example.ui.theme.localizeWeekdayShortLabel
+import com.example.ui.theme.localizedText
+import com.example.ui.theme.monthTitleForLanguage
 import com.example.util.ScheduleTimeUtils
 
 @Composable
@@ -66,15 +72,16 @@ fun ScheduleMonthlyCalendarCard(
     onJumpToday: () -> Unit,
     onSelectDate: (String) -> Unit
 ) {
-    val monthTitle = remember(year, monthZeroBased) {
-        ScheduleTimeUtils.monthTitleIndonesian(year, monthZeroBased)
+    val lang = LocalAppLanguage.current
+    val monthTitle = remember(year, monthZeroBased, lang) {
+        monthTitleForLanguage(year, monthZeroBased, lang)
     }
     val gridCells = remember(year, monthZeroBased) {
         ScheduleTimeUtils.buildMonthGridDates(year, monthZeroBased)
     }
     val todayYm = remember(todayIsoDate) { ScheduleTimeUtils.yearMonthFromIsoDate(todayIsoDate) }
     val isCurrentMonth = year == todayYm.first && monthZeroBased == todayYm.second
-    val weekdayHeaders = remember { listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min") }
+    val weekdayHeaders = remember(lang) { listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min").map { localizeWeekdayShortLabel(it, lang) } }
 
     Column(
         modifier = Modifier
@@ -96,7 +103,7 @@ fun ScheduleMonthlyCalendarCard(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                    contentDescription = "Bulan Sebelumnya",
+                    contentDescription = localizedText("Bulan Sebelumnya", "Previous Month"),
                     tint = TealDark
                 )
             }
@@ -113,7 +120,7 @@ fun ScheduleMonthlyCalendarCard(
                 )
                 if (!isCurrentMonth) {
                     Text(
-                        text = "Kembali ke Bulan Ini",
+                        text = localizedText("Kembali ke Bulan Ini", "Back to This Month"),
                         fontSize = 10.sp,
                         color = TealDark,
                         fontWeight = FontWeight.SemiBold,
@@ -130,7 +137,7 @@ fun ScheduleMonthlyCalendarCard(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = "Bulan Berikutnya",
+                    contentDescription = localizedText("Bulan Berikutnya", "Next Month"),
                     tint = TealDark
                 )
             }
@@ -247,9 +254,9 @@ fun ScheduleMonthlyCalendarCard(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            CalendarLegendItem(dotColor = TealLight, label = "KBM Tetap")
-            CalendarLegendItem(dotColor = Color(0xFFF59E0B), label = "Kegiatan / Pinjam Lab")
-            CalendarLegendItem(dotColor = TealDark, label = "Hari Ini", isOutlined = true)
+            CalendarLegendItem(dotColor = TealLight, label = localizedText("KBM Tetap", "Regular Classes"))
+            CalendarLegendItem(dotColor = Color(0xFFF59E0B), label = localizedText("Kegiatan / Peminjaman Lab", "Activities / Lab Bookings"))
+            CalendarLegendItem(dotColor = TealDark, label = localizedText("Hari Ini", "Today"), isOutlined = true)
         }
     }
 }
@@ -282,6 +289,7 @@ fun SchoolOperationalHoursDialog(
     onDismiss: () -> Unit,
     onSave: (String, String, List<String>) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     var startTime by remember { mutableStateOf(currentHours.startTime) }
     var endTime by remember { mutableStateOf(currentHours.endTime) }
     var selectedDays by remember { mutableStateOf(currentHours.workDays.toSet()) }
@@ -294,7 +302,7 @@ fun SchoolOperationalHoursDialog(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.AccessTime, contentDescription = null, tint = TealDark, modifier = Modifier.size(20.dp))
-                Text("Pengaturan Operasional Sekolah", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(localizedText("Pengaturan Operasional Sekolah", "School Operating Hours Settings"), fontWeight = FontWeight.Bold, fontSize = 16.sp)
             }
         },
         text = {
@@ -305,21 +313,24 @@ fun SchoolOperationalHoursDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Khusus Creator Web Permanen: Mengatur batas jam buka/tutup sekolah yang digunakan sebagai acuan KBM Tetap dan kegiatan pengganti.",
+                    text = localizedText(
+                        "Khusus Creator Web Permanen: Mengatur batas jam buka/tutup sekolah yang digunakan sebagai acuan KBM Tetap dan kegiatan pengganti.",
+                        "Permanent Creator Web Only: Configures school open/close hours used as reference for regular classes and override activities."
+                    ),
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PickerTriggerField(
-                        label = "Jam Buka (WIB)",
+                        label = localizedText("Jam Buka (WIB)", "Opening Time (WIB)"),
                         valueText = "$startTime WIB",
                         icon = Icons.Default.Schedule,
                         onClick = { showStartPicker = true },
                         modifier = Modifier.weight(1f)
                     )
                     PickerTriggerField(
-                        label = "Jam Tutup (WIB)",
+                        label = localizedText("Jam Tutup (WIB)", "Closing Time (WIB)"),
                         valueText = "$endTime WIB",
                         icon = Icons.Default.Schedule,
                         onClick = { showEndPicker = true },
@@ -327,7 +338,7 @@ fun SchoolOperationalHoursDialog(
                     )
                 }
 
-                Text("Hari Operasional (Senin - Sabtu):", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(localizedText("Hari Operasional (Senin - Sabtu):", "Operating Days (Monday - Saturday):"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     ScheduleTimeUtils.WORK_DAYS.forEach { day ->
                         val checked = selectedDays.contains(day)
@@ -356,7 +367,7 @@ fun SchoolOperationalHoursDialog(
                                 },
                                 colors = CheckboxDefaults.colors(checkedColor = TealDark)
                             )
-                            Text(day, fontSize = 12.sp)
+                            Text(localizeDayName(day, lang), fontSize = 12.sp)
                         }
                     }
                 }
@@ -372,11 +383,11 @@ fun SchoolOperationalHoursDialog(
                     val s = ScheduleTimeUtils.parseTimeMinutes(startTime)
                     val e = ScheduleTimeUtils.parseTimeMinutes(endTime)
                     if (s == null || e == null) {
-                        errorMsg = "Gunakan format HH:mm yang valid (mis. 07:00 dan 16:00)."
+                        errorMsg = SimlabStrings.pick(lang, "Gunakan format HH:mm yang valid (mis. 07:00 dan 16:00).", "Use a valid HH:mm format (e.g., 07:00 and 16:00).")
                         return@Button
                     }
                     if (e <= s) {
-                        errorMsg = "Jam tutup harus lebih besar daripada jam buka."
+                        errorMsg = SimlabStrings.pick(lang, "Jam tutup harus lebih besar daripada jam buka.", "Closing time must be later than opening time.")
                         return@Button
                     }
                     val orderedDays = ScheduleTimeUtils.WORK_DAYS.filter { selectedDays.contains(it) }
@@ -384,18 +395,18 @@ fun SchoolOperationalHoursDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = TealDark)
             ) {
-                Text("Simpan Pengaturan")
+                Text(localizedText("Simpan Pengaturan", "Save Settings"))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Batal") }
+            TextButton(onClick = onDismiss) { Text(SimlabStrings.cancel(lang)) }
         }
     )
 
     if (showStartPicker) {
         val mins = ScheduleTimeUtils.parseTimeMinutes(startTime) ?: (7 * 60)
         MaterialClockTimePickerModal(
-            title = "Jam Buka Sekolah",
+            title = SimlabStrings.pick(lang, "Jam Buka Sekolah", "School Opening Time"),
             initialHour = mins / 60,
             initialMinute = mins % 60,
             onDismiss = { showStartPicker = false },
@@ -410,7 +421,7 @@ fun SchoolOperationalHoursDialog(
     if (showEndPicker) {
         val mins = ScheduleTimeUtils.parseTimeMinutes(endTime) ?: (16 * 60)
         MaterialClockTimePickerModal(
-            title = "Jam Tutup Sekolah",
+            title = SimlabStrings.pick(lang, "Jam Tutup Sekolah", "School Closing Time"),
             initialHour = mins / 60,
             initialMinute = mins % 60,
             onDismiss = { showEndPicker = false },

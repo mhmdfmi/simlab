@@ -1,13 +1,10 @@
 package com.example.ui.navigation
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -64,6 +61,10 @@ import com.example.ui.components.BadgeVariant
 import com.example.ui.components.LogoutConfirmDialog
 import com.example.ui.components.SchoolLogoImage
 import com.example.ui.components.SimlabStatusBadge
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.effectiveMajorLabelFor
+import com.example.ui.theme.effectiveRoleShortLabelFor
 
 @Composable
 fun SimlabTopBar(
@@ -75,6 +76,7 @@ fun SimlabTopBar(
     onOpenNotifications: () -> Unit = {},
     onOpenSettings: () -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val accentColor = MaterialTheme.colorScheme.primary
 
     Box(
@@ -100,7 +102,7 @@ fun SimlabTopBar(
                         IconButton(onClick = onBack) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Kembali",
+                                contentDescription = SimlabStrings.back(lang),
                                 tint = MaterialTheme.colorScheme.onSurface
                             )
                         }
@@ -108,7 +110,7 @@ fun SimlabTopBar(
                         IconButton(onClick = onOpenDrawer) {
                             Icon(
                                 imageVector = Icons.Default.Menu,
-                                contentDescription = "Buka Menu",
+                                contentDescription = SimlabStrings.openMenu(lang),
                                 tint = MaterialTheme.colorScheme.onSurface
                             )
                         }
@@ -116,7 +118,7 @@ fun SimlabTopBar(
                 }
                 Column {
                     AnimatedContent(
-                        targetState = currentDestination.title,
+                        targetState = currentDestination.localizedTitle(lang),
                         transitionSpec = {
                             (fadeIn(tween(180)) + slideInVertically(tween(180)) { it / 4 }) togetherWith
                                 fadeOut(tween(120))
@@ -132,7 +134,7 @@ fun SimlabTopBar(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    val majorText = userProfile?.effectiveMajorLabel()
+                    val majorText = userProfile?.effectiveMajorLabelFor(lang)
                     if (!majorText.isNullOrBlank()) {
                         Text(
                             text = majorText,
@@ -171,7 +173,7 @@ fun SimlabTopBar(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Notifications,
-                            contentDescription = "Pusat Notifikasi",
+                            contentDescription = SimlabStrings.notifications(lang),
                             tint = accentColor,
                             modifier = Modifier.size(24.dp)
                         )
@@ -185,7 +187,7 @@ fun SimlabTopBar(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Settings,
-                        contentDescription = "Pengaturan",
+                        contentDescription = SimlabStrings.settings(lang),
                         tint = if (currentDestination == SimlabNavDestination.SETTINGS) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(24.dp)
                     )
@@ -204,6 +206,7 @@ fun SimlabDrawerContent(
     generalInfo: SystemGeneralInfo = SystemGeneralInfo(),
     onSelectDestination: (SimlabNavDestination) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val activeColor = MaterialTheme.colorScheme.primary
 
     ModalDrawerSheet(
@@ -227,7 +230,7 @@ fun SimlabDrawerContent(
                 ) {
                     SchoolLogoImage(
                         logoBase64 = schoolLogoBase64,
-                        contentDescription = "Logo Sekolah",
+                        contentDescription = SimlabStrings.pick(lang, "Logo Sekolah", "School Logo"),
                         modifier = Modifier
                             .size(36.dp)
                             .clip(RoundedCornerShape(9.dp))
@@ -263,7 +266,9 @@ fun SimlabDrawerContent(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(
-                        text = userProfile?.name?.ifBlank { "Pengelola Lab" } ?: "Pengelola Lab",
+                        text = userProfile?.name?.ifBlank {
+                            SimlabStrings.pick(lang, "Pengelola Lab", "Lab Manager")
+                        } ?: SimlabStrings.pick(lang, "Pengelola Lab", "Lab Manager"),
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -272,11 +277,13 @@ fun SimlabDrawerContent(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         SimlabStatusBadge(
-                            text = userProfile?.userRole?.shortName ?: "Staf Lab",
+                            text = userProfile?.effectiveRoleShortLabelFor(lang)
+                                ?: SimlabStrings.pick(lang, "Staf Lab", "Lab Staff"),
                             variant = BadgeVariant.PURPLE
                         )
                         SimlabStatusBadge(
-                            text = userProfile?.effectiveMajorLabel() ?: "Jurusan",
+                            text = userProfile?.effectiveMajorLabelFor(lang)
+                                ?: SimlabStrings.pick(lang, "Jurusan", "Major"),
                             variant = BadgeVariant.INFO
                         )
                     }
@@ -288,7 +295,7 @@ fun SimlabDrawerContent(
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "Menu",
+                text = SimlabStrings.pick(lang, "Menu Navigasi", "Navigation Menu"),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 color = activeColor,
@@ -327,6 +334,7 @@ fun SimlabDrawerContent(
                             animationSpec = tween(durationMillis = 170),
                             label = "drawer_text_color"
                         )
+                        val label = dest.localizedTitle(lang)
 
                         Row(
                             modifier = Modifier
@@ -335,18 +343,19 @@ fun SimlabDrawerContent(
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(rowBg)
                                 .clickable { onSelectDestination(dest) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .testTag("drawer_item_${dest.route}"),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
                                 imageVector = dest.icon,
-                                contentDescription = dest.title,
+                                contentDescription = label,
                                 tint = iconTint,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
-                                text = dest.title,
+                                text = label,
                                 fontSize = 13.5.sp,
                                 color = textColor,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
@@ -368,6 +377,9 @@ fun BannedAccountScreen(
     onShowLogoutConfirm: (Boolean) -> Unit,
     onConfirmLogout: () -> Unit
 ) {
+    val lang = LocalAppLanguage.current
+    val title = SimlabStrings.pick(lang, "Akun Dinonaktifkan", "Account Disabled")
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -381,18 +393,22 @@ fun BannedAccountScreen(
         ) {
             Icon(
                 imageVector = Icons.Default.Block,
-                contentDescription = "Akun Dinonaktifkan",
+                contentDescription = title,
                 tint = Color(0xFFEF4444),
                 modifier = Modifier.size(56.dp)
             )
             Text(
-                text = "Akun Dinonaktifkan",
+                text = title,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "Akun ${userProfile.email} saat ini dinonaktifkan oleh Creator Web. Hubungi administrator sistem untuk mengaktifkan kembali akses Anda.",
+                text = SimlabStrings.pick(
+                    lang,
+                    "Akun ${userProfile.email} saat ini dinonaktifkan oleh Creator Web. Hubungi administrator sistem untuk mengaktifkan kembali akses Anda.",
+                    "Account ${userProfile.email} is currently disabled by Creator Web. Please contact the system administrator to restore access."
+                ),
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -401,9 +417,13 @@ fun BannedAccountScreen(
             Button(
                 onClick = { onShowLogoutConfirm(true) },
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text("Keluar dari Akun", fontWeight = FontWeight.Bold)
+                Text(
+                    text = SimlabStrings.pick(lang, "Keluar dari Akun", "Sign Out"),
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }

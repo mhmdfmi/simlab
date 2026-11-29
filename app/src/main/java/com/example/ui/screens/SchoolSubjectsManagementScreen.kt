@@ -73,6 +73,9 @@ import com.example.ui.components.SubjectCodeItemCard
 import com.example.ui.components.SubjectItemCard
 import com.example.ui.components.computeAdaptiveColumns
 import com.example.ui.components.simlabAdaptiveGridRows
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.classScopeLabelFor
 import kotlinx.coroutines.launch
 
 @Composable
@@ -82,6 +85,7 @@ fun SchoolSubjectsManagementScreen(
     personnelRepository: SchoolPersonnelRepository,
     auditRepository: AuditRepository
 ) {
+    val lang = LocalAppLanguage.current
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val subjects by academicRepository.observeSubjects().collectAsState(initial = emptyList())
@@ -101,17 +105,24 @@ fun SchoolSubjectsManagementScreen(
     var codeToDelete by remember { mutableStateOf<SchoolSubjectCode?>(null) }
 
     if (!isCreator) {
-        AccessRestrictedCreatorBox("Menu Management Mata Pelajaran hanya dapat diakses oleh Creator Web Permanen.")
+        AccessRestrictedCreatorBox(
+            SimlabStrings.pick(
+                lang,
+                "Menu Manajemen Mata Pelajaran hanya dapat diakses oleh Creator Web Permanen.",
+                "Subjects Management is restricted to Permanent Web Creator."
+            )
+        )
         return
     }
 
-    val filteredSubjects = remember(subjects, searchQuery) {
+    val filteredSubjects = remember(subjects, searchQuery, lang) {
         if (searchQuery.isBlank()) subjects
         else subjects.filter {
             it.name.contains(searchQuery, ignoreCase = true) ||
                 it.code.contains(searchQuery, ignoreCase = true) ||
                 it.description.contains(searchQuery, ignoreCase = true) ||
                 it.classScopeLabel().contains(searchQuery, ignoreCase = true) ||
+                it.classScopeLabelFor(lang).contains(searchQuery, ignoreCase = true) ||
                 it.targetClassNames.any { c -> c.contains(searchQuery, ignoreCase = true) }
         }
     }
@@ -162,7 +173,11 @@ fun SchoolSubjectsManagementScreen(
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.testTag(if (activeTab == 0) "fab_add_subject" else "fab_add_subject_code")
             ) {
-                Icon(Icons.Default.Add, contentDescription = if (activeTab == 0) "Tambah Mata Pelajaran" else "Tambah Kode Mapel")
+                Icon(
+                    Icons.Default.Add,
+                    contentDescription = if (activeTab == 0) SimlabStrings.pick(lang, "Tambah Mata Pelajaran", "Add Subject")
+                    else SimlabStrings.pick(lang, "Tambah Kode Mapel", "Add Subject Code")
+                )
             }
         }
     ) { innerPadding ->
@@ -175,7 +190,7 @@ fun SchoolSubjectsManagementScreen(
         ) {
             Spacer(modifier = Modifier.height(14.dp))
             SimlabPageHeader(
-                title = "Management Mata Pelajaran",
+                title = SimlabStrings.pick(lang, "Manajemen Mata Pelajaran", "Subjects Management"),
                 leadingIcon = Icons.AutoMirrored.Filled.MenuBook
             )
 
@@ -185,27 +200,27 @@ fun SchoolSubjectsManagementScreen(
                 val spacing = if (isCompactStats) 6.dp else 10.dp
                 SimlabEqualHeightRow(horizontalSpacing = spacing) {
                     SimlabStatMiniCard(
-                        title = "MAPEL",
+                        title = SimlabStrings.pick(lang, "MAPEL", "SUBJECTS"),
                         value = "${subjects.size}",
-                        subtitle = "Aktif",
+                        subtitle = SimlabStrings.pick(lang, "Aktif", "Active"),
                         icon = Icons.AutoMirrored.Filled.MenuBook,
                         accentColor = primary,
                         isCompact = isCompactStats,
                         modifier = Modifier.weight(1f)
                     )
                     SimlabStatMiniCard(
-                        title = "KODE",
+                        title = SimlabStrings.pick(lang, "KODE", "CODES"),
                         value = "${subjectCodes.size}",
-                        subtitle = "Master",
+                        subtitle = SimlabStrings.pick(lang, "Master", "Master"),
                         icon = Icons.AutoMirrored.Filled.Label,
                         accentColor = Color(0xFF7C3AED),
                         isCompact = isCompactStats,
                         modifier = Modifier.weight(1f)
                     )
                     SimlabStatMiniCard(
-                        title = "DIAMPU",
+                        title = SimlabStrings.pick(lang, "DIAMPU", "ASSIGNED"),
                         value = "$usedSubjectCount",
-                        subtitle = "Guru",
+                        subtitle = SimlabStrings.pick(lang, "Guru", "Teachers"),
                         icon = Icons.Default.Lock,
                         accentColor = Color(0xFF0284C7),
                         isCompact = isCompactStats,
@@ -223,7 +238,10 @@ fun SchoolSubjectsManagementScreen(
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                listOf("Daftar Mapel (${subjects.size})" to "tab_subjects", "Kode Mapel (${subjectCodes.size})" to "tab_subject_codes")
+                listOf(
+                    SimlabStrings.pick(lang, "Daftar Mapel (${subjects.size})", "Subjects (${subjects.size})") to "tab_subjects",
+                    SimlabStrings.pick(lang, "Kode Mapel (${subjectCodes.size})", "Subject Codes (${subjectCodes.size})") to "tab_subject_codes"
+                )
                     .forEachIndexed { idx, (label, tag) ->
                         val selected = activeTab == idx
                         val tabBg by animateColorAsState(
@@ -256,7 +274,11 @@ fun SchoolSubjectsManagementScreen(
             SimlabSearchFilterBar(
                 query = searchQuery,
                 onQueryChanged = { searchQuery = it },
-                placeholder = if (activeTab == 0) "Cari kode atau nama mapel..." else "Cari kode mapel..."
+                placeholder = if (activeTab == 0) {
+                    SimlabStrings.pick(lang, "Cari kode atau nama mapel...", "Search subject code or name...")
+                } else {
+                    SimlabStrings.pick(lang, "Cari kode mapel...", "Search subject code...")
+                }
             )
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -286,16 +308,16 @@ fun SchoolSubjectsManagementScreen(
                                 item(key = "subjects_empty") {
                                     SimlabEmptyState(
                                         icon = Icons.AutoMirrored.Filled.MenuBook,
-                                        title = if (subjects.isEmpty()) "Belum Ada Mata Pelajaran" else "Mapel Tidak Ditemukan",
+                                        title = if (subjects.isEmpty()) SimlabStrings.pick(lang, "Belum Ada Mata Pelajaran", "No Subjects Yet") else SimlabStrings.pick(lang, "Mapel Tidak Ditemukan", "Subject Not Found"),
                                         subtitle = if (subjects.isEmpty()) {
-                                            "Ketuk + untuk menambah mata pelajaran."
+                                            SimlabStrings.pick(lang, "Ketuk + untuk menambah mata pelajaran.", "Tap + to add a subject.")
                                         } else {
-                                            "Tidak ada mata pelajaran yang cocok."
+                                            SimlabStrings.pick(lang, "Tidak ada mata pelajaran yang cocok.", "No matching subjects found.")
                                         },
                                         actionLabel = if (subjectCodes.isEmpty()) {
-                                            "Tambah Kode Mapel Dulu"
+                                            SimlabStrings.pick(lang, "Tambah Kode Mapel Dulu", "Add Subject Code First")
                                         } else if (searchQuery.isNotBlank()) {
-                                            "Reset Pencarian"
+                                            SimlabStrings.pick(lang, "Reset Pencarian", "Reset Search")
                                         } else {
                                             null
                                         },
@@ -340,13 +362,17 @@ fun SchoolSubjectsManagementScreen(
                                 item(key = "subject_codes_empty") {
                                     SimlabEmptyState(
                                         icon = Icons.AutoMirrored.Filled.Label,
-                                        title = if (subjectCodes.isEmpty()) "Belum Ada Kode Mapel" else "Kode Mapel Tidak Ditemukan",
+                                        title = if (subjectCodes.isEmpty()) SimlabStrings.pick(lang, "Belum Ada Kode Mapel", "No Subject Codes Yet") else SimlabStrings.pick(lang, "Kode Mapel Tidak Ditemukan", "Subject Code Not Found"),
                                         subtitle = if (subjectCodes.isEmpty()) {
-                                            "Ketuk + untuk menambah kode mapel."
+                                            SimlabStrings.pick(lang, "Ketuk + untuk menambah kode mapel.", "Tap + to add a subject code.")
                                         } else {
-                                            "Tidak ada kode mapel yang cocok."
+                                            SimlabStrings.pick(lang, "Tidak ada kode mapel yang cocok.", "No matching subject codes found.")
                                         },
-                                        actionLabel = if (subjectCodes.isEmpty()) "Tambah Kode Mapel" else if (searchQuery.isNotBlank()) "Reset Pencarian" else null,
+                                        actionLabel = if (subjectCodes.isEmpty()) {
+                                            SimlabStrings.pick(lang, "Tambah Kode Mapel", "Add Subject Code")
+                                        } else if (searchQuery.isNotBlank()) {
+                                            SimlabStrings.pick(lang, "Reset Pencarian", "Reset Search")
+                                        } else null,
                                         onActionClick = {
                                             if (subjectCodes.isEmpty()) showAddCodeDialog = true
                                             else searchQuery = ""
@@ -393,10 +419,10 @@ fun SchoolSubjectsManagementScreen(
                     if (res.isSuccess) {
                         val chosen = subjectCodes.firstOrNull { it.id == codeId }?.code.orEmpty()
                         auditRepository.logActivity(currentUserProfile?.id.orEmpty(), currentUserProfile?.name ?: "Creator Web", currentUserProfile?.role ?: "creator_web", "CREATE_SUBJECT", "SCHOOL_SUBJECT", res.getOrDefault(""), "GLOBAL", "Menambahkan mapel: $name ($chosen)")
-                        Toast.makeText(context, "Mata pelajaran '$name' berhasil ditambahkan", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, SimlabStrings.pick(lang, "Mata pelajaran '$name' berhasil ditambahkan", "Subject '$name' added"), Toast.LENGTH_SHORT).show()
                         showAddSubjectDialog = false
                     } else {
-                        Toast.makeText(context, res.exceptionOrNull()?.message ?: "Gagal menambah mapel", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal menambah mapel", "Failed to add subject"), Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -414,10 +440,10 @@ fun SchoolSubjectsManagementScreen(
                     if (res.isSuccess) {
                         val chosen = subjectCodes.firstOrNull { it.id == codeId }?.code ?: editing.code
                         auditRepository.logActivity(currentUserProfile?.id.orEmpty(), currentUserProfile?.name ?: "Creator Web", currentUserProfile?.role ?: "creator_web", "UPDATE_SUBJECT", "SCHOOL_SUBJECT", editing.id, "GLOBAL", "Memperbarui mapel: ${editing.name} -> $name ($chosen)")
-                        Toast.makeText(context, "Mata pelajaran '$name' berhasil diperbarui", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, SimlabStrings.pick(lang, "Mata pelajaran '$name' berhasil diperbarui", "Subject '$name' updated"), Toast.LENGTH_SHORT).show()
                         subjectToEdit = null
                     } else {
-                        Toast.makeText(context, res.exceptionOrNull()?.message ?: "Gagal memperbarui mapel", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal memperbarui mapel", "Failed to update subject"), Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -426,9 +452,14 @@ fun SchoolSubjectsManagementScreen(
 
     subjectToDelete?.let { deleting ->
         SimlabConfirmDialog(
-            title = "Hapus Mata Pelajaran?",
-            message = "Apakah Anda yakin ingin menghapus '${deleting.name} (${deleting.classScopeLabel()})'? Ditolak otomatis jika masih diampu Guru.",
-            confirmText = "Ya, Hapus",
+            title = SimlabStrings.pick(lang, "Hapus Mata Pelajaran?", "Delete Subject?"),
+            message = SimlabStrings.pick(
+                lang,
+                "Apakah Anda yakin ingin menghapus '${deleting.name} (${deleting.classScopeLabelFor(lang)})'? Ditolak otomatis jika masih diampu Guru.",
+                "Are you sure you want to delete '${deleting.name} (${deleting.classScopeLabelFor(lang)})'? Automatically rejected if still assigned to a teacher."
+            ),
+            confirmText = SimlabStrings.pick(lang, "Ya, Hapus", "Yes, Delete"),
+            dismissText = SimlabStrings.cancel(lang),
             icon = Icons.Default.Delete,
             accentColor = Color(0xFFEF4444),
             confirmButtonTag = "btn_confirm_delete_subject",
@@ -436,7 +467,12 @@ fun SchoolSubjectsManagementScreen(
             onConfirm = {
                 coroutineScope.launch {
                     val res = academicRepository.deleteSubject(deleting.id)
-                    Toast.makeText(context, if (res.isSuccess) "Mata pelajaran dihapus" else (res.exceptionOrNull()?.message ?: "Gagal menghapus mapel"), Toast.LENGTH_LONG).show()
+                    val msg = if (res.isSuccess) {
+                        SimlabStrings.pick(lang, "Mata pelajaran dihapus", "Subject deleted")
+                    } else {
+                        SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal menghapus mapel", "Failed to delete subject")
+                    }
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                     if (res.isSuccess) auditRepository.logActivity(currentUserProfile?.id.orEmpty(), currentUserProfile?.name ?: "Creator Web", currentUserProfile?.role ?: "creator_web", "DELETE_SUBJECT", "SCHOOL_SUBJECT", deleting.id, "GLOBAL", "Menghapus mapel: ${deleting.name}")
                     subjectToDelete = null
                 }
@@ -453,10 +489,10 @@ fun SchoolSubjectsManagementScreen(
                     val res = academicRepository.addSubjectCode(code, desc)
                     if (res.isSuccess) {
                         auditRepository.logActivity(currentUserProfile?.id.orEmpty(), currentUserProfile?.name ?: "Creator Web", currentUserProfile?.role ?: "creator_web", "CREATE_SUBJECT_CODE", "SCHOOL_SUBJECT_CODE", res.getOrDefault(""), "GLOBAL", "Menambahkan kode mapel: $code")
-                        Toast.makeText(context, "Kode mata pelajaran berhasil ditambahkan", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, SimlabStrings.pick(lang, "Kode mata pelajaran berhasil ditambahkan", "Subject code added"), Toast.LENGTH_SHORT).show()
                         showAddCodeDialog = false
                     } else {
-                        Toast.makeText(context, res.exceptionOrNull()?.message ?: "Gagal menambah kode mapel", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal menambah kode mapel", "Failed to add subject code"), Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -472,10 +508,10 @@ fun SchoolSubjectsManagementScreen(
                     val res = academicRepository.updateSubjectCode(editing.id, code, desc)
                     if (res.isSuccess) {
                         auditRepository.logActivity(currentUserProfile?.id.orEmpty(), currentUserProfile?.name ?: "Creator Web", currentUserProfile?.role ?: "creator_web", "UPDATE_SUBJECT_CODE", "SCHOOL_SUBJECT_CODE", editing.id, "GLOBAL", "Memperbarui kode mapel: ${editing.code} -> $code")
-                        Toast.makeText(context, "Kode mapel & data terkait diperbarui", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, SimlabStrings.pick(lang, "Kode mapel & data terkait diperbarui", "Subject code & linked data updated"), Toast.LENGTH_SHORT).show()
                         codeToEdit = null
                     } else {
-                        Toast.makeText(context, res.exceptionOrNull()?.message ?: "Gagal memperbarui kode mapel", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal memperbarui kode mapel", "Failed to update subject code"), Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -484,9 +520,14 @@ fun SchoolSubjectsManagementScreen(
 
     codeToDelete?.let { deleting ->
         SimlabConfirmDialog(
-            title = "Hapus Kode Mapel '${deleting.code}'?",
-            message = "Apakah Anda yakin ingin menghapus kode '${deleting.code}'? Ditolak jika masih dipakai oleh Mata Pelajaran.",
-            confirmText = "Ya, Hapus",
+            title = SimlabStrings.pick(lang, "Hapus Kode Mapel '${deleting.code}'?", "Delete Subject Code '${deleting.code}'?"),
+            message = SimlabStrings.pick(
+                lang,
+                "Apakah Anda yakin ingin menghapus kode '${deleting.code}'? Ditolak jika masih dipakai oleh Mata Pelajaran.",
+                "Are you sure you want to delete code '${deleting.code}'? Rejected if still used by any Subject."
+            ),
+            confirmText = SimlabStrings.pick(lang, "Ya, Hapus", "Yes, Delete"),
+            dismissText = SimlabStrings.cancel(lang),
             icon = Icons.Default.Delete,
             accentColor = Color(0xFFEF4444),
             confirmButtonTag = "btn_confirm_delete_subject_code",
@@ -494,7 +535,12 @@ fun SchoolSubjectsManagementScreen(
             onConfirm = {
                 coroutineScope.launch {
                     val res = academicRepository.deleteSubjectCode(deleting.id)
-                    Toast.makeText(context, if (res.isSuccess) "Kode mata pelajaran dihapus" else (res.exceptionOrNull()?.message ?: "Gagal menghapus kode mapel"), Toast.LENGTH_LONG).show()
+                    val msg = if (res.isSuccess) {
+                        SimlabStrings.pick(lang, "Kode mata pelajaran dihapus", "Subject code deleted")
+                    } else {
+                        SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal menghapus kode mapel", "Failed to delete subject code")
+                    }
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                     if (res.isSuccess) auditRepository.logActivity(currentUserProfile?.id.orEmpty(), currentUserProfile?.name ?: "Creator Web", currentUserProfile?.role ?: "creator_web", "DELETE_SUBJECT_CODE", "SCHOOL_SUBJECT_CODE", deleting.id, "GLOBAL", "Menghapus kode mapel: ${deleting.code}")
                     codeToDelete = null
                 }

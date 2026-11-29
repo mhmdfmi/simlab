@@ -79,6 +79,8 @@ import com.example.ui.components.SimlabSearchFilterBar
 import com.example.ui.components.SimlabStatMiniCard
 import com.example.ui.components.computeAdaptiveColumns
 import com.example.ui.components.simlabAdaptiveGridRows
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import kotlinx.coroutines.launch
 
 @Composable
@@ -89,6 +91,7 @@ fun SchoolClassesMajorsManagementScreen(
     auditRepository: AuditRepository
 ) {
     val context = LocalContext.current
+    val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
     val majors by academicRepository.observeMajors().collectAsState(initial = emptyList())
     val classes by academicRepository.observeClasses().collectAsState(initial = emptyList())
@@ -117,7 +120,13 @@ fun SchoolClassesMajorsManagementScreen(
     var letterToDelete by remember { mutableStateOf<SchoolClassLetter?>(null) }
 
     if (!isCreator) {
-        AccessRestrictedCreatorBox("Menu Management Kelas & Jurusan hanya dapat diakses oleh Creator Web Permanen.")
+        AccessRestrictedCreatorBox(
+            SimlabStrings.pick(
+                lang,
+                "Menu Manajemen Kelas & Jurusan hanya dapat diakses oleh Creator Web Permanen.",
+                "Class & Major Management is restricted to Permanent Web Creator."
+            )
+        )
         return
     }
 
@@ -168,7 +177,14 @@ fun SchoolClassesMajorsManagementScreen(
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.testTag(when (activeTab) { 0 -> "fab_add_class"; 1 -> "fab_add_major"; else -> "fab_add_letter" })
             ) {
-                Icon(Icons.Default.Add, contentDescription = when (activeTab) { 0 -> "Tambah Kelas"; 1 -> "Tambah Jurusan"; else -> "Tambah Letter" })
+                Icon(
+                    Icons.Default.Add,
+                    contentDescription = when (activeTab) {
+                        0 -> SimlabStrings.pick(lang, "Tambah Kelas", "Add Class")
+                        1 -> SimlabStrings.pick(lang, "Tambah Jurusan", "Add Major")
+                        else -> SimlabStrings.pick(lang, "Tambah Letter", "Add Section")
+                    }
+                )
             }
         }
     ) { innerPadding ->
@@ -177,7 +193,7 @@ fun SchoolClassesMajorsManagementScreen(
         ) {
             Spacer(modifier = Modifier.height(14.dp))
             SimlabPageHeader(
-                title = "Management Kelas & Jurusan",
+                title = SimlabStrings.pick(lang, "Manajemen Kelas & Jurusan", "Class & Major Management"),
                 leadingIcon = Icons.Default.Class
             )
 
@@ -187,7 +203,7 @@ fun SchoolClassesMajorsManagementScreen(
                 val spacing = if (isCompactStats) 6.dp else 10.dp
                 SimlabEqualHeightRow(horizontalSpacing = spacing) {
                     SimlabStatMiniCard(
-                        title = "KELAS",
+                        title = SimlabStrings.pick(lang, "KELAS", "CLASSES"),
                         value = "${classes.size}",
                         subtitle = "X-XII $letterRangeSummary",
                         icon = Icons.Default.Class,
@@ -196,16 +212,16 @@ fun SchoolClassesMajorsManagementScreen(
                         modifier = Modifier.weight(1f)
                     )
                     SimlabStatMiniCard(
-                        title = "JURUSAN",
+                        title = SimlabStrings.pick(lang, "JURUSAN", "MAJORS"),
                         value = "${majors.size}",
-                        subtitle = "Keahlian",
+                        subtitle = SimlabStrings.pick(lang, "Keahlian", "Programs"),
                         icon = Icons.Default.School,
                         accentColor = Color(0xFF0284C7),
                         isCompact = isCompactStats,
                         modifier = Modifier.weight(1f)
                     )
                     SimlabStatMiniCard(
-                        title = "LETTER",
+                        title = SimlabStrings.pick(lang, "LETTER", "SECTIONS"),
                         value = "${activeLetters.size}",
                         subtitle = letterRangeSummary,
                         icon = Icons.Default.FormatListNumbered,
@@ -225,7 +241,11 @@ fun SchoolClassesMajorsManagementScreen(
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                listOf("Kelas (${classes.size})" to "tab_classes", "Jurusan (${majors.size})" to "tab_majors", "Letter (${classLetters.size})" to "tab_letters")
+                listOf(
+                    SimlabStrings.pick(lang, "Kelas (${classes.size})", "Classes (${classes.size})") to "tab_classes",
+                    SimlabStrings.pick(lang, "Jurusan (${majors.size})", "Majors (${majors.size})") to "tab_majors",
+                    SimlabStrings.pick(lang, "Letter (${classLetters.size})", "Sections (${classLetters.size})") to "tab_letters"
+                )
                     .forEachIndexed { idx, (label, tag) ->
                         val selected = activeTab == idx
                         val tabBg by animateColorAsState(
@@ -259,16 +279,16 @@ fun SchoolClassesMajorsManagementScreen(
                 query = searchQuery,
                 onQueryChanged = { searchQuery = it },
                 placeholder = when (activeTab) {
-                    0 -> "Cari kelas..."
-                    1 -> "Cari jurusan..."
-                    else -> "Cari letter..."
+                    0 -> SimlabStrings.pick(lang, "Cari kelas...", "Search classes...")
+                    1 -> SimlabStrings.pick(lang, "Cari jurusan...", "Search majors...")
+                    else -> SimlabStrings.pick(lang, "Cari letter...", "Search sections...")
                 }
             )
 
             if (activeTab == 0) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ConditionFilterChip(label = "Semua Jurusan", count = classes.size, isSelected = selectedMajorFilterId == "ALL", onClick = { selectedMajorFilterId = "ALL" })
+                    ConditionFilterChip(label = SimlabStrings.pick(lang, "Semua Jurusan", "All Majors"), count = classes.size, isSelected = selectedMajorFilterId == "ALL", onClick = { selectedMajorFilterId = "ALL" })
                     majors.forEach { major ->
                         ConditionFilterChip(
                             label = major.code,
@@ -306,9 +326,9 @@ fun SchoolClassesMajorsManagementScreen(
                                 item(key = "classes_empty") {
                                     SimlabEmptyState(
                                         icon = Icons.Default.Class,
-                                        title = if (classes.isEmpty()) "Belum Ada Kelas" else "Kelas Tidak Ditemukan",
-                                        subtitle = if (classes.isEmpty()) "Ketuk + untuk menambah kelas." else "Tidak ada kelas yang cocok.",
-                                        actionLabel = if (searchQuery.isNotBlank() || selectedMajorFilterId != "ALL") "Reset Filter" else null,
+                                        title = if (classes.isEmpty()) SimlabStrings.pick(lang, "Belum Ada Kelas", "No Classes Yet") else SimlabStrings.pick(lang, "Kelas Tidak Ditemukan", "Class Not Found"),
+                                        subtitle = if (classes.isEmpty()) SimlabStrings.pick(lang, "Ketuk + untuk menambah kelas.", "Tap + to add a class.") else SimlabStrings.pick(lang, "Tidak ada kelas yang cocok.", "No matching classes."),
+                                        actionLabel = if (searchQuery.isNotBlank() || selectedMajorFilterId != "ALL") SimlabStrings.pick(lang, "Reset Filter", "Reset Filter") else null,
                                         onActionClick = {
                                             searchQuery = ""
                                             selectedMajorFilterId = "ALL"
@@ -347,8 +367,8 @@ fun SchoolClassesMajorsManagementScreen(
                                 item(key = "majors_empty") {
                                     SimlabEmptyState(
                                         icon = Icons.Default.School,
-                                        title = "Jurusan Tidak Ditemukan",
-                                        subtitle = if (majors.isEmpty()) "Belum ada jurusan." else "Tidak ada jurusan yang cocok."
+                                        title = SimlabStrings.pick(lang, "Jurusan Tidak Ditemukan", "Major Not Found"),
+                                        subtitle = if (majors.isEmpty()) SimlabStrings.pick(lang, "Belum ada jurusan.", "No majors yet.") else SimlabStrings.pick(lang, "Tidak ada jurusan yang cocok.", "No matching majors.")
                                     )
                                 }
                             } else {
@@ -380,9 +400,22 @@ fun SchoolClassesMajorsManagementScreen(
                                                 val added = res.getOrDefault(0)
                                                 if (res.isSuccess && added > 0) {
                                                     auditRepository.logActivity(currentUserProfile?.id.orEmpty(), currentUserProfile?.name ?: "Creator Web", currentUserProfile?.role ?: "creator_web", "SEED_MAJOR_CLASSES", "SCHOOL_CLASS", major.id, "GLOBAL", "Membuat $added kelas standar X-XII ${major.code}")
-                                                    Toast.makeText(context, "$added kelas baru untuk ${major.code} dibuat", Toast.LENGTH_SHORT).show()
+                                                    Toast.makeText(
+                                                        context,
+                                                        SimlabStrings.pick(lang, "$added kelas baru untuk ${major.code} dibuat", "$added new classes created for ${major.code}"),
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
                                                 } else {
-                                                    Toast.makeText(context, res.exceptionOrNull()?.message ?: "Kelas ${major.code} sudah lengkap", Toast.LENGTH_SHORT).show()
+                                                    Toast.makeText(
+                                                        context,
+                                                        SimlabStrings.localizeMessage(
+                                                            res.exceptionOrNull()?.message,
+                                                            lang,
+                                                            "Kelas ${major.code} sudah lengkap",
+                                                            "${major.code} classes are already complete"
+                                                        ),
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
                                                 }
                                             }
                                         },
@@ -403,8 +436,8 @@ fun SchoolClassesMajorsManagementScreen(
                                 item(key = "letters_empty") {
                                     SimlabEmptyState(
                                         icon = Icons.Default.FormatListNumbered,
-                                        title = "Letter Kosong",
-                                        subtitle = "Belum ada data letter."
+                                        title = SimlabStrings.pick(lang, "Letter Kosong", "Sections Empty"),
+                                        subtitle = SimlabStrings.pick(lang, "Belum ada data letter.", "No section letter data yet.")
                                     )
                                 }
                             } else {
@@ -438,7 +471,12 @@ fun SchoolClassesMajorsManagementScreen(
         AddEditClassDialog(null, majors, activeLetters, { showAddClassDialog = false }) { grade, majorId, section ->
             coroutineScope.launch {
                 val res = academicRepository.addClass(grade, majorId, section)
-                Toast.makeText(context, if (res.isSuccess) "Kelas berhasil ditambahkan" else (res.exceptionOrNull()?.message ?: "Gagal"), Toast.LENGTH_LONG).show()
+                Toast.makeText(
+                    context,
+                    if (res.isSuccess) SimlabStrings.pick(lang, "Kelas berhasil ditambahkan", "Class added")
+                    else SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal", "Failed"),
+                    Toast.LENGTH_LONG
+                ).show()
                 if (res.isSuccess) {
                     val mCode = majors.firstOrNull { it.id == majorId }?.code.orEmpty()
                     auditRepository.logActivity(currentUserProfile?.id.orEmpty(), currentUserProfile?.name ?: "Creator Web", currentUserProfile?.role ?: "creator_web", "CREATE_CLASS", "SCHOOL_CLASS", res.getOrDefault(""), "GLOBAL", "Menambahkan kelas ${SchoolClass.formatClassName(grade, mCode, section)}")
@@ -451,7 +489,12 @@ fun SchoolClassesMajorsManagementScreen(
         AddEditClassDialog(editing, majors, activeLetters, { classToEdit = null }) { grade, majorId, section ->
             coroutineScope.launch {
                 val res = academicRepository.updateClass(editing.id, grade, majorId, section)
-                Toast.makeText(context, if (res.isSuccess) "Kelas diperbarui" else (res.exceptionOrNull()?.message ?: "Gagal"), Toast.LENGTH_LONG).show()
+                Toast.makeText(
+                    context,
+                    if (res.isSuccess) SimlabStrings.pick(lang, "Kelas diperbarui", "Class updated")
+                    else SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal", "Failed"),
+                    Toast.LENGTH_LONG
+                ).show()
                 if (res.isSuccess) {
                     auditRepository.logActivity(currentUserProfile?.id.orEmpty(), currentUserProfile?.name ?: "Creator Web", currentUserProfile?.role ?: "creator_web", "UPDATE_CLASS", "SCHOOL_CLASS", editing.id, "GLOBAL", "Memperbarui kelas ${editing.name}")
                     classToEdit = null
@@ -461,9 +504,13 @@ fun SchoolClassesMajorsManagementScreen(
     }
     classToDelete?.let { deleting ->
         SimlabConfirmDialog(
-            title = "Hapus Kelas?",
-            message = "Hapus kelas '${deleting.name}'? Ditolak jika masih terhubung dengan Wali Kelas atau mapel.",
-            confirmText = "Ya, Hapus",
+            title = SimlabStrings.pick(lang, "Hapus Kelas?", "Delete Class?"),
+            message = SimlabStrings.pick(
+                lang,
+                "Hapus kelas '${deleting.name}'? Ditolak jika masih terhubung dengan Wali Kelas atau mapel.",
+                "Delete class '${deleting.name}'? Rejected if still linked to a Homeroom Teacher or subject."
+            ),
+            confirmText = SimlabStrings.pick(lang, "Ya, Hapus", "Yes, Delete"),
             icon = Icons.Default.Delete,
             accentColor = Color(0xFFEF4444),
             confirmButtonTag = "btn_confirm_delete_class",
@@ -471,7 +518,12 @@ fun SchoolClassesMajorsManagementScreen(
             onConfirm = {
                 coroutineScope.launch {
                     val res = academicRepository.deleteClass(deleting.id)
-                    Toast.makeText(context, if (res.isSuccess) "Kelas dihapus" else (res.exceptionOrNull()?.message ?: "Gagal menghapus kelas"), Toast.LENGTH_LONG).show()
+                    Toast.makeText(
+                        context,
+                        if (res.isSuccess) SimlabStrings.pick(lang, "Kelas dihapus", "Class deleted")
+                        else SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal menghapus kelas", "Failed to delete class"),
+                        Toast.LENGTH_LONG
+                    ).show()
                     if (res.isSuccess) auditRepository.logActivity(currentUserProfile?.id.orEmpty(), currentUserProfile?.name ?: "Creator Web", currentUserProfile?.role ?: "creator_web", "DELETE_CLASS", "SCHOOL_CLASS", deleting.id, "GLOBAL", "Menghapus kelas ${deleting.name}")
                     classToDelete = null
                 }
@@ -483,7 +535,12 @@ fun SchoolClassesMajorsManagementScreen(
         AddEditMajorDialog(null, { showAddMajorDialog = false }) { code, name, desc ->
             coroutineScope.launch {
                 val res = academicRepository.addMajor(code, name, desc)
-                Toast.makeText(context, if (res.isSuccess) "Jurusan ditambahkan" else (res.exceptionOrNull()?.message ?: "Gagal"), Toast.LENGTH_LONG).show()
+                Toast.makeText(
+                    context,
+                    if (res.isSuccess) SimlabStrings.pick(lang, "Jurusan ditambahkan", "Major added")
+                    else SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal", "Failed"),
+                    Toast.LENGTH_LONG
+                ).show()
                 if (res.isSuccess) {
                     auditRepository.logActivity(currentUserProfile?.id.orEmpty(), currentUserProfile?.name ?: "Creator Web", currentUserProfile?.role ?: "creator_web", "CREATE_MAJOR", "SCHOOL_MAJOR", res.getOrDefault(""), "GLOBAL", "Menambahkan jurusan $code")
                     showAddMajorDialog = false
@@ -495,7 +552,12 @@ fun SchoolClassesMajorsManagementScreen(
         AddEditMajorDialog(editing, { majorToEdit = null }) { code, name, desc ->
             coroutineScope.launch {
                 val res = academicRepository.updateMajor(editing.id, code, name, desc)
-                Toast.makeText(context, if (res.isSuccess) "Jurusan diperbarui" else (res.exceptionOrNull()?.message ?: "Gagal"), Toast.LENGTH_LONG).show()
+                Toast.makeText(
+                    context,
+                    if (res.isSuccess) SimlabStrings.pick(lang, "Jurusan diperbarui", "Major updated")
+                    else SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal", "Failed"),
+                    Toast.LENGTH_LONG
+                ).show()
                 if (res.isSuccess) {
                     auditRepository.logActivity(currentUserProfile?.id.orEmpty(), currentUserProfile?.name ?: "Creator Web", currentUserProfile?.role ?: "creator_web", "UPDATE_MAJOR", "SCHOOL_MAJOR", editing.id, "GLOBAL", "Memperbarui jurusan ${editing.code} -> $code")
                     majorToEdit = null
@@ -505,9 +567,13 @@ fun SchoolClassesMajorsManagementScreen(
     }
     majorToDelete?.let { deleting ->
         SimlabConfirmDialog(
-            title = "Hapus Jurusan?",
-            message = "Hapus jurusan '${deleting.code} (${deleting.name})'? Ditolak jika masih ada kelas/lab terkait.",
-            confirmText = "Ya, Hapus",
+            title = SimlabStrings.pick(lang, "Hapus Jurusan?", "Delete Major?"),
+            message = SimlabStrings.pick(
+                lang,
+                "Hapus jurusan '${deleting.code} (${deleting.name})'? Ditolak jika masih ada kelas/ruang lab terkait.",
+                "Delete major '${deleting.code} (${deleting.name})'? Rejected if still linked to classes or lab rooms."
+            ),
+            confirmText = SimlabStrings.pick(lang, "Ya, Hapus", "Yes, Delete"),
             icon = Icons.Default.Delete,
             accentColor = Color(0xFFEF4444),
             confirmButtonTag = "btn_confirm_delete_major",
@@ -515,7 +581,12 @@ fun SchoolClassesMajorsManagementScreen(
             onConfirm = {
                 coroutineScope.launch {
                     val res = academicRepository.deleteMajor(deleting.id)
-                    Toast.makeText(context, if (res.isSuccess) "Jurusan dihapus" else (res.exceptionOrNull()?.message ?: "Gagal menghapus jurusan"), Toast.LENGTH_LONG).show()
+                    Toast.makeText(
+                        context,
+                        if (res.isSuccess) SimlabStrings.pick(lang, "Jurusan dihapus", "Major deleted")
+                        else SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal menghapus jurusan", "Failed to delete major"),
+                        Toast.LENGTH_LONG
+                    ).show()
                     if (res.isSuccess) auditRepository.logActivity(currentUserProfile?.id.orEmpty(), currentUserProfile?.name ?: "Creator Web", currentUserProfile?.role ?: "creator_web", "DELETE_MAJOR", "SCHOOL_MAJOR", deleting.id, "GLOBAL", "Menghapus jurusan ${deleting.code}")
                     majorToDelete = null
                 }
@@ -528,7 +599,12 @@ fun SchoolClassesMajorsManagementScreen(
         AddEditClassLetterDialog(null, nextOrder, { showAddLetterDialog = false }) { letter, order, desc ->
             coroutineScope.launch {
                 val res = academicRepository.addClassLetter(letter, order, desc)
-                Toast.makeText(context, if (res.isSuccess) "Letter '$letter' ditambahkan" else (res.exceptionOrNull()?.message ?: "Gagal"), Toast.LENGTH_LONG).show()
+                Toast.makeText(
+                    context,
+                    if (res.isSuccess) SimlabStrings.pick(lang, "Letter '$letter' ditambahkan", "Section '$letter' added")
+                    else SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal", "Failed"),
+                    Toast.LENGTH_LONG
+                ).show()
                 if (res.isSuccess) showAddLetterDialog = false
             }
         }
@@ -537,16 +613,25 @@ fun SchoolClassesMajorsManagementScreen(
         AddEditClassLetterDialog(editing, editing.order, { letterToEdit = null }) { _, order, desc ->
             coroutineScope.launch {
                 val res = academicRepository.updateClassLetter(editing.id.ifBlank { editing.letter }, order, desc)
-                Toast.makeText(context, if (res.isSuccess) "Letter diperbarui" else (res.exceptionOrNull()?.message ?: "Gagal"), Toast.LENGTH_LONG).show()
+                Toast.makeText(
+                    context,
+                    if (res.isSuccess) SimlabStrings.pick(lang, "Letter diperbarui", "Section updated")
+                    else SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal", "Failed"),
+                    Toast.LENGTH_LONG
+                ).show()
                 if (res.isSuccess) letterToEdit = null
             }
         }
     }
     letterToDelete?.let { deleting ->
         SimlabConfirmDialog(
-            title = "Hapus Letter '${deleting.letter}'?",
-            message = "Hapus paralel/letter '${deleting.letter}'? Ditolak jika masih dipakai kelas.",
-            confirmText = "Ya, Hapus",
+            title = SimlabStrings.pick(lang, "Hapus Letter '${deleting.letter}'?", "Delete Section '${deleting.letter}'?"),
+            message = SimlabStrings.pick(
+                lang,
+                "Hapus paralel/letter '${deleting.letter}'? Ditolak jika masih dipakai kelas.",
+                "Delete parallel/section '${deleting.letter}'? Rejected if still used by any class."
+            ),
+            confirmText = SimlabStrings.pick(lang, "Ya, Hapus", "Yes, Delete"),
             icon = Icons.Default.Delete,
             accentColor = Color(0xFFEF4444),
             confirmButtonTag = "btn_confirm_delete_letter",
@@ -554,7 +639,12 @@ fun SchoolClassesMajorsManagementScreen(
             onConfirm = {
                 coroutineScope.launch {
                     val res = academicRepository.deleteClassLetter(deleting.id.ifBlank { deleting.letter })
-                    Toast.makeText(context, if (res.isSuccess) "Letter dihapus" else (res.exceptionOrNull()?.message ?: "Gagal"), Toast.LENGTH_LONG).show()
+                    Toast.makeText(
+                        context,
+                        if (res.isSuccess) SimlabStrings.pick(lang, "Letter dihapus", "Section deleted")
+                        else SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal", "Failed"),
+                        Toast.LENGTH_LONG
+                    ).show()
                     letterToDelete = null
                 }
             }

@@ -41,7 +41,12 @@ import com.example.data.model.Asset
 import com.example.data.model.AssetCondition
 import com.example.data.model.AssetStatus
 import com.example.data.model.EquipmentLoan
+import com.example.domain.AssetStockPolicy
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
+import com.example.ui.theme.labelFor
+import com.example.ui.theme.localizedText
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -55,6 +60,7 @@ fun AssetItemCardWithActions(
     onViewDetail: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val conditionVariant = when (asset.assetCondition) {
         AssetCondition.GOOD -> BadgeVariant.SUCCESS
         AssetCondition.MINOR_DAMAGE -> BadgeVariant.WARNING
@@ -67,6 +73,9 @@ fun AssetItemCardWithActions(
         AssetStatus.UNDER_REPAIR -> BadgeVariant.WARNING
         AssetStatus.DISPOSED -> BadgeVariant.NEUTRAL
     }
+    val effectiveAvail = AssetStockPolicy.effectiveAvailableStock(asset, activeLoans)
+    val usableUnits = AssetStockPolicy.usableUnits(asset)
+    val nonActiveUnits = AssetStockPolicy.nonActiveOrLostUnits(asset)
 
     Box(
         modifier = Modifier
@@ -101,8 +110,14 @@ fun AssetItemCardWithActions(
                             maxLines = 1
                         )
                     }
-                    SimlabStatusBadge(text = asset.assetCondition.displayName, variant = conditionVariant)
-                    SimlabStatusBadge(text = asset.assetStatus.displayName, variant = statusVariant)
+                    SimlabStatusBadge(text = asset.assetCondition.labelFor(lang), variant = conditionVariant)
+                    SimlabStatusBadge(text = asset.assetStatus.labelFor(lang), variant = statusVariant)
+                    if (AssetStockPolicy.needsRepairOrMinorDamage(asset) && asset.assetCondition == AssetCondition.GOOD) {
+                        SimlabStatusBadge(text = localizedText("Perlu Perbaikan", "Needs Repair"), variant = BadgeVariant.WARNING)
+                    }
+                    if (nonActiveUnits > 0 && asset.assetStatus != AssetStatus.DISPOSED) {
+                        SimlabStatusBadge(text = localizedText("Nonaktif: $nonActiveUnits", "Inactive: $nonActiveUnits"), variant = BadgeVariant.DANGER)
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(6.dp))
@@ -129,7 +144,7 @@ fun AssetItemCardWithActions(
                 if (asset.notes.isNotBlank()) {
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Catatan: ${asset.notes}",
+                        text = localizedText("Catatan: ${asset.notes}", "Notes: ${asset.notes}"),
                         color = Color(0xFFF59E0B),
                         fontSize = 11.sp,
                         maxLines = 2,
@@ -147,7 +162,7 @@ fun AssetItemCardWithActions(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = asset.categoryName.ifBlank { "Alat" },
+                        text = asset.categoryName.ifBlank { SimlabStrings.asset(lang) },
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 11.sp,
                         maxLines = 1,
@@ -156,8 +171,8 @@ fun AssetItemCardWithActions(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "${asset.availableStock}/${asset.totalStock} unit",
-                        color = if (asset.availableStock > 0) Color(0xFF10B981) else Color(0xFFEF4444),
+                        text = localizedText("$effectiveAvail tersedia / ${asset.totalStock} total", "$effectiveAvail available / ${asset.totalStock} total"),
+                        color = if (effectiveAvail > 0) Color(0xFF10B981) else Color(0xFFEF4444),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
@@ -171,13 +186,14 @@ fun AssetItemCardWithActions(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    ConditionCountMiniPill(label = "Baik: ${asset.effectiveGoodCount()}", tint = Color(0xFF059669))
-                    ConditionCountMiniPill(label = "R.Ringan: ${asset.effectiveMinorDamageCount()}", tint = Color(0xFFD97706))
-                    ConditionCountMiniPill(label = "R.Berat: ${asset.effectiveHeavyDamageCount()}", tint = Color(0xFFDC2626))
-                    ConditionCountMiniPill(label = "Hilang: ${asset.effectiveLostCount()}", tint = Color(0xFF64748B))
+                    ConditionCountMiniPill(label = localizedText("Siap Pakai: $usableUnits", "Usable: $usableUnits"), tint = Color(0xFF0F766E))
+                    ConditionCountMiniPill(label = localizedText("Baik: ${asset.effectiveGoodCount()}", "Good: ${asset.effectiveGoodCount()}"), tint = Color(0xFF059669))
+                    ConditionCountMiniPill(label = localizedText("R.Ringan: ${asset.effectiveMinorDamageCount()}", "Minor: ${asset.effectiveMinorDamageCount()}"), tint = Color(0xFFD97706))
+                    ConditionCountMiniPill(label = localizedText("R.Berat: ${asset.effectiveHeavyDamageCount()}", "Heavy: ${asset.effectiveHeavyDamageCount()}"), tint = Color(0xFFDC2626))
+                    ConditionCountMiniPill(label = localizedText("Hilang: ${asset.effectiveLostCount()}", "Lost: ${asset.effectiveLostCount()}"), tint = Color(0xFF64748B))
                     val borrowedUnits = asset.borrowedCount(activeLoans)
                     if (borrowedUnits > 0) {
-                        ConditionCountMiniPill(label = "Dipinjam: $borrowedUnits", tint = Color(0xFF0284C7))
+                        ConditionCountMiniPill(label = localizedText("Dipinjam: $borrowedUnits", "Borrowed: $borrowedUnits"), tint = Color(0xFF0284C7))
                     }
                 }
 
@@ -193,7 +209,7 @@ fun AssetItemCardWithActions(
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.height(36.dp)
                     ) {
-                        Text("Detail", fontSize = 11.sp, maxLines = 1)
+                        Text(localizedText("Detail", "Details"), fontSize = 11.sp, maxLines = 1)
                     }
 
                     if (canEdit) {
@@ -206,7 +222,7 @@ fun AssetItemCardWithActions(
                         ) {
                             Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(13.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Ubah", fontSize = 11.sp, maxLines = 1)
+                            Text(SimlabStrings.edit(lang), fontSize = 11.sp, maxLines = 1)
                         }
                     }
 
@@ -215,7 +231,7 @@ fun AssetItemCardWithActions(
                         IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
                             Icon(
                                 imageVector = Icons.Default.DeleteOutline,
-                                contentDescription = "Hapus",
+                                contentDescription = SimlabStrings.delete(lang),
                                 tint = Color(0xFFEF4444),
                                 modifier = Modifier.size(18.dp)
                             )

@@ -22,20 +22,27 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
+import com.example.ui.theme.localizedText
 
 @Composable
 fun SimlabConfirmDialog(
     title: String,
     message: String,
-    confirmText: String = "Ya, Lanjutkan",
-    dismissText: String = "Batal",
+    confirmText: String? = null,
+    dismissText: String? = null,
     icon: ImageVector = Icons.Default.WarningAmber,
     accentColor: Color = TealDark,
     confirmButtonTag: String = "btn_confirm_action",
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val lang = LocalAppLanguage.current
+    val resolvedConfirm = confirmText ?: SimlabStrings.pick(lang, "Ya, Lanjutkan", "Yes, Continue")
+    val resolvedDismiss = dismissText ?: SimlabStrings.cancel(lang)
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -71,12 +78,12 @@ fun SimlabConfirmDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = accentColor),
                 modifier = Modifier.testTag(confirmButtonTag)
             ) {
-                Text(confirmText, fontWeight = FontWeight.Bold)
+                Text(resolvedConfirm, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(dismissText)
+                Text(resolvedDismiss)
             }
         }
     )
@@ -88,12 +95,16 @@ fun LogoutConfirmDialog(
     onConfirmLogout: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val emailSuffix = if (!userEmail.isNullOrBlank()) " ($userEmail)" else ""
     SimlabConfirmDialog(
-        title = "Konfirmasi Keluar Akun",
-        message = "Apakah Anda yakin ingin keluar dari akun SIMLAB$emailSuffix? Anda perlu masuk kembali dengan Google untuk mengakses sistem.",
-        confirmText = "Ya, Keluar",
-        dismissText = "Batal",
+        title = localizedText("Konfirmasi Keluar Akun", "Confirm Sign Out"),
+        message = localizedText(
+            "Apakah Anda yakin ingin keluar dari akun SIMLAB$emailSuffix? Anda perlu masuk kembali dengan Google untuk mengakses sistem.",
+            "Are you sure you want to sign out of SIMLAB$emailSuffix? You will need to sign in again with Google to access the system."
+        ),
+        confirmText = localizedText("Ya, Keluar", "Yes, Sign Out"),
+        dismissText = SimlabStrings.cancel(lang),
         icon = Icons.AutoMirrored.Filled.ExitToApp,
         accentColor = Color(0xFFDC2626),
         confirmButtonTag = "btn_confirm_logout",

@@ -56,7 +56,10 @@ import com.example.data.model.LabDocument
 import com.example.data.model.UserProfile
 import com.example.data.repository.DocumentRepository
 import com.example.domain.MultiMajorScopePolicy
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
+import com.example.ui.theme.labelFor
 import com.example.util.DocumentUriTransferHelper
 import com.example.util.PickedDocumentMeta
 import kotlinx.coroutines.launch
@@ -75,6 +78,7 @@ fun CreateDocDialog(
     onUploaded: (LabDocument, String) -> Unit
 ) {
     val context = LocalContext.current
+    val lang = LocalAppLanguage.current
     val scope = rememberCoroutineScope()
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
@@ -135,9 +139,9 @@ fun CreateDocDialog(
                     if (title.isBlank()) {
                         title = meta.fileName.substringBeforeLast(".")
                     }
-                    Toast.makeText(context, "Berkas siap: ${meta.fileName} (${meta.fileSizeLabel})", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, SimlabStrings.pick(lang, "Berkas siap: ${meta.fileName} (${meta.fileSizeLabel})", "File ready: ${meta.fileName} (${meta.fileSizeLabel})"), Toast.LENGTH_SHORT).show()
                 }.onFailure { err ->
-                    errorBanner = err.message ?: "Gagal membaca berkas."
+                    errorBanner = SimlabStrings.localizeMessage(err.message, lang, "Gagal membaca berkas.", "Failed to read file.")
                     Toast.makeText(context, errorBanner, Toast.LENGTH_LONG).show()
                 }
             }
@@ -151,7 +155,7 @@ fun CreateDocDialog(
                 onDismiss()
             }
         },
-        title = { Text("Unggah Dokumen Lab", fontWeight = FontWeight.Bold) },
+        title = { Text(SimlabStrings.pick(lang, "Unggah Dokumen Ruang Lab", "Upload Lab Room Document"), fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 modifier = Modifier
@@ -173,7 +177,11 @@ fun CreateDocDialog(
                             try {
                                 openDocumentLauncher.launch(arrayOf("*/*"))
                             } catch (e: Exception) {
-                                errorBanner = "Pemilih berkas tidak tersedia pada perangkat ini: ${e.message}"
+                                errorBanner = SimlabStrings.pick(
+                                    lang,
+                                    "Pemilih berkas tidak tersedia pada perangkat ini: ${e.message}",
+                                    "File picker unavailable on this device: ${e.message}"
+                                )
                             }
                         }
                         .padding(14.dp),
@@ -192,9 +200,9 @@ fun CreateDocDialog(
                         Column {
                             Text(
                                 text = when {
-                                    isReadingFile -> "Membaca berkas..."
+                                    isReadingFile -> SimlabStrings.pick(lang, "Membaca berkas...", "Reading file...")
                                     pickedMeta != null -> pickedMeta!!.fileName
-                                    else -> "Pilih Berkas dari HP (Maks. ${uploadPolicy.maxFileSizeLabel})"
+                                    else -> SimlabStrings.pick(lang, "Pilih Berkas dari HP (Maks. ${uploadPolicy.maxFileSizeLabel})", "Select File from Device (Max ${uploadPolicy.maxFileSizeLabel})")
                                 },
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -202,9 +210,9 @@ fun CreateDocDialog(
                             )
                             Text(
                                 text = if (pickedMeta != null) {
-                                    "Ukuran: ${pickedMeta!!.fileSizeLabel} • Siap diunggah ke Firestore"
+                                    SimlabStrings.pick(lang, "Ukuran: ${pickedMeta!!.fileSizeLabel} • Siap diunggah", "Size: ${pickedMeta!!.fileSizeLabel} • Ready to upload")
                                 } else {
-                                    "Ekstensi: ${uploadPolicy.allowedExtensionsSummary}"
+                                    SimlabStrings.pick(lang, "Ekstensi: ${uploadPolicy.allowedExtensionsSummary}", "Extensions: ${uploadPolicy.allowedExtensionsSummary}")
                                 },
                                 fontSize = 10.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -225,13 +233,13 @@ fun CreateDocDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Judul Dokumen / SOP") },
+                    label = { Text(SimlabStrings.pick(lang, "Judul Dokumen / SOP", "Document / SOP Title")) },
                     singleLine = true,
                     enabled = !isUploading,
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Text("Laboratorium Terkait:", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text(SimlabStrings.pick(lang, "Ruang Lab Terkait:", "Related Lab Room:"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -247,14 +255,14 @@ fun CreateDocDialog(
                     }
                 }
 
-                Text("Folder Tujuan:", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text(SimlabStrings.pick(lang, "Folder Tujuan:", "Destination Folder:"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     ConditionFilterChip(
-                        label = "Umum (Tanpa Folder)",
+                        label = SimlabStrings.pick(lang, "Umum (Tanpa Folder)", "General (No Folder)"),
                         count = null,
                         isSelected = selectedFolderId.isBlank(),
                         onClick = { if (!isUploading) selectedFolderId = "" }
@@ -269,10 +277,14 @@ fun CreateDocDialog(
                     }
                 }
 
-                Text("Kategori Dokumen:", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text(SimlabStrings.pick(lang, "Kategori Dokumen:", "Document Category:"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 if (lockedFolderCategory != null) {
                     Text(
-                        text = "Mengikuti kategori folder '${chosenFolder?.name.orEmpty()}': ${lockedFolderCategory.displayName}",
+                        text = SimlabStrings.pick(
+                            lang,
+                            "Mengikuti kategori folder '${chosenFolder?.name.orEmpty()}': ${lockedFolderCategory.labelFor(lang)}",
+                            "Inherits folder '${chosenFolder?.name.orEmpty()}' category: ${lockedFolderCategory.labelFor(lang)}"
+                        ),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = TealDark
@@ -286,7 +298,7 @@ fun CreateDocDialog(
                     val displayedCats = if (lockedFolderCategory != null) listOf(lockedFolderCategory) else DocumentCategory.entries
                     displayedCats.forEach { cat ->
                         ConditionFilterChip(
-                            label = cat.displayName,
+                            label = cat.labelFor(lang),
                             count = null,
                             isSelected = selectedCategory == cat,
                             onClick = { if (!isUploading && lockedFolderCategory == null) selectedCategory = cat }
@@ -297,7 +309,7 @@ fun CreateDocDialog(
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("Keterangan Singkat Berkas") },
+                    label = { Text(SimlabStrings.pick(lang, "Keterangan Singkat Berkas", "Short File Description")) },
                     enabled = !isUploading,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -341,7 +353,7 @@ fun CreateDocDialog(
                         if (res.isSuccess) {
                             onUploaded(doc, res.getOrDefault(""))
                         } else {
-                            errorBanner = res.exceptionOrNull()?.message ?: "Gagal mengunggah dokumen."
+                            errorBanner = SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal mengunggah dokumen.", "Failed to upload document.")
                             Toast.makeText(context, errorBanner, Toast.LENGTH_LONG).show()
                         }
                     }
@@ -351,9 +363,9 @@ fun CreateDocDialog(
                 if (isUploading) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Mengunggah...")
+                    Text(SimlabStrings.pick(lang, "Mengunggah...", "Uploading..."))
                 } else {
-                    Text("Simpan ke Firestore")
+                    Text(SimlabStrings.save(lang))
                 }
             }
         },
@@ -365,7 +377,7 @@ fun CreateDocDialog(
                     onDismiss()
                 }
             ) {
-                Text("Batal")
+                Text(SimlabStrings.cancel(lang))
             }
         }
     )

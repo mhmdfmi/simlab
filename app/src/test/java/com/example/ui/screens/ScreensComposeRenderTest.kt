@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -29,6 +30,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import com.example.base.FirestoreEmulatorTestBase
@@ -65,11 +67,27 @@ import com.example.ui.components.SubjectItemCard
 import android.app.NotificationManager
 import android.content.Context
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.model.Asset
+import com.example.data.model.AssetCondition
+import com.example.data.model.AssetStatus
+import com.example.data.model.MaintenanceScope
+import com.example.data.model.MaintenanceStatus
+import com.example.data.model.MaintenanceTask
+import com.example.data.model.OpnameSessionStatus
+import com.example.data.model.StockOpnameSession
 import com.example.data.repository.AppPreferences
 import com.example.data.repository.AuthRepository
+import com.example.data.repository.CategoryRepository
+import com.example.data.repository.InventoryRepository
+import com.example.data.repository.LoanRepository
+import com.example.data.repository.MaintenanceRepository
 import com.example.data.repository.PushDispatcherConfig
 import com.example.data.repository.ReminderPreferences
+import com.example.data.repository.StockOpnameRepository
+import com.example.ui.components.AssetQuickActionSheet
+import com.example.ui.components.QrScannerDialog
 import com.example.worker.LabReminderNotificationDispatcher
 import com.example.ui.theme.SimlabTheme
 import kotlinx.coroutines.CoroutineScope
@@ -415,17 +433,17 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
         }
 
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Dokumen & SOP Laboratorium").assertIsDisplayed()
+        composeRule.onNodeWithText("Dokumen & SOP Ruang Lab").assertIsDisplayed()
 
         activeScreen = 1
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Management Mata Pelajaran").assertIsDisplayed()
+        composeRule.onNodeWithText("Manajemen Mata Pelajaran").assertIsDisplayed()
         composeRule.onNodeWithTag("tab_subject_codes").performClick()
         composeRule.waitForIdle()
 
         activeScreen = 2
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Manajemen File & Folder Dokumen").assertIsDisplayed()
+        composeRule.onNodeWithText("Manajemen Berkas & Folder Dokumen").assertIsDisplayed()
     }
 
     @Test
@@ -736,7 +754,7 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("documents_scroll_list").performScrollToKey("docs_header")
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Dokumen & SOP Laboratorium").assertIsDisplayed()
+        composeRule.onNodeWithText("Dokumen & SOP Ruang Lab").assertIsDisplayed()
     }
 
     @Test
@@ -931,6 +949,252 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
         composeRule.onNodeWithTag("btn_test_reminder_now").performClick()
         composeRule.waitForIdle()
         assertEquals(1, reminderCheckTriggered)
+    }
+
+    @Test
+    fun inventoryScreen_filtersMinorDamageAsPerluPerbaikanAndHeavyDamageAsNonActive() {
+        val profile = creatorProfile()
+        val invRepo = InventoryRepository(firestore)
+        val catRepo = CategoryRepository(firestore)
+        val loanRepo = LoanRepository(firestore)
+        val auditRepo = AuditRepository(firestore)
+
+        // Asset 1 has GOOD primary condition but 2 minorDamage + 3 heavyDamage units out of 10
+        val mixedPc = Asset(
+            id = "ast-pc-mix",
+            labId = "TKJ1",
+            categoryName = "KOMPUTER",
+            code = "AST-TKJ1-001",
+            name = "PC Client Mixed",
+            condition = AssetCondition.GOOD.code,
+            status = AssetStatus.AVAILABLE.code,
+            totalStock = 10,
+            availableStock = 7,
+            goodCount = 5,
+            minorDamageCount = 2,
+            heavyDamageCount = 3,
+            lostCount = 0
+        )
+        // Asset 2 has ALL units heavy/lost -> auto-nonaktif
+        val deadSwitch = Asset(
+            id = "ast-sw-dead",
+            labId = "TKJ1",
+            categoryName = "JARINGAN",
+            code = "AST-TKJ1-002",
+            name = "Switch Afkir Total",
+            condition = AssetCondition.HEAVY_DAMAGE.code,
+            status = AssetStatus.DISPOSED.code,
+            totalStock = 2,
+            availableStock = 0,
+            goodCount = 0,
+            minorDamageCount = 0,
+            heavyDamageCount = 2,
+            lostCount = 0
+        )
+
+        composeRule.setContent {
+            SimlabTheme {
+                Box(modifier = Modifier.width(420.dp).height(860.dp)) {
+                    InventoryScreen(
+                        userProfile = profile,
+                        labs = defaultLabs,
+                        selectedLabId = "ALL",
+                        inventoryRepository = invRepo,
+                        categoryRepository = catRepo,
+                        auditRepository = auditRepo,
+                        loanRepository = loanRepo,
+                        sharedAssets = listOf(mixedPc, deadSwitch),
+                        sharedLoans = emptyList()
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Inventaris Aset").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_sort_inventory").performScrollTo().assertIsDisplayed()
+
+        // Mixed asset has minor damage -> Perlu Perbaikan (1)
+        composeRule.onNodeWithTag("chip_filter_minor_damage").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("PC Client Mixed").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Switch Afkir Total").fetchSemanticsNodes().let {
+            assertTrue(it.isEmpty())
+        }
+
+        // Reset and click Rusak Berat (2) -> shows both heavy-damage assets + summary banner
+        composeRule.onNodeWithTag("chip_filter_minor_damage").performClick()
+        composeRule.onNodeWithTag("chip_filter_heavy_damage").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_data_table_list").performScrollToNode(hasText("PC Client Mixed"))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("PC Client Mixed").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_data_table_list").performScrollToNode(hasText("Switch Afkir Total"))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Switch Afkir Total").assertIsDisplayed()
+
+        // Switch to Nonaktif / Hilang chip
+        composeRule.onNodeWithTag("chip_filter_heavy_damage").performClick()
+        composeRule.onNodeWithTag("chip_filter_nonactive").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_data_table_list").performScrollToNode(hasText("Switch Afkir Total"))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Switch Afkir Total").assertIsDisplayed()
+    }
+
+    @Test
+    fun stockOpnameAndMaintenanceScreens_renderSessionsChecklistAndPerUnitPcTasks() {
+        val profile = creatorProfile()
+        val opnameRepo = StockOpnameRepository(firestore)
+        val invRepo = InventoryRepository(firestore)
+        val maintRepo = MaintenanceRepository(firestore)
+        val auditRepo = AuditRepository(firestore)
+
+        val draftSession = StockOpnameSession(
+            id = "opn-draft-1",
+            labId = "TKJ1",
+            labName = "Lab TKJ 1",
+            title = "Opname Semester Ganjil",
+            periodLabel = "November 2026",
+            status = OpnameSessionStatus.DRAFT.code,
+            createdBy = profile.id,
+            createdByName = profile.name,
+            totalItems = 4,
+            checkedItems = 2,
+            discrepancyItems = 1
+        )
+        val perPcTask = MaintenanceTask(
+            id = "maint-pc-1",
+            labId = "TKJ1",
+            labName = "Lab TKJ 1",
+            assetId = "ast-1",
+            assetName = "PC Client Praktikum",
+            scopeType = MaintenanceScope.SPECIFIC_UNITS.code,
+            targetUnitLabels = listOf("PC-01", "PC-04"),
+            title = "Bersihkan Debu & Cek RAM",
+            scheduledAtMs = System.currentTimeMillis() + 86_400_000L,
+            status = MaintenanceStatus.SCHEDULED.code
+        )
+        var screenMode by mutableStateOf(0)
+
+        composeRule.setContent {
+            SimlabTheme {
+                Box(modifier = Modifier.width(420.dp).height(860.dp)) {
+                    if (screenMode == 0) {
+                        StockOpnameScreen(
+                            userProfile = profile,
+                            labs = defaultLabs,
+                            selectedLabId = "ALL",
+                            stockOpnameRepository = opnameRepo,
+                            inventoryRepository = invRepo,
+                            auditRepository = auditRepo,
+                            sharedOpnameSessions = listOf(draftSession),
+                            sharedAssets = emptyList()
+                        )
+                    } else {
+                        MaintenanceScreen(
+                            userProfile = profile,
+                            labs = defaultLabs,
+                            selectedLabId = "ALL",
+                            maintenanceRepository = maintRepo,
+                            inventoryRepository = invRepo,
+                            auditRepository = auditRepo,
+                            sharedMaintenanceTasks = listOf(perPcTask),
+                            sharedAssets = emptyList()
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Stock Opname Lab").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_sort_opname_sessions").assertIsDisplayed()
+        composeRule.onNodeWithTag("card_opname_session_opn-draft-1").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        // Detail checklist header & actions
+        composeRule.onNodeWithText("Opname Semester Ganjil").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_opname_scan_qr").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_opname_finalize").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_opname_export_excel").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_sort_opname_items").assertIsDisplayed()
+
+        // Switch to MaintenanceScreen and verify card + table + Per Unit / PC filter
+        screenMode = 1
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Jadwal Perawatan").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_sort_maintenance").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_maint_view_card").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("card_maint_maint-pc-1").assertIsDisplayed()
+        composeRule.onNodeWithText("Bersihkan Debu & Cek RAM").assertIsDisplayed()
+        composeRule.onNodeWithText("Unit target: PC-01, PC-04").assertIsDisplayed()
+    }
+
+    @Test
+    fun qrScannerDialog_manualCodeLookup_opensAssetQuickActionSheet() {
+        val sampleAsset = Asset(
+            id = "ast-qr-1",
+            labId = "TKJ1",
+            categoryName = "KOMPUTER",
+            code = "AST-TKJ1-007",
+            name = "PC Rakitan Core i5",
+            condition = AssetCondition.GOOD.code,
+            status = AssetStatus.AVAILABLE.code,
+            totalStock = 12,
+            availableStock = 10,
+            goodCount = 10,
+            minorDamageCount = 1,
+            heavyDamageCount = 1,
+            lostCount = 0
+        )
+        var foundAsset by mutableStateOf<Asset?>(null)
+        var borrowClicks = 0
+        var reportClicks = 0
+        var maintClicks = 0
+
+        composeRule.setContent {
+            SimlabTheme {
+                Box(modifier = Modifier.width(400.dp).height(820.dp)) {
+                    if (foundAsset == null) {
+                        QrScannerDialog(
+                            assets = listOf(sampleAsset),
+                            onDismiss = {},
+                            onAssetFound = { asset, _ -> foundAsset = asset }
+                        )
+                    } else {
+                        AssetQuickActionSheet(
+                            asset = foundAsset!!,
+                            activeLoans = emptyList(),
+                            canOperate = true,
+                            onDismiss = { foundAsset = null },
+                            onBorrowAsset = { borrowClicks++ },
+                            onReportDamage = { reportClicks++ },
+                            onScheduleMaintenance = { maintClicks++ },
+                            onViewDetail = {}
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("input_qr_manual_code").performTextInput("AST-TKJ1-007")
+        composeRule.onNodeWithTag("btn_qr_manual_lookup").performClick()
+        composeRule.waitForIdle()
+
+        // AssetQuickActionSheet must now be open with borrow/report/maintenance/detail actions
+        composeRule.onNodeWithText("PC Rakitan Core i5").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_qr_action_borrow").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("btn_qr_action_report").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("btn_qr_action_maintenance").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("btn_qr_action_detail").performScrollTo().assertIsDisplayed()
+        composeRule.waitForIdle()
+
+        assertEquals(1, borrowClicks)
+        assertEquals(1, reportClicks)
+        assertEquals(1, maintClicks)
     }
 
     private fun <T> runWithMainLooperPumped(

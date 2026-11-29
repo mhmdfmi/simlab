@@ -27,18 +27,25 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Class
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Domain
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderShared
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Handyman
+import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Inventory
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.MeetingRoom
 import androidx.compose.material.icons.filled.Notifications
@@ -47,6 +54,8 @@ import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -67,42 +76,65 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.repository.AppLanguage
+import com.example.ui.theme.LocalAppLanguage
 
 enum class SimlabNavDestination(
     val route: String,
-    val title: String,
+    val titleId: String,
+    val titleEn: String,
+    val shortTitleId: String,
+    val shortTitleEn: String,
     val icon: ImageVector,
     val requiresCreatorWeb: Boolean = false,
     val inBottomNav: Boolean = false,
     val inDrawer: Boolean = true
 ) {
-    DASHBOARD("dashboard", "Dashboard", Icons.Default.Dashboard, false, true, true),
-    ANALYTICS("analytics", "Analitik", Icons.Default.BarChart, false, false, true),
-    INVENTORY("inventory", "Inventaris", Icons.Default.Inventory2, false, true, true),
-    BOOKING("booking", "Pinjam Lab", Icons.Default.MeetingRoom, false, true, true),
-    LOAN("loan", "Pinjam Alat", Icons.Default.Handyman, false, true, true),
-    SCHEDULE("schedule", "Jadwal Lab", Icons.Default.CalendarToday, false, false, true),
-    DOCUMENTS("documents", "Dokumen", Icons.Default.Folder, false, false, true),
-    REPORTS("reports", "Laporan", Icons.Default.ReportProblem, false, true, true),
-    AUDIT("audit", "Riwayat", Icons.Default.History, false, false, true),
-    USERS("users", "Pengguna", Icons.Default.AdminPanelSettings, true, false, true),
-    SETTINGS("settings", "Pengaturan", Icons.Default.Settings, false, false, true),
-    NOTIFICATION_SETTINGS("notification_settings", "Pengaturan Notifikasi", Icons.Default.Notifications, false, false, false),
-    NOTIFICATION_SOUND("notification_sound", "Suara, Getar & Nada", Icons.AutoMirrored.Filled.VolumeUp, false, false, false),
-    NOTIFICATION_REMINDERS("notification_reminders", "Jadwal Pengingat", Icons.Default.Schedule, false, false, false),
-    NOTIFICATION_DIAGNOSTICS("notification_diagnostics", "Diagnosa & Push Server", Icons.Default.CloudQueue, true, false, false),
-    SECURITY_SETTINGS("security_settings", "Keamanan Akun", Icons.Default.Security, false, false, false),
-    PREFERENCES_SETTINGS("preferences_settings", "Preferensi Tampilan", Icons.Default.Palette, false, false, false),
-    SYSTEM_SETTINGS("system_settings", "Pengaturan Sistem", Icons.Default.AdminPanelSettings, true, false, false),
-    SYSTEM_GENERAL_INFO("system_general_info", "Informasi Umum", Icons.Default.Domain, true, false, false),
-    ROOMS("rooms", "Ruangan", Icons.Default.Domain, true, false, false),
-    CATEGORIES("categories", "Kategori Aset", Icons.Default.Category, true, false, false),
-    DOCUMENT_MANAGEMENT("document_management", "File & Folder Dok.", Icons.Default.FolderShared, true, false, false),
-    SCHOOL_PERSONNEL("school_personnel", "Guru & Staff", Icons.Default.Group, true, false, false),
-    SCHOOL_CLASSES_MAJORS("school_classes_majors", "Kelas & Jurusan", Icons.Default.Class, true, false, false),
-    SCHOOL_SUBJECTS("school_subjects", "Mata Pelajaran", Icons.AutoMirrored.Filled.MenuBook, true, false, false),
-    NOTIFICATIONS("notifications", "Notifikasi", Icons.Default.Notifications, false, false, false),
-    PROFILE("profile", "Profil", Icons.Default.AccountCircle, false, false, false)
+    DASHBOARD("dashboard", "Dashboard", "Dashboard", "Dashboard", "Home", Icons.Default.Dashboard, false, true, true),
+    ANALYTICS("analytics", "Analitik", "Analytics", "Analitik", "Analytics", Icons.Default.BarChart, false, false, true),
+    INVENTORY("inventory", "Inventaris Aset", "Asset Inventory", "Aset", "Assets", Icons.Default.Inventory2, false, true, true),
+    CONSUMABLES("consumables", "Bahan Habis Pakai", "Consumables", "BHP", "Supplies", Icons.Default.Inventory, false, false, true),
+    BOOKING("booking", "Peminjaman Lab", "Lab Bookings", "Pinjam Lab", "Bookings", Icons.Default.MeetingRoom, false, true, true),
+    LOAN("loan", "Peminjaman Alat", "Equipment Loans", "Pinjam Alat", "Loans", Icons.Default.Handyman, false, true, true),
+    SCHEDULE("schedule", "Jadwal Lab", "Lab Schedule", "Jadwal Lab", "Schedule", Icons.Default.CalendarToday, false, false, true),
+    SHIFT_LOGBOOK("shift_logbook", "Buku Log & Shift Lab", "Lab Shift Logbook", "Log Shift", "Shift Log", Icons.Default.EditNote, false, false, true),
+    DOCUMENTS("documents", "Dokumen", "Documents", "Dokumen", "Docs", Icons.Default.Folder, false, false, true),
+    REPORTS("reports", "Laporan Kerusakan", "Damage Reports", "Laporan", "Reports", Icons.Default.ReportProblem, false, true, true),
+    STOCK_OPNAME("stock_opname", "Opname Stok", "Stock Opname", "Opname Stok", "Opname", Icons.Default.FactCheck, false, false, true),
+    MAINTENANCE("maintenance", "Perawatan", "Maintenance", "Perawatan", "Maintenance", Icons.Default.Build, false, false, true),
+    AUDIT("audit", "Riwayat Aktivitas", "Activity Audit", "Riwayat", "Audit", Icons.Default.History, false, false, true),
+    USERS("users", "Manajemen Pengguna", "User Management", "Pengguna", "Users", Icons.Default.AdminPanelSettings, true, false, true),
+    SETTINGS("settings", "Pengaturan", "Settings", "Pengaturan", "Settings", Icons.Default.Settings, false, false, true),
+    NOTIFICATION_SETTINGS("notification_settings", "Pengaturan Notifikasi", "Notification Settings", "Notifikasi", "Notifications", Icons.Default.Notifications, false, false, false),
+    NOTIFICATION_SOUND("notification_sound", "Suara, Getar & Nada", "Sound, Vibration & Tone", "Suara", "Sound", Icons.AutoMirrored.Filled.VolumeUp, false, false, false),
+    NOTIFICATION_REMINDERS("notification_reminders", "Jadwal Pengingat", "Reminder Schedule", "Pengingat", "Reminders", Icons.Default.Schedule, false, false, false),
+    NOTIFICATION_DIAGNOSTICS("notification_diagnostics", "Diagnosa & Push Server", "Push Server Diagnostics", "Diagnosa", "Diagnostics", Icons.Default.CloudQueue, true, false, false),
+    SECURITY_SETTINGS("security_settings", "Keamanan Akun", "Account Security", "Keamanan", "Security", Icons.Default.Security, false, false, false),
+    PREFERENCES_SETTINGS("preferences_settings", "Preferensi Tampilan", "Display Preferences", "Preferensi", "Preferences", Icons.Default.Palette, false, false, false),
+    SYSTEM_SETTINGS("system_settings", "Pengaturan Sistem", "System Settings", "Sistem", "System", Icons.Default.AdminPanelSettings, true, false, false),
+    SYSTEM_GENERAL_INFO("system_general_info", "Informasi Umum", "General Information", "Info Umum", "General", Icons.Default.Domain, true, false, false),
+    ROOMS("rooms", "Ruang Lab", "Lab Rooms", "Ruang Lab", "Lab Rooms", Icons.Default.Domain, true, false, false),
+    CATEGORIES("categories", "Kategori Aset", "Asset Categories", "Kategori", "Categories", Icons.Default.Category, true, false, false),
+    DOCUMENT_MANAGEMENT("document_management", "File & Folder Dokumen", "Files & Doc Folders", "Dokumen", "Doc Admin", Icons.Default.FolderShared, true, false, false),
+    SCHOOL_PERSONNEL("school_personnel", "Guru & Staf", "Teachers & Staff", "Guru & Staf", "Personnel", Icons.Default.Group, true, false, false),
+    SCHOOL_CLASSES_MAJORS("school_classes_majors", "Kelas & Jurusan", "Classes & Majors", "Kelas", "Classes", Icons.Default.Class, true, false, false),
+    SCHOOL_SUBJECTS("school_subjects", "Mata Pelajaran", "Subjects", "Mapel", "Subjects", Icons.AutoMirrored.Filled.MenuBook, true, false, false),
+    BACKUP_RESTORE("backup_restore", "Backup & Restore Data", "Backup & Restore", "Backup", "Backup", Icons.Default.Backup, true, false, false),
+    DATA_HEALTH("data_health", "Pemeriksa Data Health", "Data Health Inspector", "Data Health", "Data Health", Icons.Default.HealthAndSafety, true, false, false),
+    BULK_IMPORT("bulk_import", "Import Massal CSV/XLSX", "Bulk CSV/XLSX Import", "Import", "Import", Icons.Default.UploadFile, true, false, false),
+    GLOBAL_ANNOUNCEMENTS("global_announcements", "Pengumuman Global", "Global Announcements", "Pengumuman", "Broadcasts", Icons.Default.Campaign, true, false, false),
+    SECURITY_AUDIT_RADAR("security_audit_radar", "Radar Keamanan & Audit", "Security & Audit Radar", "Radar Audit", "Audit Radar", Icons.Default.Shield, true, false, false),
+    NOTIFICATIONS("notifications", "Notifikasi", "Notifications", "Notifikasi", "Alerts", Icons.Default.Notifications, false, false, false),
+    PROFILE("profile", "Profil", "Profile", "Profil", "Profile", Icons.Default.AccountCircle, false, false, false);
+
+    val title: String
+        get() = titleId
+
+    fun localizedTitle(lang: AppLanguage): String =
+        if (lang == AppLanguage.ENGLISH) titleEn else titleId
+
+    fun localizedShortTitle(lang: AppLanguage): String =
+        if (lang == AppLanguage.ENGLISH) shortTitleEn else shortTitleId
 }
 
 @Composable
@@ -111,6 +143,7 @@ fun SimlabNavigationRail(
     onNavigate: (SimlabNavDestination) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val lang = LocalAppLanguage.current
     val railItems = remember {
         SimlabNavDestination.entries.filter { it.inBottomNav || it == SimlabNavDestination.ANALYTICS }
     }
@@ -122,22 +155,24 @@ fun SimlabNavigationRail(
     ) {
         railItems.forEach { destination ->
             val isSelected = destination == currentDestination
+            val labelText = destination.localizedShortTitle(lang)
             NavigationRailItem(
                 selected = isSelected,
                 onClick = { onNavigate(destination) },
                 icon = {
                     Icon(
                         imageVector = destination.icon,
-                        contentDescription = destination.title,
+                        contentDescription = destination.localizedTitle(lang),
                         modifier = Modifier.size(20.dp)
                     )
                 },
                 label = {
                     Text(
-                        text = destination.title,
+                        text = labelText,
                         fontSize = 10.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 },
                 colors = NavigationRailItemDefaults.colors(
@@ -158,6 +193,7 @@ fun SimlabBottomNavBar(
     onNavigate: (SimlabNavDestination) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val lang = LocalAppLanguage.current
     val bottomItems = remember { SimlabNavDestination.entries.filter { it.inBottomNav } }
     val activeColor = MaterialTheme.colorScheme.primary
 
@@ -179,6 +215,8 @@ fun SimlabBottomNavBar(
         ) {
             bottomItems.forEach { destination ->
                 val isSelected = destination == currentDestination
+                val fullTitle = destination.localizedTitle(lang)
+                val shortLabel = destination.localizedShortTitle(lang)
                 val pillWidth by animateDpAsState(
                     targetValue = if (isSelected) 52.dp else 36.dp,
                     animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
@@ -221,7 +259,7 @@ fun SimlabBottomNavBar(
                     ) {
                         Icon(
                             imageVector = destination.icon,
-                            contentDescription = destination.title,
+                            contentDescription = fullTitle,
                             tint = itemColor,
                             modifier = Modifier
                                 .size(20.dp)
@@ -230,7 +268,7 @@ fun SimlabBottomNavBar(
                     }
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = destination.title,
+                        text = shortLabel,
                         color = itemColor,
                         fontSize = 10.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,

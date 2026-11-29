@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.Lab
 import com.example.data.model.SchoolMajor
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.TealLight
 
@@ -40,11 +42,12 @@ fun AddLabDialog(
     onDismiss: () -> Unit,
     onSubmit: (Lab) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     var code by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var capacityStr by remember { mutableStateOf("36") }
-    var location by remember { mutableStateOf("Gedung A Lt. 2") }
-    var picName by remember { mutableStateOf("Staf Lab") }
+    var location by remember { mutableStateOf(SimlabStrings.pick(lang, "Gedung A Lt. 2", "Building A Fl. 2")) }
+    var picName by remember { mutableStateOf(SimlabStrings.pick(lang, "Staf Lab", "Lab Staff")) }
     var isSharedRoom by remember { mutableStateOf(majors.isEmpty()) }
     var selectedMajorId by remember(majors) { mutableStateOf(majors.firstOrNull()?.id.orEmpty()) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
@@ -53,7 +56,7 @@ fun AddLabDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Tambah Ruangan Lab Baru", fontWeight = FontWeight.Bold) },
+        title = { Text(SimlabStrings.pick(lang, "Tambah Ruang Lab Baru", "Add New Lab Room"), fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -65,7 +68,7 @@ fun AddLabDialog(
                         code = it.uppercase().replace(" ", "")
                         errorMsg = null
                     },
-                    label = { Text("Kode Lab (contoh: TKR1, RPL2, TIK)") },
+                    label = { Text(SimlabStrings.pick(lang, "Kode Ruang Lab (contoh: TKR1, RPL2, TIK)", "Lab Room Code (e.g., TKR1, RPL2, TIK)")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -75,7 +78,7 @@ fun AddLabDialog(
                         name = it
                         errorMsg = null
                     },
-                    label = { Text("Nama Laboratorium") },
+                    label = { Text(SimlabStrings.pick(lang, "Nama Ruang Lab", "Lab Room Name")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -85,9 +88,13 @@ fun AddLabDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Ruang Bersama (Lintas Jurusan)", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(SimlabStrings.pick(lang, "Ruang Bersama (Lintas Jurusan)", "Shared Room (Cross-Major)"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         Text(
-                            text = if (isSharedRoom) "Dapat diakses oleh semua jurusan" else "Terbatas untuk 1 jurusan utama",
+                            text = if (isSharedRoom) {
+                                SimlabStrings.pick(lang, "Dapat diakses oleh semua jurusan", "Accessible by all majors")
+                            } else {
+                                SimlabStrings.pick(lang, "Terbatas untuk 1 jurusan utama", "Restricted to 1 primary major")
+                            },
                             fontSize = 10.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -103,10 +110,14 @@ fun AddLabDialog(
                 }
 
                 if (!isSharedRoom) {
-                    Text("Jurusan Pemilik Ruang:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(SimlabStrings.pick(lang, "Jurusan Pemilik Ruang:", "Owning Major:"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     if (majors.isEmpty()) {
                         Text(
-                            text = "Belum ada data jurusan aktif. Aktifkan Ruang Bersama atau tambahkan jurusan terlebih dahulu.",
+                            text = SimlabStrings.pick(
+                                lang,
+                                "Belum ada data jurusan aktif. Aktifkan Ruang Bersama atau tambahkan jurusan terlebih dahulu.",
+                                "No active majors yet. Enable Shared Room or add a major first."
+                            ),
                             fontSize = 11.sp,
                             color = Color(0xFFEF4444)
                         )
@@ -134,7 +145,7 @@ fun AddLabDialog(
                 OutlinedTextField(
                     value = capacityStr,
                     onValueChange = { capacityStr = it },
-                    label = { Text("Kapasitas Siswa (Kursi)") },
+                    label = { Text(SimlabStrings.pick(lang, "Kapasitas Siswa (Kursi)", "Student Capacity (Seats)")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -142,14 +153,14 @@ fun AddLabDialog(
                 OutlinedTextField(
                     value = location,
                     onValueChange = { location = it },
-                    label = { Text("Lokasi Gedung / Lantai") },
+                    label = { Text(SimlabStrings.pick(lang, "Lokasi Gedung / Lantai", "Building / Floor Location")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = picName,
                     onValueChange = { picName = it },
-                    label = { Text("Nama Penanggung Jawab (PIC)") },
+                    label = { Text(SimlabStrings.pick(lang, "Nama Penanggung Jawab (PIC)", "Person In Charge (PIC)")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -164,15 +175,19 @@ fun AddLabDialog(
                     val cleanCode = code.trim().uppercase()
                     val cleanName = name.trim()
                     if (cleanCode.isBlank()) {
-                        errorMsg = "Kode lab wajib diisi."
+                        errorMsg = SimlabStrings.pick(lang, "Kode ruang lab wajib diisi.", "Lab room code is required.")
                         return@Button
                     }
                     if (cleanName.isBlank()) {
-                        errorMsg = "Nama laboratorium wajib diisi."
+                        errorMsg = SimlabStrings.pick(lang, "Nama ruang lab wajib diisi.", "Lab room name is required.")
                         return@Button
                     }
                     if (!isSharedRoom && selectedMajor == null) {
-                        errorMsg = "Pilih jurusan pemilik ruang atau tandai sebagai Ruang Bersama."
+                        errorMsg = SimlabStrings.pick(
+                            lang,
+                            "Pilih jurusan pemilik ruang atau tandai sebagai Ruang Bersama.",
+                            "Select an owning major or mark as Shared Room."
+                        )
                         return@Button
                     }
                     val cap = (capacityStr.toIntOrNull() ?: 36).coerceAtLeast(1)
@@ -183,20 +198,20 @@ fun AddLabDialog(
                         majorCode = if (isSharedRoom) Lab.SHARED_MAJOR_CODE else selectedMajor!!.code,
                         isSharedRoom = isSharedRoom,
                         capacity = cap,
-                        location = location.ifBlank { "Gedung Sekolah" },
+                        location = location.ifBlank { SimlabStrings.pick(lang, "Gedung Sekolah", "School Building") },
                         isActive = true,
-                        picName = picName.ifBlank { "Pengelola" }
+                        picName = picName.ifBlank { SimlabStrings.pick(lang, "Pengelola", "Manager") }
                     )
                     onSubmit(newLab)
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = TealDark)
             ) {
-                Text("Simpan Lab")
+                Text(SimlabStrings.pick(lang, "Simpan Ruang Lab", "Save Lab Room"))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Batal")
+                Text(SimlabStrings.cancel(lang))
             }
         }
     )
@@ -218,6 +233,7 @@ fun EditLabDialog(
         isSharedRoom: Boolean
     ) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     var name by remember { mutableStateOf(lab.name) }
     var capacityStr by remember { mutableStateOf(lab.capacity.toString()) }
     var location by remember { mutableStateOf(lab.location) }
@@ -237,7 +253,7 @@ fun EditLabDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit Fasilitas ${lab.code}", fontWeight = FontWeight.Bold) },
+        title = { Text(SimlabStrings.pick(lang, "Edit Ruang Lab ${lab.code}", "Edit Lab Room ${lab.code}"), fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -249,7 +265,7 @@ fun EditLabDialog(
                         name = it
                         errorMsg = null
                     },
-                    label = { Text("Nama Laboratorium") },
+                    label = { Text(SimlabStrings.pick(lang, "Nama Ruang Lab", "Lab Room Name")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -259,9 +275,13 @@ fun EditLabDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Ruang Bersama (Lintas Jurusan)", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(SimlabStrings.pick(lang, "Ruang Bersama (Lintas Jurusan)", "Shared Room (Cross-Major)"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         Text(
-                            text = if (isSharedRoom) "UMUM (Dapat diakses semua jurusan)" else "Khusus 1 Jurusan",
+                            text = if (isSharedRoom) {
+                                SimlabStrings.pick(lang, "UMUM (Dapat diakses semua jurusan)", "PUBLIC (Accessible by all majors)")
+                            } else {
+                                SimlabStrings.pick(lang, "Khusus 1 Jurusan", "Dedicated to 1 Major")
+                            },
                             fontSize = 10.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -274,7 +294,7 @@ fun EditLabDialog(
                 }
 
                 if (!isSharedRoom && majors.isNotEmpty()) {
-                    Text("Jurusan Pemilik Ruang:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(SimlabStrings.pick(lang, "Jurusan Pemilik Ruang:", "Owning Major:"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -294,7 +314,7 @@ fun EditLabDialog(
                 OutlinedTextField(
                     value = capacityStr,
                     onValueChange = { capacityStr = it },
-                    label = { Text("Kapasitas Siswa (Kursi)") },
+                    label = { Text(SimlabStrings.pick(lang, "Kapasitas Siswa (Kursi)", "Student Capacity (Seats)")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -302,14 +322,14 @@ fun EditLabDialog(
                 OutlinedTextField(
                     value = location,
                     onValueChange = { location = it },
-                    label = { Text("Lokasi Gedung / Lantai") },
+                    label = { Text(SimlabStrings.pick(lang, "Lokasi Gedung / Lantai", "Building / Floor Location")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = picName,
                     onValueChange = { picName = it },
-                    label = { Text("Nama Penanggung Jawab (PIC)") },
+                    label = { Text(SimlabStrings.pick(lang, "Nama Penanggung Jawab (PIC)", "Person In Charge (PIC)")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -318,7 +338,7 @@ fun EditLabDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Status Operasional Lab:", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text(SimlabStrings.pick(lang, "Status Operasional Ruang Lab:", "Lab Room Operational Status:"), fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     Switch(
                         checked = isActive,
                         onCheckedChange = { isActive = it },
@@ -334,11 +354,15 @@ fun EditLabDialog(
             Button(
                 onClick = {
                     if (name.isBlank()) {
-                        errorMsg = "Nama laboratorium wajib diisi."
+                        errorMsg = SimlabStrings.pick(lang, "Nama ruang lab wajib diisi.", "Lab room name is required.")
                         return@Button
                     }
                     if (!isSharedRoom && selectedMajor == null) {
-                        errorMsg = "Pilih jurusan pemilik ruang atau aktifkan Ruang Bersama."
+                        errorMsg = SimlabStrings.pick(
+                            lang,
+                            "Pilih jurusan pemilik ruang atau aktifkan Ruang Bersama.",
+                            "Select an owning major or enable Shared Room."
+                        )
                         return@Button
                     }
                     val cap = (capacityStr.toIntOrNull() ?: lab.capacity).coerceAtLeast(1)
@@ -348,12 +372,12 @@ fun EditLabDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = TealDark)
             ) {
-                Text("Simpan Perubahan")
+                Text(SimlabStrings.pick(lang, "Simpan Perubahan", "Save Changes"))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Batal")
+                Text(SimlabStrings.cancel(lang))
             }
         }
     )

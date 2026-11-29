@@ -152,13 +152,18 @@ class AppPreferencesRepository(private val context: Context) {
 
     fun observePreferences(): Flow<AppPreferences> {
         return context.appPreferencesDataStore.data
-            .map { it.toAppPreferences() }
+            .map { prefs ->
+                prefs.toAppPreferences().also { cacheLanguageStatic(context, it.language) }
+            }
             .catch { emit(AppPreferences()) }
     }
 
     suspend fun getPreferencesOnce(): AppPreferences {
-        return runCatching { context.appPreferencesDataStore.data.first().toAppPreferences() }
-            .getOrDefault(AppPreferences())
+        return runCatching {
+            context.appPreferencesDataStore.data.first().toAppPreferences().also {
+                cacheLanguageStatic(context, it.language)
+            }
+        }.getOrDefault(AppPreferences())
     }
 
     suspend fun getOrCreateDeviceSessionId(): String {
@@ -192,6 +197,7 @@ class AppPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setLanguage(language: AppLanguage) {
+        cacheLanguageStatic(context, language)
         context.appPreferencesDataStore.edit { prefs ->
             prefs[KEY_LANGUAGE] = language.code
         }
@@ -206,7 +212,13 @@ class AppPreferencesRepository(private val context: Context) {
     suspend fun enableOrUpdatePin(pin: String): Result<Unit> {
         val clean = pin.trim()
         if (clean.length != 6 || !clean.all { it.isDigit() }) {
-            return Result.failure(IllegalArgumentException("PIN aplikasi harus terdiri dari 6 digit angka."))
+            val lang = getCachedLanguageStatic(context)
+            val msg = if (lang == AppLanguage.ENGLISH) {
+                "App PIN must consist of exactly 6 numeric digits."
+            } else {
+                "PIN aplikasi harus terdiri dari 6 digit angka."
+            }
+            return Result.failure(IllegalArgumentException(msg))
         }
         val salt = PinCryptoHelper.generateSaltHex()
         val hash = PinCryptoHelper.hashPin(clean, salt)
@@ -248,6 +260,8 @@ class AppPreferencesRepository(private val context: Context) {
     }
 
     companion object {
+        private const val CACHE_PREFS = "simlab_lang_cache"
+        private const val CACHE_LANG_KEY = "lang_code"
         private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         private val KEY_COLOR_PALETTE = stringPreferencesKey("color_palette")
         private val KEY_UI_DISPLAY_STYLE = stringPreferencesKey("ui_display_style")
@@ -257,5 +271,24 @@ class AppPreferencesRepository(private val context: Context) {
         private val KEY_PIN_SALT = stringPreferencesKey("app_pin_salt")
         private val KEY_LOCK_ON_BACKGROUND = booleanPreferencesKey("lock_on_background")
         private val KEY_DEVICE_SESSION_ID = stringPreferencesKey("device_session_id")
+
+        fun cacheLanguageStatic(context: Context, language: AppLanguage) {
+            runCatching {
+                context.applicationContext
+                    .getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(CACHE_LANG_KEY, language.code)
+                    .apply()
+            }
+        }
+
+        fun getCachedLanguageStatic(context: Context): AppLanguage {
+            return runCatching {
+                val code = context.applicationContext
+                    .getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE)
+                    .getString(CACHE_LANG_KEY, AppLanguage.INDONESIAN.code)
+                AppLanguage.fromCode(code)
+            }.getOrDefault(AppLanguage.INDONESIAN)
+        }
     }
 }

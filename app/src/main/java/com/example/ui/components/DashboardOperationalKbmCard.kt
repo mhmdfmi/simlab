@@ -30,21 +30,29 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.repository.SchoolOperationalHours
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.TealLight
+import com.example.ui.theme.localizeWeekdayShortLabel
+import com.example.ui.theme.localizedText
 
 @Composable
 fun DashboardOperationalKbmCard(
     operationalHours: SchoolOperationalHours,
     onClick: () -> Unit
 ) {
-    val compactDaysLabel = remember(operationalHours.workDays) {
+    val lang = LocalAppLanguage.current
+    val compactDaysLabel = remember(operationalHours.workDays, lang) {
         val clean = operationalHours.workDays.map { it.trim() }.filter { it.isNotBlank() }
         when {
-            clean == listOf("Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu") -> "Senin–Sabtu"
-            clean == listOf("Senin", "Selasa", "Rabu", "Kamis", "Jumat") -> "Senin–Jumat"
-            clean.isEmpty() -> "Senin–Sabtu"
-            else -> clean.joinToString(", ") { it.take(3) }
+            clean == listOf("Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu") ->
+                SimlabStrings.pick(lang, "Senin–Sabtu", "Mon–Sat")
+            clean == listOf("Senin", "Selasa", "Rabu", "Kamis", "Jumat") ->
+                SimlabStrings.pick(lang, "Senin–Jumat", "Mon–Fri")
+            clean.isEmpty() ->
+                SimlabStrings.pick(lang, "Senin–Sabtu", "Mon–Sat")
+            else -> clean.joinToString(", ") { localizeWeekdayShortLabel(it.take(3), lang) }
         }
     }
     Box(
@@ -64,7 +72,7 @@ fun DashboardOperationalKbmCard(
                 Icon(Icons.Default.EventRepeat, contentDescription = null, tint = TealLight, modifier = Modifier.size(20.dp))
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("Jadwal KBM & Jam Operasional", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(localizedText("Jadwal KBM & Jam Operasional", "Class Schedule & Operating Hours"), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(
                         modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(TealDark.copy(alpha = 0.14f)).padding(horizontal = 7.dp, vertical = 3.dp),
@@ -88,8 +96,8 @@ fun DashboardOperationalKbmCard(
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(TealDark.copy(alpha = 0.2f)).padding(horizontal = 9.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Kelola", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TealLight)
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Kelola Jadwal KBM", tint = TealLight, modifier = Modifier.size(14.dp))
+                Text(localizedText("Kelola", "Manage"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TealLight)
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = localizedText("Kelola Jadwal KBM", "Manage Class Schedule"), tint = TealLight, modifier = Modifier.size(14.dp))
             }
         }
     }

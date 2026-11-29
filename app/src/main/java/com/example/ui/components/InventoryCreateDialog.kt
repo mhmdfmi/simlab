@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -7,7 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -31,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -43,8 +47,13 @@ import com.example.data.model.AssetCondition
 import com.example.data.model.AssetStatus
 import com.example.data.model.Lab
 import com.example.data.repository.InventoryRepository
+import com.example.domain.AssetStockPolicy
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.TealLight
+import com.example.ui.theme.labelFor
+import com.example.ui.theme.localizedText
 import kotlinx.coroutines.launch
 
 @Composable
@@ -54,6 +63,7 @@ fun CategoryDropdownField(
     onCategorySelected: (AssetCategory) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val lang = LocalAppLanguage.current
     var expanded by remember { mutableStateOf(false) }
 
     Box(modifier = modifier.fillMaxWidth()) {
@@ -61,9 +71,9 @@ fun CategoryDropdownField(
             value = selectedCategoryName.ifBlank { categories.firstOrNull()?.name ?: "PERANGKAT" },
             onValueChange = {},
             readOnly = true,
-            label = { Text("Kategori Aset") },
+            label = { Text(localizedText("Kategori Aset", "Asset Category")) },
             trailingIcon = {
-                Icon(Icons.Default.ArrowDropDown, contentDescription = "Pilih Kategori", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.Default.ArrowDropDown, contentDescription = localizedText("Pilih Kategori", "Select Category"), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             },
             singleLine = true,
             modifier = Modifier
@@ -113,6 +123,7 @@ fun AddAssetDialog(
     onDismiss: () -> Unit,
     onSave: (Asset) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
     val fallbackLab = defaultLabId.ifBlank { labs.firstOrNull()?.code.orEmpty() }
     var labId by remember { mutableStateOf(fallbackLab) }
@@ -159,9 +170,17 @@ fun AddAssetDialog(
         validationError = null
     }
 
+    val previewGood = goodCountStr.toIntOrNull() ?: 0
+    val previewMinor = minorCountStr.toIntOrNull() ?: 0
+    val previewHeavy = heavyCountStr.toIntOrNull() ?: 0
+    val previewLost = lostCountStr.toIntOrNull() ?: 0
+    val previewTotal = totalStockStr.toIntOrNull() ?: 0
+    val previewUsable = (previewGood + previewMinor).coerceAtMost(previewTotal)
+    val previewNonActive = previewHeavy + previewLost
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Tambah Aset Inventaris", fontWeight = FontWeight.Bold) },
+        title = { Text(localizedText("Tambah Aset Inventaris", "Add Inventory Asset"), fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 modifier = Modifier
@@ -169,10 +188,10 @@ fun AddAssetDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("Laboratorium:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("${SimlabStrings.labRoom(lang)}:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 val labCodes = remember(labs) { labs.map { it.code } }
                 if (labCodes.isEmpty()) {
-                    Text("Belum ada ruangan lab pada cakupan Anda.", color = Color(0xFFEF4444), fontSize = 11.sp)
+                    Text(localizedText("Belum ada Ruang Lab pada cakupan Anda.", "No Lab Rooms available in your scope."), color = Color(0xFFEF4444), fontSize = 11.sp)
                 } else {
                     Row(
                         modifier = Modifier
@@ -192,10 +211,14 @@ fun AddAssetDialog(
                         code = it
                         isAutoCode = false
                     },
-                    label = { Text("Kode Aset (Otomatis: AST-${labId.uppercase()}-NNN)") },
+                    label = { Text(localizedText("Kode Aset (Otomatis: AST-${labId.uppercase()}-NNN)", "Asset Code (Auto: AST-${labId.uppercase()}-NNN)")) },
                     supportingText = {
                         Text(
-                            text = if (isAutoCode) "Terisi otomatis menyesuaikan Lab $labId" else "Mode manual — ketuk ikon muat ulang untuk kode otomatis",
+                            text = if (isAutoCode) {
+                                localizedText("Terisi otomatis menyesuaikan ${SimlabStrings.labRoom(lang)} $labId", "Auto-filled for ${SimlabStrings.labRoom(lang)} $labId")
+                            } else {
+                                localizedText("Mode manual — ketuk ikon muat ulang untuk kode otomatis", "Manual mode — tap refresh icon for auto code")
+                            },
                             fontSize = 10.sp
                         )
                     },
@@ -209,7 +232,7 @@ fun AddAssetDialog(
                             },
                             modifier = Modifier.testTag("btn_refresh_auto_code")
                         ) {
-                            Icon(Icons.Default.Autorenew, contentDescription = "Reset Kode Otomatis", tint = TealLight)
+                            Icon(Icons.Default.Autorenew, contentDescription = localizedText("Reset Kode Otomatis", "Reset Auto Code"), tint = TealLight)
                         }
                     },
                     singleLine = true,
@@ -217,7 +240,7 @@ fun AddAssetDialog(
                         .fillMaxWidth()
                         .testTag("input_asset_code")
                 )
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nama Barang") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(localizedText("Nama Aset", "Asset Name")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 CategoryDropdownField(
                     selectedCategoryName = categoryName,
                     categories = categories,
@@ -227,8 +250,8 @@ fun AddAssetDialog(
                     }
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = brand, onValueChange = { brand = it }, label = { Text("Merk") }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = model, onValueChange = { model = it }, label = { Text("Model / Tipe") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = brand, onValueChange = { brand = it }, label = { Text(localizedText("Merk", "Brand")) }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = model, onValueChange = { model = it }, label = { Text(localizedText("Model / Tipe", "Model / Type")) }, singleLine = true, modifier = Modifier.weight(1f))
                 }
                 OutlinedTextField(
                     value = totalStockStr,
@@ -244,11 +267,11 @@ fun AddAssetDialog(
                         }
                         validationError = null
                     },
-                    label = { Text("Jumlah Total Stok") },
+                    label = { Text(localizedText("Jumlah Total Stok", "Total Stock Quantity")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text("Rincian Kondisi Unit:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(localizedText("Rincian Kondisi Unit:", "Unit Condition Breakdown:"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = goodCountStr,
@@ -257,7 +280,7 @@ fun AddAssetDialog(
                             goodCountStr = clean
                             syncTotal(clean, minorCountStr, heavyCountStr, lostCountStr)
                         },
-                        label = { Text("Baik") },
+                        label = { Text(AssetCondition.GOOD.labelFor(lang)) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -268,7 +291,7 @@ fun AddAssetDialog(
                             minorCountStr = clean
                             syncTotal(goodCountStr, clean, heavyCountStr, lostCountStr)
                         },
-                        label = { Text("Rusak Ringan") },
+                        label = { Text(AssetCondition.MINOR_DAMAGE.labelFor(lang)) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -281,7 +304,7 @@ fun AddAssetDialog(
                             heavyCountStr = clean
                             syncTotal(goodCountStr, minorCountStr, clean, lostCountStr)
                         },
-                        label = { Text("Rusak Berat") },
+                        label = { Text(AssetCondition.HEAVY_DAMAGE.labelFor(lang)) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -292,12 +315,46 @@ fun AddAssetDialog(
                             lostCountStr = clean
                             syncTotal(goodCountStr, minorCountStr, heavyCountStr, clean)
                         },
-                        label = { Text("Hilang") },
+                        label = { Text(AssetCondition.LOST.labelFor(lang)) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                 }
-                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Catatan / Keterangan") }, modifier = Modifier.fillMaxWidth())
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = localizedText(
+                                "Siap Pakai (Baik+R.Ringan): $previewUsable unit • Nonaktif/Hilang: $previewNonActive unit",
+                                "Usable (Good+Minor): $previewUsable units • Inactive/Lost: $previewNonActive units"
+                            ),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (previewUsable == 0 && previewTotal > 0) {
+                                localizedText(
+                                    "Seluruh unit rusak berat/hilang -> status otomatis Nonaktif/Afkir (Tersedia = 0)",
+                                    "All units heavily damaged/lost -> status automatically set to Decommissioned (Available = 0)"
+                                )
+                            } else {
+                                localizedText(
+                                    "Stok Tersedia awal = $previewUsable unit (Rusak Ringan tetap masuk stok siap pakai & kartu Perlu Perbaikan)",
+                                    "Initial Available Stock = $previewUsable units (Minor damage remains usable & flagged Needs Repair)"
+                                )
+                            },
+                            fontSize = 10.sp,
+                            color = if (previewUsable == 0 && previewTotal > 0) Color(0xFFEF4444) else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text(localizedText("Catatan / Keterangan", "Notes / Remarks")) }, modifier = Modifier.fillMaxWidth())
                 if (validationError != null) {
                     Text(text = validationError!!, color = Color(0xFFEF4444), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
@@ -313,21 +370,27 @@ fun AddAssetDialog(
                     val h = heavyCountStr.toIntOrNull() ?: 0
                     val l = lostCountStr.toIntOrNull() ?: 0
                     if (stock == null || stock < 0) {
-                        validationError = "Total stok harus angka >= 0."
+                        validationError = SimlabStrings.pick(lang, "Total stok harus angka >= 0.", "Total stock must be >= 0.")
                         return@Button
                     }
                     if (g + m + h + l != stock) {
-                        validationError = "Jumlah rincian kondisi (${g + m + h + l}) harus sama dengan Total Stok ($stock)."
+                        validationError = SimlabStrings.pick(
+                            lang,
+                            "Jumlah rincian kondisi (${g + m + h + l}) harus sama dengan Total Stok ($stock).",
+                            "Condition breakdown sum (${g + m + h + l}) must equal Total Stock ($stock)."
+                        )
                         return@Button
                     }
-                    val avail = (g + m).coerceAtMost(stock)
-                    val summaryCond = when {
-                        g > 0 -> AssetCondition.GOOD.code
-                        m > 0 -> AssetCondition.MINOR_DAMAGE.code
-                        h > 0 -> AssetCondition.HEAVY_DAMAGE.code
-                        l > 0 -> AssetCondition.LOST.code
-                        else -> AssetCondition.GOOD.code
-                    }
+                    val usable = (g + m).coerceAtMost(stock)
+                    val avail = if (usable <= 0) 0 else usable
+                    val summaryCond = AssetStockPolicy.resolveSummaryCondition(g, m, h, l)
+                    val resolvedStatus = AssetStockPolicy.resolveOperationalStatus(
+                        requestedStatus = AssetStatus.AVAILABLE.code,
+                        totalStock = stock,
+                        usableUnits = usable,
+                        availableStock = avail,
+                        loanedQuantity = 0
+                    )
                     val fallbackNextCode = InventoryRepository.computeNextAssetCode(
                         labId,
                         existingAssets.filter { it.labId.equals(labId, ignoreCase = true) }.map { it.code }
@@ -341,7 +404,7 @@ fun AddAssetDialog(
                             categoryId = selectedCategoryId,
                             categoryName = categoryName,
                             code = code.trim().ifBlank { fallbackNextCode },
-                            name = name.ifBlank { "Aset Baru" },
+                            name = name.ifBlank { SimlabStrings.pick(lang, "Aset Baru", "New Asset") },
                             brand = brand,
                             model = model,
                             totalStock = stock,
@@ -351,16 +414,16 @@ fun AddAssetDialog(
                             heavyDamageCount = h,
                             lostCount = l,
                             condition = summaryCond,
-                            status = AssetStatus.AVAILABLE.code,
+                            status = resolvedStatus,
                             notes = notes
                         )
                     )
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = TealDark)
             ) {
-                Text("Simpan")
+                Text(SimlabStrings.save(lang))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(SimlabStrings.cancel(lang)) } }
     )
 }

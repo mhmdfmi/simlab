@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.Lab
+import com.example.ui.theme.localizedText
 
 /**
  * Menghitung jumlah kolom adaptif berdasarkan lebar tersedia (tanpa hardcode lebar layar).
@@ -286,7 +287,11 @@ fun JurusanBadge(
         cleanCode == "ALL" || cleanCode.contains("LINTAS") -> BadgeVariant.PURPLE
         else -> BadgeVariant.SUCCESS
     }
-    val label = if (isSharedRoom || cleanCode == Lab.SHARED_MAJOR_CODE) "Ruang Bersama (UMUM)" else "Jurusan $cleanCode"
+    val label = if (isSharedRoom || cleanCode == Lab.SHARED_MAJOR_CODE) {
+        localizedText("Ruang Bersama (UMUM)", "Shared Room (GENERAL)")
+    } else {
+        "${localizedText("Jurusan", "Major")} $cleanCode"
+    }
     SimlabStatusBadge(
         text = label,
         variant = variant,

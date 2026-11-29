@@ -81,11 +81,16 @@ import com.example.ui.components.SimlabFocusTableDialog
 import com.example.ui.components.SimlabMiniStatItem
 import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabSearchFilterBar
-import com.example.ui.components.SimlabSortToggleChip
+import com.example.ui.components.SimlabSortMenuChip
 import com.example.ui.components.SimlabUniformStatGrid
 import com.example.ui.components.SimlabViewModeToggle
 import com.example.ui.components.computeAdaptiveColumns
 import com.example.ui.components.simlabAdaptiveGridRows
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.labelFor
+import com.example.ui.theme.localizedText
+import com.example.util.OperationalSortOption
 import com.example.util.RecordSortOrder
 import com.example.util.RecordSortUtils
 import kotlinx.coroutines.flow.emptyFlow
@@ -111,6 +116,7 @@ fun LabBookingScreen(
     sharedOperationalHours: SchoolOperationalHours? = null
 ) {
     val context = LocalContext.current
+    val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
     val appStateFlow = remember(sharedOperationalHours == null, systemConfigRepository) {
         if (sharedOperationalHours != null) emptyFlow() else systemConfigRepository.observeAppState()
@@ -127,7 +133,7 @@ fun LabBookingScreen(
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedStatusFilter by remember { mutableStateOf<String?>(null) }
-    var sortOrder by remember { mutableStateOf(RecordSortOrder.NEWEST) }
+    var sortOption by remember { mutableStateOf(OperationalSortOption.NEWEST) }
     var viewMode by remember { mutableStateOf(BookingViewMode.TABLE) }
 
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -169,7 +175,7 @@ fun LabBookingScreen(
         MultiMajorScopePolicy.filterScopedBookings(merged, userProfile, labs)
     }
 
-    val filteredBookings = remember(allBookings, searchQuery, selectedStatusFilter, sortOrder) {
+    val filteredBookings = remember(allBookings, searchQuery, selectedStatusFilter, sortOption) {
         val base = allBookings.filter { booking ->
             val matchesQuery = searchQuery.isBlank() ||
                 booking.borrowerName.contains(searchQuery, ignoreCase = true) ||
@@ -180,7 +186,7 @@ fun LabBookingScreen(
             val matchesStatus = selectedStatusFilter == null || booking.status == selectedStatusFilter
             matchesQuery && matchesStatus
         }
-        RecordSortUtils.sortBookings(base, sortOrder)
+        RecordSortUtils.sortBookings(base, sortOption)
     }
 
     val totalCount = allBookings.size
@@ -189,12 +195,36 @@ fun LabBookingScreen(
     val completedCount = remember(allBookings) { allBookings.count { it.status == BookingStatus.COMPLETED.code } }
 
     val primary = MaterialTheme.colorScheme.primary
-    val statItems = remember(totalCount, pendingCount, approvedCount, completedCount, primary) {
+    val statItems = remember(totalCount, pendingCount, approvedCount, completedCount, primary, lang) {
         listOf(
-            SimlabMiniStatItem("Total Pengajuan", totalCount.toString(), "Semua", Icons.Default.CalendarMonth, primary),
-            SimlabMiniStatItem("Menunggu", pendingCount.toString(), "Verifikasi", Icons.Default.HourglassTop, Color(0xFF0284C7)),
-            SimlabMiniStatItem("Disetujui", approvedCount.toString(), "Terjadwal", Icons.Default.CheckCircle, Color(0xFF10B981)),
-            SimlabMiniStatItem("Selesai", completedCount.toString(), "Arsip", Icons.Default.DoneAll, Color(0xFF8B5CF6))
+            SimlabMiniStatItem(
+                SimlabStrings.pick(lang, "Total Pengajuan", "Total Bookings"),
+                totalCount.toString(),
+                SimlabStrings.all(lang),
+                Icons.Default.CalendarMonth,
+                primary
+            ),
+            SimlabMiniStatItem(
+                SimlabStrings.pick(lang, "Menunggu", "Pending"),
+                pendingCount.toString(),
+                SimlabStrings.pick(lang, "Verifikasi", "Verification"),
+                Icons.Default.HourglassTop,
+                Color(0xFF0284C7)
+            ),
+            SimlabMiniStatItem(
+                SimlabStrings.pick(lang, "Disetujui", "Approved"),
+                approvedCount.toString(),
+                SimlabStrings.pick(lang, "Terjadwal", "Scheduled"),
+                Icons.Default.CheckCircle,
+                Color(0xFF10B981)
+            ),
+            SimlabMiniStatItem(
+                SimlabStrings.pick(lang, "Selesai", "Completed"),
+                completedCount.toString(),
+                SimlabStrings.pick(lang, "Arsip", "Archive"),
+                Icons.Default.DoneAll,
+                Color(0xFF8B5CF6)
+            )
         )
     }
 
@@ -209,7 +239,7 @@ fun LabBookingScreen(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.testTag("fab_add_booking")
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = "Catat Peminjaman")
+                    Icon(Icons.Default.Add, contentDescription = localizedText("Catat Peminjaman Lab", "Record Lab Booking"))
                 }
             }
         }
@@ -224,7 +254,7 @@ fun LabBookingScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             SimlabPageHeader(
-                title = "Peminjaman Ruang Lab",
+                title = SimlabStrings.labBookings(lang),
                 leadingIcon = Icons.Default.MeetingRoom
             )
 
@@ -234,7 +264,11 @@ fun LabBookingScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            SimlabSearchFilterBar(query = searchQuery, onQueryChanged = { searchQuery = it }, placeholder = "Cari peminjam atau keperluan...")
+            SimlabSearchFilterBar(
+                query = searchQuery,
+                onQueryChanged = { searchQuery = it },
+                placeholder = localizedText("Cari peminjam atau keperluan...", "Search borrower or purpose...")
+            )
 
             Spacer(modifier = Modifier.height(10.dp))
 
@@ -244,24 +278,28 @@ fun LabBookingScreen(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                ConditionFilterChip("Semua Status ($totalCount)", isSelected = selectedStatusFilter == null, onClick = { selectedStatusFilter = null })
                 ConditionFilterChip(
-                    "Menunggu Approval ($pendingCount)",
+                    localizedText("Semua Status ($totalCount)", "All Statuses ($totalCount)"),
+                    isSelected = selectedStatusFilter == null,
+                    onClick = { selectedStatusFilter = null }
+                )
+                ConditionFilterChip(
+                    localizedText("Menunggu Persetujuan ($pendingCount)", "Pending Approval ($pendingCount)"),
                     isSelected = selectedStatusFilter == BookingStatus.PENDING.code,
                     onClick = { selectedStatusFilter = if (selectedStatusFilter == BookingStatus.PENDING.code) null else BookingStatus.PENDING.code }
                 )
                 ConditionFilterChip(
-                    "Disetujui ($approvedCount)",
+                    localizedText("Disetujui ($approvedCount)", "Approved ($approvedCount)"),
                     isSelected = selectedStatusFilter == BookingStatus.APPROVED.code,
                     onClick = { selectedStatusFilter = if (selectedStatusFilter == BookingStatus.APPROVED.code) null else BookingStatus.APPROVED.code }
                 )
                 ConditionFilterChip(
-                    "Selesai ($completedCount)",
+                    localizedText("Selesai ($completedCount)", "Completed ($completedCount)"),
                     isSelected = selectedStatusFilter == BookingStatus.COMPLETED.code,
                     onClick = { selectedStatusFilter = if (selectedStatusFilter == BookingStatus.COMPLETED.code) null else BookingStatus.COMPLETED.code }
                 )
                 ConditionFilterChip(
-                    "Ditolak / Batal",
+                    localizedText("Ditolak / Batal", "Rejected / Cancelled"),
                     isSelected = selectedStatusFilter == BookingStatus.REJECTED.code,
                     onClick = { selectedStatusFilter = if (selectedStatusFilter == BookingStatus.REJECTED.code) null else BookingStatus.REJECTED.code }
                 )
@@ -278,10 +316,21 @@ fun LabBookingScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(modifier = Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
-                    Text("${filteredBookings.size} Pengajuan", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        localizedText("${filteredBookings.size} Pengajuan", "${filteredBookings.size} Bookings"),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
 
-                SimlabSortToggleChip(sortOrder = sortOrder, onToggle = { sortOrder = sortOrder.toggled() }, testTag = "btn_sort_booking")
+                SimlabSortMenuChip(
+                    options = OperationalSortOption.entries,
+                    selectedOption = sortOption,
+                    optionLabel = { it.labelFor(lang) },
+                    onSelect = { sortOption = it },
+                    testTag = "btn_sort_booking"
+                )
             }
 
             FlowRow(
@@ -302,8 +351,8 @@ fun LabBookingScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Default.Share, contentDescription = "Ekspor Excel", tint = Color(0xFF10B981), modifier = Modifier.size(15.dp))
-                        Text("Ekspor Excel", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF10B981))
+                        Icon(Icons.Default.Share, contentDescription = SimlabStrings.exportExcel(lang), tint = Color(0xFF10B981), modifier = Modifier.size(15.dp))
+                        Text(SimlabStrings.exportExcel(lang), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF10B981))
                     }
                 }
 
@@ -342,8 +391,8 @@ fun LabBookingScreen(
                     0 -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         SimlabEmptyState(
                             icon = Icons.Default.MeetingRoom,
-                            title = "Tidak Ada Pengajuan",
-                            subtitle = "Ubah filter atau kata kunci pencarian."
+                            title = localizedText("Tidak Ada Peminjaman Lab", "No Lab Bookings"),
+                            subtitle = localizedText("Ubah filter atau kata kunci pencarian.", "Adjust filters or search keywords.")
                         )
                     }
                     1 -> BookingDataTable(
@@ -424,8 +473,11 @@ fun LabBookingScreen(
 
     if (showFocusTableDialog) {
         SimlabFocusTableDialog(
-            title = "Mode Fokus • Peminjaman Ruang Lab",
-            countLabel = "${filteredBookings.size} Pengajuan Ditampilkan",
+            title = "${localizedText("Mode Fokus", "Focus Mode")} • ${SimlabStrings.labBookings(lang)}",
+            countLabel = localizedText(
+                "${filteredBookings.size} Pengajuan Ditampilkan",
+                "${filteredBookings.size} Bookings Shown"
+            ),
             isWideMode = isFocusWideMode,
             onToggleWideMode = { isFocusWideMode = !isFocusWideMode },
             onDismiss = { showFocusTableDialog = false }

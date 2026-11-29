@@ -50,20 +50,33 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.LabNotification
+import com.example.data.repository.AppLanguage
 import com.example.data.repository.ReminderPreferences
 import com.example.domain.ReminderSummary
 import com.example.ui.components.BadgeVariant
 import com.example.ui.components.SimlabEmptyState
 import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabStatusBadge
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.actionLabelFor
+import com.example.ui.theme.actorRoleLabelFor
+import com.example.ui.theme.entityLabelFor
+import com.example.ui.theme.scopeSummaryFor
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private enum class NotificationFeedFilter(val label: String) {
-    ALL("Semua"),
-    TEAM("Aktivitas Tim"),
-    REMINDERS("Pengingat Lab")
+private enum class NotificationFeedFilter {
+    ALL,
+    TEAM,
+    REMINDERS;
+
+    fun labelFor(lang: AppLanguage): String = when (this) {
+        ALL -> SimlabStrings.all(lang)
+        TEAM -> SimlabStrings.pick(lang, "Aktivitas Tim", "Team Activity")
+        REMINDERS -> SimlabStrings.pick(lang, "Pengingat Lab", "Lab Reminders")
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -78,8 +91,11 @@ fun NotificationCenterScreen(
     onOpenSettings: () -> Unit,
     onNavigateEntity: (String) -> Unit = {}
 ) {
+    val lang = LocalAppLanguage.current
     var selectedFilter by remember { mutableStateOf(NotificationFeedFilter.ALL) }
-    val reminderAlertCount = reminderSummary.kbmAlerts.size + reminderSummary.loanAlerts.size
+    val reminderAlertCount = reminderSummary.kbmAlerts.size +
+        reminderSummary.loanAlerts.size +
+        reminderSummary.maintenanceAlerts.size
     val accentColor = MaterialTheme.colorScheme.primary
 
     val showTeam = selectedFilter == NotificationFeedFilter.ALL || selectedFilter == NotificationFeedFilter.TEAM
@@ -96,11 +112,11 @@ fun NotificationCenterScreen(
         item(key = "notif_header") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SimlabPageHeader(
-                    title = "Pusat Notifikasi",
+                    title = SimlabStrings.notifications(lang),
                     trailingContent = if (unreadCount > 0) {
                         {
                             SimlabStatusBadge(
-                                text = "$unreadCount Baru",
+                                text = SimlabStrings.pick(lang, "$unreadCount Baru", "$unreadCount New"),
                                 variant = BadgeVariant.INFO
                             )
                         }
@@ -120,7 +136,12 @@ fun NotificationCenterScreen(
                     ) {
                         Icon(Icons.Default.Tune, contentDescription = null, tint = accentColor, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Suara & Preferensi", fontSize = 12.sp, color = accentColor, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            SimlabStrings.pick(lang, "Suara & Preferensi", "Sound & Preferences"),
+                            fontSize = 12.sp,
+                            color = accentColor,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                     if (unreadCount > 0 || teamNotifications.isNotEmpty() || reminderAlertCount > 0) {
                         TextButton(
@@ -131,7 +152,12 @@ fun NotificationCenterScreen(
                         ) {
                             Icon(Icons.Default.DoneAll, contentDescription = null, tint = accentColor, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Tandai Semua Dibaca", fontSize = 12.sp, color = accentColor, fontWeight = FontWeight.Bold)
+                            Text(
+                                SimlabStrings.pick(lang, "Tandai Semua Dibaca", "Mark All as Read"),
+                                fontSize = 12.sp,
+                                color = accentColor,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }
@@ -146,7 +172,7 @@ fun NotificationCenterScreen(
                         FilterChip(
                             selected = selectedFilter == filter,
                             onClick = { selectedFilter = filter },
-                            label = { Text("${filter.label} ($count)", fontSize = 11.sp) },
+                            label = { Text("${filter.labelFor(lang)} ($count)", fontSize = 11.sp) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = accentColor,
                                 selectedLabelColor = MaterialTheme.colorScheme.onPrimary
@@ -161,7 +187,7 @@ fun NotificationCenterScreen(
         if (showReminders && reminderAlertCount > 0) {
             item(key = "notif_reminder_section") {
                 Text(
-                    text = "Pengingat ($reminderAlertCount)",
+                    text = SimlabStrings.pick(lang, "Pengingat ($reminderAlertCount)", "Reminders ($reminderAlertCount)"),
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = accentColor
@@ -171,12 +197,14 @@ fun NotificationCenterScreen(
                 val readKey = "rem_${alert.dedupeKey}"
                 val isUnread = readKey !in preferences.readNotificationIds
                 val labLabel = alert.booking.labName.ifBlank { alert.booking.labId }
-                val subject = alert.booking.subjectName.ifBlank { alert.booking.purpose }.ifBlank { "Jadwal KBM" }
+                val subject = alert.booking.subjectName.ifBlank { alert.booking.purpose }.ifBlank {
+                    SimlabStrings.pick(lang, "Jadwal KBM", "Class Schedule")
+                }
                 Box(modifier = Modifier.animateItem()) {
                     ReminderFeedCard(
-                        title = "KBM Sebentar Lagi • $labLabel",
-                        subtitle = "$subject • ${alert.formattedStartCountdown()}",
-                        badgeText = "Jadwal KBM",
+                        title = SimlabStrings.pick(lang, "KBM Sebentar Lagi • $labLabel", "Class Starting Soon • $labLabel"),
+                        subtitle = "$subject • ${alert.formattedStartCountdown(lang)}",
+                        badgeText = SimlabStrings.pick(lang, "Jadwal KBM", "Class Schedule"),
                         variant = BadgeVariant.INFO,
                         isUnread = isUnread,
                         onClick = {
@@ -190,12 +218,21 @@ fun NotificationCenterScreen(
                 val readKey = "rem_${alert.dedupeKey}"
                 val isUnread = readKey !in preferences.readNotificationIds
                 val labLabel = alert.loan.labName.ifBlank { alert.loan.labId }
-                val prefix = if (alert.isOverdue) "Terlambat" else "Jatuh Tempo"
+                val titlePrefix = if (alert.isOverdue) {
+                    SimlabStrings.pick(lang, "Terlambat Pengembalian", "Overdue Return")
+                } else {
+                    SimlabStrings.pick(lang, "Jatuh Tempo Pengembalian", "Return Due Soon")
+                }
+                val itemSuffix = SimlabStrings.pick(lang, "item", if (alert.totalItemCount == 1) "item" else "items")
                 Box(modifier = Modifier.animateItem()) {
                     ReminderFeedCard(
-                        title = "$prefix Pengembalian • $labLabel",
-                        subtitle = "${alert.loan.borrowerName} (${alert.totalItemCount} item) • ${alert.formattedUrgency()}",
-                        badgeText = if (alert.isOverdue) "Terlambat" else "Pinjam Alat",
+                        title = "$titlePrefix • $labLabel",
+                        subtitle = "${alert.loan.borrowerName} (${alert.totalItemCount} $itemSuffix) • ${alert.formattedUrgency(lang)}",
+                        badgeText = if (alert.isOverdue) {
+                            SimlabStrings.pick(lang, "Terlambat", "Overdue")
+                        } else {
+                            SimlabStrings.equipmentLoans(lang)
+                        },
                         variant = if (alert.isOverdue) BadgeVariant.DANGER else BadgeVariant.WARNING,
                         isUnread = isUnread,
                         onClick = {
@@ -205,12 +242,39 @@ fun NotificationCenterScreen(
                     )
                 }
             }
+            items(reminderSummary.maintenanceAlerts, key = { "maint_${it.dedupeKey}" }) { alert ->
+                val readKey = "rem_${alert.dedupeKey}"
+                val isUnread = readKey !in preferences.readNotificationIds
+                val labLabel = alert.task.labName.ifBlank { alert.task.labId }
+                val prefix = if (alert.isOverdue) {
+                    SimlabStrings.pick(lang, "Lewat Jadwal", "Overdue")
+                } else {
+                    SimlabStrings.pick(lang, "Jadwal ${SimlabStrings.maintenance(lang)}", "${SimlabStrings.maintenance(lang)} Schedule")
+                }
+                Box(modifier = Modifier.animateItem()) {
+                    ReminderFeedCard(
+                        title = "$prefix • $labLabel",
+                        subtitle = "${alert.task.title} • ${alert.task.scopeSummaryFor(lang)} • ${alert.formattedUrgency(lang)}",
+                        badgeText = if (alert.isOverdue) {
+                            SimlabStrings.pick(lang, "Lewat Jadwal", "Overdue")
+                        } else {
+                            SimlabStrings.maintenance(lang)
+                        },
+                        variant = if (alert.isOverdue) BadgeVariant.DANGER else BadgeVariant.WARNING,
+                        isUnread = isUnread,
+                        onClick = {
+                            onMarkNotificationRead(readKey)
+                            onNavigateEntity("MAINTENANCE_TASK")
+                        }
+                    )
+                }
+            }
         }
 
         if (showTeam && teamNotifications.isNotEmpty()) {
             item(key = "notif_team_section") {
                 Text(
-                    text = "Aktivitas Tim (${teamNotifications.size})",
+                    text = SimlabStrings.pick(lang, "Aktivitas Tim (${teamNotifications.size})", "Team Activity (${teamNotifications.size})"),
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = accentColor
@@ -241,8 +305,8 @@ fun NotificationCenterScreen(
             item(key = "notif_empty") {
                 SimlabEmptyState(
                     icon = Icons.Default.NotificationsNone,
-                    title = "Belum Ada Notifikasi",
-                    subtitle = "Belum ada aktivitas tim atau pengingat."
+                    title = SimlabStrings.pick(lang, "Belum Ada Notifikasi", "No Notifications Yet"),
+                    subtitle = SimlabStrings.pick(lang, "Belum ada aktivitas tim atau pengingat.", "No team activity or reminders yet.")
                 )
             }
         }
@@ -257,15 +321,19 @@ private fun TeamNotificationCard(
     isUnread: Boolean,
     onClick: () -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val actionVariant = when (notification.action.uppercase()) {
         LabNotification.ACTION_CREATE -> BadgeVariant.SUCCESS
         LabNotification.ACTION_DELETE -> BadgeVariant.DANGER
         else -> BadgeVariant.WARNING
     }
-    val labLabel = notification.labName.ifBlank { notification.labId }.ifBlank { "Lab" }
-    val timeLabel = remember(notification.createdAt) {
-        formatNotificationTime(notification.createdAt?.toDate()?.time)
+    val labLabel = notification.labName.ifBlank { notification.labId }.ifBlank { SimlabStrings.labRoom(lang) }
+    val timeLabel = remember(notification.createdAt, lang) {
+        formatNotificationTime(notification.createdAt?.toDate()?.time, lang)
     }
+    val actionLbl = notification.actionLabelFor(lang)
+    val entityLbl = notification.entityLabelFor(lang)
+    val roleLbl = notification.actorRoleLabelFor(lang)
     val accentColor = MaterialTheme.colorScheme.primary
 
     Box(
@@ -302,8 +370,8 @@ private fun TeamNotificationCard(
                                 .background(accentColor)
                         )
                     }
-                    SimlabStatusBadge(text = notification.actionLabel, variant = actionVariant)
-                    SimlabStatusBadge(text = notification.entityLabel, variant = BadgeVariant.INFO)
+                    SimlabStatusBadge(text = actionLbl, variant = actionVariant)
+                    SimlabStatusBadge(text = entityLbl, variant = BadgeVariant.INFO)
                     SimlabStatusBadge(text = labLabel, variant = BadgeVariant.PURPLE)
                 }
                 Text(
@@ -314,7 +382,7 @@ private fun TeamNotificationCard(
             }
 
             Text(
-                text = "${notification.actorName.ifBlank { "Pengelola Lab" }} (${notification.actorRoleLabel})",
+                text = "${notification.actorName.ifBlank { SimlabStrings.pick(lang, "Pengelola Lab", "Lab Manager") }} ($roleLbl)",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -323,7 +391,9 @@ private fun TeamNotificationCard(
             )
 
             Text(
-                text = notification.summary.ifBlank { "${notification.actionLabel} ${notification.entityLabel} di $labLabel" },
+                text = notification.summary.ifBlank {
+                    SimlabStrings.pick(lang, "$actionLbl $entityLbl di $labLabel", "$actionLbl $entityLbl in $labLabel")
+                },
                 fontSize = 12.sp,
                 lineHeight = 17.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -378,18 +448,26 @@ private fun ReminderFeedCard(
     }
 }
 
-private val NOTIF_DATE_FORMAT = object : ThreadLocal<SimpleDateFormat>() {
+private val NOTIF_DATE_FORMAT_ID = object : ThreadLocal<SimpleDateFormat>() {
     override fun initialValue(): SimpleDateFormat = SimpleDateFormat("dd MMM HH:mm", Locale.forLanguageTag("id-ID"))
 }
 
-private fun formatNotificationTime(millis: Long?): String {
-    if (millis == null || millis <= 0L) return "Baru saja"
+private val NOTIF_DATE_FORMAT_EN = object : ThreadLocal<SimpleDateFormat>() {
+    override fun initialValue(): SimpleDateFormat = SimpleDateFormat("dd MMM HH:mm", Locale.ENGLISH)
+}
+
+private fun formatNotificationTime(millis: Long?, lang: AppLanguage): String {
+    val justNow = SimlabStrings.pick(lang, "Baru saja", "Just now")
+    if (millis == null || millis <= 0L) return justNow
     val diffMs = (System.currentTimeMillis() - millis).coerceAtLeast(0L)
     val diffMin = diffMs / 60_000L
     return when {
-        diffMin < 1L -> "Baru saja"
-        diffMin < 60L -> "$diffMin mnt lalu"
-        diffMin < 24L * 60L -> "${diffMin / 60L} jam lalu"
-        else -> NOTIF_DATE_FORMAT.get()?.format(Date(millis)) ?: "Baru saja"
+        diffMin < 1L -> justNow
+        diffMin < 60L -> SimlabStrings.pick(lang, "$diffMin mnt lalu", "${diffMin}m ago")
+        diffMin < 24L * 60L -> SimlabStrings.pick(lang, "${diffMin / 60L} jam lalu", "${diffMin / 60L}h ago")
+        else -> {
+            val fmt = if (lang == AppLanguage.ENGLISH) NOTIF_DATE_FORMAT_EN.get() else NOTIF_DATE_FORMAT_ID.get()
+            fmt?.format(Date(millis)) ?: justNow
+        }
     }
 }

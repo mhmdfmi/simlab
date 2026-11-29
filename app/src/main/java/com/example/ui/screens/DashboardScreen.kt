@@ -33,10 +33,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Cable
 import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.MeetingRoom
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -56,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,11 +69,14 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.Asset
 import com.example.data.model.BookingStatus
+import com.example.data.model.ConsumableItem
 import com.example.data.model.DamageReport
 import com.example.data.model.DamageReportStatus
 import com.example.data.model.EquipmentLoan
+import com.example.data.model.GlobalAnnouncement
 import com.example.data.model.Lab
 import com.example.data.model.LabBooking
+import com.example.data.model.LoanStatus
 import com.example.data.model.UserProfile
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.BookingRepository
@@ -85,7 +94,9 @@ import com.example.ui.components.BadgeVariant
 import com.example.ui.components.ClearDummyConfirmationDialog
 import com.example.ui.components.ClearDummyPromptCard
 import com.example.ui.components.DashboardAnalyticsShortcutCard
+import com.example.ui.components.DashboardAnnouncementsSection
 import com.example.ui.components.DashboardInfrastructureMonitorSection
+import com.example.ui.components.DashboardLowStockConsumablesCard
 import com.example.ui.components.DashboardOperationalKbmCard
 import com.example.ui.components.DashboardReminderBannerCard
 import com.example.ui.components.SimlabEqualHeightRow
@@ -94,7 +105,11 @@ import com.example.ui.components.SimlabSectionHeader
 import com.example.ui.components.SimlabStatChip
 import com.example.ui.components.SimlabStatusBadge
 import com.example.ui.navigation.SimlabNavDestination
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
+import com.example.ui.theme.labelFor
+import com.example.ui.theme.localizedText
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -114,6 +129,7 @@ fun DashboardScreen(
     auditRepository: AuditRepository,
     systemConfigRepository: SystemConfigRepository,
     onNavigate: (SimlabNavDestination) -> Unit,
+    onOpenQrScanner: () -> Unit = {},
     reminderSummary: ReminderSummary = ReminderSummary(),
     sharedAssets: List<Asset>? = null,
     sharedBookings: List<LabBooking>? = null,
@@ -121,9 +137,12 @@ fun DashboardScreen(
     sharedReports: List<DamageReport>? = null,
     sharedIsDummyCleaned: Boolean? = null,
     sharedOperationalHours: SchoolOperationalHours? = null,
-    sharedGeneralInfo: SystemGeneralInfo? = null
+    sharedGeneralInfo: SystemGeneralInfo? = null,
+    sharedConsumables: List<ConsumableItem> = emptyList(),
+    sharedAnnouncements: List<GlobalAnnouncement> = emptyList()
 ) {
     val context = LocalContext.current
+    val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
     val hasSharedAppState = sharedIsDummyCleaned != null && sharedOperationalHours != null
     val appStateFlow = remember(hasSharedAppState, systemConfigRepository) {
@@ -146,12 +165,16 @@ fun DashboardScreen(
         .collectAsStateWithLifecycle(initialValue = cachedSchoolLogo)
     var showClearDummyDialog by remember { mutableStateOf(false) }
     var isCleaningDummy by remember { mutableStateOf(false) }
+    var dismissedAnnouncementIds by remember { mutableStateOf(setOf<String>()) }
 
     val allowedLabIds = remember(userProfile, labs) {
         MultiMajorScopePolicy.scopedLabCodesForUser(userProfile, labs)
     }
     val scopedLabs = remember(labs, userProfile) {
         MultiMajorScopePolicy.scopedLabsForUser(userProfile, labs)
+    }
+    val scopedLabSet = remember(scopedLabs) {
+        scopedLabs.map { it.code.uppercase() }.toSet()
     }
 
     val assetsFallbackFlow = remember(sharedAssets == null, selectedLabId, allowedLabIds, inventoryRepository) {
@@ -195,9 +218,9 @@ fun DashboardScreen(
     val activeLoans = remember(sharedLoans, observedLoans, selectedLabId, userProfile, labs) {
         val base = if (sharedLoans != null) {
             sharedLoans.filter { l ->
-                val isActive = l.status == com.example.data.model.LoanStatus.BORROWED.code ||
-                    l.status == com.example.data.model.LoanStatus.OVERDUE.code ||
-                    l.status == com.example.data.model.LoanStatus.PARTIALLY_RETURNED.code
+                val isActive = l.status == LoanStatus.BORROWED.code ||
+                    l.status == LoanStatus.OVERDUE.code ||
+                    l.status == LoanStatus.PARTIALLY_RETURNED.code
                 val matchesLab = selectedLabId.isBlank() || selectedLabId == "ALL" ||
                     l.labId.equals(selectedLabId, ignoreCase = true)
                 isActive && matchesLab
@@ -211,6 +234,22 @@ fun DashboardScreen(
             else sharedReports.filter { it.labId.equals(selectedLabId, ignoreCase = true) }
         } else observedReports
         MultiMajorScopePolicy.filterScopedReports(base, userProfile, labs)
+    }
+
+    val visibleAnnouncements = remember(sharedAnnouncements, userProfile, scopedLabSet, dismissedAnnouncementIds) {
+        val now = System.currentTimeMillis()
+        sharedAnnouncements.filter { ann ->
+            ann.id !in dismissedAnnouncementIds &&
+                ann.isVisibleToUser(userProfile, scopedLabSet, now)
+        }
+    }
+
+    val lowStockConsumables = remember(sharedConsumables, selectedLabId, userProfile, scopedLabSet) {
+        sharedConsumables.filter { item ->
+            val inScope = userProfile?.hasGlobalLabAccess == true || item.labId.uppercase() in scopedLabSet
+            val matchesSelected = selectedLabId.isBlank() || selectedLabId == "ALL" || item.labId.equals(selectedLabId, ignoreCase = true)
+            inScope && matchesSelected && item.isLowStock
+        }
     }
 
     val totalAssetsCount = remember(assets) { assets.sumOf { it.totalStock } }
@@ -234,7 +273,7 @@ fun DashboardScreen(
         if (mdl.startsWith(mfg, ignoreCase = true)) mdl else "$mfg $mdl"
     }
     val androidVersion = remember { "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})" }
-    val memoryInfo = remember {
+    val memoryInfo = remember(lang) {
         runCatching {
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
             val mi = ActivityManager.MemoryInfo()
@@ -242,7 +281,7 @@ fun DashboardScreen(
             val tGb = "%.1f".format(Locale.US, mi.totalMem.toDouble() / (1024 * 1024 * 1024))
             val aGb = "%.1f".format(Locale.US, mi.availMem.toDouble() / (1024 * 1024 * 1024))
             "RAM: $aGb / $tGb GB"
-        }.getOrDefault("RAM: Sistem Aktif")
+        }.getOrDefault(SimlabStrings.pick(lang, "RAM: Sistem Aktif", "RAM: System Active"))
     }
     val storageInfo = remember {
         runCatching {
@@ -274,6 +313,17 @@ fun DashboardScreen(
             )
         }
 
+        if (visibleAnnouncements.isNotEmpty()) {
+            item(key = "global_announcements") {
+                DashboardAnnouncementsSection(
+                    announcements = visibleAnnouncements,
+                    isCreatorWeb = userProfile?.isPermanentCreatorWeb == true,
+                    onDismissAnnouncement = { id -> dismissedAnnouncementIds = dismissedAnnouncementIds + id },
+                    onManageAnnouncements = { onNavigate(SimlabNavDestination.GLOBAL_ANNOUNCEMENTS) }
+                )
+            }
+        }
+
         item(key = "reminder_banner") {
             AnimatedVisibility(
                 visible = reminderSummary.hasAnyAlert,
@@ -283,6 +333,15 @@ fun DashboardScreen(
                 DashboardReminderBannerCard(
                     reminderSummary = reminderSummary,
                     onNavigate = onNavigate
+                )
+            }
+        }
+
+        if (lowStockConsumables.isNotEmpty()) {
+            item(key = "low_stock_consumables") {
+                DashboardLowStockConsumablesCard(
+                    lowStockItems = lowStockConsumables,
+                    onOpenConsumables = { onNavigate(SimlabNavDestination.CONSUMABLES) }
                 )
             }
         }
@@ -302,18 +361,18 @@ fun DashboardScreen(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SimlabEqualHeightRow(horizontalSpacing = 10.dp) {
                     SimlabStatChip(
-                        title = "Total Aset",
-                        value = "$totalAssetsCount Unit",
-                        subtitle = "${assets.size} jenis",
+                        title = localizedText("Total Aset", "Total Assets"),
+                        value = SimlabStrings.unitCount(totalAssetsCount, lang),
+                        subtitle = localizedText("${assets.size} jenis aset", "${assets.size} asset types"),
                         icon = Icons.Default.Inventory2,
                         iconTint = Color(0xFF0F766E),
                         iconBgColor = Color(0x2614B8A6),
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                     SimlabStatChip(
-                        title = "Ruang Lab",
+                        title = SimlabStrings.labRooms(lang),
                         value = "${scopedLabs.size} Lab",
-                        subtitle = "$totalCapacity kursi",
+                        subtitle = "$totalCapacity ${localizedText("kursi", "seats")}",
                         icon = Icons.Default.MeetingRoom,
                         iconTint = Color(0xFF0284C7),
                         iconBgColor = Color(0x260284C7),
@@ -323,18 +382,18 @@ fun DashboardScreen(
 
                 SimlabEqualHeightRow(horizontalSpacing = 10.dp) {
                     SimlabStatChip(
-                        title = "Pinjam Lab",
-                        value = "${activeBookings.size} Jadwal",
-                        subtitle = if (activeBookings.isEmpty()) "Kosong" else "Aktif",
+                        title = SimlabStrings.labBookings(lang),
+                        value = "${activeBookings.size} ${localizedText("Jadwal", "Bookings")}",
+                        subtitle = if (activeBookings.isEmpty()) localizedText("Kosong", "Empty") else localizedText("Aktif", "Active"),
                         icon = Icons.Default.CalendarToday,
                         iconTint = Color(0xFFF59E0B),
                         iconBgColor = Color(0x26F59E0B),
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                     SimlabStatChip(
-                        title = "Alat Dipinjam",
-                        value = "$loanedItemsCount Item",
-                        subtitle = "${activeLoans.size} peminjam",
+                        title = SimlabStrings.equipmentLoans(lang),
+                        value = SimlabStrings.unitCount(loanedItemsCount, lang),
+                        subtitle = "${activeLoans.size} ${localizedText("peminjam", "borrowers")}",
                         icon = Icons.Default.Handyman,
                         iconTint = Color(0xFF10B981),
                         iconBgColor = Color(0x2610B981),
@@ -346,7 +405,12 @@ fun DashboardScreen(
 
         item(key = "quick_actions") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Aksi Cepat", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    localizedText("Aksi Cepat", "Quick Actions"),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = { onNavigate(SimlabNavDestination.BOOKING) },
@@ -359,7 +423,7 @@ fun DashboardScreen(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Pinjam Lab", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(SimlabStrings.labBookings(lang), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     OutlinedButton(
                         onClick = { onNavigate(SimlabNavDestination.LOAN) },
@@ -368,7 +432,7 @@ fun DashboardScreen(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Pinjam Alat", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(SimlabStrings.equipmentLoans(lang), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     OutlinedButton(
                         onClick = { onNavigate(SimlabNavDestination.SCHEDULE) },
@@ -377,7 +441,58 @@ fun DashboardScreen(
                     ) {
                         Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Jadwal", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(localizedText("Jadwal", "Schedule"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = onOpenQrScanner,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("btn_dashboard_scan_qr")
+                    ) {
+                        Icon(Icons.Default.QrCodeScanner, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(SimlabStrings.scanQr(lang), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    OutlinedButton(
+                        onClick = { onNavigate(SimlabNavDestination.STOCK_OPNAME) },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("btn_dashboard_stock_opname")
+                    ) {
+                        Icon(Icons.Default.FactCheck, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Opname", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    OutlinedButton(
+                        onClick = { onNavigate(SimlabNavDestination.MAINTENANCE) },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("btn_dashboard_maintenance")
+                    ) {
+                        Icon(Icons.Default.Build, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(SimlabStrings.maintenance(lang), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { onNavigate(SimlabNavDestination.CONSUMABLES) },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("btn_dashboard_consumables")
+                    ) {
+                        Icon(Icons.Default.Cable, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(SimlabStrings.consumables(lang), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    OutlinedButton(
+                        onClick = { onNavigate(SimlabNavDestination.SHIFT_LOGBOOK) },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("btn_dashboard_shift_log")
+                    ) {
+                        Icon(Icons.Default.EditNote, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(SimlabNavDestination.SHIFT_LOGBOOK.localizedShortTitle(lang), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
 
@@ -394,8 +509,8 @@ fun DashboardScreen(
 
         item(key = "recent_bookings_header") {
             SimlabSectionHeader(
-                title = "Peminjaman Ruangan",
-                actionLabel = "Lihat Semua",
+                title = SimlabStrings.labBookings(lang),
+                actionLabel = localizedText("Lihat Semua", "View All"),
                 onActionClick = { onNavigate(SimlabNavDestination.BOOKING) }
             )
         }
@@ -411,7 +526,7 @@ fun DashboardScreen(
                         .padding(20.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("Belum ada peminjaman aktif", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    Text(localizedText("Belum ada peminjaman aktif", "No active lab bookings"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 }
             }
         } else {
@@ -438,11 +553,11 @@ fun DashboardScreen(
                                 BookingStatus.COMPLETED -> BadgeVariant.INFO
                                 BookingStatus.CANCELLED -> BadgeVariant.NEUTRAL
                             }
-                            SimlabStatusBadge(text = booking.bookingStatus.displayName, variant = badgeVariant)
+                            SimlabStatusBadge(text = booking.bookingStatus.labelFor(lang), variant = badgeVariant)
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(booking.purpose.ifBlank { booking.subjectName }, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Peminjam: ${booking.borrowerName} • ${booking.borrowerClass}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                        Text("${localizedText("Peminjam:", "Borrower:")} ${booking.borrowerName} • ${booking.borrowerClass}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     }
                 }
             }
@@ -455,7 +570,7 @@ fun DashboardScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Laporan Kerusakan", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text(localizedText("Laporan Kerusakan", "Damage Reports"), color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     if (pendingReports.isNotEmpty()) {
                         Spacer(modifier = Modifier.width(6.dp))
                         Box(modifier = Modifier.size(18.dp).background(Color(0xFFEF4444), CircleShape), contentAlignment = Alignment.Center) {
@@ -467,7 +582,7 @@ fun DashboardScreen(
                     onClick = { onNavigate(SimlabNavDestination.REPORTS) },
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("Lihat Semua", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(localizedText("Lihat Semua", "View All"), color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -483,7 +598,7 @@ fun DashboardScreen(
                         .padding(16.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("Tidak ada kendala aktif", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    Text(localizedText("Tidak ada kendala aktif", "No active issues"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 }
             }
         } else {
@@ -508,7 +623,7 @@ fun DashboardScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(rep.assetName, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                SimlabStatusBadge(text = rep.reportStatus.displayName, variant = BadgeVariant.DANGER)
+                                SimlabStatusBadge(text = rep.reportStatus.labelFor(lang), variant = BadgeVariant.DANGER)
                             }
                             Text(rep.description, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -536,7 +651,11 @@ fun DashboardScreen(
                         val aRes = auditRepository.clearDummySeedLogs()
                         val failed = listOf(invRes, bRes, lRes, rRes, dRes, aRes).firstOrNull { it.isFailure }
                         if (failed != null) {
-                            Toast.makeText(context, "Pembersihan gagal: ${failed.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                            Toast.makeText(
+                                context,
+                                SimlabStrings.localizeMessage(failed.exceptionOrNull()?.message, lang),
+                                Toast.LENGTH_LONG
+                            ).show()
                             return@launch
                         }
                         val actorId = userProfile?.id.orEmpty()
@@ -553,10 +672,18 @@ fun DashboardScreen(
                                 labId = "ALL",
                                 details = "Membersihkan data dummy cloud (${invRes.getOrDefault(0)} inventaris, ${bRes.getOrDefault(0)} jadwal, ${lRes.getOrDefault(0)} pinjaman, ${rRes.getOrDefault(0)} laporan, ${dRes.getOrDefault(0)} berkas, ${aRes.getOrDefault(0)} log)"
                             )
-                            Toast.makeText(context, "Pembersihan data demo selesai.", Toast.LENGTH_LONG).show()
+                            Toast.makeText(
+                                context,
+                                SimlabStrings.pick(lang, "Pembersihan data demo selesai.", "Demo data cleanup complete."),
+                                Toast.LENGTH_LONG
+                            ).show()
                             showClearDummyDialog = false
                         } else {
-                            Toast.makeText(context, "Gagal menyimpan status: ${cloudMark.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                            Toast.makeText(
+                                context,
+                                SimlabStrings.localizeMessage(cloudMark.exceptionOrNull()?.message, lang),
+                                Toast.LENGTH_LONG
+                            ).show()
                         }
                     } finally {
                         isCleaningDummy = false

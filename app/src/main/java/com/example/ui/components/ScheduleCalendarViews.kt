@@ -37,22 +37,39 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.LabBooking
+import com.example.data.repository.AppLanguage
 import com.example.data.repository.SchoolOperationalHours
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.TealLight
+import com.example.ui.theme.localizeWeekdayShortLabel
+import com.example.ui.theme.localizedText
 import com.example.util.CalendarDayMeta
 import com.example.util.ScheduleTimeUtils
 
 enum class ScheduleViewMode(val label: String, val tag: String) {
     DAILY("Harian", "tab_schedule_daily"),
     WEEKLY("Mingguan", "tab_schedule_weekly"),
-    MONTHLY("Bulanan", "tab_schedule_monthly")
+    MONTHLY("Bulanan", "tab_schedule_monthly");
+
+    fun labelFor(lang: AppLanguage): String = when (this) {
+        DAILY -> SimlabStrings.pick(lang, "Harian", "Daily")
+        WEEKLY -> SimlabStrings.pick(lang, "Mingguan", "Weekly")
+        MONTHLY -> SimlabStrings.pick(lang, "Bulanan", "Monthly")
+    }
 }
 
 enum class ScheduleCategoryFilter(val label: String, val tag: String) {
     ALL("Semua", "filter_schedule_all"),
     KBM_ONLY("KBM Tetap", "filter_schedule_kbm"),
-    ACTIVITY_ONLY("Kegiatan", "filter_schedule_activity")
+    ACTIVITY_ONLY("Kegiatan", "filter_schedule_activity");
+
+    fun labelFor(lang: AppLanguage): String = when (this) {
+        ALL -> SimlabStrings.all(lang)
+        KBM_ONLY -> SimlabStrings.pick(lang, "KBM Tetap", "Regular Classes")
+        ACTIVITY_ONLY -> SimlabStrings.pick(lang, "Kegiatan", "Activities")
+    }
 }
 
 @Composable
@@ -84,7 +101,7 @@ fun ScheduleModeSwitcher(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = mode.label,
+                    text = mode.labelFor(LocalAppLanguage.current),
                     fontSize = 12.sp,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                     color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
@@ -139,8 +156,9 @@ fun ScheduleDailyStripBar(
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    val lang = LocalAppLanguage.current
                     Text(
-                        text = if (index == 0) "Hari ini" else dayName.take(3),
+                        text = if (index == 0) localizedText("Hari ini", "Today") else localizeWeekdayShortLabel(dayName.take(3), lang),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
@@ -178,13 +196,13 @@ fun ScheduleDailyStripBar(
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = "Pilih Tgl",
+                    text = localizedText("Pilih Tgl", "Pick Date"),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = if (customIsoDate != null) Color.White else TealDark
                 )
                 Text(
-                    text = customIsoDate ?: "Kalender",
+                    text = customIsoDate ?: localizedText("Kalender", "Calendar"),
                     fontSize = 10.sp,
                     color = if (customIsoDate != null) Color(0xFFCCFBF1) else MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -206,13 +224,14 @@ fun ScheduleWeeklyNavigatorBar(
     onResetThisWeek: () -> Unit,
     onSelectDayFilter: (String) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val firstIso = weekDays.firstOrNull()?.isoDate.orEmpty()
     val lastIso = weekDays.lastOrNull()?.isoDate.orEmpty()
-    val rangeTitle = remember(firstIso, lastIso) {
+    val rangeTitle = remember(firstIso, lastIso, lang) {
         if (firstIso.isNotBlank() && lastIso.isNotBlank()) {
-            "${ScheduleTimeUtils.formatShortDateDdMmm(firstIso)} – ${ScheduleTimeUtils.formatIndonesianDate(lastIso)}"
+            "${com.example.ui.theme.formatShortDateForLanguage(firstIso, lang)} – ${com.example.ui.theme.formatDateForLanguage(lastIso, lang)}"
         } else {
-            "Minggu Ini"
+            SimlabStrings.pick(lang, "Minggu Ini", "This Week")
         }
     }
 
@@ -233,7 +252,7 @@ fun ScheduleWeeklyNavigatorBar(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                    contentDescription = "Minggu Sebelumnya",
+                    contentDescription = localizedText("Minggu Sebelumnya", "Previous Week"),
                     tint = TealDark
                 )
             }
@@ -250,14 +269,14 @@ fun ScheduleWeeklyNavigatorBar(
                 )
                 if (weekOffset == 0) {
                     Text(
-                        text = "Minggu Berjalan",
+                        text = localizedText("Minggu Berjalan", "Current Week"),
                         fontSize = 10.sp,
                         color = TealDark,
                         fontWeight = FontWeight.SemiBold
                     )
                 } else {
                     Text(
-                        text = "Ketuk untuk kembali ke Minggu Ini",
+                        text = localizedText("Ketuk untuk kembali ke Minggu Ini", "Tap to return to This Week"),
                         fontSize = 10.sp,
                         color = TealDark,
                         fontWeight = FontWeight.SemiBold,
@@ -272,7 +291,7 @@ fun ScheduleWeeklyNavigatorBar(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = "Minggu Berikutnya",
+                    contentDescription = localizedText("Minggu Berikutnya", "Next Week"),
                     tint = TealDark
                 )
             }
@@ -301,13 +320,13 @@ fun ScheduleWeeklyNavigatorBar(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = "Semua",
+                        text = SimlabStrings.all(lang),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (isAllSelected) Color.White else MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "7 Hari",
+                        text = localizedText("7 Hari", "7 Days"),
                         fontSize = 10.sp,
                         color = if (isAllSelected) Color(0xFFCCFBF1) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -345,7 +364,7 @@ fun ScheduleWeeklyNavigatorBar(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = dayMeta.dayName.take(3),
+                            text = localizeWeekdayShortLabel(dayMeta.dayName.take(3), lang),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface

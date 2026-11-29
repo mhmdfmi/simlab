@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.TealLight
+import com.example.ui.theme.localizedText
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -114,7 +115,7 @@ fun AuthSyncLoadingScreen(
                     modifier = Modifier.size(40.dp)
                 )
                 Text(
-                    text = "Memeriksa Izin Akses",
+                    text = localizedText("Memeriksa Izin Akses", "Checking Access Permissions"),
                     color = Color.White,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
@@ -130,7 +131,10 @@ fun AuthSyncLoadingScreen(
                     )
                 }
                 Text(
-                    text = "Memverifikasi status persetujuan akun Anda di server...",
+                    text = localizedText(
+                        "Memverifikasi status persetujuan akun Anda di server...",
+                        "Verifying your account approval status on server..."
+                    ),
                     color = Color(0xFF94A3B8),
                     fontSize = 12.sp,
                     textAlign = TextAlign.Center
@@ -212,14 +216,14 @@ fun PendingApprovalScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.HourglassTop,
-                            contentDescription = "Menunggu Persetujuan",
+                            contentDescription = localizedText("Menunggu Persetujuan", "Pending Approval"),
                             tint = Color(0xFFF59E0B),
                             modifier = Modifier.size(32.dp)
                         )
                     }
 
                     Text(
-                        text = "Menunggu Persetujuan Akses",
+                        text = localizedText("Menunggu Persetujuan Akses", "Pending Access Approval"),
                         color = Color.White,
                         fontSize = 19.sp,
                         fontWeight = FontWeight.Bold,
@@ -249,7 +253,10 @@ fun PendingApprovalScreen(
                     }
 
                     Text(
-                        text = "Akun Anda belum terdaftar pada undangan resmi dan saat ini berada di antrean persetujuan Creator Web SIMLAB.",
+                        text = localizedText(
+                            "Akun Anda belum terdaftar pada undangan resmi dan saat ini berada di antrean persetujuan Creator Web SIMLAB.",
+                            "Your account is not listed in official invitations yet and is currently in the SIMLAB Creator Web approval queue."
+                        ),
                         color = Color(0xFF94A3B8),
                         fontSize = 12.5.sp,
                         textAlign = TextAlign.Center,
@@ -280,14 +287,14 @@ fun PendingApprovalScreen(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
-                                    text = "Batas Waktu Persetujuan (24 Jam)",
+                                    text = localizedText("Batas Waktu Persetujuan (24 Jam)", "Approval Time Limit (24 Hours)"),
                                     color = Color(0xFFCBD5E1),
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
                             Text(
-                                text = if (isExpiring) "Membersihkan..." else countdownText,
+                                text = if (isExpiring) localizedText("Membersihkan...", "Cleaning up...") else countdownText,
                                 color = if (remainingMs <= 3_600_000L) Color(0xFFEF4444) else Color(0xFFF59E0B),
                                 fontSize = 26.sp,
                                 fontWeight = FontWeight.ExtraBold,
@@ -295,7 +302,10 @@ fun PendingApprovalScreen(
                                 modifier = Modifier.testTag("txt_pending_countdown")
                             )
                             Text(
-                                text = "Jika tidak disetujui dalam 24 jam, permintaan otomatis dibatalkan dan akun ini akan dihapus.",
+                                text = localizedText(
+                                    "Jika tidak disetujui dalam 24 jam, permintaan otomatis dibatalkan dan akun ini akan dihapus.",
+                                    "If not approved within 24 hours, the request will be automatically cancelled and this account will be removed."
+                                ),
                                 color = Color(0xFF94A3B8),
                                 fontSize = 11.sp,
                                 textAlign = TextAlign.Center,
@@ -344,7 +354,11 @@ fun PendingApprovalScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (isExpiring) "Memproses Pembatalan..." else "Memeriksa Status...",
+                                text = if (isExpiring) {
+                                    localizedText("Memproses Pembatalan...", "Processing Cancellation...")
+                                } else {
+                                    localizedText("Memeriksa Status...", "Checking Status...")
+                                },
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp
                             )
@@ -356,7 +370,7 @@ fun PendingApprovalScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Segarkan Status",
+                                text = localizedText("Segarkan Status", "Refresh Status"),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.5.sp
                             )
@@ -380,7 +394,7 @@ fun PendingApprovalScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Keluar dari Akun",
+                            text = localizedText("Keluar dari Akun", "Sign Out"),
                             color = Color(0xFFE2E8F0),
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 13.sp
@@ -430,13 +444,13 @@ fun RejectedAccountScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Default.GppBad,
-                        contentDescription = "Akses Ditolak",
+                        contentDescription = localizedText("Akses Ditolak", "Access Denied"),
                         tint = Color(0xFFEF4444),
                         modifier = Modifier.size(32.dp)
                     )
                 }
                 Text(
-                    text = "Permintaan Akses Dibatalkan",
+                    text = localizedText("Permintaan Akses Dibatalkan", "Access Request Cancelled"),
                     color = Color.White,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
@@ -452,7 +466,10 @@ fun RejectedAccountScreen(
                 }
                 Text(
                     text = reason?.takeIf { it.isNotBlank() }
-                        ?: "Permintaan akses ditolak atau telah melewati batas waktu 24 jam sehingga akun dibersihkan dari sistem.",
+                        ?: localizedText(
+                            "Permintaan akses ditolak atau telah melewati batas waktu 24 jam sehingga akun dibersihkan dari sistem.",
+                            "The access request was rejected or exceeded the 24-hour limit, so the account was removed from the system."
+                        ),
                     color = Color(0xFF94A3B8),
                     fontSize = 12.5.sp,
                     textAlign = TextAlign.Center,
@@ -471,7 +488,7 @@ fun RejectedAccountScreen(
                         .heightIn(min = 48.dp)
                         .testTag("btn_rejected_sign_out")
                 ) {
-                    Text("Kembali ke Halaman Masuk", fontWeight = FontWeight.Bold)
+                    Text(localizedText("Kembali ke Halaman Masuk", "Back to Sign In"), fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -515,13 +532,13 @@ fun TamperedAppScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Default.VerifiedUser,
-                        contentDescription = "Integritas Aplikasi",
+                        contentDescription = localizedText("Integritas Aplikasi", "App Integrity"),
                         tint = Color(0xFFEF4444),
                         modifier = Modifier.size(32.dp)
                     )
                 }
                 Text(
-                    text = "Integritas Aplikasi Tidak Valid",
+                    text = localizedText("Integritas Aplikasi Tidak Valid", "Invalid App Integrity"),
                     color = Color.White,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
@@ -529,7 +546,10 @@ fun TamperedAppScreen(
                 )
                 Text(
                     text = reason.ifBlank {
-                        "Paket aplikasi ini tidak sesuai dengan tanda tangan rilis resmi SIMLAB."
+                        localizedText(
+                            "Paket aplikasi ini tidak sesuai dengan tanda tangan rilis resmi SIMLAB.",
+                            "This application package does not match the official SIMLAB release signature."
+                        )
                     },
                     color = Color(0xFF94A3B8),
                     fontSize = 12.5.sp,
@@ -563,7 +583,7 @@ fun TamperedAppScreen(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Unduh APK Resmi SIMLAB", fontWeight = FontWeight.Bold)
+                    Text(localizedText("Unduh APK Resmi SIMLAB", "Download Official SIMLAB APK"), fontWeight = FontWeight.Bold)
                 }
             }
         }

@@ -46,9 +46,16 @@ import com.example.data.model.SchoolClass
 import com.example.data.model.SchoolMajor
 import com.example.data.model.SchoolPersonnel
 import com.example.data.model.UserProfile
+import com.example.domain.AssetStockPolicy
 import com.example.domain.MultiMajorScopePolicy
+import com.example.data.repository.AppLanguage
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.TealLight
+import com.example.ui.theme.labelFor
+import com.example.ui.theme.localizeConditionString
+import com.example.ui.theme.localizedText
 import com.google.firebase.Timestamp
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -60,18 +67,21 @@ fun LoanDetailDialog(
     loan: EquipmentLoan,
     onDismiss: () -> Unit
 ) {
-    val fullDateFormat = remember { SimpleDateFormat("EEEE, dd MMMM yyyy • HH:mm 'WIB'", Locale.forLanguageTag("id-ID")) }
+    val lang = LocalAppLanguage.current
+    val locale = if (lang == AppLanguage.ENGLISH) Locale.US else Locale.forLanguageTag("id-ID")
+    val fullDateFormat = remember(lang) { SimpleDateFormat("EEEE, dd MMMM yyyy • HH:mm 'WIB'", locale) }
 
     val loanDateStr = loan.loanDate?.toDate()?.let { fullDateFormat.format(it) } ?: "-"
     val dueDateStr = loan.dueDate?.toDate()?.let { fullDateFormat.format(it) } ?: "-"
-    val retDateStr = loan.returnedAt?.toDate()?.let { fullDateFormat.format(it) } ?: "Belum dikembalikan"
+    val retDateStr = loan.returnedAt?.toDate()?.let { fullDateFormat.format(it) }
+        ?: localizedText("Belum dikembalikan", "Not yet returned")
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.Info, contentDescription = null, tint = TealLight)
-                Text("Detail Peminjaman Alat", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text(localizedText("Detail Peminjaman Alat", "Equipment Loan Details"), fontWeight = FontWeight.Bold, fontSize = 18.sp)
             }
         },
         text = {
@@ -81,18 +91,26 @@ fun LoanDetailDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                DetailRow(label = "ID Peminjaman", value = loan.id)
-                DetailRow(label = "Laboratorium", value = loan.labName.ifBlank { loan.labId })
-                DetailRow(label = "Peminjam", value = "${loan.borrowerName} (${loan.borrowerTypeEnum.displayName})")
-                DetailRow(label = "Kelas / Tingkat", value = loan.borrowerClass)
-                DetailRow(label = "Tanggal Pinjam", value = loanDateStr)
-                DetailRow(label = "Rencana Kembali", value = dueDateStr)
-                DetailRow(label = "Waktu Kembali", value = retDateStr)
-                DetailRow(label = "Status", value = loan.loanStatus.displayName)
-                DetailRow(label = "Petugas Pengesah", value = loan.approvedByName.ifBlank { "-" })
+                DetailRow(label = localizedText("ID Peminjaman", "Loan ID"), value = loan.id)
+                DetailRow(label = SimlabStrings.labRoom(lang), value = loan.labName.ifBlank { loan.labId })
+                DetailRow(
+                    label = localizedText("Peminjam", "Borrower"),
+                    value = "${loan.borrowerName} (${loan.borrowerTypeEnum.labelFor(lang)})"
+                )
+                DetailRow(label = localizedText("Kelas / Jurusan", "Class / Major"), value = loan.borrowerClass)
+                DetailRow(label = localizedText("Tanggal Pinjam", "Loan Date"), value = loanDateStr)
+                DetailRow(label = localizedText("Rencana Kembali", "Due Date"), value = dueDateStr)
+                DetailRow(label = localizedText("Waktu Kembali", "Returned At"), value = retDateStr)
+                DetailRow(label = "Status", value = loan.loanStatus.labelFor(lang))
+                DetailRow(label = localizedText("Petugas Pengesah", "Approved By"), value = loan.approvedByName.ifBlank { "-" })
 
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("Daftar Barang & Kondisi:", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text(
+                    localizedText("Daftar Aset & Kondisi:", "Asset & Condition List:"),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
                 loan.items.forEach { item ->
                     Box(
                         modifier = Modifier
@@ -103,14 +121,28 @@ fun LoanDetailDialog(
                     ) {
                         Column {
                             Text(text = item.assetName, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                            Text(text = "Jumlah: ${item.quantity} unit", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(text = "Kondisi Keluar: ${item.conditionOut} • Kembali: ${item.conditionIn}", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
+                            Text(
+                                text = localizedText(
+                                    "Jumlah: ${SimlabStrings.unitCount(item.quantity, lang)}",
+                                    "Quantity: ${SimlabStrings.unitCount(item.quantity, lang)}"
+                                ),
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = localizedText(
+                                    "Kondisi Keluar: ${localizeConditionString(item.conditionOut, lang)} • Kembali: ${localizeConditionString(item.conditionIn, lang)}",
+                                    "Condition Out: ${localizeConditionString(item.conditionOut, lang)} • In: ${localizeConditionString(item.conditionIn, lang)}"
+                                ),
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
                     }
                 }
 
                 if (loan.notes.isNotBlank()) {
-                    DetailRow(label = "Catatan", value = loan.notes)
+                    DetailRow(label = localizedText("Catatan", "Notes"), value = loan.notes)
                 }
 
                 ProofPhotoViewerCard(
@@ -120,7 +152,7 @@ fun LoanDetailDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Tutup") }
+            TextButton(onClick = onDismiss) { Text(SimlabStrings.close(lang)) }
         }
     )
 }
@@ -134,34 +166,45 @@ fun CreateLoanDialog(
     schoolPersonnel: List<SchoolPersonnel> = emptyList(),
     schoolClasses: List<SchoolClass> = emptyList(),
     schoolMajors: List<SchoolMajor> = emptyList(),
+    initialAsset: Asset? = null,
     onDismiss: () -> Unit,
     onSubmit: (EquipmentLoan) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val labCodes = remember(labs) { labs.map { it.code }.distinct() }
-    var selectedLabCode by remember {
-        mutableStateOf(
-            if (defaultLabId.isNotBlank() && labCodes.contains(defaultLabId)) defaultLabId else labCodes.firstOrNull().orEmpty()
-        )
+    var selectedLabCode by remember(initialAsset, defaultLabId, labCodes) {
+        val preferredLab = initialAsset?.labId?.takeIf { it in labCodes }
+            ?: defaultLabId.takeIf { it.isNotBlank() && it in labCodes }
+            ?: labCodes.firstOrNull().orEmpty()
+        mutableStateOf(preferredLab)
     }
     val labAssets = remember(availableAssets, selectedLabCode) {
-        availableAssets.filter { it.labId.equals(selectedLabCode, ignoreCase = true) && it.availableStock > 0 }
+        availableAssets.filter {
+            it.labId.equals(selectedLabCode, ignoreCase = true) &&
+                AssetStockPolicy.isActuallyAvailable(it)
+        }
     }
-    val personnelOptions = remember(schoolPersonnel) { buildPersonnelDropdownOptions(schoolPersonnel) }
+    val personnelOptions = remember(schoolPersonnel, lang) { buildPersonnelDropdownOptions(schoolPersonnel, lang) }
     val scopedClasses = remember(schoolClasses, userProfile) {
         MultiMajorScopePolicy.filterScopedClassesForUser(schoolClasses, userProfile)
     }
     val scopedMajors = remember(schoolMajors, userProfile) {
         MultiMajorScopePolicy.selectableMajorsForFilter(schoolMajors, userProfile)
     }
-    val classMajorOptions = remember(scopedClasses, scopedMajors) {
-        buildClassMajorDropdownOptions(scopedClasses, scopedMajors)
+    val classMajorOptions = remember(scopedClasses, scopedMajors, lang) {
+        buildClassMajorDropdownOptions(scopedClasses, scopedMajors, lang)
     }
 
     var borrowerName by remember { mutableStateOf("") }
     var isOtherBorrowerName by remember { mutableStateOf(false) }
     var borrowerClass by remember { mutableStateOf("") }
     var isOtherBorrowerClass by remember { mutableStateOf(false) }
-    var selectedAsset by remember(selectedLabCode, labAssets) { mutableStateOf(labAssets.firstOrNull()) }
+    var selectedAsset by remember(selectedLabCode, labAssets, initialAsset) {
+        val preselected = initialAsset?.let { target ->
+            labAssets.firstOrNull { it.id == target.id || it.code == target.code }
+        }
+        mutableStateOf(preselected ?: labAssets.firstOrNull())
+    }
     var quantityStr by remember { mutableStateOf("1") }
     var notes by remember { mutableStateOf("") }
     val initialBorrowMillis = remember { System.currentTimeMillis() }
@@ -179,7 +222,7 @@ fun CreateLoanDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Catat Peminjaman Alat", fontWeight = FontWeight.Bold) },
+        title = { Text(localizedText("Catat Peminjaman Alat", "Record Equipment Loan"), fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 modifier = Modifier
@@ -187,7 +230,7 @@ fun CreateLoanDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("Laboratorium:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("${SimlabStrings.labRoom(lang)}:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -201,7 +244,10 @@ fun CreateLoanDialog(
                             isSelected = selectedLabCode == lCode,
                             onClick = {
                                 selectedLabCode = lCode
-                                selectedAsset = availableAssets.firstOrNull { it.labId.equals(lCode, ignoreCase = true) && it.availableStock > 0 }
+                                selectedAsset = availableAssets.firstOrNull {
+                                    it.labId.equals(lCode, ignoreCase = true) &&
+                                        AssetStockPolicy.isActuallyAvailable(it)
+                                }
                             }
                         )
                     }
@@ -220,7 +266,7 @@ fun CreateLoanDialog(
                 )
 
                 MasterDropdownWithOther(
-                    label = "Nama Siswa / Guru *",
+                    label = localizedText("Nama Siswa / Guru *", "Student / Teacher Name *"),
                     options = personnelOptions,
                     selectedValue = borrowerName,
                     isOtherMode = isOtherBorrowerName,
@@ -238,15 +284,18 @@ fun CreateLoanDialog(
                         borrowerName = it
                         validationError = null
                     },
-                    manualInputLabel = "Ketik Nama Siswa / Peminjam Manual *",
-                    manualInputPlaceholder = "mis. Ahmad Fauzan (Siswa)",
-                    placeholderText = "Pilih Guru/Staff atau Lainnya untuk Siswa...",
-                    emptyListHint = "Daftar Guru/Staff kosong — pilih Lainnya untuk input nama siswa",
+                    manualInputLabel = localizedText("Ketik Nama Siswa / Peminjam Manual *", "Enter Student / Borrower Name Manually *"),
+                    manualInputPlaceholder = localizedText("mis. Ahmad Fauzan (Siswa)", "e.g. Ahmad Fauzan (Student)"),
+                    placeholderText = localizedText("Pilih Guru/Staf atau Lainnya untuk Siswa...", "Select Teacher/Staff or Other for Student..."),
+                    emptyListHint = localizedText(
+                        "Daftar Guru/Staf kosong — pilih Lainnya untuk input nama siswa",
+                        "Teacher/Staff list is empty — choose Other to enter student name"
+                    ),
                     dropdownTestTag = "dropdown_loan_borrower_name",
                     manualTestTag = "input_loan_borrower_name_other"
                 )
                 MasterDropdownWithOther(
-                    label = "Kelas *",
+                    label = localizedText("Kelas / Jurusan *", "Class / Major *"),
                     options = classMajorOptions,
                     selectedValue = borrowerClass,
                     isOtherMode = isOtherBorrowerClass,
@@ -264,17 +313,20 @@ fun CreateLoanDialog(
                         borrowerClass = it
                         validationError = null
                     },
-                    manualInputLabel = "Ketik Kelas Manual *",
-                    manualInputPlaceholder = "mis. XII A / Ruang Guru",
-                    placeholderText = "Pilih Kelas / Jurusan...",
-                    emptyListHint = "Daftar Kelas/Jurusan kosong — pilih Lainnya untuk input manual",
+                    manualInputLabel = localizedText("Ketik Kelas / Jurusan Manual *", "Enter Class / Major Manually *"),
+                    manualInputPlaceholder = localizedText("mis. XII A / Ruang Guru", "e.g. XII A / Teachers Room"),
+                    placeholderText = localizedText("Pilih Kelas / Jurusan...", "Select Class / Major..."),
+                    emptyListHint = localizedText(
+                        "Daftar Kelas/Jurusan kosong — pilih Lainnya untuk input manual",
+                        "Class/Major list is empty — choose Other for manual input"
+                    ),
                     dropdownTestTag = "dropdown_loan_borrower_class",
                     manualTestTag = "input_loan_borrower_class_other"
                 )
 
                 if (labAssets.isNotEmpty()) {
                     Text(
-                        text = "Pilih Alat yang Tersedia:",
+                        text = localizedText("Pilih Aset yang Tersedia:", "Select Available Asset:"),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary
@@ -286,27 +338,35 @@ fun CreateLoanDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         labAssets.forEach { a ->
+                            val avail = AssetStockPolicy.effectiveAvailableStock(a)
                             ConditionFilterChip(
-                                label = "${a.name} (${a.availableStock})",
+                                label = "${a.name} ($avail)",
                                 isSelected = selectedAsset?.id == a.id,
                                 onClick = { selectedAsset = a }
                             )
                         }
                     }
                 } else {
-                    Text("Peringatan: Tidak ada alat dengan stok tersedia di laboratorium ini.", color = Color(0xFFEF4444), fontSize = 11.sp)
+                    Text(
+                        localizedText(
+                            "Peringatan: Tidak ada aset dengan stok tersedia di ruang lab ini.",
+                            "Warning: No assets with available stock in this lab room."
+                        ),
+                        color = Color(0xFFEF4444),
+                        fontSize = 11.sp
+                    )
                 }
 
                 OutlinedTextField(
                     value = quantityStr,
                     onValueChange = { quantityStr = it },
-                    label = { Text("Jumlah Unit") },
+                    label = { Text(localizedText("Jumlah Unit", "Unit Quantity")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 CalendarDateTimeRow(
-                    sectionLabel = "Waktu Mulai Dipinjam",
+                    sectionLabel = localizedText("Waktu Mulai Dipinjam", "Loan Start Date & Time"),
                     timeInMillis = borrowTimeMillis,
                     onTimeChanged = { newBorrow ->
                         borrowTimeMillis = newBorrow
@@ -318,7 +378,7 @@ fun CreateLoanDialog(
                 )
 
                 CalendarDateTimeRow(
-                    sectionLabel = "Rencana Dikembalikan",
+                    sectionLabel = localizedText("Rencana Dikembalikan", "Planned Return Date & Time"),
                     timeInMillis = returnTimeMillis,
                     onTimeChanged = { newReturn ->
                         returnTimeMillis = newReturn
@@ -331,10 +391,10 @@ fun CreateLoanDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     listOf(
-                        "+3 Jam" to (3L * 3600_000L),
-                        "+1 Hari" to (24L * 3600_000L),
-                        "+3 Hari" to (3L * 24L * 3600_000L),
-                        "+7 Hari" to (7L * 24L * 3600_000L)
+                        localizedText("+3 Jam", "+3 Hours") to (3L * 3600_000L),
+                        localizedText("+1 Hari", "+1 Day") to (24L * 3600_000L),
+                        localizedText("+3 Hari", "+3 Days") to (3L * 24L * 3600_000L),
+                        localizedText("+7 Hari", "+7 Days") to (7L * 24L * 3600_000L)
                     ).forEach { (label, offsetMs) ->
                         ConditionFilterChip(
                             label = label,
@@ -350,7 +410,7 @@ fun CreateLoanDialog(
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    label = { Text("Keperluan / Keterangan") },
+                    label = { Text(localizedText("Keperluan / Keterangan", "Purpose / Notes")) },
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -369,34 +429,55 @@ fun CreateLoanDialog(
                 onClick = {
                     val asset = selectedAsset ?: return@Button
                     if (proofPhotoBase64.isBlank()) {
-                        validationError = "Foto bukti orang yang meminjam wajib diambil/diunggah sebelum menyimpan."
+                        validationError = SimlabStrings.pick(
+                            lang,
+                            "Foto bukti orang yang meminjam wajib diambil/diunggah sebelum menyimpan.",
+                            "Borrower proof photo must be captured or uploaded before saving."
+                        )
                         return@Button
                     }
                     val trimmedBorrowerName = borrowerName.trim()
                     if (trimmedBorrowerName.isBlank()) {
                         validationError = if (isOtherBorrowerName) {
-                            "Nama Siswa / Guru wajib diketik manual karena memilih opsi Lainnya."
+                            SimlabStrings.pick(
+                                lang,
+                                "Nama Siswa / Guru wajib diketik manual karena memilih opsi Lainnya.",
+                                "Student / Teacher Name must be entered manually when Other is selected."
+                            )
                         } else {
-                            "Nama Siswa / Guru wajib dipilih."
+                            SimlabStrings.pick(lang, "Nama Siswa / Guru wajib dipilih.", "Student / Teacher Name must be selected.")
                         }
                         return@Button
                     }
                     val trimmedBorrowerClass = borrowerClass.trim()
                     if (trimmedBorrowerClass.isBlank()) {
                         validationError = if (isOtherBorrowerClass) {
-                            "Kelas wajib diketik manual karena memilih opsi Lainnya."
+                            SimlabStrings.pick(
+                                lang,
+                                "Kelas / Jurusan wajib diketik manual karena memilih opsi Lainnya.",
+                                "Class / Major must be entered manually when Other is selected."
+                            )
                         } else {
-                            "Kelas wajib dipilih."
+                            SimlabStrings.pick(lang, "Kelas / Jurusan wajib dipilih.", "Class / Major must be selected.")
                         }
                         return@Button
                     }
+                    val maxAvail = AssetStockPolicy.effectiveAvailableStock(asset)
                     val qty = quantityStr.toIntOrNull()
-                    if (qty == null || qty < 1 || qty > asset.availableStock) {
-                        validationError = "Jumlah unit harus di antara 1 s.d. ${asset.availableStock} unit."
+                    if (qty == null || qty < 1 || qty > maxAvail) {
+                        validationError = SimlabStrings.pick(
+                            lang,
+                            "Jumlah unit harus di antara 1 s.d. $maxAvail unit.",
+                            "Unit quantity must be between 1 and $maxAvail units."
+                        )
                         return@Button
                     }
                     if (returnTimeMillis <= borrowTimeMillis) {
-                        validationError = "Waktu rencana pengembalian harus lebih akhir dari waktu mulai dipinjam."
+                        validationError = SimlabStrings.pick(
+                            lang,
+                            "Waktu rencana pengembalian harus lebih akhir dari waktu mulai dipinjam.",
+                            "Planned return time must be later than loan start time."
+                        )
                         return@Button
                     }
 
@@ -440,11 +521,11 @@ fun CreateLoanDialog(
                 enabled = labCodes.isNotEmpty() && selectedAsset != null,
                 colors = ButtonDefaults.buttonColors(containerColor = TealDark)
             ) {
-                Text("Simpan Peminjaman")
+                Text(localizedText("Simpan Peminjaman", "Save Loan"))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Batal") }
+            TextButton(onClick = onDismiss) { Text(SimlabStrings.cancel(lang)) }
         }
     )
 }

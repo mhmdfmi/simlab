@@ -1,0 +1,521 @@
+package com.example.domain
+
+import com.example.data.model.AssetCondition
+import com.example.data.model.AssetStatus
+import com.example.data.model.Lab
+import com.example.data.repository.AppLanguage
+import com.example.ui.theme.SimlabStrings
+import com.example.util.XlsxExportWriter
+import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserFactory
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.nio.charset.StandardCharsets
+import java.util.zip.ZipInputStream
+
+enum class BulkImportType {
+    ASSETS,
+    KBM_SCHEDULES;
+
+    fun label(lang: AppLanguage): String = when (this) {
+        ASSETS -> SimlabStrings.pick(lang, "Aset Inventaris", "Inventory Assets")
+        KBM_SCHEDULES -> SimlabStrings.pick(lang, "Jadwal KBM Lab", "Lab KBM Schedules")
+    }
+}
+
+data class ParsedImportAssetRow(
+    val rowNumber: Int,
+    val code: String,
+    val name: String,
+    val labId: String,
+    val majorId: String,
+    val majorCode: String,
+    val categoryName: String,
+    val brand: String,
+    val model: String,
+    val goodCount: Int,
+    val minorDamageCount: Int,
+    val heavyDamageCount: Int,
+    val lostCount: Int,
+    val totalStock: Int,
+    val availableStock: Int,
+    val condition: String,
+    val status: String,
+    val notes: String
+)
+
+data class ParsedImportScheduleRow(
+    val rowNumber: Int,
+    val labId: String,
+    val labName: String,
+    val majorId: String,
+    val majorCode: String,
+    val dayOfWeek: String,
+    val dateString: String,
+    val lessonHour: String,
+    val subjectName: String,
+    val teacherName: String,
+    val className: String,
+    val purpose: String
+)
+
+data class ImportRowError(
+    val rowNumber: Int,
+    val columnHint: String,
+    val messageId: String,
+    val messageEn: String
+) {
+    fun message(lang: AppLanguage): String = SimlabStrings.pick(lang, messageId, messageEn)
+}
+
+data class BulkImportPreview<T>(
+    val type: BulkImportType,
+    val totalDataRows: Int,
+    val validRows: List<T>,
+    val errors: List<ImportRowError>
+)
+
+object BulkImportParser {
+
+    fun parseCsvMatrix(csvText: String): List<List<String>> {
+        val clean = csvText.removePrefix("\uFEFF")
+        if (clean.isBlank()) return emptyList()
+        val firstLine = clean.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
+        val delimiter = if (firstLine.count { it == ';' } > firstLine.count { it == ',' }) ';' else ','
+
+        val rows = mutableListOf<List<String>>()
+        var currentRow = mutableListOf<String>()
+        val cell = StringBuilder()
+        var inQuotes = false
+        var i = 0
+        while (i < clean.length) {
+            val ch = clean[i]
+            when {
+                inQuotes -> {
+                    if (ch == '"') {
+                        if (i + 1 < clean.length && clean[i + 1] == '"') {
+                            cell.append('"')
+                            i++
+                        } else {
+                            inQuotes = false
+                        }
+                    } else {
+                        cell.append(ch)
+                    }
+                }
+                ch == '"' -> inQuotes = true
+                ch == delimiter -> {
+                    currentRow.add(cell.toString().trim())
+                    cell.clear()
+                }
+                ch == '\r' -> {
+                    // skip CR; LF will finish row
+                }
+                ch == '\n' -> {
+                    currentRow.add(cell.toString().trim())
+                    if (currentRow.any { it.isNotBlank() }) rows.add(currentRow)
+                    currentRow = mutableListOf()
+                    cell.clear()
+                }
+                else -> cell.append(ch)
+            }
+            i++
+        }
+        if (cell.isNotEmpty() || currentRow.isNotEmpty()) {
+            currentRow.add(cell.toString().trim())
+            if (currentRow.any { it.isNotBlank() }) rows.add(currentRow)
+        }
+        return rows
+    }
+
+    fun parseXlsxMatrix(inputStream: InputStream): List<List<String>> {
+        var sharedStringsXml: ByteArray? = null
+        var sheet1Xml: ByteArray? = null
+        ZipInputStream(inputStream).use { zip ->
+            var entry = zip.nextEntry
+            while (entry != null) {
+                val name = entry.name.lowercase()
+                when {
+                    name == "xl/sharedstrings.xml" -> sharedStringsXml = zip.readBytes()
+                    name == "xl/worksheets/sheet1.xml" -> sheet1Xml = zip.readBytes()
+                    sheet1Xml == null && name.startsWith("xl/worksheets/sheet") && name.endsWith(".xml") -> {
+                        sheet1Xml = zip.readBytes()
+                    }
+                }
+                zip.closeEntry()
+                entry = zip.nextEntry
+            }
+        }
+        val targetSheet = sheet1Xml
+            ?: throw IllegalArgumentException("File XLSX tidak memiliki worksheet yang valid.")
+        val sharedStrings = sharedStringsXml?.let { parseSharedStringsXml(it) } ?: emptyList()
+        return parseWorksheetXml(targetSheet, sharedStrings)
+    }
+
+    private fun parseSharedStringsXml(bytes: ByteArray): List<String> {
+        val list = mutableListOf<String>()
+        val factory = XmlPullParserFactory.newInstance()
+        val parser = factory.newPullParser()
+        parser.setInput(ByteArrayInputStream(bytes), "UTF-8")
+        var inSi = false
+        var inT = false
+        val current = StringBuilder()
+        var event = parser.eventType
+        while (event != XmlPullParser.END_DOCUMENT) {
+            when (event) {
+                XmlPullParser.START_TAG -> when (parser.name) {
+                    "si" -> {
+                        inSi = true
+                        current.clear()
+                    }
+                    "t" -> if (inSi) inT = true
+                }
+                XmlPullParser.TEXT -> if (inSi && inT) current.append(parser.text.orEmpty())
+                XmlPullParser.END_TAG -> when (parser.name) {
+                    "t" -> inT = false
+                    "si" -> {
+                        list.add(current.toString())
+                        inSi = false
+                    }
+                }
+            }
+            event = parser.next()
+        }
+        return list
+    }
+
+    private fun parseWorksheetXml(bytes: ByteArray, sharedStrings: List<String>): List<List<String>> {
+        val rows = mutableListOf<List<String>>()
+        val factory = XmlPullParserFactory.newInstance()
+        val parser = factory.newPullParser()
+        parser.setInput(ByteArrayInputStream(bytes), "UTF-8")
+
+        var currentRowMap = sortedMapOf<Int, String>()
+        var currentColIdx = -1
+        var cellType = ""
+        var inValueTag = false
+        var inInlineTag = false
+        val textBuf = StringBuilder()
+
+        var event = parser.eventType
+        while (event != XmlPullParser.END_DOCUMENT) {
+            when (event) {
+                XmlPullParser.START_TAG -> when (parser.name) {
+                    "row" -> currentRowMap = sortedMapOf()
+                    "c" -> {
+                        val ref = parser.getAttributeValue(null, "r").orEmpty()
+                        currentColIdx = if (ref.isNotBlank()) columnIndexFromRef(ref) else (currentRowMap.keys.lastOrNull()?.plus(1) ?: 0)
+                        cellType = parser.getAttributeValue(null, "t").orEmpty()
+                        textBuf.clear()
+                    }
+                    "v" -> inValueTag = true
+                    "t" -> if (cellType == "inlineStr") inInlineTag = true
+                }
+                XmlPullParser.TEXT -> if (inValueTag || inInlineTag) textBuf.append(parser.text.orEmpty())
+                XmlPullParser.END_TAG -> when (parser.name) {
+                    "v" -> inValueTag = false
+                    "t" -> inInlineTag = false
+                    "c" -> {
+                        if (currentColIdx >= 0) {
+                            val raw = textBuf.toString().trim()
+                            val value = when (cellType) {
+                                "s" -> raw.toIntOrNull()?.let { idx -> sharedStrings.getOrElse(idx) { "" } }.orEmpty()
+                                "b" -> if (raw == "1") "TRUE" else "FALSE"
+                                else -> raw
+                            }
+                            if (value.isNotEmpty()) {
+                                currentRowMap[currentColIdx] = value
+                            }
+                        }
+                        currentColIdx = -1
+                    }
+                    "row" -> {
+                        if (currentRowMap.isNotEmpty()) {
+                            val maxCol = currentRowMap.keys.maxOrNull() ?: 0
+                            val rowList = (0..maxCol).map { idx -> currentRowMap[idx]?.trim().orEmpty() }
+                            if (rowList.any { it.isNotBlank() }) rows.add(rowList)
+                        }
+                    }
+                }
+            }
+            event = parser.next()
+        }
+        return rows
+    }
+
+    internal fun columnIndexFromRef(ref: String): Int {
+        var col = 0
+        for (ch in ref) {
+            if (ch in 'A'..'Z' || ch in 'a'..'z') {
+                col = col * 26 + (ch.uppercaseChar() - 'A' + 1)
+            } else {
+                break
+            }
+        }
+        return (col - 1).coerceAtLeast(0)
+    }
+
+    fun validateAssetsMatrix(
+        rawMatrix: List<List<String>>,
+        labs: List<Lab>,
+        existingAssetCodes: Set<String>
+    ): BulkImportPreview<ParsedImportAssetRow> {
+        val headerIdx = rawMatrix.indexOfFirst { row ->
+            val joined = row.joinToString("|").lowercase()
+            joined.contains("name") || joined.contains("nama") || joined.contains("code") || joined.contains("kode")
+        }
+        if (headerIdx < 0 || headerIdx + 1 >= rawMatrix.size) {
+            return BulkImportPreview(
+                type = BulkImportType.ASSETS,
+                totalDataRows = 0,
+                validRows = emptyList(),
+                errors = listOf(
+                    ImportRowError(
+                        rowNumber = 1,
+                        columnHint = "Header",
+                        messageId = "Header kolom wajib (code/kode, name/nama, labId) atau baris data tidak ditemukan.",
+                        messageEn = "Required column header (code, name, labId) or data rows not found."
+                    )
+                )
+            )
+        }
+        val headers = rawMatrix[headerIdx].map { normalizeHeader(it) }
+        val labsByCode = labs.associateBy { it.code.trim().uppercase() }
+        val seenCodes = existingAssetCodes.map { it.trim().uppercase() }.toMutableSet()
+        val valid = mutableListOf<ParsedImportAssetRow>()
+        val errors = mutableListOf<ImportRowError>()
+        val dataRows = rawMatrix.drop(headerIdx + 1)
+
+        dataRows.forEachIndexed { idx, row ->
+            val rowNum = headerIdx + idx + 2
+            val map = mapRow(headers, row)
+            val code = map.pick("code", "kode", "kodeaset", "assetcode").uppercase()
+            val name = map.pick("name", "nama", "namaaset", "assetname")
+            val labId = map.pick("labid", "lab", "ruanglab", "kodelab").uppercase()
+            val category = map.pick("category", "kategori", "categoryname").ifBlank { "Perangkat Keras" }
+            val brand = map.pick("brand", "merek", "merk")
+            val model = map.pick("model", "tipe", "type")
+            val notes = map.pick("notes", "catatan")
+
+            val good = map.pick("goodcount", "baik", "good").toIntOrNull() ?: 0
+            val minor = map.pick("minordamagecount", "rusakringan", "minor").toIntOrNull() ?: 0
+            val heavy = map.pick("heavydamagecount", "rusakberat", "heavy").toIntOrNull() ?: 0
+            val lost = map.pick("lostcount", "hilang", "lost").toIntOrNull() ?: 0
+            val fallbackTotal = map.pick("totalstock", "total", "stok").toIntOrNull() ?: 0
+
+            when {
+                code.isBlank() -> errors.add(
+                    ImportRowError(rowNum, "code", "Kode aset wajib diisi.", "Asset code is required.")
+                )
+                code in seenCodes -> errors.add(
+                    ImportRowError(rowNum, "code", "Kode '$code' duplikat atau sudah terdaftar.", "Asset code '$code' is duplicated or already exists.")
+                )
+                name.isBlank() -> errors.add(
+                    ImportRowError(rowNum, "name", "Nama aset wajib diisi.", "Asset name is required.")
+                )
+                labId.isBlank() || labId !in labsByCode -> errors.add(
+                    ImportRowError(rowNum, "labId", "Kode Ruang Lab '$labId' tidak terdaftar.", "Lab Room '$labId' does not exist.")
+                )
+                good < 0 || minor < 0 || heavy < 0 || lost < 0 -> errors.add(
+                    ImportRowError(rowNum, "stock", "Jumlah kondisi tidak boleh negatif.", "Condition counts cannot be negative.")
+                )
+                else -> {
+                    val sum = good + minor + heavy + lost
+                    val effGood = if (sum == 0 && fallbackTotal > 0) fallbackTotal else good
+                    val total = effGood + minor + heavy + lost
+                    if (total <= 0) {
+                        errors.add(
+                            ImportRowError(rowNum, "goodCount", "Total stok unit harus lebih dari 0.", "Total stock units must be greater than 0.")
+                        )
+                    } else {
+                        val lab = labsByCode.getValue(labId)
+                        val usable = effGood + minor
+                        val cond = AssetStockPolicy.resolveSummaryCondition(effGood, minor, heavy, lost)
+                        val status = if (usable > 0) AssetStatus.AVAILABLE.code else AssetStatus.DISPOSED.code
+                        seenCodes.add(code)
+                        valid.add(
+                            ParsedImportAssetRow(
+                                rowNumber = rowNum,
+                                code = code,
+                                name = name,
+                                labId = lab.code,
+                                majorId = lab.effectiveMajorId(),
+                                majorCode = lab.effectiveMajorCode(),
+                                categoryName = category,
+                                brand = brand,
+                                model = model,
+                                goodCount = effGood,
+                                minorDamageCount = minor,
+                                heavyDamageCount = heavy,
+                                lostCount = lost,
+                                totalStock = total,
+                                availableStock = usable,
+                                condition = cond,
+                                status = status,
+                                notes = notes
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        return BulkImportPreview(BulkImportType.ASSETS, dataRows.size, valid, errors)
+    }
+
+    fun validateScheduleMatrix(
+        rawMatrix: List<List<String>>,
+        labs: List<Lab>
+    ): BulkImportPreview<ParsedImportScheduleRow> {
+        val headerIdx = rawMatrix.indexOfFirst { row ->
+            val joined = row.joinToString("|").lowercase()
+            joined.contains("subject") || joined.contains("mapel") || joined.contains("lab")
+        }
+        if (headerIdx < 0 || headerIdx + 1 >= rawMatrix.size) {
+            return BulkImportPreview(
+                type = BulkImportType.KBM_SCHEDULES,
+                totalDataRows = 0,
+                validRows = emptyList(),
+                errors = listOf(
+                    ImportRowError(
+                        rowNumber = 1,
+                        columnHint = "Header",
+                        messageId = "Header kolom jadwal (labId, dayOfWeek, lessonHour, subjectName, teacherName, className) tidak ditemukan.",
+                        messageEn = "Schedule header columns (labId, dayOfWeek, lessonHour, subjectName, teacherName, className) not found."
+                    )
+                )
+            )
+        }
+        val headers = rawMatrix[headerIdx].map { normalizeHeader(it) }
+        val labsByCode = labs.associateBy { it.code.trim().uppercase() }
+        val valid = mutableListOf<ParsedImportScheduleRow>()
+        val errors = mutableListOf<ImportRowError>()
+        val dataRows = rawMatrix.drop(headerIdx + 1)
+
+        dataRows.forEachIndexed { idx, row ->
+            val rowNum = headerIdx + idx + 2
+            val map = mapRow(headers, row)
+            val labId = map.pick("labid", "lab", "ruanglab", "kodelab").uppercase()
+            val day = map.pick("dayofweek", "hari", "day")
+            val dateStr = map.pick("datestring", "tanggal", "date")
+            val hour = map.pick("lessonhour", "jamke", "jam", "period")
+            val subject = map.pick("subjectname", "mapel", "matapelajaran", "subject")
+            val teacher = map.pick("teachername", "guru", "pengajar", "teacher")
+            val className = map.pick("classname", "kelas", "class")
+            val purpose = map.pick("purpose", "keperluan", "notes", "catatan").ifBlank { subject }
+
+            when {
+                labId.isBlank() || labId !in labsByCode -> errors.add(
+                    ImportRowError(rowNum, "labId", "Kode Ruang Lab '$labId' tidak ditemukan.", "Lab Room '$labId' not found.")
+                )
+                day.isBlank() -> errors.add(
+                    ImportRowError(rowNum, "dayOfWeek", "Hari KBM wajib diisi.", "Day of week is required.")
+                )
+                hour.isBlank() -> errors.add(
+                    ImportRowError(rowNum, "lessonHour", "Jam pelajaran wajib diisi.", "Lesson period is required.")
+                )
+                subject.isBlank() -> errors.add(
+                    ImportRowError(rowNum, "subjectName", "Nama mata pelajaran wajib diisi.", "Subject name is required.")
+                )
+                teacher.isBlank() -> errors.add(
+                    ImportRowError(rowNum, "teacherName", "Nama guru pengajar wajib diisi.", "Teacher name is required.")
+                )
+                else -> {
+                    val lab = labsByCode.getValue(labId)
+                    valid.add(
+                        ParsedImportScheduleRow(
+                            rowNumber = rowNum,
+                            labId = lab.code,
+                            labName = lab.name.ifBlank { lab.code },
+                            majorId = lab.effectiveMajorId(),
+                            majorCode = lab.effectiveMajorCode(),
+                            dayOfWeek = day,
+                            dateString = dateStr,
+                            lessonHour = hour,
+                            subjectName = subject,
+                            teacherName = teacher,
+                            className = className,
+                            purpose = purpose
+                        )
+                    )
+                }
+            }
+        }
+        return BulkImportPreview(BulkImportType.KBM_SCHEDULES, dataRows.size, valid, errors)
+    }
+
+    fun generateCsvTemplate(type: BulkImportType, sampleLabCode: String = "LAB-TKJ-1"): ByteArray {
+        val text = when (type) {
+            BulkImportType.ASSETS -> buildString {
+                appendLine("code,name,labId,categoryName,brand,model,goodCount,minorDamageCount,heavyDamageCount,lostCount,notes")
+                appendLine("PC-TMP-01,PC Praktikum Workstation,$sampleLabCode,Komputer,Lenovo,ThinkCentre M70q,20,2,0,0,Batch 2026")
+                appendLine("SW-TMP-02,Switch Manageable 24 Port,$sampleLabCode,Jaringan,MikroTik,CRS326,4,0,0,0,Rak utama")
+            }
+            BulkImportType.KBM_SCHEDULES -> buildString {
+                appendLine("labId,dayOfWeek,dateString,lessonHour,subjectName,teacherName,className,purpose")
+                appendLine("$sampleLabCode,Senin,,Jam 1-3,Administrasi Sistem Jaringan,Budi Santoso S.Kom,XI TKJ A,Praktikum Routing")
+                appendLine("$sampleLabCode,Selasa,,Jam 4-6,Keamanan Jaringan,Siti Aminah M.Pd,XII TKJ B,Konfigurasi Firewall")
+            }
+        }
+        return text.toByteArray(StandardCharsets.UTF_8)
+    }
+
+    fun generateXlsxTemplate(type: BulkImportType, sampleLabCode: String = "LAB-TKJ-1"): ByteArray {
+        val baos = ByteArrayOutputStream()
+        val rows = when (type) {
+            BulkImportType.ASSETS -> listOf(
+                XlsxExportWriter.SheetRow(
+                    cells = listOf(
+                        "code", "name", "labId", "categoryName", "brand", "model",
+                        "goodCount", "minorDamageCount", "heavyDamageCount", "lostCount", "notes"
+                    ).map { XlsxExportWriter.CellValue.Text(it) },
+                    style = XlsxExportWriter.RowStyle.HEADER
+                ),
+                XlsxExportWriter.SheetRow(
+                    cells = listOf(
+                        XlsxExportWriter.CellValue.Text("PC-TMP-01"),
+                        XlsxExportWriter.CellValue.Text("PC Praktikum Workstation"),
+                        XlsxExportWriter.CellValue.Text(sampleLabCode),
+                        XlsxExportWriter.CellValue.Text("Komputer"),
+                        XlsxExportWriter.CellValue.Text("Lenovo"),
+                        XlsxExportWriter.CellValue.Text("ThinkCentre M70q"),
+                        XlsxExportWriter.CellValue.Number(20),
+                        XlsxExportWriter.CellValue.Number(2),
+                        XlsxExportWriter.CellValue.Number(0),
+                        XlsxExportWriter.CellValue.Number(0),
+                        XlsxExportWriter.CellValue.Text("Batch 2026")
+                    )
+                )
+            )
+            BulkImportType.KBM_SCHEDULES -> listOf(
+                XlsxExportWriter.SheetRow(
+                    cells = listOf(
+                        "labId", "dayOfWeek", "dateString", "lessonHour",
+                        "subjectName", "teacherName", "className", "purpose"
+                    ).map { XlsxExportWriter.CellValue.Text(it) },
+                    style = XlsxExportWriter.RowStyle.HEADER
+                ),
+                XlsxExportWriter.SheetRow(
+                    cells = listOf(
+                        sampleLabCode, "Senin", "", "Jam 1-3",
+                        "Administrasi Sistem Jaringan", "Budi Santoso S.Kom", "XI TKJ A", "Praktikum Routing"
+                    ).map { XlsxExportWriter.CellValue.Text(it) }
+                )
+            )
+        }
+        val widths = List(rows.first().cells.size) { 18.0 }
+        XlsxExportWriter.writeXlsx(baos, "Template", widths, rows)
+        return baos.toByteArray()
+    }
+
+    private fun normalizeHeader(raw: String): String =
+        raw.lowercase().replace(Regex("[^a-z0-9]"), "")
+
+    private fun mapRow(headers: List<String>, row: List<String>): Map<String, String> =
+        headers.mapIndexedNotNull { idx, key ->
+            if (key.isBlank()) null else key to row.getOrElse(idx) { "" }.trim()
+        }.toMap()
+
+    private fun Map<String, String>.pick(vararg keys: String): String =
+        keys.firstNotNullOfOrNull { k -> this[k]?.takeIf { it.isNotBlank() } } ?: ""
+}

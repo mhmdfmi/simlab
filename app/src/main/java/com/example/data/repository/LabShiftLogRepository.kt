@@ -1,0 +1,112 @@
+package com.example.data.repository
+
+import android.content.Context
+import android.util.Log
+import com.example.data.model.LabShiftLog
+import com.example.data.model.ShiftPeriod
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.tasks.await
+
+class LabShiftLogRepository(private val db: FirebaseFirestore) {
+    constructor(context: Context) : this(FirestoreProvider.getFirestore(context))
+
+    private val collection = db.collection("lab_shift_logs")
+
+    fun observeShiftLogs(
+        labIdFilter: String? = null,
+        allowedLabIds: List<String>? = null
+    ): Flow<List<LabShiftLog>> {
+        if (allowedLabIds != null) {
+            val cleanAllowed = allowedLabIds.filter { it.isNotBlank() && it != "ALL" }.distinct()
+            if (cleanAllowed.isEmpty()) return flowOf(emptyList())
+            val targetLabs = if (!labIdFilter.isNullOrBlank() && labIdFilter != "ALL") {
+                if (labIdFilter !in cleanAllowed) return flowOf(emptyList())
+                listOf(labIdFilter)
+            } else {
+                cleanAllowed
+            }
+            return FirestoreQueryUtils.observeChunkedLabField(
+                collection = collection,
+                labCodes = targetLabs,
+                mapper = { snap -> snap.toObjects(LabShiftLog::class.java) },
+                logTag = "ShiftLogRepo"
+            ).map { list ->
+                list.distinctBy { it.id }.sortedWith(
+                    compareByDescending<LabShiftLog> { it.dateString }
+                        .thenByDescending { it.createdAt?.toDate()?.time ?: 0L }
+                )
+            }.catch { emit(emptyList()) }
+        }
+
+        val query: Query = if (labIdFilter.isNullOrBlank() || labIdFilter == "ALL") {
+            collection
+        } else {
+            collection.whereEqualTo("labId", labIdFilter)
+        }
+        return query.snapshots()
+            .map { snap ->
+                snap.toObjects(LabShiftLog::class.java)
+                    .distinctBy { it.id }
+                    .sortedWith(
+                        compareByDescending<LabShiftLog> { it.dateString }
+                            .thenByDescending { it.createdAt?.toDate()?.time ?: 0L }
+                    )
+            }
+            .catch { error ->
+                Log.w("ShiftLogRepo", "Failed observing shift logs: ${error.message}")
+                emit(emptyList())
+            }
+    }
+
+    suspend fun saveShiftLog(log: LabShiftLog): Result<String> {
+        return try {
+            require(log.labId.isNotBlank()) { "Ruang Lab wajib dipilih." }
+            require(log.dateString.trim().isNotBlank()) { "Tanggal log wajib diisi." }
+            require(log.summaryNotes.trim().isNotBlank()) { "Catatan ringkasan shift wajib diisi." }
+
+            val scopeMeta = FirestoreQueryUtils.resolveLabScopeMeta(db, log.labId)
+            val normalized = log.copy(
+                shiftPeriod = ShiftPeriod.fromCode(log.shiftPeriod).code,
+                majorId = log.majorId.ifBlank { scopeMeta.majorId },
+                majorCode = log.majorCode.ifBlank { scopeMeta.majorCode },
+                summaryNotes = log.summaryNotes.trim(),
+                handoverNotes = log.handoverNotes.trim()
+            )
+
+            if (normalized.id.isBlank()) {
+                val ref = collection.document()
+                ref.set(
+                    normalized.toCreateMap(FieldValue.serverTimestamp(), FieldValue.serverTimestamp())
+                ).await()
+                Result.success(ref.id)
+            } else {
+                val updates = normalized.toCreateMap(FieldValue.serverTimestamp(), FieldValue.serverTimestamp()).toMutableMap()
+                updates.remove("createdAt")
+                collection.document(normalized.id).set(updates, SetOptions.merge()).await()
+                Result.success(normalized.id)
+            }
+        } catch (e: Exception) {
+            Log.e("ShiftLogRepo", "Failed saving shift log", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteShiftLog(logId: String): Result<Unit> {
+        return try {
+            require(logId.isNotBlank()) { "ID log shift tidak valid." }
+            collection.document(logId).delete().await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e("ShiftLogRepo", "Failed deleting shift log", e)
+            Result.failure(e)
+        }
+    }
+}

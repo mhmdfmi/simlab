@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import com.example.data.model.Asset
 import com.example.data.model.DamageReport
 import com.example.data.model.DamageReportStatus
 import com.example.data.model.DamageSeverity
@@ -19,7 +20,9 @@ import com.example.data.model.UserProfile
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.DamageReportRepository
 import com.example.domain.MultiMajorScopePolicy
-import com.example.ui.theme.TealDark
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.labelFor
 import com.example.util.ExcelExportHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -40,6 +43,8 @@ fun DamageReportDialogHost(
     pendingStatusUpdate: Triple<DamageReport, DamageReportStatus, String>?,
     reportToDelete: DamageReport?,
     showExportCategoryDialog: Boolean,
+    initialAsset: Asset? = null,
+    labAssets: List<Asset> = emptyList(),
     onDismissCreate: () -> Unit,
     onDismissDetail: () -> Unit,
     onRequestDelete: (DamageReport) -> Unit,
@@ -47,6 +52,7 @@ fun DamageReportDialogHost(
     onDismissDelete: () -> Unit,
     onDismissExport: () -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     if (showCreateDialog) {
         val defaultLab = if (selectedLabId != "ALL" && scopedLabs.any { it.code == selectedLabId }) {
             selectedLabId
@@ -57,6 +63,8 @@ fun DamageReportDialogHost(
             labs = scopedLabs,
             defaultLabId = defaultLab,
             userProfile = userProfile,
+            initialAsset = initialAsset,
+            labAssets = labAssets,
             onDismiss = onDismissCreate,
             onSubmit = { newReport ->
                 coroutineScope.launch {
@@ -72,10 +80,19 @@ fun DamageReportDialogHost(
                             labId = newReport.labId,
                             details = "Melaporkan kerusakan '${newReport.assetName}' (Urgensi: ${newReport.damageSeverity.displayName})"
                         )
-                        Toast.makeText(context, "Laporan kerusakan berhasil dicatat!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Laporan kerusakan berhasil dicatat!", "Damage report recorded successfully!"),
+                            Toast.LENGTH_SHORT
+                        ).show()
                         onDismissCreate()
                     } else {
-                        Toast.makeText(context, "Gagal mencatat laporan: ${result.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                        val errMsg = SimlabStrings.localizeMessage(result.exceptionOrNull()?.message, lang)
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Gagal mencatat laporan: $errMsg", "Failed to record report: $errMsg"),
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
             }
@@ -95,26 +112,33 @@ fun DamageReportDialogHost(
     }
 
     pendingStatusUpdate?.let { (report, nextStatus, actionNote) ->
-        SimlabConfirmDialog(
-            title = "Ubah Status Laporan?",
-            message = "Apakah Anda yakin ingin mengubah status laporan '${report.assetName.ifBlank { "Sarana Lab" }}' (${report.labName.ifBlank { report.labId }}) menjadi '${nextStatus.displayName}'?",
-            confirmText = "Ya, Perbarui",
-            icon = when (nextStatus) {
-                DamageReportStatus.VERIFIED -> Icons.Default.Check
-                DamageReportStatus.IN_REPAIR -> Icons.Default.Construction
-                DamageReportStatus.RESOLVED -> Icons.Default.DoneAll
-                else -> Icons.Default.Warning
-            },
-            accentColor = when (nextStatus) {
-                DamageReportStatus.IN_REPAIR -> Color(0xFFF59E0B)
-                DamageReportStatus.RESOLVED -> Color(0xFF10B981)
-                else -> TealDark
-            },
-            confirmButtonTag = "btn_confirm_report_status",
-            onConfirm = {
+        val linkedAsset = remember(report.assetId, labAssets) {
+            if (report.assetId.isNotBlank()) {
+                labAssets.firstOrNull { it.id == report.assetId }
+            } else null
+        }
+        UpdateDamageReportStatusDialog(
+            report = report,
+            nextStatus = nextStatus,
+            defaultActionNote = actionNote,
+            linkedAsset = linkedAsset,
+            onDismiss = onDismissStatusUpdate,
+            onConfirm = { finalNote, syncCounts ->
                 onDismissStatusUpdate()
                 coroutineScope.launch {
-                    val res = damageReportRepository.updateReportStatus(report.id, nextStatus, actionNote)
+                    val res = if (syncCounts != null && syncCounts.size == 4) {
+                        damageReportRepository.updateReportStatusWithAssetSync(
+                            reportId = report.id,
+                            newStatus = nextStatus,
+                            actionTaken = finalNote,
+                            updatedGood = syncCounts[0],
+                            updatedMinor = syncCounts[1],
+                            updatedHeavy = syncCounts[2],
+                            updatedLost = syncCounts[3]
+                        )
+                    } else {
+                        damageReportRepository.updateReportStatus(report.id, nextStatus, finalNote)
+                    }
                     if (res.isSuccess) {
                         auditRepository.logActivity(
                             actorId = userProfile?.id.orEmpty(),
@@ -124,23 +148,40 @@ fun DamageReportDialogHost(
                             entityType = "DAMAGE_REPORT",
                             entityId = report.id,
                             labId = report.labId,
-                            details = "Mengubah status laporan '${report.assetName}' menjadi ${nextStatus.displayName}"
+                            details = "Mengubah status laporan '${report.assetName}' menjadi ${nextStatus.displayName}" +
+                                if (syncCounts != null) " & menyinkronkan kondisi unit aset" else ""
                         )
-                        Toast.makeText(context, "Status laporan diperbarui ke ${nextStatus.displayName}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(
+                                lang,
+                                "Status laporan diperbarui ke ${nextStatus.labelFor(lang)}",
+                                "Report status updated to ${nextStatus.labelFor(lang)}"
+                            ),
+                            Toast.LENGTH_SHORT
+                        ).show()
                     } else {
-                        Toast.makeText(context, "Gagal memperbarui status: ${res.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                        val errMsg = SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang)
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Gagal memperbarui status: $errMsg", "Failed to update status: $errMsg"),
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
-            },
-            onDismiss = onDismissStatusUpdate
+            }
         )
     }
 
     reportToDelete?.let { report ->
         SimlabConfirmDialog(
-            title = "Hapus Laporan Kerusakan?",
-            message = "Apakah Anda yakin ingin menghapus permanen laporan kerusakan '${report.assetName.ifBlank { "Sarana Lab" }}' (${report.labName.ifBlank { report.labId }})?",
-            confirmText = "Ya, Hapus",
+            title = SimlabStrings.pick(lang, "Hapus Laporan Kerusakan?", "Delete Damage Report?"),
+            message = SimlabStrings.pick(
+                lang,
+                "Apakah Anda yakin ingin menghapus permanen laporan kerusakan '${report.assetName.ifBlank { "Sarana Lab" }}' (${report.labName.ifBlank { report.labId }})?",
+                "Are you sure you want to permanently delete the damage report for '${report.assetName.ifBlank { "Lab Facility" }}' (${report.labName.ifBlank { report.labId }})?"
+            ),
+            confirmText = SimlabStrings.pick(lang, "Ya, Hapus", "Yes, Delete"),
             icon = Icons.Default.Delete,
             accentColor = Color(0xFFDC2626),
             confirmButtonTag = "btn_confirm_delete_report",
@@ -160,9 +201,18 @@ fun DamageReportDialogHost(
                             labId = report.labId,
                             details = "Menghapus laporan kerusakan '${report.assetName}'"
                         )
-                        Toast.makeText(context, "Laporan kerusakan berhasil dihapus.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Laporan kerusakan berhasil dihapus.", "Damage report deleted successfully."),
+                            Toast.LENGTH_SHORT
+                        ).show()
                     } else {
-                        Toast.makeText(context, "Gagal menghapus: ${res.exceptionOrNull()?.message}", Toast.LENGTH_SHORT).show()
+                        val errMsg = SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang)
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Gagal menghapus: $errMsg", "Failed to delete: $errMsg"),
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
                 }
             },
@@ -171,18 +221,35 @@ fun DamageReportDialogHost(
     }
 
     if (showExportCategoryDialog) {
-        val exportOptions = remember(filteredReports) {
-            val allOpt = ExcelExportCategoryOption("ALL", "Semua Laporan Tampil", "Seluruh laporan kerusakan sesuai filter aktif", filteredReports.size)
+        val exportOptions = remember(filteredReports, lang) {
+            val allOpt = ExcelExportCategoryOption(
+                "ALL",
+                SimlabStrings.pick(lang, "Semua Laporan Tampil", "All Visible Reports"),
+                SimlabStrings.pick(lang, "Seluruh laporan kerusakan sesuai filter aktif", "All damage reports matching the active filter"),
+                filteredReports.size
+            )
             val sevOpts = DamageSeverity.entries.map { sev ->
-                ExcelExportCategoryOption("SEV_${sev.code}", "Tingkat: ${sev.displayName}", "Laporan dengan tingkat kerusakan ${sev.displayName}", filteredReports.count { it.severity == sev.code })
+                val sevLabel = sev.labelFor(lang)
+                ExcelExportCategoryOption(
+                    "SEV_${sev.code}",
+                    SimlabStrings.pick(lang, "Tingkat: $sevLabel", "Severity: $sevLabel"),
+                    SimlabStrings.pick(lang, "Laporan dengan tingkat kerusakan $sevLabel", "Reports with $sevLabel severity"),
+                    filteredReports.count { it.severity == sev.code }
+                )
             }
             val statusOpts = DamageReportStatus.entries.map { st ->
-                ExcelExportCategoryOption("STATUS_${st.code}", "Status: ${st.displayName}", "Laporan berstatus ${st.displayName}", filteredReports.count { it.status == st.code })
+                val stLabel = st.labelFor(lang)
+                ExcelExportCategoryOption(
+                    "STATUS_${st.code}",
+                    "Status: $stLabel",
+                    SimlabStrings.pick(lang, "Laporan berstatus $stLabel", "Reports with status $stLabel"),
+                    filteredReports.count { it.status == st.code }
+                )
             }
             listOf(allOpt) + sevOpts + statusOpts
         }
         ExcelCategoryExportDialog(
-            title = "Ekspor Excel Laporan Kerusakan",
+            title = SimlabStrings.pick(lang, "Ekspor Excel Laporan Kerusakan", "Export Damage Reports to Excel"),
             options = exportOptions,
             onDismiss = onDismissExport,
             onExport = { chosen ->
@@ -196,10 +263,15 @@ fun DamageReportDialogHost(
                     context = context,
                     reports = exportRows,
                     labFilter = selectedLabId,
-                    actorName = userProfile?.name ?: "Pengelola Lab",
-                    categoryLabel = if (chosen.key == "ALL") null else chosen.label
+                    actorName = userProfile?.name ?: SimlabStrings.pick(lang, "Pengelola Lab", "Lab Manager"),
+                    categoryLabel = if (chosen.key == "ALL") null else chosen.label,
+                    language = lang
                 )
-                Toast.makeText(context, "Membuka ekspor Excel (${chosen.label})...", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    context,
+                    SimlabStrings.pick(lang, "Membuka ekspor Excel (${chosen.label})...", "Opening Excel export (${chosen.label})..."),
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         )
     }

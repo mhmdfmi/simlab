@@ -16,6 +16,8 @@ import com.example.data.repository.AuditRepository
 import com.example.data.repository.BookingRepository
 import com.example.data.repository.SchoolOperationalHours
 import com.example.data.repository.SystemConfigRepository
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.util.CalendarDayMeta
 import com.example.util.ExcelExportHelper
 import kotlinx.coroutines.CoroutineScope
@@ -63,6 +65,7 @@ fun ScheduleDialogHost(
     onDismissSwapDialog: () -> Unit,
     onDismissExportDialog: () -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     if (showDatePickerDialog) {
         MaterialCalendarDatePickerModal(dailySelectedIso, onDismissDatePicker) { chosenIso, _, _, _ ->
             onSelectCustomDate(chosenIso)
@@ -81,10 +84,11 @@ fun ScheduleDialogHost(
                         "UPDATE_SCHOOL_HOURS", "SYSTEM", "app_state", "ALL",
                         "Mengubah jam operasional sekolah menjadi $newStart - $newEnd WIB (${newDays.joinToString(", ")})"
                     )
-                    Toast.makeText(context, "Jam operasional sekolah disimpan & disinkronkan.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, SimlabStrings.pick(lang, "Jam operasional sekolah disimpan & disinkronkan.", "School operating hours saved & synced."), Toast.LENGTH_SHORT).show()
                     onDismissOperationalDialog()
                 } else {
-                    Toast.makeText(context, res.exceptionOrNull()?.message ?: "Gagal menyimpan jam operasional", Toast.LENGTH_LONG).show()
+                    val err = SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal menyimpan jam operasional", "Failed to save operating hours")
+                    Toast.makeText(context, err, Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -108,10 +112,11 @@ fun ScheduleDialogHost(
                             if (newBooking.isKbmSchedule()) "CREATE_KBM_TETAP" else "CREATE_SCHEDULE", "LAB_BOOKING", res.getOrDefault(""), newBooking.labId,
                             "Menambahkan ${if (newBooking.overrideKbm) "kegiatan override KBM" else "jadwal"} ${newBooking.subjectName.ifBlank { newBooking.purpose }} di ${newBooking.labName.ifBlank { newBooking.labId }} (${newBooking.dateString.ifBlank { newBooking.dayOfWeek }} ${newBooking.lessonHour})"
                         )
-                        Toast.makeText(context, "Jadwal berhasil ditambahkan!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, SimlabStrings.pick(lang, "Jadwal berhasil ditambahkan!", "Schedule added successfully!"), Toast.LENGTH_SHORT).show()
                         onDismissAddDialog()
                     } else {
-                        Toast.makeText(context, "Gagal: ${res.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                        val err = SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang)
+                        Toast.makeText(context, "${SimlabStrings.pick(lang, "Gagal", "Failed")}: $err", Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -137,10 +142,11 @@ fun ScheduleDialogHost(
                             if (updatedBooking.isKbmSchedule()) "UPDATE_KBM_TETAP" else "UPDATE_SCHEDULE", "LAB_BOOKING", updatedBooking.id, updatedBooking.labId,
                             "Memperbarui jadwal ${updatedBooking.subjectName.ifBlank { updatedBooking.purpose }} (${updatedBooking.dateString.ifBlank { updatedBooking.dayOfWeek }} ${updatedBooking.lessonHour})"
                         )
-                        Toast.makeText(context, "Jadwal berhasil diperbarui!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, SimlabStrings.pick(lang, "Jadwal berhasil diperbarui!", "Schedule updated successfully!"), Toast.LENGTH_SHORT).show()
                         onDismissEditDialog()
                     } else {
-                        Toast.makeText(context, "Gagal: ${res.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                        val err = SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang)
+                        Toast.makeText(context, "${SimlabStrings.pick(lang, "Gagal", "Failed")}: $err", Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -151,9 +157,13 @@ fun ScheduleDialogHost(
         val isKbm = targetBooking.isKbmSchedule()
         val scheduleLabel = targetBooking.subjectName.ifBlank { targetBooking.purpose }
         SimlabConfirmDialog(
-            title = if (isKbm) "Hapus Jadwal KBM Tetap?" else "Konfirmasi Hapus Jadwal",
-            message = "Apakah Anda yakin ingin menghapus ${if (isKbm) "KBM Tetap" else "jadwal"} '$scheduleLabel' pada ${targetBooking.labName.ifBlank { targetBooking.labId }} (${targetBooking.dateString.ifBlank { targetBooking.dayOfWeek }})?",
-            confirmText = "Ya, Hapus", icon = Icons.Default.Delete, accentColor = Color(0xFFEF4444), confirmButtonTag = "btn_confirm_delete_schedule",
+            title = if (isKbm) SimlabStrings.pick(lang, "Hapus Jadwal KBM Tetap?", "Delete Weekly Class Schedule?") else SimlabStrings.pick(lang, "Konfirmasi Hapus Jadwal", "Confirm Schedule Deletion"),
+            message = SimlabStrings.pick(
+                lang,
+                "Apakah Anda yakin ingin menghapus ${if (isKbm) "KBM Tetap" else "jadwal"} '$scheduleLabel' pada ${targetBooking.labName.ifBlank { targetBooking.labId }} (${targetBooking.dateString.ifBlank { targetBooking.dayOfWeek }})?",
+                "Are you sure you want to delete ${if (isKbm) "weekly class" else "schedule"} '$scheduleLabel' in ${targetBooking.labName.ifBlank { targetBooking.labId }} (${targetBooking.dateString.ifBlank { targetBooking.dayOfWeek }})?"
+            ),
+            confirmText = SimlabStrings.pick(lang, "Ya, Hapus", "Yes, Delete"), icon = Icons.Default.Delete, accentColor = Color(0xFFEF4444), confirmButtonTag = "btn_confirm_delete_schedule",
             onDismiss = onDismissDeleteDialog,
             onConfirm = {
                 coroutineScope.launch {
@@ -164,10 +174,11 @@ fun ScheduleDialogHost(
                             if (isKbm) "DELETE_KBM_TETAP" else "DELETE_SCHEDULE", "LAB_BOOKING", targetBooking.id, targetBooking.labId,
                             "Menghapus jadwal $scheduleLabel (${targetBooking.dateString.ifBlank { targetBooking.dayOfWeek }} ${targetBooking.lessonHour})"
                         )
-                        Toast.makeText(context, "Jadwal berhasil dihapus", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, SimlabStrings.pick(lang, "Jadwal berhasil dihapus", "Schedule deleted"), Toast.LENGTH_SHORT).show()
                         onDismissDeleteDialog()
                     } else {
-                        Toast.makeText(context, "Gagal hapus: ${res.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                        val err = SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang)
+                        Toast.makeText(context, "${SimlabStrings.pick(lang, "Gagal hapus", "Delete failed")}: $err", Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -184,10 +195,11 @@ fun ScheduleDialogHost(
                         "SWAP_SCHEDULE_CLASS", "LAB_BOOKING", target.id, target.labId,
                         "Mengganti kelas jadwal ${target.subjectName.ifBlank { target.purpose }} (${target.labId}) dari '${target.borrowerClass.ifBlank { "-" }}' menjadi '$newClass'"
                     )
-                    Toast.makeText(context, "Kelas berhasil diganti ke $newClass", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, SimlabStrings.pick(lang, "Kelas berhasil diganti ke $newClass", "Class changed to $newClass"), Toast.LENGTH_SHORT).show()
                     onDismissSwapDialog()
                 } else {
-                    Toast.makeText(context, "Gagal mengganti kelas: ${res.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                    val err = SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang)
+                    Toast.makeText(context, "${SimlabStrings.pick(lang, "Gagal mengganti kelas", "Failed to change class")}: $err", Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -196,14 +208,29 @@ fun ScheduleDialogHost(
     if (showExportCategoryDialog) {
         val (allModeBookings, periodLabel) = buildScheduleExportPayload(
             viewMode, ScheduleCategoryFilter.ALL, dailySelectedIso, dailySelectedDayName,
-            displayedWeekDays, currentMonthYear, activeLabFilter, operationalHours, allBookings
+            displayedWeekDays, currentMonthYear, activeLabFilter, operationalHours, allBookings, lang
         )
         val exportOptions = listOf(
-            ExcelExportCategoryOption("ALL", "Semua Jadwal (KBM & Kegiatan)", "Periode $periodLabel", allModeBookings.size),
-            ExcelExportCategoryOption("KBM", "Kategori: Jadwal KBM Tetap", "Hanya slot KBM mingguan efektif • $periodLabel", allModeBookings.count { it.isKbmSchedule() }),
-            ExcelExportCategoryOption("ACTIVITY", "Kategori: Peminjaman & Kegiatan", "Peminjaman lab & kegiatan non-KBM rutin • $periodLabel", allModeBookings.count { !it.isKbmSchedule() })
+            ExcelExportCategoryOption(
+                "ALL",
+                SimlabStrings.pick(lang, "Semua Jadwal (KBM & Kegiatan)", "All Schedules (Classes & Activities)"),
+                SimlabStrings.pick(lang, "Periode $periodLabel", "Period $periodLabel"),
+                allModeBookings.size
+            ),
+            ExcelExportCategoryOption(
+                "KBM",
+                SimlabStrings.pick(lang, "Kategori: Jadwal KBM Tetap", "Category: Weekly Regular Classes"),
+                SimlabStrings.pick(lang, "Hanya slot KBM mingguan efektif • $periodLabel", "Effective weekly class slots only • $periodLabel"),
+                allModeBookings.count { it.isKbmSchedule() }
+            ),
+            ExcelExportCategoryOption(
+                "ACTIVITY",
+                SimlabStrings.pick(lang, "Kategori: Peminjaman Lab & Kegiatan", "Category: Lab Bookings & Activities"),
+                SimlabStrings.pick(lang, "Peminjaman lab & kegiatan non-KBM rutin • $periodLabel", "Lab bookings & non-regular class activities • $periodLabel"),
+                allModeBookings.count { !it.isKbmSchedule() }
+            )
         )
-        ExcelCategoryExportDialog("Ekspor Excel Jadwal Lab", exportOptions, onDismissExportDialog) { chosen ->
+        ExcelCategoryExportDialog(SimlabStrings.pick(lang, "Ekspor Excel Jadwal Ruang Lab", "Export Lab Room Schedule to Excel"), exportOptions, onDismissExportDialog) { chosen ->
             val exportRows = when (chosen.key) {
                 "KBM" -> allModeBookings.filter { it.isKbmSchedule() }
                 "ACTIVITY" -> allModeBookings.filter { !it.isKbmSchedule() }
@@ -212,10 +239,10 @@ fun ScheduleDialogHost(
             onDismissExportDialog()
             val result = ExcelExportHelper.exportSchedule(
                 context, exportRows, activeLabFilter, periodLabel,
-                userProfile?.name ?: "Pengelola Lab", if (chosen.key == "ALL") null else chosen.label
+                userProfile?.name ?: "Lab Manager", if (chosen.key == "ALL") null else chosen.label, lang
             )
-            if (result.isSuccess) Toast.makeText(context, "Jadwal (${chosen.label}) berhasil diekspor ke Excel!", Toast.LENGTH_SHORT).show()
-            else Toast.makeText(context, "Gagal ekspor: ${result.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+            if (result.isSuccess) Toast.makeText(context, SimlabStrings.pick(lang, "Jadwal (${chosen.label}) berhasil diekspor ke Excel!", "Schedule (${chosen.label}) exported to Excel!"), Toast.LENGTH_SHORT).show()
+            else Toast.makeText(context, "${SimlabStrings.pick(lang, "Gagal ekspor", "Export failed")}: ${result.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
         }
     }
 }

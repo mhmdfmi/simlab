@@ -90,6 +90,8 @@ import com.example.ui.components.BadgeVariant
 import com.example.ui.components.SimlabEqualHeightRow
 import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabStatusBadge
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.localizedText
 import com.example.worker.LabReminderNotificationDispatcher
 
@@ -132,6 +134,7 @@ fun NotificationSettingsHubScreen(
     onOpenDiagnosticsSubMenu: () -> Unit
 ) {
     val context = LocalContext.current
+    val lang = LocalAppLanguage.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val primary = MaterialTheme.colorScheme.primary
     val onPrimary = MaterialTheme.colorScheme.onPrimary
@@ -157,11 +160,19 @@ fun NotificationSettingsHubScreen(
         hasNotificationPermission = granted && LabReminderNotificationDispatcher.canPostNotifications(context)
         if (granted) {
             onToggleMaster(true)
-            Toast.makeText(context, "Izin notifikasi diaktifkan", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                context,
+                SimlabStrings.pick(lang, "Izin notifikasi diaktifkan", "Notification permission enabled"),
+                Toast.LENGTH_SHORT
+            ).show()
         } else {
             Toast.makeText(
                 context,
-                "Izin notifikasi ditolak; pengingat hanya tampil di Dashboard.",
+                SimlabStrings.pick(
+                    lang,
+                    "Izin notifikasi ditolak; pengingat hanya tampil di Dashboard.",
+                    "Notification permission denied; reminders will only appear on the Dashboard."
+                ),
                 Toast.LENGTH_LONG
             ).show()
         }
@@ -265,7 +276,11 @@ fun NotificationSettingsHubScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 SimlabStatusBadge(
-                    text = if (hasNotificationPermission) "Izin Notifikasi OS: Aktif" else "Izin Notifikasi OS: Tidak Aktif",
+                    text = if (hasNotificationPermission) {
+                        SimlabStrings.pick(lang, "Izin Notifikasi OS: Aktif", "OS Notification Permission: Granted")
+                    } else {
+                        SimlabStrings.pick(lang, "Izin Notifikasi OS: Tidak Aktif", "OS Notification Permission: Denied")
+                    },
                     variant = if (hasNotificationPermission) BadgeVariant.SUCCESS else BadgeVariant.WARNING
                 )
                 if (!hasNotificationPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -277,7 +292,12 @@ fun NotificationSettingsHubScreen(
                             .heightIn(min = 48.dp)
                             .testTag("btn_request_notification_perm")
                     ) {
-                        Text("Aktifkan Izin", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = primary)
+                        Text(
+                            SimlabStrings.pick(lang, "Aktifkan Izin", "Grant Permission"),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = primary
+                        )
                     }
                 }
             }
@@ -295,13 +315,29 @@ fun NotificationSettingsHubScreen(
         SettingsMenuCard(
             title = localizedText("Suara, Getar & Nada", "Sound, Vibration & Ringtone"),
             subtitle = buildString {
-                append(if (preferences.soundEnabled) "Suara aktif" else "Hening")
+                append(
+                    if (preferences.soundEnabled) {
+                        SimlabStrings.pick(lang, "Suara aktif", "Sound on")
+                    } else {
+                        SimlabStrings.pick(lang, "Hening", "Muted")
+                    }
+                )
                 append(" • ")
-                append(if (preferences.vibrationEnabled) "Getar aktif" else "Tanpa getar")
+                append(
+                    if (preferences.vibrationEnabled) {
+                        SimlabStrings.pick(lang, "Getar aktif", "Vibrate on")
+                    } else {
+                        SimlabStrings.pick(lang, "Tanpa getar", "No vibrate")
+                    }
+                )
                 append(" • ")
-                append(preferences.soundLabel.ifBlank { "Default Sistem" })
+                append(preferences.soundLabel.ifBlank { SimlabStrings.pick(lang, "Default Sistem", "System Default") })
             },
-            badgeText = if (preferences.teamActivityEnabled) "Tim Aktif" else "Tim Off",
+            badgeText = if (preferences.teamActivityEnabled) {
+                SimlabStrings.pick(lang, "Tim Aktif", "Team On")
+            } else {
+                SimlabStrings.pick(lang, "Tim Nonaktif", "Team Off")
+            },
             icon = Icons.AutoMirrored.Filled.VolumeUp,
             accentColor = primary,
             testTag = "btn_notif_sub_sound",
@@ -311,11 +347,39 @@ fun NotificationSettingsHubScreen(
         SettingsMenuCard(
             title = localizedText("Jadwal Pengingat", "Reminder Schedules"),
             subtitle = buildString {
-                append(if (preferences.loanReminderEnabled) "Pinjam alat aktif" else "Pinjam alat nonaktif")
+                append(
+                    if (preferences.loanReminderEnabled) {
+                        SimlabStrings.pick(lang, "Peminjaman alat aktif", "Equipment loans on")
+                    } else {
+                        SimlabStrings.pick(lang, "Peminjaman alat nonaktif", "Equipment loans off")
+                    }
+                )
                 append(" • ")
-                append(if (preferences.kbmReminderEnabled) "KBM ${preferences.kbmLeadMinutes} mnt sebelum mulai" else "KBM nonaktif")
+                append(
+                    if (preferences.kbmReminderEnabled) {
+                        SimlabStrings.pick(
+                            lang,
+                            "KBM ${preferences.kbmLeadMinutes} mnt sebelum mulai",
+                            "Class ${preferences.kbmLeadMinutes}m before start"
+                        )
+                    } else {
+                        SimlabStrings.pick(lang, "KBM nonaktif", "Class off")
+                    }
+                )
+                append(" • ")
+                append(
+                    if (preferences.maintenanceReminderEnabled) {
+                        SimlabStrings.pick(lang, "Perawatan aktif", "Maintenance on")
+                    } else {
+                        SimlabStrings.pick(lang, "Perawatan nonaktif", "Maintenance off")
+                    }
+                )
             },
-            badgeText = if (preferences.loanReminderEnabled || preferences.kbmReminderEnabled) "Aktif" else "Nonaktif",
+            badgeText = if (preferences.loanReminderEnabled || preferences.kbmReminderEnabled || preferences.maintenanceReminderEnabled) {
+                SimlabStrings.pick(lang, "Aktif", "Active")
+            } else {
+                SimlabStrings.pick(lang, "Nonaktif", "Off")
+            },
             icon = Icons.Default.Schedule,
             accentColor = Color(0xFF0284C7),
             testTag = "btn_notif_sub_reminders",
@@ -352,8 +416,12 @@ fun NotificationSettingsHubScreen(
             if (sideBySide) {
                 SimlabEqualHeightRow(horizontalSpacing = 10.dp) {
                     DeviceSettingActionCard(
-                        title = "Pengaturan Notifikasi OS",
-                        subtitle = "Atur saluran & prioritas notifikasi sistem Android",
+                        title = SimlabStrings.pick(lang, "Pengaturan Notifikasi OS", "OS Notification Settings"),
+                        subtitle = SimlabStrings.pick(
+                            lang,
+                            "Atur saluran & prioritas notifikasi sistem Android",
+                            "Configure Android system notification channels & priority"
+                        ),
                         icon = Icons.Default.PhoneAndroid,
                         accentColor = primary,
                         testTag = "btn_open_os_notification_settings",
@@ -363,8 +431,12 @@ fun NotificationSettingsHubScreen(
                         onClick = { openOsNotificationSettings(context) }
                     )
                     DeviceSettingActionCard(
-                        title = "Pengaturan Baterai",
-                        subtitle = "Pilih Tanpa Pembatasan agar pengingat tepat waktu",
+                        title = SimlabStrings.pick(lang, "Pengaturan Baterai", "Battery Settings"),
+                        subtitle = SimlabStrings.pick(
+                            lang,
+                            "Pilih Tanpa Pembatasan agar pengingat tepat waktu",
+                            "Select Unrestricted for timely background reminders"
+                        ),
                         icon = Icons.Default.BatteryChargingFull,
                         accentColor = Color(0xFFD97706),
                         testTag = "btn_open_battery_settings",
@@ -377,8 +449,12 @@ fun NotificationSettingsHubScreen(
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     DeviceSettingActionCard(
-                        title = "Pengaturan Notifikasi OS",
-                        subtitle = "Atur saluran & prioritas notifikasi sistem Android",
+                        title = SimlabStrings.pick(lang, "Pengaturan Notifikasi OS", "OS Notification Settings"),
+                        subtitle = SimlabStrings.pick(
+                            lang,
+                            "Atur saluran & prioritas notifikasi sistem Android",
+                            "Configure Android system notification channels & priority"
+                        ),
                         icon = Icons.Default.PhoneAndroid,
                         accentColor = primary,
                         testTag = "btn_open_os_notification_settings",
@@ -386,8 +462,12 @@ fun NotificationSettingsHubScreen(
                         onClick = { openOsNotificationSettings(context) }
                     )
                     DeviceSettingActionCard(
-                        title = "Pengaturan Baterai",
-                        subtitle = "Pilih Tanpa Pembatasan agar pengingat tepat waktu",
+                        title = SimlabStrings.pick(lang, "Pengaturan Baterai", "Battery Settings"),
+                        subtitle = SimlabStrings.pick(
+                            lang,
+                            "Pilih Tanpa Pembatasan agar pengingat tepat waktu",
+                            "Select Unrestricted for timely background reminders"
+                        ),
                         icon = Icons.Default.BatteryChargingFull,
                         accentColor = Color(0xFFD97706),
                         testTag = "btn_open_battery_settings",
@@ -454,7 +534,7 @@ private fun DeviceSettingActionCard(
         }
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = "Buka $title",
+            contentDescription = localizedText("Buka $title", "Open $title"),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp)
         )
@@ -470,6 +550,7 @@ fun NotificationSoundSubScreen(
     onSelectCustomSound: (uri: String, label: String) -> Unit
 ) {
     val context = LocalContext.current
+    val lang = LocalAppLanguage.current
     val primary = MaterialTheme.colorScheme.primary
     val onPrimary = MaterialTheme.colorScheme.onPrimary
 
@@ -484,11 +565,11 @@ fun NotificationSoundSubScreen(
             Uri::class.java
         )
         if (pickedUri == null) {
-            onSelectCustomSound("", "Default Sistem")
+            onSelectCustomSound("", SimlabStrings.pick(lang, "Default Sistem", "System Default"))
         } else {
             val title = runCatching {
                 RingtoneManager.getRingtone(context, pickedUri)?.getTitle(context)
-            }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Nada Sistem"
+            }.getOrNull()?.takeIf { it.isNotBlank() } ?: SimlabStrings.pick(lang, "Nada Sistem", "System Tone")
             onSelectCustomSound(pickedUri.toString(), title)
         }
     }
@@ -502,8 +583,12 @@ fun NotificationSoundSubScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         SimlabPageHeader(
-            title = "Suara, Getar & Nada",
-            subtitle = "Preferensi alert aktivitas tim dan nada notifikasi",
+            title = SimlabStrings.pick(lang, "Suara, Getar & Nada", "Sound, Vibration & Ringtone"),
+            subtitle = SimlabStrings.pick(
+                lang,
+                "Preferensi alert aktivitas tim dan nada notifikasi",
+                "Team activity alert preferences and notification tone"
+            ),
             leadingIcon = Icons.AutoMirrored.Filled.VolumeUp
         )
 
@@ -523,13 +608,17 @@ fun NotificationSoundSubScreen(
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                     Text(
-                        text = "Aktivitas Tim",
+                        text = SimlabStrings.pick(lang, "Aktivitas Tim", "Team Activity"),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Pembaruan inventaris, peminjaman & laporan rekan satu lab/jurusan",
+                        text = SimlabStrings.pick(
+                            lang,
+                            "Pembaruan inventaris, peminjaman & laporan rekan satu lab/jurusan",
+                            "Inventory updates, loans & reports from lab/major teammates"
+                        ),
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -558,8 +647,21 @@ fun NotificationSoundSubScreen(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
-                        Text("Suara Notifikasi", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                        Text("Putar nada peringatan saat notifikasi masuk", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            SimlabStrings.pick(lang, "Suara Notifikasi", "Notification Sound"),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            SimlabStrings.pick(
+                                lang,
+                                "Putar nada peringatan saat notifikasi masuk",
+                                "Play alert tone when notifications arrive"
+                            ),
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
                 Switch(
@@ -581,8 +683,21 @@ fun NotificationSoundSubScreen(
                     Icon(Icons.Default.Vibration, contentDescription = null, tint = primary, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
-                        Text("Getar Perangkat", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                        Text("Getar singkat pada pengingat & aktivitas baru", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            SimlabStrings.pick(lang, "Getar Perangkat", "Device Vibration"),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            SimlabStrings.pick(
+                                lang,
+                                "Getar singkat pada pengingat & aktivitas baru",
+                                "Short vibration on reminders & new activity"
+                            ),
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
                 Switch(
@@ -610,9 +725,13 @@ fun NotificationSoundSubScreen(
                         Icon(Icons.Default.MusicNote, contentDescription = null, tint = primary, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
-                            Text("Nada Dering Notifikasi", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(
-                                text = preferences.soundLabel.ifBlank { "Default Sistem" },
+                                SimlabStrings.pick(lang, "Nada Dering Notifikasi", "Notification Ringtone"),
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = preferences.soundLabel.ifBlank { SimlabStrings.pick(lang, "Default Sistem", "System Default") },
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -625,10 +744,10 @@ fun NotificationSoundSubScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (preferences.soundUri.isNotBlank()) {
                             TextButton(
-                                onClick = { onSelectCustomSound("", "Default Sistem") },
+                                onClick = { onSelectCustomSound("", SimlabStrings.pick(lang, "Default Sistem", "System Default")) },
                                 modifier = Modifier.heightIn(min = 48.dp).testTag("btn_reset_notification_sound")
                             ) {
-                                Text("Reset", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(SimlabStrings.pick(lang, "Reset", "Reset"), fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         TextButton(
@@ -640,7 +759,10 @@ fun NotificationSoundSubScreen(
                                 }.getOrNull()
                                 val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
                                     putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
-                                    putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Pilih Nada Notifikasi SIMLAB")
+                                    putExtra(
+                                        RingtoneManager.EXTRA_RINGTONE_TITLE,
+                                        SimlabStrings.pick(lang, "Pilih Nada Notifikasi SIMLAB", "Choose SIMLAB Notification Tone")
+                                    )
                                     putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
                                     putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
                                     putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri)
@@ -649,7 +771,7 @@ fun NotificationSoundSubScreen(
                             },
                             modifier = Modifier.heightIn(min = 48.dp).testTag("btn_pick_notification_sound")
                         ) {
-                            Text("Ubah Nada", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = primary)
+                            Text(SimlabStrings.pick(lang, "Ubah Nada", "Change Tone"), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = primary)
                         }
                     }
                 }
@@ -664,8 +786,10 @@ fun NotificationScheduleSubScreen(
     preferences: ReminderPreferences,
     onToggleLoan: (Boolean) -> Unit,
     onToggleKbm: (Boolean) -> Unit,
-    onSelectLeadMinutes: (Int) -> Unit
+    onSelectLeadMinutes: (Int) -> Unit,
+    onToggleMaintenance: (Boolean) -> Unit = {}
 ) {
+    val lang = LocalAppLanguage.current
     val primary = MaterialTheme.colorScheme.primary
     val onPrimary = MaterialTheme.colorScheme.onPrimary
 
@@ -678,8 +802,12 @@ fun NotificationScheduleSubScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         SimlabPageHeader(
-            title = "Jadwal Pengingat",
-            subtitle = "Atur pengingat jatuh tempo pinjaman alat & KBM lab",
+            title = SimlabStrings.pick(lang, "Jadwal Pengingat", "Reminder Schedules"),
+            subtitle = SimlabStrings.pick(
+                lang,
+                "Atur pengingat jatuh tempo pinjaman, KBM, & perawatan lab",
+                "Configure loan due dates, class, & lab maintenance reminders"
+            ),
             leadingIcon = Icons.Default.Schedule
         )
 
@@ -699,13 +827,17 @@ fun NotificationScheduleSubScreen(
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                     Text(
-                        text = "Pengingat Jatuh Tempo Pinjam Alat",
+                        text = SimlabStrings.pick(lang, "Pengingat Jatuh Tempo Peminjaman Alat", "Equipment Loan Due Reminders"),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Peringatan saat batas waktu pengembalian alat mendekat atau lewat",
+                        text = SimlabStrings.pick(
+                            lang,
+                            "Peringatan saat batas waktu pengembalian alat mendekat atau lewat",
+                            "Alert when equipment return deadlines are approaching or overdue"
+                        ),
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -727,13 +859,17 @@ fun NotificationScheduleSubScreen(
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                     Text(
-                        text = "Pengingat Jadwal KBM Tetap",
+                        text = SimlabStrings.pick(lang, "Pengingat Jadwal KBM Tetap", "Fixed Class Schedule Reminders"),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Notifikasi sebelum jam pelajaran praktik laboratorium dimulai",
+                        text = SimlabStrings.pick(
+                            lang,
+                            "Notifikasi sebelum jam pelajaran praktik ruang lab dimulai",
+                            "Notification before lab room practical class sessions begin"
+                        ),
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -749,7 +885,7 @@ fun NotificationScheduleSubScreen(
             if (preferences.kbmReminderEnabled) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
                 Text(
-                    text = "Waktu Pengingat Sebelum KBM Dimulai:",
+                    text = SimlabStrings.pick(lang, "Waktu Pengingat Sebelum KBM Dimulai:", "Lead Time Before Class Starts:"),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -759,7 +895,13 @@ fun NotificationScheduleSubScreen(
                         FilterChip(
                             selected = preferences.kbmLeadMinutes == minutes,
                             onClick = { onSelectLeadMinutes(minutes) },
-                            label = { Text("$minutes Menit", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                            label = {
+                                Text(
+                                    SimlabStrings.pick(lang, "$minutes Menit", "$minutes Mins"),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = primary,
                                 selectedLabelColor = onPrimary
@@ -768,6 +910,38 @@ fun NotificationScheduleSubScreen(
                         )
                     }
                 }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                    Text(
+                        text = SimlabStrings.pick(lang, "Pengingat Jadwal Perawatan", "Maintenance Schedule Reminders"),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = SimlabStrings.pick(
+                            lang,
+                            "Notifikasi saat jadwal perawatan PC / ruang lab H-3 atau lewat tenggat",
+                            "Notification when PC / lab room maintenance is due within 3 days or overdue"
+                        ),
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = preferences.maintenanceReminderEnabled,
+                    onCheckedChange = onToggleMaintenance,
+                    colors = SwitchDefaults.colors(checkedThumbColor = onPrimary, checkedTrackColor = primary),
+                    modifier = Modifier.testTag("switch_reminders_maintenance")
+                )
             }
         }
     }
@@ -783,6 +957,7 @@ fun NotificationDiagnosticsSubScreen(
     onRunReminderCheckNow: () -> Unit
 ) {
     val context = LocalContext.current
+    val lang = LocalAppLanguage.current
     val primary = MaterialTheme.colorScheme.primary
     val onPrimary = MaterialTheme.colorScheme.onPrimary
 
@@ -794,7 +969,11 @@ fun NotificationDiagnosticsSubScreen(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "Akses ditolak. Menu diagnosa & uji notifikasi hanya tersedia untuk Creator Web Permanen.",
+                text = SimlabStrings.pick(
+                    lang,
+                    "Akses ditolak. Menu diagnosa & uji notifikasi hanya tersedia untuk Creator Web Permanen.",
+                    "Access denied. Diagnostics & notification tests are only available to Permanent Web Creators."
+                ),
                 color = MaterialTheme.colorScheme.error,
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp
@@ -810,9 +989,9 @@ fun NotificationDiagnosticsSubScreen(
         else -> BadgeVariant.INFO
     }
     val syncLabel = when {
-        preferences.fcmSyncPending -> "Push FCM: Menunggu Koneksi"
-        topicCount > 0 -> "Push FCM: Aktif ($topicCount saluran)"
-        else -> "Push FCM: Belum Tersinkron"
+        preferences.fcmSyncPending -> SimlabStrings.pick(lang, "Push FCM: Menunggu Koneksi", "FCM Push: Waiting for Network")
+        topicCount > 0 -> SimlabStrings.pick(lang, "Push FCM: Aktif ($topicCount saluran)", "FCM Push: Active ($topicCount topics)")
+        else -> SimlabStrings.pick(lang, "Push FCM: Belum Tersinkron", "FCM Push: Not Synced")
     }
 
     Column(
@@ -824,8 +1003,12 @@ fun NotificationDiagnosticsSubScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         SimlabPageHeader(
-            title = "Diagnosa & Push Server",
-            subtitle = "Alat uji notifikasi & sinkronisasi FCM khusus Creator Web",
+            title = SimlabStrings.pick(lang, "Diagnosa & Push Server", "Diagnostics & Push Server"),
+            subtitle = SimlabStrings.pick(
+                lang,
+                "Alat uji notifikasi & sinkronisasi FCM khusus Creator Web",
+                "Notification test & FCM topic sync tools for Web Creator"
+            ),
             leadingIcon = Icons.Default.CloudQueue,
             trailingContent = {
                 SimlabStatusBadge(text = "Creator Web", variant = BadgeVariant.PURPLE)
@@ -842,7 +1025,7 @@ fun NotificationDiagnosticsSubScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = "Uji Notifikasi Lokal & Pengingat",
+                text = SimlabStrings.pick(lang, "Uji Notifikasi Lokal & Pengingat", "Test Local Notifications & Reminders"),
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -852,7 +1035,8 @@ fun NotificationDiagnosticsSubScreen(
                 onClick = {
                     val msg = LabReminderNotificationDispatcher.dispatchTestSoundNotification(
                         context = context,
-                        preferences = preferences
+                        preferences = preferences,
+                        lang = lang
                     )
                     Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                 },
@@ -864,7 +1048,12 @@ fun NotificationDiagnosticsSubScreen(
             ) {
                 Icon(Icons.Default.GraphicEq, contentDescription = null, tint = primary, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Uji Suara & Notifikasi Tim", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = primary)
+                Text(
+                    SimlabStrings.pick(lang, "Uji Suara & Notifikasi Tim", "Test Sound & Team Notification"),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = primary
+                )
             }
 
             OutlinedButton(
@@ -873,7 +1062,8 @@ fun NotificationDiagnosticsSubScreen(
                     val statusMsg = LabReminderNotificationDispatcher.dispatchManualDiagnosticNotification(
                         context = context,
                         summary = reminderSummary,
-                        preferences = preferences
+                        preferences = preferences,
+                        lang = lang
                     )
                     Toast.makeText(context, statusMsg, Toast.LENGTH_LONG).show()
                 },
@@ -885,7 +1075,12 @@ fun NotificationDiagnosticsSubScreen(
             ) {
                 Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = primary, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Uji & Cek Pengingat Sekarang", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = primary)
+                Text(
+                    SimlabStrings.pick(lang, "Uji & Cek Pengingat Sekarang", "Test & Check Reminders Now"),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = primary
+                )
             }
         }
 
@@ -899,7 +1094,7 @@ fun NotificationDiagnosticsSubScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = "Status Saluran FCM & Push Server",
+                text = SimlabStrings.pick(lang, "Status Saluran FCM & Push Server", "FCM Topics & Push Server Status"),
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -911,7 +1106,11 @@ fun NotificationDiagnosticsSubScreen(
             ) {
                 SimlabStatusBadge(text = syncLabel, variant = syncVariant)
                 SimlabStatusBadge(
-                    text = if (pushConfig.isConfigured) "Server Push Vercel: Aktif" else "Server Push Vercel: Belum Diatur",
+                    text = if (pushConfig.isConfigured) {
+                        SimlabStrings.pick(lang, "Server Push Vercel: Aktif", "Vercel Push Server: Active")
+                    } else {
+                        SimlabStrings.pick(lang, "Server Push Vercel: Belum Diatur", "Vercel Push Server: Not Configured")
+                    },
                     variant = if (pushConfig.isConfigured) BadgeVariant.SUCCESS else BadgeVariant.WARNING
                 )
             }
@@ -919,12 +1118,16 @@ fun NotificationDiagnosticsSubScreen(
             if (preferences.subscribedFcmTopics.isNotEmpty()) {
                 val preview = preferences.subscribedFcmTopics.sorted().take(5).joinToString(", ")
                 val suffix = if (preferences.subscribedFcmTopics.size > 5) {
-                    " (+${preferences.subscribedFcmTopics.size - 5} lainnya)"
+                    SimlabStrings.pick(
+                        lang,
+                        " (+${preferences.subscribedFcmTopics.size - 5} lainnya)",
+                        " (+${preferences.subscribedFcmTopics.size - 5} more)"
+                    )
                 } else {
                     ""
                 }
                 Text(
-                    text = "Saluran terdaftar: $preview$suffix",
+                    text = SimlabStrings.pick(lang, "Saluran terdaftar: $preview$suffix", "Subscribed topics: $preview$suffix"),
                     fontSize = 11.sp,
                     color = primary
                 )
@@ -932,7 +1135,11 @@ fun NotificationDiagnosticsSubScreen(
 
             if (preferences.lastFcmSyncError.isNotBlank()) {
                 Text(
-                    text = "Sinkronisasi terakhir bermasalah: ${preferences.lastFcmSyncError}",
+                    text = SimlabStrings.pick(
+                        lang,
+                        "Sinkronisasi terakhir bermasalah: ${preferences.lastFcmSyncError}",
+                        "Last sync error: ${SimlabStrings.localizeMessage(preferences.lastFcmSyncError, lang)}"
+                    ),
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.error
                 )
@@ -940,7 +1147,11 @@ fun NotificationDiagnosticsSubScreen(
 
             if (!preferences.lastPushDispatchOk && preferences.lastPushDispatchDetail.isNotBlank()) {
                 Text(
-                    text = "Push terakhir: ${preferences.lastPushDispatchDetail}",
+                    text = SimlabStrings.pick(
+                        lang,
+                        "Push terakhir: ${preferences.lastPushDispatchDetail}",
+                        "Last push: ${SimlabStrings.localizeMessage(preferences.lastPushDispatchDetail, lang)}"
+                    ),
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.error
                 )
@@ -949,7 +1160,15 @@ fun NotificationDiagnosticsSubScreen(
             Button(
                 onClick = {
                     ReminderSyncCoordinator.scheduleFcmTopicSync(context, expedited = true)
-                    Toast.makeText(context, "Sinkronisasi ulang saluran FCM dijadwalkan.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        context,
+                        SimlabStrings.pick(
+                            lang,
+                            "Sinkronisasi ulang saluran FCM dijadwalkan.",
+                            "FCM topic resync scheduled."
+                        ),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = primary, contentColor = onPrimary),
                 shape = RoundedCornerShape(12.dp),
@@ -960,7 +1179,11 @@ fun NotificationDiagnosticsSubScreen(
             ) {
                 Icon(Icons.Default.CloudQueue, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Sinkronkan Ulang FCM", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    SimlabStrings.pick(lang, "Sinkronkan Ulang FCM", "Resync FCM"),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }

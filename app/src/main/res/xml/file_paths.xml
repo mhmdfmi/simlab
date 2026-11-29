@@ -3,5 +3,6 @@
     <cache-path name="reports" path="reports/" />
     <cache-path name="camera" path="camera/" />
     <cache-path name="documents" path="documents/" />
+    <cache-path name="qr_labels" path="qr_labels/" />
     <files-path name="reports_files" path="reports/" />
 </paths>

@@ -61,6 +61,8 @@ import com.example.ui.components.SimlabEqualHeightRow
 import com.example.ui.components.buildFolderPathLabel
 import com.example.ui.components.computeAdaptiveColumns
 import com.example.ui.components.getFolderBreadcrumbs
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.util.DocumentUriTransferHelper
 import kotlinx.coroutines.launch
 
@@ -76,6 +78,7 @@ fun DocumentsScreen(
     majors: List<SchoolMajor> = emptyList()
 ) {
     val context = LocalContext.current
+    val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
     val isPermanentCreator = userProfile?.isPermanentCreatorWeb == true
     val isCreatorWeb = userProfile?.canManageDocumentSettings == true
@@ -226,7 +229,7 @@ fun DocumentsScreen(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.testTag("fab_add_doc")
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = "Tambah Dokumen")
+                    Icon(Icons.Default.Add, contentDescription = SimlabStrings.pick(lang, "Tambah Dokumen", "Add Document"))
                 }
             }
         }
@@ -286,7 +289,11 @@ fun DocumentsScreen(
                                         FirestoreProvider.resetNetworkAndWait(context)
                                         reloadNonce++
                                         isRecoveringCache = false
-                                        Toast.makeText(context, "Koneksi & stream dokumen dimuat ulang.", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(
+                                            context,
+                                            SimlabStrings.pick(lang, "Koneksi & stream dokumen dimuat ulang.", "Document connection & stream refreshed."),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
                                     }
                                 }
                             }
@@ -298,8 +305,8 @@ fun DocumentsScreen(
                     item(key = "docs_empty_state") {
                         SimlabEmptyState(
                             icon = Icons.Default.Folder,
-                            title = if (currentOpenFolder != null) "Folder Kosong" else "Belum Ada Dokumen",
-                            subtitle = if (currentOpenFolder != null) "Belum ada isi." else "Tidak ada dokumen yang cocok.",
+                            title = if (currentOpenFolder != null) SimlabStrings.pick(lang, "Folder Kosong", "Empty Folder") else SimlabStrings.pick(lang, "Belum Ada Dokumen", "No Documents Yet"),
+                            subtitle = if (currentOpenFolder != null) SimlabStrings.pick(lang, "Belum ada isi.", "No items in this folder.") else SimlabStrings.pick(lang, "Tidak ada dokumen yang cocok.", "No matching documents found."),
                             modifier = Modifier.padding(vertical = 20.dp)
                         )
                     }
@@ -308,9 +315,17 @@ fun DocumentsScreen(
                         item(key = "hdr_folders") {
                             Text(
                                 text = if (currentOpenFolder != null) {
-                                    "Subfolder di '${currentOpenFolder.name}' (${displayedFolders.size})"
+                                    SimlabStrings.pick(
+                                        lang,
+                                        "Subfolder di '${currentOpenFolder.name}' (${displayedFolders.size})",
+                                        "Subfolders in '${currentOpenFolder.name}' (${displayedFolders.size})"
+                                    )
                                 } else {
-                                    "Folder Dokumen (${displayedFolders.size})"
+                                    SimlabStrings.pick(
+                                        lang,
+                                        "Folder Dokumen (${displayedFolders.size})",
+                                        "Document Folders (${displayedFolders.size})"
+                                    )
                                 },
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 11.sp,
@@ -343,9 +358,13 @@ fun DocumentsScreen(
                     item(key = "hdr_docs") {
                         Text(
                             text = if (currentOpenFolder != null) {
-                                "Dokumen di '${currentOpenFolder.name}' (${filteredDocs.size})"
+                                SimlabStrings.pick(
+                                    lang,
+                                    "Dokumen di '${currentOpenFolder.name}' (${filteredDocs.size})",
+                                    "Documents in '${currentOpenFolder.name}' (${filteredDocs.size})"
+                                )
                             } else {
-                                "${filteredDocs.size} Dokumen"
+                                SimlabStrings.pick(lang, "${filteredDocs.size} Dokumen", "${filteredDocs.size} Documents")
                             },
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 11.sp,
@@ -355,7 +374,7 @@ fun DocumentsScreen(
                     if (filteredDocs.isEmpty()) {
                         item(key = "empty_docs") {
                             Text(
-                                text = "Belum ada berkas.",
+                                text = SimlabStrings.pick(lang, "Belum ada berkas.", "No files yet."),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 12.sp,
                                 modifier = Modifier.padding(vertical = 8.dp)

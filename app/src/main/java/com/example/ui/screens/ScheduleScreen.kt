@@ -81,6 +81,13 @@ import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.computeAdaptiveColumns
 import com.example.ui.components.renderAdaptiveKbmRows
 import com.example.ui.components.renderAdaptiveSpecialActivityRows
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.effectiveMajorLabelFor
+import com.example.ui.theme.formatDateForLanguage
+import com.example.ui.theme.formatShortDateForLanguage
+import com.example.ui.theme.localizeDayName
+import com.example.ui.theme.localizedText
 import com.example.util.DayScheduleResolution
 import com.example.util.RecordSortOrder
 import com.example.util.ScheduleTimeUtils
@@ -104,6 +111,7 @@ fun ScheduleScreen(
     sharedOperationalHours: SchoolOperationalHours? = null
 ) {
     val context = LocalContext.current
+    val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
     val isPermanentCreator = userProfile?.isPermanentCreatorWeb == true && userProfile.banned != true
 
@@ -173,8 +181,8 @@ fun ScheduleScreen(
         MultiMajorScopePolicy.filterScopedBookings(dedup, userProfile, labs)
     }
 
-    val calendarDaysList = remember {
-        val dateDisplayFormat = SimpleDateFormat("dd MMM", Locale.forLanguageTag("id-ID"))
+    val calendarDaysList = remember(lang) {
+        val dateDisplayFormat = SimpleDateFormat("dd MMM", if (lang == com.example.data.repository.AppLanguage.ENGLISH) Locale.ENGLISH else Locale.forLanguageTag("id-ID"))
         val isoFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         (0..6).map { i ->
             val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, i) }
@@ -185,8 +193,8 @@ fun ScheduleScreen(
     val selectedDayInfo = calendarDaysList.getOrNull(selectedDayOffset)
     val dailySelectedIso = customIsoDate ?: (selectedDayInfo?.third ?: todayIso)
     val dailySelectedDayName = remember(dailySelectedIso) { ScheduleTimeUtils.dayNameFromIsoDate(dailySelectedIso).ifBlank { "Senin" } }
-    val dailySelectedDateDisplay = remember(customIsoDate, selectedDayInfo) {
-        if (customIsoDate != null) ScheduleTimeUtils.formatIndonesianDate(customIsoDate!!) else (selectedDayInfo?.second ?: todayIso)
+    val dailySelectedDateDisplay = remember(customIsoDate, selectedDayInfo, lang) {
+        if (customIsoDate != null) formatDateForLanguage(customIsoDate!!, lang) else (selectedDayInfo?.second ?: todayIso)
     }
     val dailyResolution = remember(dailySelectedIso, dailySelectedDayName, activeLabFilter, operationalHours, allBookings) {
         ScheduleTimeUtils.resolveEffectiveDaySchedule(dailySelectedIso, dailySelectedDayName, activeLabFilter, operationalHours, allBookings)
@@ -228,7 +236,7 @@ fun ScheduleScreen(
         Spacer(modifier = Modifier.height(12.dp))
 
         SimlabPageHeader(
-            title = "Jadwal & KBM Lab",
+            title = localizedText("Jadwal & KBM Ruang Lab", "Lab Room Schedule & Classes"),
             leadingIcon = Icons.Default.CalendarMonth,
             trailingContent = {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -241,7 +249,7 @@ fun ScheduleScreen(
                         ) {
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Tambah", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(SimlabStrings.add(lang), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                     OutlinedButton(
@@ -249,7 +257,7 @@ fun ScheduleScreen(
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.heightIn(min = 40.dp).testTag("btn_export_schedule_excel")
                     ) {
-                        Icon(Icons.Default.FileDownload, contentDescription = "Ekspor Excel", tint = primary, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.FileDownload, contentDescription = SimlabStrings.exportExcel(lang), tint = primary, modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -269,15 +277,15 @@ fun ScheduleScreen(
                 Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.AccessTime, contentDescription = null, tint = primary, modifier = Modifier.size(16.dp))
                     Column {
-                        Text("Operasional: ${operationalHours.startTime}–${operationalHours.endTime} WIB", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = primary)
-                        Text(operationalHours.workDays.joinToString(", "), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(localizedText("Operasional: ${operationalHours.startTime}–${operationalHours.endTime} WIB", "Operating Hours: ${operationalHours.startTime}–${operationalHours.endTime} WIB"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = primary)
+                        Text(operationalHours.workDays.joinToString(", ") { localizeDayName(it, lang) }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 if (isPermanentCreator) {
                     OutlinedButton(onClick = { showOperationalDialog = true }, shape = RoundedCornerShape(8.dp), modifier = Modifier.heightIn(min = 38.dp).testTag("btn_edit_school_hours")) {
                         Icon(Icons.Default.Tune, contentDescription = null, tint = primary, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Atur", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = primary)
+                        Text(localizedText("Atur", "Configure"), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = primary)
                     }
                 }
             }
@@ -287,7 +295,7 @@ fun ScheduleScreen(
 
         Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (showAllScopedChip) {
-                val allLabel = if (isPermanentCreator) "Semua Lab" else "Semua Lab (${userProfile?.effectiveMajorLabel().orEmpty()})"
+                val allLabel = if (isPermanentCreator) SimlabStrings.allLabRooms(lang) else "${SimlabStrings.allLabRooms(lang)} (${userProfile?.effectiveMajorLabelFor(lang).orEmpty()})"
                 ConditionFilterChip(label = allLabel, count = allBookings.size, isSelected = activeLabFilter == "ALL" || activeLabFilter.isBlank(), onClick = { activeLabFilter = "ALL" })
             }
             scopedLabs.forEach { lab ->
@@ -302,7 +310,7 @@ fun ScheduleScreen(
 
         Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             ScheduleCategoryFilter.entries.forEach { cat ->
-                ConditionFilterChip(label = cat.label, isSelected = categoryFilter == cat, onClick = { categoryFilter = cat })
+                ConditionFilterChip(label = cat.labelFor(lang), isSelected = categoryFilter == cat, onClick = { categoryFilter = cat })
             }
         }
 
@@ -348,20 +356,20 @@ fun ScheduleScreen(
                                 val activeCount = visibleSpecial.size + visibleKbm.count { !it.isCompletelyReplaced }
 
                                 item(key = "daily_hdr") {
-                                    Text("$dailySelectedDayName, $dailySelectedDateDisplay • $activeCount sesi", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                    Text("${localizeDayName(dailySelectedDayName, lang)}, $dailySelectedDateDisplay • ${localizedText("$activeCount sesi", "$activeCount sessions")}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                 }
                                 if (visibleSpecial.isNotEmpty()) {
-                                    item(key = "daily_sp_hdr") { Text("Kegiatan & Peminjaman (${visibleSpecial.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706)) }
+                                    item(key = "daily_sp_hdr") { Text("${localizedText("Kegiatan & Peminjaman Lab", "Activities & Lab Bookings")} (${visibleSpecial.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706)) }
                                     renderAdaptiveSpecialActivityRows("daily", visibleSpecial, columns, isCompact, dailySelectedIso, operationalHours, labs, userProfile,
                                         { selectedBookingForDetail = it }, { bookingToEdit = it }, { bookingToSwapClass = it }, { bookingToDelete = it })
                                 }
                                 if (visibleKbm.isNotEmpty()) {
-                                    item(key = "daily_kbm_hdr") { Text("KBM Mingguan (${visibleKbm.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = primary) }
+                                    item(key = "daily_kbm_hdr") { Text("${localizedText("KBM Mingguan", "Weekly Classes")} (${visibleKbm.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = primary) }
                                     renderAdaptiveKbmRows("daily", visibleKbm, columns, isCompact, labs, userProfile,
                                         { selectedBookingForDetail = it }, { bookingToEdit = it }, { bookingToSwapClass = it }, { bookingToDelete = it })
                                 }
                                 if (visibleSpecial.isEmpty() && visibleKbm.isEmpty()) {
-                                    item(key = "daily_empty") { EmptyScheduleBox("Tidak ada jadwal pada $dailySelectedDateDisplay.") }
+                                    item(key = "daily_empty") { EmptyScheduleBox(localizedText("Tidak ada jadwal pada $dailySelectedDateDisplay.", "No schedule on $dailySelectedDateDisplay.")) }
                                 }
                             }
 
@@ -375,15 +383,15 @@ fun ScheduleScreen(
                                     if (hasDayContent || selectedWeekDayFilter != "ALL") {
                                         anyWeekItem = anyWeekItem || hasDayContent
                                         item(key = "wk_hdr_${dayMeta.isoDate}") {
-                                            val dateFmt = ScheduleTimeUtils.formatShortDateDdMmm(dayMeta.isoDate)
+                                            val dateFmt = formatShortDateForLanguage(dayMeta.isoDate, lang)
                                             val count = visibleSpecial.size + visibleKbm.count { !it.isCompletelyReplaced }
                                             Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                                Text("${dayMeta.dayName}, $dateFmt", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (dayMeta.isoDate == todayIso) primary else MaterialTheme.colorScheme.onSurface)
-                                                Text("$count sesi", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = primary)
+                                                Text("${localizeDayName(dayMeta.dayName, lang)}, $dateFmt", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (dayMeta.isoDate == todayIso) primary else MaterialTheme.colorScheme.onSurface)
+                                                Text(localizedText("$count sesi", "$count sessions"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = primary)
                                             }
                                         }
                                         if (!hasDayContent) {
-                                            item(key = "wk_empty_${dayMeta.isoDate}") { EmptyScheduleBox("Tidak ada jadwal.") }
+                                            item(key = "wk_empty_${dayMeta.isoDate}") { EmptyScheduleBox(localizedText("Tidak ada jadwal.", "No schedule.")) }
                                         } else {
                                             renderAdaptiveSpecialActivityRows("wk_${dayMeta.isoDate}", visibleSpecial, columns, isCompact, dayMeta.isoDate, operationalHours, labs, userProfile,
                                                 { selectedBookingForDetail = it }, { bookingToEdit = it }, { bookingToSwapClass = it }, { bookingToDelete = it })
@@ -393,7 +401,7 @@ fun ScheduleScreen(
                                     }
                                 }
                                 if (!anyWeekItem && selectedWeekDayFilter == "ALL") {
-                                    item(key = "wk_empty_all") { EmptyScheduleBox("Tidak ada jadwal pada minggu ini.") }
+                                    item(key = "wk_empty_all") { EmptyScheduleBox(localizedText("Tidak ada jadwal pada minggu ini.", "No schedule this week.")) }
                                 }
                             }
 
@@ -414,11 +422,11 @@ fun ScheduleScreen(
                                 item(key = "monthly_agenda_hdr") {
                                     Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text("$monthlySelectedDayName, ${ScheduleTimeUtils.formatIndonesianDate(monthlySelectedIso)}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                            Text("$activeCount sesi", fontSize = 11.sp, color = primary, fontWeight = FontWeight.SemiBold)
+                                            Text("${localizeDayName(monthlySelectedDayName, lang)}, ${formatDateForLanguage(monthlySelectedIso, lang)}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                            Text(localizedText("$activeCount sesi", "$activeCount sessions"), fontSize = 11.sp, color = primary, fontWeight = FontWeight.SemiBold)
                                         }
                                         Text(
-                                            text = "Buka Harian →", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = primary,
+                                            text = localizedText("Buka Harian →", "Open Daily →"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = primary,
                                             modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(primary.copy(alpha = 0.12f)).clickable { customIsoDate = monthlySelectedIso; viewMode = ScheduleViewMode.DAILY }.padding(horizontal = 10.dp, vertical = 6.dp)
                                         )
                                     }
@@ -428,7 +436,7 @@ fun ScheduleScreen(
                                 renderAdaptiveKbmRows("mo", visibleKbm, columns, isCompact, labs, userProfile,
                                     { selectedBookingForDetail = it }, { bookingToEdit = it }, { bookingToSwapClass = it }, { bookingToDelete = it })
                                 if (visibleSpecial.isEmpty() && visibleKbm.isEmpty()) {
-                                    item(key = "monthly_empty") { EmptyScheduleBox("Tidak ada jadwal pada tanggal ini.") }
+                                    item(key = "monthly_empty") { EmptyScheduleBox(localizedText("Tidak ada jadwal pada tanggal ini.", "No schedule on this date.")) }
                                 }
                             }
                         }

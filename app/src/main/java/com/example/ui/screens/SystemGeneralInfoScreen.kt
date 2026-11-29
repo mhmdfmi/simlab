@@ -58,6 +58,10 @@ import com.example.data.repository.SystemGeneralInfo
 import com.example.ui.components.BadgeVariant
 import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabStatusBadge
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.semesterLabelFor
+import com.example.ui.theme.timezoneLabelFor
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -69,6 +73,7 @@ fun SystemGeneralInfoScreen(
     auditRepository: AuditRepository
 ) {
     val context = LocalContext.current
+    val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
 
     if (currentUserProfile?.isPermanentCreatorWeb != true) {
@@ -79,7 +84,11 @@ fun SystemGeneralInfoScreen(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "Akses ditolak. Menu Informasi Umum hanya tersedia untuk Creator Web Permanen.",
+                text = SimlabStrings.pick(
+                    lang,
+                    "Akses ditolak. Menu Informasi Umum hanya tersedia untuk Creator Web Permanen.",
+                    "Access denied. General Info menu is only available to Permanent Creator Web."
+                ),
                 color = MaterialTheme.colorScheme.error,
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp
@@ -129,8 +138,12 @@ fun SystemGeneralInfoScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         SimlabPageHeader(
-            title = "Informasi Umum",
-            subtitle = "Identitas sekolah, tahun ajaran, & zona waktu sistem",
+            title = SimlabStrings.pick(lang, "Informasi Umum", "General Info"),
+            subtitle = SimlabStrings.pick(
+                lang,
+                "Identitas sekolah, tahun ajaran, & zona waktu sistem",
+                "School identity, academic year, & system time zone"
+            ),
             leadingIcon = Icons.Default.Domain,
             trailingContent = {
                 SimlabStatusBadge(text = "Creator Web", variant = BadgeVariant.PURPLE)
@@ -149,20 +162,25 @@ fun SystemGeneralInfoScreen(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.School, contentDescription = null, tint = primary, modifier = Modifier.size(20.dp))
-                Text("Identitas Sekolah & Aplikasi", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text(
+                    SimlabStrings.pick(lang, "Identitas Sekolah & Aplikasi", "School & App Identity"),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
             }
 
             OutlinedTextField(
                 value = schoolName,
                 onValueChange = { schoolName = it },
-                label = { Text("Nama Sekolah *") },
+                label = { Text(SimlabStrings.pick(lang, "Nama Sekolah *", "School Name *")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("input_gen_school_name")
             )
             OutlinedTextField(
                 value = appTitle,
                 onValueChange = { appTitle = it },
-                label = { Text("Nama Singkat Aplikasi") },
+                label = { Text(SimlabStrings.pick(lang, "Nama Singkat Aplikasi", "Short App Title")) },
                 placeholder = { Text("SIMLAB") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("input_gen_app_title")
@@ -170,21 +188,21 @@ fun SystemGeneralInfoScreen(
             OutlinedTextField(
                 value = npsn,
                 onValueChange = { npsn = it },
-                label = { Text("NPSN") },
+                label = { Text(SimlabStrings.pick(lang, "NPSN", "School ID (NPSN)")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("input_gen_npsn")
             )
             OutlinedTextField(
                 value = principalName,
                 onValueChange = { principalName = it },
-                label = { Text("Nama Kepala Sekolah") },
+                label = { Text(SimlabStrings.pick(lang, "Nama Kepala Sekolah", "Principal Name")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("input_gen_principal")
             )
             OutlinedTextField(
                 value = schoolAddress,
                 onValueChange = { schoolAddress = it },
-                label = { Text("Alamat Sekolah") },
+                label = { Text(SimlabStrings.pick(lang, "Alamat Sekolah", "School Address")) },
                 minLines = 2,
                 maxLines = 3,
                 modifier = Modifier.fillMaxWidth().testTag("input_gen_address")
@@ -192,21 +210,21 @@ fun SystemGeneralInfoScreen(
             OutlinedTextField(
                 value = city,
                 onValueChange = { city = it },
-                label = { Text("Kota / Kabupaten") },
+                label = { Text(SimlabStrings.pick(lang, "Kota / Kabupaten", "City / Regency")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("input_gen_city")
             )
             OutlinedTextField(
                 value = schoolPhone,
                 onValueChange = { schoolPhone = it },
-                label = { Text("Telepon Sekolah") },
+                label = { Text(SimlabStrings.pick(lang, "Telepon Sekolah", "School Phone")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("input_gen_phone")
             )
             OutlinedTextField(
                 value = schoolEmail,
                 onValueChange = { schoolEmail = it },
-                label = { Text("Email Resmi Sekolah") },
+                label = { Text(SimlabStrings.pick(lang, "Email Resmi Sekolah", "Official School Email")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("input_gen_email")
             )
@@ -224,25 +242,35 @@ fun SystemGeneralInfoScreen(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.Schedule, contentDescription = null, tint = primary, modifier = Modifier.size(20.dp))
-                Text("Periode Akademik & Zona Waktu", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text(
+                    SimlabStrings.pick(lang, "Periode Akademik & Zona Waktu", "Academic Period & Time Zone"),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
             }
 
             OutlinedTextField(
                 value = academicYear,
                 onValueChange = { academicYear = it },
-                label = { Text("Tahun Ajaran") },
+                label = { Text(SimlabStrings.pick(lang, "Tahun Ajaran", "Academic Year")) },
                 placeholder = { Text("2026/2027") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("input_gen_academic_year")
             )
 
-            Text("Semester Aktif", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                SimlabStrings.pick(lang, "Semester Aktif", "Active Semester"),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SystemGeneralInfo.SUPPORTED_SEMESTERS.forEach { sem ->
                     FilterChip(
                         selected = semester == sem,
                         onClick = { semester = sem },
-                        label = { Text("Semester $sem", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                        label = { Text(semesterLabelFor(sem, lang), fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = primary,
                             selectedLabelColor = onPrimary
@@ -252,7 +280,12 @@ fun SystemGeneralInfoScreen(
                 }
             }
 
-            Text("Zona Waktu Sistem", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                SimlabStrings.pick(lang, "Zona Waktu Sistem", "System Time Zone"),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             SystemGeneralInfo.SUPPORTED_TIMEZONES.forEach { (tzId, label) ->
                 val selected = timeZoneId == tzId
                 Row(
@@ -273,14 +306,19 @@ fun SystemGeneralInfoScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = label,
+                        text = timezoneLabelFor(tzId, label, lang),
                         fontSize = 12.5.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         color = if (selected) primary else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f)
                     )
                     if (selected) {
-                        Icon(Icons.Default.Check, contentDescription = "Dipilih", tint = primary, modifier = Modifier.size(18.dp))
+                        Icon(
+                            Icons.Default.Check,
+                            contentDescription = SimlabStrings.pick(lang, "Dipilih", "Selected"),
+                            tint = primary,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
             }
@@ -322,9 +360,22 @@ fun SystemGeneralInfoScreen(
                             labId = "GLOBAL",
                             details = "Memperbarui informasi umum (${saved.schoolName}, ${saved.academicYear} ${saved.semester}, ${saved.shortZoneTag})"
                         )
-                        Toast.makeText(context, "Informasi umum sistem berhasil disimpan!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Informasi umum sistem berhasil disimpan!", "System general info saved!"),
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }.onFailure { err ->
-                        Toast.makeText(context, err.message ?: "Gagal menyimpan informasi umum.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.localizeMessage(
+                                err.message,
+                                lang,
+                                "Gagal menyimpan informasi umum.",
+                                "Failed to save general info."
+                            ),
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
             },
@@ -341,7 +392,11 @@ fun SystemGeneralInfoScreen(
             } else {
                 Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Simpan Informasi Umum", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    SimlabStrings.pick(lang, "Simpan Informasi Umum", "Save General Info"),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
 

@@ -20,17 +20,25 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.ViewColumn
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +50,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.labelFor
+import com.example.ui.theme.localizedText
 import com.example.util.RecordSortOrder
 
 @Composable
@@ -154,7 +166,9 @@ fun SimlabSortToggleChip(
     testTag: String,
     modifier: Modifier = Modifier
 ) {
+    val lang = LocalAppLanguage.current
     val accent = MaterialTheme.colorScheme.primary
+    val sortLabel = sortOrder.labelFor(lang)
     Row(
         modifier = modifier
             .heightIn(min = 40.dp)
@@ -168,13 +182,13 @@ fun SimlabSortToggleChip(
     ) {
         Icon(
             imageVector = Icons.Default.SwapVert,
-            contentDescription = "Urutkan: ${sortOrder.label}",
+            contentDescription = "${SimlabStrings.sort(lang)}: $sortLabel",
             tint = accent,
             modifier = Modifier.size(16.dp)
         )
         Spacer(modifier = Modifier.width(5.dp))
         Text(
-            text = "Urut: ${sortOrder.label}",
+            text = "${localizedText("Urut", "Sort")}: $sortLabel",
             fontSize = 11.5.sp,
             fontWeight = FontWeight.Bold,
             color = accent,
@@ -186,11 +200,103 @@ fun SimlabSortToggleChip(
 }
 
 @Composable
+fun <T> SimlabSortMenuChip(
+    options: List<T>,
+    selectedOption: T,
+    optionLabel: (T) -> String,
+    onSelect: (T) -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier,
+    prefix: String? = null
+) {
+    val lang = LocalAppLanguage.current
+    val resolvedPrefix = prefix ?: localizedText("Urut", "Sort")
+    var expanded by remember { mutableStateOf(false) }
+    val accent = MaterialTheme.colorScheme.primary
+    val currentLabel = optionLabel(selectedOption)
+
+    Box(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .heightIn(min = 40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(accent.copy(alpha = 0.12f))
+                .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                .clickable { expanded = true }
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+                .testTag(testTag),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Default.SwapVert,
+                contentDescription = "$resolvedPrefix: $currentLabel",
+                tint = accent,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = "$resolvedPrefix: $currentLabel",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = accent,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.width(2.dp))
+            Icon(
+                imageVector = Icons.Default.ArrowDropDown,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            options.forEachIndexed { idx, opt ->
+                val isSelected = opt == selectedOption
+                val label = optionLabel(opt)
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = label,
+                            fontSize = 13.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) accent else MaterialTheme.colorScheme.onSurface
+                        )
+                    },
+                    trailingIcon = {
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = localizedText("Dipilih", "Selected"),
+                                tint = accent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    },
+                    onClick = {
+                        onSelect(opt)
+                        expanded = false
+                    },
+                    modifier = Modifier.testTag("${testTag}_opt_$idx")
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun SimlabFocusTableButton(
     onClick: () -> Unit,
     testTag: String = "btn_focus_table",
     modifier: Modifier = Modifier
 ) {
+    val lang = LocalAppLanguage.current
     val accent = MaterialTheme.colorScheme.primary
     Row(
         modifier = modifier
@@ -206,12 +312,12 @@ fun SimlabFocusTableButton(
     ) {
         Icon(
             imageVector = Icons.Default.OpenInFull,
-            contentDescription = "Mode Fokus Tabel Lebar",
+            contentDescription = localizedText("Mode Fokus Tabel Lebar", "Wide Table Focus Mode"),
             tint = accent,
             modifier = Modifier.size(15.dp)
         )
         Text(
-            text = "Mode Fokus",
+            text = localizedText("Mode Fokus", "Focus Mode"),
             fontSize = 11.5.sp,
             fontWeight = FontWeight.Bold,
             color = accent,
@@ -230,6 +336,7 @@ fun SimlabFocusTableDialog(
     onDismiss: () -> Unit,
     content: @Composable () -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -298,12 +405,12 @@ fun SimlabFocusTableDialog(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.ViewColumn,
-                                contentDescription = "Ubah Lebar Kolom",
+                                contentDescription = localizedText("Ubah Lebar Kolom", "Toggle Column Width"),
                                 tint = if (isWideMode) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(15.dp)
                             )
                             Text(
-                                text = if (isWideMode) "Lebar" else "Standar",
+                                text = if (isWideMode) localizedText("Lebar", "Wide") else localizedText("Standar", "Compact"),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = if (isWideMode) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -319,13 +426,13 @@ fun SimlabFocusTableDialog(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Close,
-                                contentDescription = "Tutup Mode Fokus",
+                                contentDescription = localizedText("Tutup Mode Fokus", "Close Focus Mode"),
                                 tint = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "Tutup",
+                                text = SimlabStrings.close(lang),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface

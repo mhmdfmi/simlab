@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,7 +45,12 @@ import com.example.data.model.AssetStatus
 import com.example.data.model.EquipmentLoan
 import com.example.data.model.Lab
 import com.example.data.model.UserProfile
+import com.example.domain.AssetStockPolicy
 import com.example.domain.MultiMajorScopePolicy
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.labelFor
+import com.example.ui.theme.localizedText
 
 @Composable
 fun InventoryStatMiniCard(
@@ -96,16 +102,17 @@ fun InventoryDataTable(
     onViewDetail: (Asset) -> Unit,
     onDeleteAsset: (Asset) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val horizontalScrollState = rememberScrollState()
     val wScale = if (isWideMode) 1.25f else 1f
     val colCode = 120.dp * wScale
     val colName = 230.dp * wScale
-    val colLab = 75.dp * wScale
-    val colCategory = 110.dp * wScale
-    val colCondition = 130.dp * wScale
-    val colCondDetail = 205.dp * wScale
-    val colStatus = 150.dp * wScale
-    val colStock = 145.dp * wScale
+    val colLab = 85.dp * wScale
+    val colCategory = 115.dp * wScale
+    val colCondition = 135.dp * wScale
+    val colCondDetail = 210.dp * wScale
+    val colStatus = 155.dp * wScale
+    val colStock = 150.dp * wScale
     val colActions = 170.dp
 
     Box(
@@ -126,18 +133,18 @@ fun InventoryDataTable(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TableHeaderCell(text = "KODE", width = colCode)
-                TableHeaderCell(text = "NAMA & SPESIFIKASI", width = colName)
-                TableHeaderCell(text = "LAB", width = colLab)
-                TableHeaderCell(text = "KATEGORI", width = colCategory)
-                TableHeaderCell(text = "KONDISI", width = colCondition)
-                TableHeaderCell(text = "RINCIAN KONDISI (UNIT)", width = colCondDetail)
+                TableHeaderCell(text = localizedText("KODE", "CODE"), width = colCode)
+                TableHeaderCell(text = localizedText("NAMA & SPESIFIKASI", "NAME & SPECS"), width = colName)
+                TableHeaderCell(text = localizedText("RUANG LAB", "LAB ROOM"), width = colLab)
+                TableHeaderCell(text = localizedText("KATEGORI", "CATEGORY"), width = colCategory)
+                TableHeaderCell(text = localizedText("KONDISI", "CONDITION"), width = colCondition)
+                TableHeaderCell(text = localizedText("RINCIAN KONDISI (UNIT)", "UNIT BREAKDOWN"), width = colCondDetail)
                 TableHeaderCell(text = "STATUS", width = colStatus)
-                TableHeaderCell(text = "STOK (TERSEDIA)", width = colStock)
-                TableHeaderCell(text = "AKSI", width = colActions)
+                TableHeaderCell(text = localizedText("STOK (TERSEDIA)", "STOCK (AVAILABLE)"), width = colStock)
+                TableHeaderCell(text = localizedText("AKSI", "ACTIONS"), width = colActions)
             }
 
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(modifier = Modifier.fillMaxSize().testTag("inventory_data_table_list")) {
                 itemsIndexed(assets, key = { _, item -> item.id.ifBlank { item.code } }) { index, asset ->
                     val rowBg = if (index % 2 == 0) {
                         MaterialTheme.colorScheme.surface
@@ -222,7 +229,7 @@ fun InventoryDataTable(
 
                         Box(modifier = Modifier.width(colCategory).padding(end = 8.dp)) {
                             Text(
-                                text = asset.categoryName.ifBlank { "Alat Lab" },
+                                text = asset.categoryName.ifBlank { SimlabStrings.asset(lang) },
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 12.sp,
                                 maxLines = 1,
@@ -237,12 +244,15 @@ fun InventoryDataTable(
                                 AssetCondition.HEAVY_DAMAGE -> BadgeVariant.DANGER
                                 AssetCondition.LOST -> BadgeVariant.DANGER
                             }
-                            SimlabStatusBadge(text = asset.assetCondition.displayName, variant = conditionVariant)
+                            SimlabStatusBadge(text = asset.assetCondition.labelFor(lang), variant = conditionVariant)
                         }
 
                         Column(modifier = Modifier.width(colCondDetail).padding(end = 8.dp)) {
                             Text(
-                                text = "Baik: ${asset.effectiveGoodCount()} • R.Ringan: ${asset.effectiveMinorDamageCount()}",
+                                text = localizedText(
+                                    "Baik: ${asset.effectiveGoodCount()} • R.Ringan: ${asset.effectiveMinorDamageCount()}",
+                                    "Good: ${asset.effectiveGoodCount()} • Minor: ${asset.effectiveMinorDamageCount()}"
+                                ),
                                 color = Color(0xFF059669),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -250,7 +260,10 @@ fun InventoryDataTable(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "R.Berat: ${asset.effectiveHeavyDamageCount()} • Hilang: ${asset.effectiveLostCount()}",
+                                text = localizedText(
+                                    "R.Berat: ${asset.effectiveHeavyDamageCount()} • Hilang: ${asset.effectiveLostCount()}",
+                                    "Heavy: ${asset.effectiveHeavyDamageCount()} • Lost: ${asset.effectiveLostCount()}"
+                                ),
                                 color = if (asset.effectiveHeavyDamageCount() + asset.effectiveLostCount() > 0) Color(0xFFDC2626) else MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 11.sp,
                                 maxLines = 1,
@@ -258,34 +271,54 @@ fun InventoryDataTable(
                             )
                         }
 
-                        Box(modifier = Modifier.width(colStatus)) {
+                        Column(modifier = Modifier.width(colStatus)) {
                             val statusVariant = when (asset.assetStatus) {
                                 AssetStatus.AVAILABLE -> BadgeVariant.SUCCESS
                                 AssetStatus.IN_USE -> BadgeVariant.INFO
                                 AssetStatus.UNDER_REPAIR -> BadgeVariant.WARNING
                                 AssetStatus.DISPOSED -> BadgeVariant.NEUTRAL
                             }
-                            SimlabStatusBadge(text = asset.assetStatus.displayName, variant = statusVariant)
+                            SimlabStatusBadge(text = asset.assetStatus.labelFor(lang), variant = statusVariant)
+                            if (AssetStockPolicy.needsRepairOrMinorDamage(asset) && asset.assetCondition == AssetCondition.GOOD) {
+                                Text(
+                                    text = localizedText("Perlu perbaikan (${asset.effectiveMinorDamageCount()})", "Needs repair (${asset.effectiveMinorDamageCount()})"),
+                                    color = Color(0xFFD97706),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
                         }
 
                         Column(modifier = Modifier.width(colStock)) {
+                            val effectiveAvail = AssetStockPolicy.effectiveAvailableStock(asset, activeLoans)
+                            val usableUnits = AssetStockPolicy.usableUnits(asset)
+                            val nonActiveUnits = AssetStockPolicy.nonActiveOrLostUnits(asset)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = "${asset.availableStock}",
-                                    color = if (asset.availableStock > 0) Color(0xFF10B981) else Color(0xFFEF4444),
+                                    text = "$effectiveAvail",
+                                    color = if (effectiveAvail > 0) Color(0xFF10B981) else Color(0xFFEF4444),
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = " / ${asset.totalStock} unit",
+                                    text = " / ${SimlabStrings.unitCount(asset.totalStock, lang)}",
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontSize = 12.sp
                                 )
                             }
+                            Text(
+                                text = if (nonActiveUnits > 0) {
+                                    localizedText("Siap: $usableUnits • Nonaktif: $nonActiveUnits", "Usable: $usableUnits • Inactive: $nonActiveUnits")
+                                } else {
+                                    localizedText("Siap pakai: $usableUnits", "Usable: $usableUnits")
+                                },
+                                color = if (nonActiveUnits > 0) Color(0xFFDC2626) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 10.sp
+                            )
                             val borrowedUnits = asset.borrowedCount(activeLoans)
                             if (borrowedUnits > 0) {
                                 Text(
-                                    text = "Dipinjam: $borrowedUnits unit",
+                                    text = localizedText("Dipinjam: ${SimlabStrings.unitCount(borrowedUnits, lang)}", "Borrowed: ${SimlabStrings.unitCount(borrowedUnits, lang)}"),
                                     color = Color(0xFF0284C7),
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Medium
@@ -307,8 +340,8 @@ fun InventoryDataTable(
                                         .padding(horizontal = 8.dp, vertical = 6.dp)
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Icon(Icons.Default.Edit, contentDescription = "Edit Aset", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
-                                        Text(text = "Ubah", color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Icon(Icons.Default.Edit, contentDescription = localizedText("Edit Aset", "Edit Asset"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+                                        Text(text = SimlabStrings.edit(lang), color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -320,7 +353,7 @@ fun InventoryDataTable(
                                     .clickable { onViewDetail(asset) },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.Info, contentDescription = "Detail", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Info, contentDescription = localizedText("Detail", "Details"), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                             }
                             if (canDeleteRow) {
                                 Box(
@@ -331,7 +364,7 @@ fun InventoryDataTable(
                                         .clickable { onDeleteAsset(asset) },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Default.DeleteOutline, contentDescription = "Hapus Aset", tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.DeleteOutline, contentDescription = localizedText("Hapus Aset", "Delete Asset"), tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))
                                 }
                             }
                         }

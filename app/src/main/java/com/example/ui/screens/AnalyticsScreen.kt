@@ -51,7 +51,11 @@ import com.example.ui.components.SimlabUniformStatGrid
 import com.example.ui.components.WeekdayActivityTrendChart
 import com.example.ui.components.computeAdaptiveColumns
 import com.example.ui.components.simlabAdaptiveGridRows
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
+import com.example.ui.theme.labelFor
+import com.example.ui.theme.localizedText
 import kotlin.math.roundToInt
 
 @Composable
@@ -64,36 +68,47 @@ fun AnalyticsScreen(
     onPeriodSelected: (AnalyticsPeriod) -> Unit,
     onMajorSelected: (String) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val isPermanent = userProfile?.isPermanentCreatorWeb == true
     val roundedHours = ((analyticsSummary.totalUtilizationHours * 10f).roundToInt() / 10f)
+    val displayMajorScope = when (analyticsSummary.activeMajorFilterCode) {
+        "Semua Jurusan" -> localizedText("Semua Jurusan", "All Majors")
+        "Jurusan" -> localizedText("Jurusan", "Major")
+        "Semua" -> SimlabStrings.all(lang)
+        else -> analyticsSummary.activeMajorFilterCode
+    }
 
-    val kpis = remember(analyticsSummary, roundedHours) {
+    val kpis = remember(analyticsSummary, roundedHours, lang, displayMajorScope) {
         listOf(
             SimlabMiniStatItem(
-                title = "Total Jam Pakai Lab",
-                value = "$roundedHours j",
-                subtitle = "${analyticsSummary.totalBookings} jadwal",
+                title = SimlabStrings.pick(lang, "Total Jam Pakai Lab", "Total Lab Usage Hours"),
+                value = SimlabStrings.pick(lang, "$roundedHours j", "$roundedHours h"),
+                subtitle = SimlabStrings.pick(lang, "${analyticsSummary.totalBookings} jadwal", "${analyticsSummary.totalBookings} schedules"),
                 accentColor = TealDark,
                 icon = Icons.Default.Schedule
             ),
             SimlabMiniStatItem(
-                title = "Pinjam Alat Aktif",
+                title = SimlabStrings.pick(lang, "Peminjaman Alat Aktif", "Active Equipment Loans"),
                 value = "${analyticsSummary.activeLoansCount}",
-                subtitle = "${analyticsSummary.overdueLoansCount} terlambat",
+                subtitle = SimlabStrings.pick(lang, "${analyticsSummary.overdueLoansCount} terlambat", "${analyticsSummary.overdueLoansCount} overdue"),
                 accentColor = if (analyticsSummary.overdueLoansCount > 0) Color(0xFFEF4444) else Color(0xFF0E7490),
                 icon = Icons.Default.Handyman
             ),
             SimlabMiniStatItem(
-                title = "Aset Kondisi Baik",
+                title = SimlabStrings.pick(lang, "Aset Kondisi Baik", "Assets in Good Condition"),
                 value = "${analyticsSummary.assetHealth.goodUnits}",
-                subtitle = "dari ${analyticsSummary.assetHealth.totalUnits} unit",
+                subtitle = SimlabStrings.pick(
+                    lang,
+                    "dari ${analyticsSummary.assetHealth.totalUnits} unit",
+                    "of ${analyticsSummary.assetHealth.totalUnits} units"
+                ),
                 accentColor = Color(0xFF10B981),
                 icon = Icons.Default.Build
             ),
             SimlabMiniStatItem(
-                title = "Lab Terpantau",
+                title = SimlabStrings.pick(lang, "Ruang Lab Terpantau", "Monitored Lab Rooms"),
                 value = "${analyticsSummary.labUtilizations.size} Lab",
-                subtitle = analyticsSummary.activeMajorFilterCode,
+                subtitle = displayMajorScope,
                 accentColor = Color(0xFF7C3AED),
                 icon = Icons.Default.CalendarMonth
             )
@@ -117,9 +132,9 @@ fun AnalyticsScreen(
         ) {
             item(key = "analytics_header") {
                 SimlabPageHeader(
-                    title = "Analitik Utilisasi & Aset",
+                    title = localizedText("Analitik Utilisasi & Aset", "Utilization & Asset Analytics"),
                     trailingContent = {
-                        JurusanBadge(majorCode = analyticsSummary.activeMajorFilterCode)
+                        JurusanBadge(majorCode = displayMajorScope)
                     }
                 )
             }
@@ -133,7 +148,7 @@ fun AnalyticsScreen(
                 ) {
                     AnalyticsPeriod.entries.forEach { period ->
                         ConditionFilterChip(
-                            label = period.label,
+                            label = period.labelFor(lang),
                             isSelected = selectedPeriod == period,
                             onClick = { onPeriodSelected(period) }
                         )
@@ -150,7 +165,7 @@ fun AnalyticsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         ConditionFilterChip(
-                            label = "Semua Jurusan",
+                            label = localizedText("Semua Jurusan", "All Majors"),
                             isSelected = selectedMajorId == "ALL",
                             onClick = { onMajorSelected("ALL") }
                         )
@@ -184,7 +199,7 @@ fun AnalyticsScreen(
             if (analyticsSummary.majorComparisons.isNotEmpty()) {
                 item(key = "major_comp_header") {
                     Text(
-                        text = "Perbandingan Jurusan",
+                        text = localizedText("Perbandingan Jurusan", "Major Comparison"),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -226,18 +241,25 @@ private fun MajorAnalyticsComparisonCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Jurusan ${stat.majorCode}",
+                text = localizedText("Jurusan ${stat.majorCode}", "Major ${stat.majorCode}"),
                 fontSize = if (isCompact) 13.5.sp else 14.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
             SimlabStatusBadge(
-                text = if (stat.damagedUnits > 0) "${stat.damagedUnits} rusak/hilang" else "Aset Sehat",
+                text = if (stat.damagedUnits > 0) {
+                    localizedText("${stat.damagedUnits} rusak/hilang", "${stat.damagedUnits} damaged/lost")
+                } else {
+                    localizedText("Aset Sehat", "Healthy Assets")
+                },
                 variant = if (stat.damagedUnits > 0) BadgeVariant.WARNING else BadgeVariant.SUCCESS
             )
         }
         Text(
-            text = "${stat.bookingCount} jadwal lab • ${stat.activeLoanCount} pinjaman aktif • ${stat.totalAssetUnits} unit aset",
+            text = localizedText(
+                "${stat.bookingCount} peminjaman lab • ${stat.activeLoanCount} peminjaman alat aktif • ${stat.totalAssetUnits} unit aset",
+                "${stat.bookingCount} lab bookings • ${stat.activeLoanCount} active equipment loans • ${stat.totalAssetUnits} asset units"
+            ),
             fontSize = 11.5.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

@@ -4,7 +4,10 @@ import com.example.data.model.EquipmentLoan
 import com.example.data.model.Lab
 import com.example.data.model.LabBooking
 import com.example.data.model.LoanStatus
+import com.example.data.model.MaintenanceStatus
+import com.example.data.model.MaintenanceTask
 import com.example.data.model.UserProfile
+import com.example.data.repository.AppLanguage
 import com.example.data.repository.ReminderPreferences
 import com.example.data.repository.SchoolOperationalHours
 import com.example.util.ScheduleTimeUtils
@@ -21,13 +24,23 @@ data class LoanDueAlert(
     val totalItemCount: Int,
     val dedupeKey: String
 ) {
-    fun formattedUrgency(): String {
-        return if (isOverdue) {
-            val lateHours = (-hoursDelta).coerceAtLeast(1)
-            if (lateHours >= 24) "Terlambat ${lateHours / 24} hari" else "Terlambat $lateHours jam"
+    fun formattedUrgency(lang: AppLanguage = AppLanguage.INDONESIAN): String {
+        return if (lang == AppLanguage.ENGLISH) {
+            if (isOverdue) {
+                val lateHours = (-hoursDelta).coerceAtLeast(1)
+                if (lateHours >= 24) "Overdue by ${lateHours / 24} day(s)" else "Overdue by $lateHours hr(s)"
+            } else {
+                val left = hoursDelta.coerceAtLeast(0)
+                if (left == 0L) "Due in < 1 hour" else "Due in $left hour(s)"
+            }
         } else {
-            val left = hoursDelta.coerceAtLeast(0)
-            if (left == 0L) "Jatuh tempo < 1 jam lagi" else "Jatuh tempo dalam $left jam"
+            if (isOverdue) {
+                val lateHours = (-hoursDelta).coerceAtLeast(1)
+                if (lateHours >= 24) "Terlambat ${lateHours / 24} hari" else "Terlambat $lateHours jam"
+            } else {
+                val left = hoursDelta.coerceAtLeast(0)
+                if (left == 0L) "Jatuh tempo < 1 jam lagi" else "Jatuh tempo dalam $left jam"
+            }
         }
     }
 }
@@ -38,19 +51,59 @@ data class KbmUpcomingAlert(
     val minutesUntilStart: Int,
     val dedupeKey: String
 ) {
-    fun formattedStartCountdown(): String = when {
-        minutesUntilStart <= 0 -> "Sedang dimulai sekarang ($segmentLabel)"
-        minutesUntilStart == 1 -> "Mulai 1 menit lagi ($segmentLabel)"
-        else -> "Mulai $minutesUntilStart menit lagi ($segmentLabel)"
+    fun formattedStartCountdown(lang: AppLanguage = AppLanguage.INDONESIAN): String =
+        if (lang == AppLanguage.ENGLISH) {
+            when {
+                minutesUntilStart <= 0 -> "Starting now ($segmentLabel)"
+                minutesUntilStart == 1 -> "Starts in 1 minute ($segmentLabel)"
+                else -> "Starts in $minutesUntilStart minutes ($segmentLabel)"
+            }
+        } else {
+            when {
+                minutesUntilStart <= 0 -> "Sedang dimulai sekarang ($segmentLabel)"
+                minutesUntilStart == 1 -> "Mulai 1 menit lagi ($segmentLabel)"
+                else -> "Mulai $minutesUntilStart menit lagi ($segmentLabel)"
+            }
+        }
+}
+
+data class MaintenanceDueAlert(
+    val task: MaintenanceTask,
+    val isOverdue: Boolean,
+    val daysDelta: Long,
+    val dedupeKey: String
+) {
+    fun formattedUrgency(lang: AppLanguage = AppLanguage.INDONESIAN): String {
+        return if (lang == AppLanguage.ENGLISH) {
+            when {
+                isOverdue -> {
+                    val late = (-daysDelta).coerceAtLeast(1L)
+                    "Overdue by $late day(s)"
+                }
+                daysDelta <= 0L -> "Scheduled for today"
+                else -> "Scheduled in $daysDelta day(s)"
+            }
+        } else {
+            when {
+                isOverdue -> {
+                    val late = (-daysDelta).coerceAtLeast(1L)
+                    "Lewat jadwal $late hari"
+                }
+                daysDelta <= 0L -> "Jadwal perawatan hari ini"
+                else -> "Jadwal perawatan $daysDelta hari lagi"
+            }
+        }
     }
 }
 
 data class ReminderSummary(
     val loanAlerts: List<LoanDueAlert> = emptyList(),
-    val kbmAlerts: List<KbmUpcomingAlert> = emptyList()
+    val kbmAlerts: List<KbmUpcomingAlert> = emptyList(),
+    val maintenanceAlerts: List<MaintenanceDueAlert> = emptyList()
 ) {
-    val totalCount: Int get() = loanAlerts.size + kbmAlerts.size
+    val totalCount: Int get() = loanAlerts.size + kbmAlerts.size + maintenanceAlerts.size
     val overdueLoanCount: Int get() = loanAlerts.count { it.isOverdue }
+    val overdueMaintenanceCount: Int get() = maintenanceAlerts.count { it.isOverdue }
     val hasAnyAlert: Boolean get() = totalCount > 0
 }
 
@@ -73,7 +126,8 @@ object LabReminderEvaluator {
         bookings: List<LabBooking>,
         schoolHours: SchoolOperationalHours,
         preferences: ReminderPreferences,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        maintenanceTasks: List<MaintenanceTask> = emptyList()
     ): ReminderSummary {
         if (!preferences.remindersEnabled || user == null || user.banned) {
             return ReminderSummary()
@@ -86,6 +140,7 @@ object LabReminderEvaluator {
 
         val scopedLoans = MultiMajorScopePolicy.filterScopedLoans(loans, user, labs)
         val scopedBookings = MultiMajorScopePolicy.filterScopedBookings(bookings, user, labs)
+        val scopedMaintenance = MultiMajorScopePolicy.filterScopedMaintenanceTasks(maintenanceTasks, user, labs)
 
         val loanAlerts = if (preferences.loanReminderEnabled) {
             evaluateLoans(scopedLoans, todayIso, nowMillis)
@@ -106,10 +161,54 @@ object LabReminderEvaluator {
             emptyList()
         }
 
+        val maintenanceAlerts = if (preferences.maintenanceReminderEnabled) {
+            evaluateMaintenance(scopedMaintenance, todayIso, nowMillis)
+        } else {
+            emptyList()
+        }
+
         return ReminderSummary(
             loanAlerts = loanAlerts,
-            kbmAlerts = kbmAlerts
+            kbmAlerts = kbmAlerts,
+            maintenanceAlerts = maintenanceAlerts
         )
+    }
+
+    private fun evaluateMaintenance(
+        scopedTasks: List<MaintenanceTask>,
+        todayIso: String,
+        nowMillis: Long
+    ): List<MaintenanceDueAlert> {
+        val thresholdMs = TimeUnit.DAYS.toMillis(3)
+        return scopedTasks
+            .asSequence()
+            .filter {
+                val eff = it.effectiveStatus(nowMillis)
+                eff == MaintenanceStatus.SCHEDULED || eff == MaintenanceStatus.OVERDUE
+            }
+            .mapNotNull { task ->
+                val schedMs = task.scheduledAtMs
+                if (schedMs <= 0L) return@mapNotNull null
+                val diffMs = schedMs - nowMillis
+                val isOverdue = diffMs < 0L
+                val isDueSoon = diffMs in 0L..thresholdMs
+                if (!isOverdue && !isDueSoon) return@mapNotNull null
+
+                val daysDelta = if (diffMs >= 0L) {
+                    TimeUnit.MILLISECONDS.toDays(diffMs)
+                } else {
+                    -TimeUnit.MILLISECONDS.toDays(-diffMs).coerceAtLeast(1L)
+                }
+                val key = "MAINT_${task.id}_${todayIso}_${if (isOverdue) "OVERDUE" else "DUE"}"
+                MaintenanceDueAlert(
+                    task = task,
+                    isOverdue = isOverdue,
+                    daysDelta = daysDelta,
+                    dedupeKey = key
+                )
+            }
+            .sortedWith(compareByDescending<MaintenanceDueAlert> { it.isOverdue }.thenBy { it.daysDelta })
+            .toList()
     }
 
     private fun evaluateLoans(
@@ -194,13 +293,15 @@ object LabReminderEvaluator {
         bookings: List<LabBooking>,
         schoolHours: SchoolOperationalHours,
         preferences: ReminderPreferences,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        maintenanceTasks: List<MaintenanceTask> = emptyList()
     ): Long? {
         if (!preferences.remindersEnabled || user == null || user.banned) return null
 
         val candidateDelays = mutableListOf<Long>()
         val scopedLoans = MultiMajorScopePolicy.filterScopedLoans(loans, user, labs)
         val scopedBookings = MultiMajorScopePolicy.filterScopedBookings(bookings, user, labs)
+        val scopedMaintenance = MultiMajorScopePolicy.filterScopedMaintenanceTasks(maintenanceTasks, user, labs)
 
         if (preferences.loanReminderEnabled) {
             val leadWindowMs = TimeUnit.HOURS.toMillis(24)
@@ -215,6 +316,27 @@ object LabReminderEvaluator {
                     }
                     if (dueMs > nowMillis) {
                         candidateDelays.add(dueMs - nowMillis)
+                    }
+                }
+        }
+
+        if (preferences.maintenanceReminderEnabled) {
+            val leadWindowMs = TimeUnit.DAYS.toMillis(3)
+            scopedMaintenance
+                .asSequence()
+                .filter {
+                    val eff = it.effectiveStatus(nowMillis)
+                    eff == MaintenanceStatus.SCHEDULED || eff == MaintenanceStatus.OVERDUE
+                }
+                .forEach { task ->
+                    val schedMs = task.scheduledAtMs
+                    if (schedMs <= 0L) return@forEach
+                    val soonTriggerMs = schedMs - leadWindowMs
+                    if (soonTriggerMs > nowMillis) {
+                        candidateDelays.add(soonTriggerMs - nowMillis)
+                    }
+                    if (schedMs > nowMillis) {
+                        candidateDelays.add(schedMs - nowMillis)
                     }
                 }
         }

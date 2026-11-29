@@ -78,14 +78,19 @@ import com.example.ui.components.SimlabMiniStatItem
 import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabUniformStatGrid
 import com.example.ui.components.UploadPolicySettingsTab
+import com.example.data.repository.AppLanguage
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.util.DocumentUriTransferHelper
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-private enum class DocMgmtTab(val title: String) {
-    FOLDERS("Folder & Akses"),
-    FILES("Manajemen File"),
-    POLICY("Ekstensi & Kapasitas")
+private enum class DocMgmtTab(val titleId: String, val titleEn: String) {
+    FOLDERS("Folder & Akses", "Folders & Access"),
+    FILES("Manajemen Berkas", "File Management"),
+    POLICY("Ekstensi & Kapasitas", "Extensions & Limits");
+
+    fun labelFor(lang: AppLanguage): String = SimlabStrings.pick(lang, titleId, titleEn)
 }
 
 @Composable
@@ -99,6 +104,7 @@ fun DocumentManagementScreen(
     majors: List<SchoolMajor> = emptyList()
 ) {
     val context = LocalContext.current
+    val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
     val isCreator = currentUserProfile?.canManageDocumentSettings == true
 
@@ -111,10 +117,10 @@ fun DocumentManagementScreen(
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(Icons.Default.Lock, contentDescription = "Akses Dibatasi", tint = Color(0xFFEF4444), modifier = Modifier.size(48.dp))
-                Text("Akses Khusus Creator Web", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Icon(Icons.Default.Lock, contentDescription = SimlabStrings.pick(lang, "Akses Dibatasi", "Access Restricted"), tint = Color(0xFFEF4444), modifier = Modifier.size(48.dp))
+                Text(SimlabStrings.pick(lang, "Akses Khusus Creator Web", "Creator Web Only Access"), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 Text(
-                    "Menu ini khusus Creator Web.",
+                    SimlabStrings.pick(lang, "Menu ini khusus Creator Web.", "This menu is reserved for Creator Web."),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -184,7 +190,7 @@ fun DocumentManagementScreen(
                     contentColor = onPrimary,
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.testTag("fab_add_doc_folder")
-                ) { Icon(Icons.Default.CreateNewFolder, contentDescription = "Tambah Folder") }
+                ) { Icon(Icons.Default.CreateNewFolder, contentDescription = SimlabStrings.pick(lang, "Tambah Folder", "Add Folder")) }
 
                 DocMgmtTab.FILES -> FloatingActionButton(
                     onClick = { showUploadFileDialog = true },
@@ -192,7 +198,7 @@ fun DocumentManagementScreen(
                     contentColor = onPrimary,
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.testTag("fab_admin_upload_file")
-                ) { Icon(Icons.Default.UploadFile, contentDescription = "Unggah File Dokumen") }
+                ) { Icon(Icons.Default.UploadFile, contentDescription = SimlabStrings.pick(lang, "Unggah Berkas Dokumen", "Upload Document File")) }
 
                 DocMgmtTab.POLICY -> Unit
             }
@@ -211,25 +217,25 @@ fun DocumentManagementScreen(
                     ?: currentUserProfile?.assignedMajorCode?.takeIf { it.isNotBlank() }
             }
             SimlabPageHeader(
-                title = "Manajemen File & Folder Dokumen",
-                subtitle = if (!isPermanentCreator && !majorText.isNullOrBlank()) "Jurusan $majorText" else null,
+                title = SimlabStrings.pick(lang, "Manajemen Berkas & Folder Dokumen", "Document Folder & File Management"),
+                subtitle = if (!isPermanentCreator && !majorText.isNullOrBlank()) SimlabStrings.pick(lang, "Jurusan $majorText", "$majorText Major") else null,
                 leadingIcon = Icons.Default.FolderShared
             )
 
             Spacer(modifier = Modifier.height(12.dp))
-            val stats = remember(folders.size, allDocs.size, uploadPolicy.maxFileSizeLabel, uploadPolicy.normalizedExtensions.size, primary) {
+            val stats = remember(folders.size, allDocs.size, uploadPolicy.maxFileSizeLabel, uploadPolicy.normalizedExtensions.size, primary, lang) {
                 listOf(
                     SimlabMiniStatItem(
-                        title = "FOLDER",
+                        title = SimlabStrings.pick(lang, "FOLDER", "FOLDERS"),
                         value = "${folders.size}",
-                        subtitle = "${allDocs.size} file",
+                        subtitle = SimlabStrings.pick(lang, "${allDocs.size} berkas", "${allDocs.size} files"),
                         icon = Icons.Default.Folder,
                         accentColor = primary
                     ),
                     SimlabMiniStatItem(
-                        title = "MAKS. UPLOAD",
+                        title = SimlabStrings.pick(lang, "MAKS. UPLOAD", "MAX UPLOAD"),
                         value = uploadPolicy.maxFileSizeLabel,
-                        subtitle = "${uploadPolicy.normalizedExtensions.size} ekstensi",
+                        subtitle = SimlabStrings.pick(lang, "${uploadPolicy.normalizedExtensions.size} ekstensi", "${uploadPolicy.normalizedExtensions.size} extensions"),
                         icon = Icons.Default.Storage,
                         accentColor = Color(0xFF0284C7)
                     )
@@ -272,7 +278,7 @@ fun DocumentManagementScreen(
                             .testTag("tab_doc_mgmt_${tab.name.lowercase()}"),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(tab.title, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = pillFg)
+                        Text(tab.labelFor(lang), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = pillFg)
                     }
                 }
             }
@@ -349,9 +355,9 @@ fun DocumentManagementScreen(
                                         labId = "GLOBAL",
                                         details = "Memperbarui kebijakan upload: Maks ${String.format(Locale.US, "%.1f", maxMb)} MB, ekstensi (${exts.joinToString(",")})"
                                     )
-                                    Toast.makeText(context, "Kebijakan upload dokumen disimpan!", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, SimlabStrings.pick(lang, "Kebijakan upload dokumen disimpan!", "Document upload policy saved!"), Toast.LENGTH_SHORT).show()
                                 } else {
-                                    Toast.makeText(context, "Gagal menyimpan: ${res.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                                    Toast.makeText(context, SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal menyimpan kebijakan.", "Failed to save policy."), Toast.LENGTH_LONG).show()
                                 }
                             }
                         },
@@ -362,13 +368,23 @@ fun DocumentManagementScreen(
         }
     }
 
+    val allLabsScopeLabel = if (isPermanentCreator) {
+        SimlabStrings.pick(lang, "Semua Ruang Lab (Global)", "All Lab Rooms (Global)")
+    } else {
+        SimlabStrings.pick(
+            lang,
+            "Semua Ruang Lab ${currentUserProfile?.assignedMajorCode.orEmpty()}".trim(),
+            "All ${currentUserProfile?.assignedMajorCode.orEmpty()} Lab Rooms".trim()
+        )
+    }
+
     if (showCreateFolderDialog) {
         AdminFolderFormDialog(
             initialFolder = null,
             allFolders = folders,
             labs = scopedLabs,
             canChooseAllLabs = isPermanentCreator,
-            allLabsLabel = if (isPermanentCreator) "Semua Lab (Global)" else "Semua Lab ${currentUserProfile?.assignedMajorCode.orEmpty()}".trim(),
+            allLabsLabel = allLabsScopeLabel,
             currentUserProfile = currentUserProfile,
             users = allUsers,
             onDismiss = { showCreateFolderDialog = false },
@@ -389,10 +405,10 @@ fun DocumentManagementScreen(
                             entityType = "DOCUMENT_FOLDER", entityId = res.getOrDefault(""), labId = labScope,
                             details = "Membuat folder dokumen '$name' (Lab: $labScope, Kategori: $folderCategory, Roles: ${roles.joinToString(",")}, Khusus: ${userIds.size} user)"
                         )
-                        Toast.makeText(context, "Folder '$name' berhasil dibuat!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, SimlabStrings.pick(lang, "Folder '$name' berhasil dibuat!", "Folder '$name' created!"), Toast.LENGTH_SHORT).show()
                         showCreateFolderDialog = false
                     } else {
-                        Toast.makeText(context, res.exceptionOrNull()?.message ?: "Gagal membuat folder.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal membuat folder.", "Failed to create folder."), Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -405,7 +421,7 @@ fun DocumentManagementScreen(
             allFolders = folders,
             labs = scopedLabs,
             canChooseAllLabs = isPermanentCreator,
-            allLabsLabel = if (isPermanentCreator) "Semua Lab (Global)" else "Semua Lab ${currentUserProfile?.assignedMajorCode.orEmpty()}".trim(),
+            allLabsLabel = allLabsScopeLabel,
             currentUserProfile = currentUserProfile,
             users = allUsers,
             onDismiss = { folderToEdit = null },
@@ -424,10 +440,10 @@ fun DocumentManagementScreen(
                             entityType = "DOCUMENT_FOLDER", entityId = editing.id, labId = labScope,
                             details = "Memperbarui folder '$name' & izin akses (Lab: $labScope, Kategori: $folderCategory, Roles: ${roles.joinToString(",")}, Khusus: ${userIds.size} user)"
                         )
-                        Toast.makeText(context, "Folder '$name' & izin akses diperbarui!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, SimlabStrings.pick(lang, "Folder '$name' & izin akses diperbarui!", "Folder '$name' & permissions updated!"), Toast.LENGTH_SHORT).show()
                         folderToEdit = null
                     } else {
-                        Toast.makeText(context, res.exceptionOrNull()?.message ?: "Gagal memperbarui folder.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal memperbarui folder.", "Failed to update folder."), Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -436,19 +452,23 @@ fun DocumentManagementScreen(
 
     folderToDelete?.let { deleting ->
         SimlabConfirmDialog(
-            title = "Hapus Folder '${deleting.name}'?",
-            message = "Folder akan dihapus secara permanen. Jika masih ada subfolder atau dokumen di dalamnya, pindahkan atau hapus terlebih dahulu.",
-            confirmText = "Hapus", accentColor = Color(0xFFDC2626), confirmButtonTag = "btn_confirm_admin_delete_folder",
+            title = SimlabStrings.pick(lang, "Hapus Folder '${deleting.name}'?", "Delete Folder '${deleting.name}'?"),
+            message = SimlabStrings.pick(
+                lang,
+                "Folder akan dihapus secara permanen. Jika masih ada subfolder atau dokumen di dalamnya, pindahkan atau hapus terlebih dahulu.",
+                "This folder will be permanently deleted. If it still has subfolders or documents, move or delete them first."
+            ),
+            confirmText = SimlabStrings.delete(lang), accentColor = Color(0xFFDC2626), confirmButtonTag = "btn_confirm_admin_delete_folder",
             onConfirm = {
                 coroutineScope.launch {
                     val res = documentPolicyRepository.deleteFolder(deleting.id, currentUserProfile)
                     if (res.isSuccess) {
                         auditRepository.logActivity(currentUserProfile?.id ?: "", currentUserProfile?.name ?: "Creator Web", currentUserProfile?.role ?: "creator_web", "DELETE_DOCUMENT_FOLDER", "DOCUMENT_FOLDER", deleting.id, deleting.labId, "Menghapus folder dokumen '${deleting.name}'")
-                        Toast.makeText(context, "Folder '${deleting.name}' dihapus", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, SimlabStrings.pick(lang, "Folder '${deleting.name}' dihapus", "Folder '${deleting.name}' deleted"), Toast.LENGTH_SHORT).show()
                         if (selectedFolderFilter == deleting.id) selectedFolderFilter = null
                         folderToDelete = null
                     } else {
-                        Toast.makeText(context, res.exceptionOrNull()?.message ?: "Gagal menghapus folder.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal menghapus folder.", "Failed to delete folder."), Toast.LENGTH_LONG).show()
                     }
                 }
             },
@@ -465,7 +485,7 @@ fun DocumentManagementScreen(
             onUploaded = { savedDoc, newDocId ->
                 coroutineScope.launch {
                     auditRepository.logActivity(currentUserProfile?.id ?: "", currentUserProfile?.name ?: "Creator Web", currentUserProfile?.role ?: "creator_web", "CREATE_DOCUMENT", "DOCUMENT", newDocId, savedDoc.labId, "Mengunggah file '${savedDoc.fileName}' (${savedDoc.fileSize}) ke folder '${savedDoc.folderName.ifBlank { "Umum" }}'")
-                    Toast.makeText(context, "Berkas '${savedDoc.title}' berhasil diunggah!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, SimlabStrings.pick(lang, "Berkas '${savedDoc.title}' berhasil diunggah!", "File '${savedDoc.title}' uploaded!"), Toast.LENGTH_SHORT).show()
                     showUploadFileDialog = false
                 }
             }
@@ -481,7 +501,7 @@ fun DocumentManagementScreen(
             onUpdated = { updated ->
                 coroutineScope.launch {
                     auditRepository.logActivity(currentUserProfile?.id ?: "", currentUserProfile?.name ?: "Creator Web", currentUserProfile?.role ?: "creator_web", "UPDATE_DOCUMENT", "DOCUMENT", updated.id, updated.labId, "Memperbarui berkas '${updated.title}' (Folder: ${updated.folderName.ifBlank { "Umum" }})")
-                    Toast.makeText(context, "Berkas diperbarui!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, SimlabStrings.pick(lang, "Berkas diperbarui!", "File updated!"), Toast.LENGTH_SHORT).show()
                     docToEdit = null
                 }
             }
@@ -496,10 +516,18 @@ fun DocumentManagementScreen(
                     val res = documentRepository.moveDocumentToFolder(doc.id, targetId, targetName)
                     if (res.isSuccess) {
                         auditRepository.logActivity(currentUserProfile?.id ?: "", currentUserProfile?.name ?: "Creator Web", currentUserProfile?.role ?: "creator_web", "MOVE_DOCUMENT_FOLDER", "DOCUMENT", doc.id, doc.labId, "Memindahkan '${doc.title}' ke folder '${targetName.ifBlank { "Tanpa Folder (Umum)" }}'")
-                        Toast.makeText(context, "Berkas dipindahkan ke '${targetName.ifBlank { "Umum" }}'", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(
+                                lang,
+                                "Berkas dipindahkan ke '${targetName.ifBlank { "Umum" }}'",
+                                "File moved to '${targetName.ifBlank { "General" }}'"
+                            ),
+                            Toast.LENGTH_SHORT
+                        ).show()
                         docToMove = null
                     } else {
-                        Toast.makeText(context, res.exceptionOrNull()?.message ?: "Gagal memindahkan berkas", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal memindahkan berkas.", "Failed to move file."), Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -508,18 +536,22 @@ fun DocumentManagementScreen(
 
     docToDelete?.let { doc ->
         SimlabConfirmDialog(
-            title = "Hapus File Dokumen?",
-            message = "Anda yakin ingin menghapus berkas '${doc.title}' (${doc.fileName}) secara permanen?",
-            confirmText = "Hapus", accentColor = Color(0xFFDC2626), confirmButtonTag = "btn_confirm_admin_delete_doc",
+            title = SimlabStrings.pick(lang, "Hapus Berkas Dokumen?", "Delete Document File?"),
+            message = SimlabStrings.pick(
+                lang,
+                "Anda yakin ingin menghapus berkas '${doc.title}' (${doc.fileName}) secara permanen?",
+                "Are you sure you want to permanently delete file '${doc.title}' (${doc.fileName})?"
+            ),
+            confirmText = SimlabStrings.delete(lang), accentColor = Color(0xFFDC2626), confirmButtonTag = "btn_confirm_admin_delete_doc",
             onConfirm = {
                 coroutineScope.launch {
                     val res = documentRepository.deleteDocument(doc.id)
                     if (res.isSuccess) {
                         auditRepository.logActivity(currentUserProfile?.id ?: "", currentUserProfile?.name ?: "Creator Web", currentUserProfile?.role ?: "creator_web", "DELETE_DOCUMENT", "DOCUMENT", doc.id, doc.labId, "Menghapus dokumen '${doc.title}' melalui Manajemen File")
-                        Toast.makeText(context, "Berkas dihapus", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, SimlabStrings.pick(lang, "Berkas dihapus", "File deleted"), Toast.LENGTH_SHORT).show()
                         docToDelete = null
                     } else {
-                        Toast.makeText(context, res.exceptionOrNull()?.message ?: "Gagal menghapus berkas.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal menghapus berkas.", "Failed to delete file."), Toast.LENGTH_LONG).show()
                     }
                 }
             },

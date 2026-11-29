@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.localizedText
 
 /**
  * Header halaman standar SIMLAB agar judul, subjudul, dan kontrol aksi tersusun rapi & merata.
@@ -155,7 +156,7 @@ fun SimlabViewModeToggle(
     ) {
         ViewTogglePill(
             selected = isTableMode,
-            label = "Tabel",
+            label = localizedText("Tabel", "Table"),
             icon = Icons.AutoMirrored.Filled.ViewList,
             primary = primary,
             onPrimary = onPrimary,
@@ -165,7 +166,7 @@ fun SimlabViewModeToggle(
         )
         ViewTogglePill(
             selected = !isTableMode,
-            label = "Kartu",
+            label = localizedText("Kartu", "Cards"),
             icon = Icons.Default.GridView,
             primary = primary,
             onPrimary = onPrimary,

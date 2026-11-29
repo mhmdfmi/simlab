@@ -74,6 +74,10 @@ import com.example.ui.components.SimlabStatMiniCard
 import com.example.ui.components.SimlabStatusBadge
 import com.example.ui.components.computeAdaptiveColumns
 import com.example.ui.components.simlabAdaptiveGridRows
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.classScopeLabelFor
+import com.example.ui.theme.labelFor
 import kotlinx.coroutines.launch
 
 @Composable
@@ -83,6 +87,7 @@ fun SchoolPersonnelManagementScreen(
     academicRepository: SchoolAcademicRepository,
     auditRepository: AuditRepository
 ) {
+    val lang = LocalAppLanguage.current
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val personnelList by personnelRepository.observePersonnel().collectAsState(initial = emptyList())
@@ -97,7 +102,13 @@ fun SchoolPersonnelManagementScreen(
     var personnelToDelete by remember { mutableStateOf<SchoolPersonnel?>(null) }
 
     if (!isCreator) {
-        AccessRestrictedCreatorBox("Menu Management Guru & Staff hanya dapat diakses oleh Creator Web Permanen.")
+        AccessRestrictedCreatorBox(
+            SimlabStrings.pick(
+                lang,
+                "Menu Manajemen Guru & Staf hanya dapat diakses oleh Creator Web Permanen.",
+                "Teachers & Staff Management is restricted to Permanent Web Creator."
+            )
+        )
         return
     }
 
@@ -133,7 +144,10 @@ fun SchoolPersonnelManagementScreen(
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.testTag("fab_add_personnel")
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Tambah Guru atau Staff")
+                Icon(
+                    Icons.Default.Add,
+                    contentDescription = SimlabStrings.pick(lang, "Tambah Guru atau Staf", "Add Teacher or Staff")
+                )
             }
         }
     ) { innerPadding ->
@@ -142,7 +156,7 @@ fun SchoolPersonnelManagementScreen(
         ) {
             Spacer(modifier = Modifier.height(14.dp))
             SimlabPageHeader(
-                title = "Management Guru & Staff",
+                title = SimlabStrings.pick(lang, "Manajemen Guru & Staf", "Teachers & Staff Management"),
                 leadingIcon = Icons.Default.Group
             )
 
@@ -152,9 +166,9 @@ fun SchoolPersonnelManagementScreen(
                 val spacing = if (isCompactStats) 6.dp else 10.dp
                 SimlabEqualHeightRow(horizontalSpacing = spacing) {
                     SimlabStatMiniCard(
-                        title = "TOTAL",
+                        title = SimlabStrings.pick(lang, "TOTAL", "TOTAL"),
                         value = "${personnelList.size}",
-                        subtitle = "Personil",
+                        subtitle = SimlabStrings.pick(lang, "Personil", "Personnel"),
                         icon = Icons.Default.Group,
                         accentColor = primary,
                         isCompact = isCompactStats,
@@ -163,9 +177,9 @@ fun SchoolPersonnelManagementScreen(
                             .testTag("stat_card_personnel_total")
                     )
                     SimlabStatMiniCard(
-                        title = "GURU",
+                        title = SimlabStrings.pick(lang, "GURU", "TEACHERS"),
                         value = "$guruCount",
-                        subtitle = "Pengajar",
+                        subtitle = SimlabStrings.pick(lang, "Pengajar", "Instructors"),
                         icon = Icons.Default.School,
                         accentColor = Color(0xFF0284C7),
                         isCompact = isCompactStats,
@@ -174,9 +188,9 @@ fun SchoolPersonnelManagementScreen(
                             .testTag("stat_card_personnel_guru")
                     )
                     SimlabStatMiniCard(
-                        title = "STAFF",
+                        title = SimlabStrings.pick(lang, "STAF", "STAFF"),
                         value = "$staffCount",
-                        subtitle = "Non-Guru",
+                        subtitle = SimlabStrings.pick(lang, "Non-Guru", "Non-Teaching"),
                         icon = Icons.Default.Badge,
                         accentColor = Color(0xFF7C3AED),
                         isCompact = isCompactStats,
@@ -188,12 +202,16 @@ fun SchoolPersonnelManagementScreen(
             }
 
             Spacer(modifier = Modifier.height(12.dp))
-            SimlabSearchFilterBar(query = searchQuery, onQueryChanged = { searchQuery = it }, placeholder = "Cari nama, NIP, atau mapel...")
+            SimlabSearchFilterBar(
+                query = searchQuery,
+                onQueryChanged = { searchQuery = it },
+                placeholder = SimlabStrings.pick(lang, "Cari nama, NIP, atau mapel...", "Search name, ID, or subject...")
+            )
             Spacer(modifier = Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ConditionFilterChip(label = "Semua", count = personnelList.size, isSelected = typeFilter == "ALL", onClick = { typeFilter = "ALL" })
-                ConditionFilterChip(label = "Guru", count = guruCount, isSelected = typeFilter == PersonnelType.GURU.code, onClick = { typeFilter = PersonnelType.GURU.code })
-                ConditionFilterChip(label = "Staff", count = staffCount, isSelected = typeFilter == PersonnelType.STAFF.code, onClick = { typeFilter = PersonnelType.STAFF.code })
+                ConditionFilterChip(label = SimlabStrings.all(lang), count = personnelList.size, isSelected = typeFilter == "ALL", onClick = { typeFilter = "ALL" })
+                ConditionFilterChip(label = PersonnelType.GURU.labelFor(lang), count = guruCount, isSelected = typeFilter == PersonnelType.GURU.code, onClick = { typeFilter = PersonnelType.GURU.code })
+                ConditionFilterChip(label = PersonnelType.STAFF.labelFor(lang), count = staffCount, isSelected = typeFilter == PersonnelType.STAFF.code, onClick = { typeFilter = PersonnelType.STAFF.code })
             }
             Spacer(modifier = Modifier.height(10.dp))
 
@@ -201,13 +219,17 @@ fun SchoolPersonnelManagementScreen(
                 Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     SimlabEmptyState(
                         icon = Icons.Default.Group,
-                        title = if (personnelList.isEmpty()) "Belum Ada Guru / Staff" else "Data Tidak Ditemukan",
-                        subtitle = if (personnelList.isEmpty()) {
-                            "Ketuk + untuk menambah personil."
+                        title = if (personnelList.isEmpty()) {
+                            SimlabStrings.pick(lang, "Belum Ada Guru / Staf", "No Teachers / Staff Yet")
                         } else {
-                            "Tidak ada data yang cocok."
+                            SimlabStrings.pick(lang, "Data Tidak Ditemukan", "No Data Found")
                         },
-                        actionLabel = if (searchQuery.isNotBlank() || typeFilter != "ALL") "Reset Filter" else null,
+                        subtitle = if (personnelList.isEmpty()) {
+                            SimlabStrings.pick(lang, "Ketuk + untuk menambah personil.", "Tap + to add personnel.")
+                        } else {
+                            SimlabStrings.pick(lang, "Tidak ada data yang cocok.", "No matching records found.")
+                        },
+                        actionLabel = if (searchQuery.isNotBlank() || typeFilter != "ALL") SimlabStrings.pick(lang, "Reset Filter", "Reset Filter") else null,
                         onActionClick = {
                             searchQuery = ""
                             typeFilter = "ALL"
@@ -252,7 +274,12 @@ fun SchoolPersonnelManagementScreen(
         AddEditPersonnelDialog(null, subjects, classes, personnelList, { showAddDialog = false }) { type, name, nip, sIds, hId ->
             coroutineScope.launch {
                 val res = personnelRepository.addPersonnel(type, name, nip, sIds, hId)
-                Toast.makeText(context, if (res.isSuccess) "${type.displayName} ditambahkan" else (res.exceptionOrNull()?.message ?: "Gagal"), Toast.LENGTH_LONG).show()
+                val msg = if (res.isSuccess) {
+                    SimlabStrings.pick(lang, "${type.labelFor(lang)} ditambahkan", "${type.labelFor(lang)} added")
+                } else {
+                    SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal", "Failed")
+                }
+                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                 if (res.isSuccess) {
                     auditRepository.logActivity(currentUserProfile?.id.orEmpty(), currentUserProfile?.name ?: "Creator Web", currentUserProfile?.role ?: "creator_web", "CREATE_PERSONNEL", "SCHOOL_PERSONNEL", res.getOrDefault(""), "GLOBAL", "Menambahkan ${type.displayName}: $name")
                     showAddDialog = false
@@ -265,7 +292,12 @@ fun SchoolPersonnelManagementScreen(
         AddEditPersonnelDialog(editing, subjects, classes, personnelList, { personnelToEdit = null }) { type, name, nip, sIds, hId ->
             coroutineScope.launch {
                 val res = personnelRepository.updatePersonnel(editing.id, type, name, nip, sIds, hId)
-                Toast.makeText(context, if (res.isSuccess) "Data diperbarui" else (res.exceptionOrNull()?.message ?: "Gagal"), Toast.LENGTH_LONG).show()
+                val msg = if (res.isSuccess) {
+                    SimlabStrings.pick(lang, "Data diperbarui", "Data updated")
+                } else {
+                    SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal", "Failed")
+                }
+                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                 if (res.isSuccess) {
                     auditRepository.logActivity(currentUserProfile?.id.orEmpty(), currentUserProfile?.name ?: "Creator Web", currentUserProfile?.role ?: "creator_web", "UPDATE_PERSONNEL", "SCHOOL_PERSONNEL", editing.id, "GLOBAL", "Memperbarui ${type.displayName}: $name")
                     personnelToEdit = null
@@ -276,9 +308,14 @@ fun SchoolPersonnelManagementScreen(
 
     personnelToDelete?.let { deleting ->
         SimlabConfirmDialog(
-            title = "Hapus Data ${deleting.personnelType.displayName}?",
-            message = "Apakah Anda yakin ingin menghapus '${deleting.name}' dari master Guru & Staff?",
-            confirmText = "Ya, Hapus",
+            title = SimlabStrings.pick(lang, "Hapus Data ${deleting.personnelType.labelFor(lang)}?", "Delete ${deleting.personnelType.labelFor(lang)}?"),
+            message = SimlabStrings.pick(
+                lang,
+                "Apakah Anda yakin ingin menghapus '${deleting.name}' dari master Guru & Staf?",
+                "Are you sure you want to delete '${deleting.name}' from Teachers & Staff master?"
+            ),
+            confirmText = SimlabStrings.pick(lang, "Ya, Hapus", "Yes, Delete"),
+            dismissText = SimlabStrings.cancel(lang),
             icon = Icons.Default.Delete,
             accentColor = Color(0xFFEF4444),
             confirmButtonTag = "btn_confirm_delete_personnel",
@@ -286,7 +323,12 @@ fun SchoolPersonnelManagementScreen(
             onConfirm = {
                 coroutineScope.launch {
                     val res = personnelRepository.deletePersonnel(deleting.id)
-                    Toast.makeText(context, if (res.isSuccess) "Data personil dihapus" else (res.exceptionOrNull()?.message ?: "Gagal"), Toast.LENGTH_LONG).show()
+                    val msg = if (res.isSuccess) {
+                        SimlabStrings.pick(lang, "Data personil dihapus", "Personnel deleted")
+                    } else {
+                        SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal", "Failed")
+                    }
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                     if (res.isSuccess) auditRepository.logActivity(currentUserProfile?.id.orEmpty(), currentUserProfile?.name ?: "Creator Web", currentUserProfile?.role ?: "creator_web", "DELETE_PERSONNEL", "SCHOOL_PERSONNEL", deleting.id, "GLOBAL", "Menghapus ${deleting.name}")
                     personnelToDelete = null
                 }
@@ -306,9 +348,10 @@ private fun PersonnelItemCard(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val resolvedSubjectNames = remember(person.subjectIds, person.subjectNames, subjects) {
+    val lang = LocalAppLanguage.current
+    val resolvedSubjectNames = remember(person.subjectIds, person.subjectNames, subjects, lang) {
         if (person.subjectIds.isNotEmpty()) {
-            person.subjectIds.mapNotNull { sid -> subjects.firstOrNull { it.id == sid }?.let { s -> "${s.name} (${s.classScopeLabel()})" } }.ifEmpty { person.subjectNames }
+            person.subjectIds.mapNotNull { sid -> subjects.firstOrNull { it.id == sid }?.let { s -> "${s.name} (${s.classScopeLabelFor(lang)})" } }.ifEmpty { person.subjectNames }
         } else person.subjectNames
     }
     val resolvedHomeroomName = remember(person.homeroomClassId, person.homeroomClassName, classes) {
@@ -326,27 +369,35 @@ private fun PersonnelItemCard(
                     Text(person.name, fontSize = if (isCompact) 14.sp else 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         IconButton(onClick = onEdit, modifier = Modifier.size(48.dp).testTag("btn_edit_personnel_${person.id}")) {
-                            Icon(Icons.Default.Edit, contentDescription = "Ubah Personil", tint = primary)
+                            Icon(Icons.Default.Edit, contentDescription = SimlabStrings.pick(lang, "Ubah Personil", "Edit Personnel"), tint = primary)
                         }
                         IconButton(onClick = onDelete, modifier = Modifier.size(48.dp).testTag("btn_delete_personnel_${person.id}")) {
-                            Icon(Icons.Default.Delete, contentDescription = "Hapus Personil", tint = Color(0xFFEF4444))
+                            Icon(Icons.Default.Delete, contentDescription = SimlabStrings.pick(lang, "Hapus Personil", "Delete Personnel"), tint = Color(0xFFEF4444))
                         }
                     }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SimlabStatusBadge(text = person.personnelType.displayName, variant = if (person.isTeacher) BadgeVariant.INFO else BadgeVariant.PURPLE)
-                    if (person.nip.isNotBlank()) SimlabStatusBadge(text = "NIP ${person.nip}", variant = BadgeVariant.NEUTRAL)
-                    if (person.isTeacher && resolvedHomeroomName.isNotBlank()) SimlabStatusBadge(text = "Wali: $resolvedHomeroomName", variant = BadgeVariant.SUCCESS)
+                    SimlabStatusBadge(text = person.personnelType.labelFor(lang), variant = if (person.isTeacher) BadgeVariant.INFO else BadgeVariant.PURPLE)
+                    if (person.nip.isNotBlank()) SimlabStatusBadge(text = SimlabStrings.pick(lang, "NIP ${person.nip}", "ID ${person.nip}"), variant = BadgeVariant.NEUTRAL)
+                    if (person.isTeacher && resolvedHomeroomName.isNotBlank()) SimlabStatusBadge(text = SimlabStrings.pick(lang, "Wali: $resolvedHomeroomName", "Homeroom: $resolvedHomeroomName"), variant = BadgeVariant.SUCCESS)
                 }
             }
             Spacer(modifier = Modifier.height(6.dp))
             if (person.isTeacher) {
                 Text(
-                    text = if (resolvedSubjectNames.isNotEmpty()) "Mapel (${resolvedSubjectNames.size}): ${resolvedSubjectNames.joinToString(", ")}" else "Mapel: -",
+                    text = if (resolvedSubjectNames.isNotEmpty()) {
+                        SimlabStrings.pick(
+                            lang,
+                            "Mapel (${resolvedSubjectNames.size}): ${resolvedSubjectNames.joinToString(", ")}",
+                            "Subjects (${resolvedSubjectNames.size}): ${resolvedSubjectNames.joinToString(", ")}"
+                        )
+                    } else {
+                        SimlabStrings.pick(lang, "Mapel: -", "Subjects: -")
+                    },
                     fontSize = 11.sp, color = primary, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis
                 )
             } else {
-                Text("Staff", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(PersonnelType.STAFF.labelFor(lang), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

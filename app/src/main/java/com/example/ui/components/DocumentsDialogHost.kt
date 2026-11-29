@@ -14,6 +14,8 @@ import com.example.data.repository.AuditRepository
 import com.example.data.repository.DocumentPolicyRepository
 import com.example.data.repository.DocumentRepository
 import com.example.domain.MultiMajorScopePolicy
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.util.DocumentUriTransferHelper
 import kotlinx.coroutines.launch
 
@@ -53,11 +55,16 @@ fun DocumentsDialogHost(
     auditRepository: AuditRepository
 ) {
     val context = LocalContext.current
+    val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
     val scopeAllLabel = if (isPermanentCreator) {
-        "Semua Lab (Global)"
+        SimlabStrings.pick(lang, "Semua Ruang Lab (Global)", "All Lab Rooms (Global)")
     } else {
-        "Semua Lab ${userProfile?.assignedMajorCode.orEmpty()}".trim()
+        SimlabStrings.pick(
+            lang,
+            "Semua Ruang Lab ${userProfile?.assignedMajorCode.orEmpty()}".trim(),
+            "All ${userProfile?.assignedMajorCode.orEmpty()} Lab Rooms".trim()
+        )
     }
 
     if (showCreateFolderDialog) {
@@ -105,10 +112,10 @@ fun DocumentsDialogHost(
                             details = "Membuat folder dokumen '$name' (Lab: $labScope, Kategori: $folderCategory" +
                                 (if (parentId.isNotBlank()) ", Induk: ${folderById[parentId]?.name ?: parentId}" else "") + ")"
                         )
-                        Toast.makeText(context, "Folder '$name' berhasil dibuat!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, SimlabStrings.pick(lang, "Folder '$name' berhasil dibuat!", "Folder '$name' created!"), Toast.LENGTH_SHORT).show()
                         onDismissCreateFolder()
                     } else {
-                        Toast.makeText(context, res.exceptionOrNull()?.message ?: "Gagal membuat folder.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal membuat folder.", "Failed to create folder."), Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -153,10 +160,10 @@ fun DocumentsDialogHost(
                             labId = labScope,
                             details = "Memperbarui folder '$name' (Lab: $labScope, Kategori: $folderCategory)"
                         )
-                        Toast.makeText(context, "Folder '$name' diperbarui!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, SimlabStrings.pick(lang, "Folder '$name' diperbarui!", "Folder '$name' updated!"), Toast.LENGTH_SHORT).show()
                         onDismissEditFolder()
                     } else {
-                        Toast.makeText(context, res.exceptionOrNull()?.message ?: "Gagal memperbarui folder.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal memperbarui folder.", "Failed to update folder."), Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -165,9 +172,13 @@ fun DocumentsDialogHost(
 
     folderToDelete?.let { deleting ->
         SimlabConfirmDialog(
-            title = "Hapus Folder '${deleting.name}'?",
-            message = "Anda yakin ingin menghapus folder '${deleting.name}' secara permanen? Pastikan tidak ada subfolder atau dokumen di dalamnya.",
-            confirmText = "Hapus Folder",
+            title = SimlabStrings.pick(lang, "Hapus Folder '${deleting.name}'?", "Delete Folder '${deleting.name}'?"),
+            message = SimlabStrings.pick(
+                lang,
+                "Anda yakin ingin menghapus folder '${deleting.name}' secara permanen? Pastikan tidak ada subfolder atau dokumen di dalamnya.",
+                "Are you sure you want to permanently delete folder '${deleting.name}'? Make sure it contains no subfolders or documents."
+            ),
+            confirmText = SimlabStrings.pick(lang, "Hapus Folder", "Delete Folder"),
             accentColor = Color(0xFFDC2626),
             confirmButtonTag = "btn_confirm_delete_folder",
             onConfirm = {
@@ -184,13 +195,13 @@ fun DocumentsDialogHost(
                             labId = deleting.labId,
                             details = "Menghapus folder dokumen '${deleting.name}'"
                         )
-                        Toast.makeText(context, "Folder '${deleting.name}' dihapus", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, SimlabStrings.pick(lang, "Folder '${deleting.name}' dihapus", "Folder '${deleting.name}' deleted"), Toast.LENGTH_SHORT).show()
                         if (selectedFolderFilter == deleting.id) {
                             onSelectedFolderFilterChange(deleting.parentFolderId.takeIf { it.isNotBlank() })
                         }
                         onDismissDeleteFolder()
                     } else {
-                        Toast.makeText(context, res.exceptionOrNull()?.message ?: "Gagal menghapus folder.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal menghapus folder.", "Failed to delete folder."), Toast.LENGTH_LONG).show()
                     }
                 }
             },
@@ -228,7 +239,7 @@ fun DocumentsDialogHost(
                         details = "Mengunggah dokumen '${savedDoc.title}' (${savedDoc.category}, ${savedDoc.fileSize}) ke Lab ${savedDoc.labId}" +
                             if (savedDoc.folderName.isNotBlank()) " [Folder: ${savedDoc.folderName}]" else ""
                     )
-                    Toast.makeText(context, "Dokumen '${savedDoc.title}' berhasil disimpan di Firestore!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, SimlabStrings.pick(lang, "Dokumen '${savedDoc.title}' berhasil disimpan!", "Document '${savedDoc.title}' saved!"), Toast.LENGTH_SHORT).show()
                     onDismissAddDoc()
                 }
             }
@@ -258,7 +269,7 @@ fun DocumentsDialogHost(
                         details = "Memperbarui dokumen '${updatedDoc.title}' (${updatedDoc.category})" +
                             if (updatedDoc.folderName.isNotBlank()) " [Folder: ${updatedDoc.folderName}]" else ""
                     )
-                    Toast.makeText(context, "Dokumen '${updatedDoc.title}' berhasil diperbarui!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, SimlabStrings.pick(lang, "Dokumen '${updatedDoc.title}' berhasil diperbarui!", "Document '${updatedDoc.title}' updated!"), Toast.LENGTH_SHORT).show()
                     onDismissEditDoc()
                 }
             }
@@ -267,9 +278,13 @@ fun DocumentsDialogHost(
 
     docToDelete?.let { doc ->
         SimlabConfirmDialog(
-            title = "Hapus Dokumen?",
-            message = "Anda yakin ingin menghapus '${doc.title}' (${doc.fileName}) secara permanen? Tindakan ini tidak dapat dibatalkan.",
-            confirmText = "Hapus",
+            title = SimlabStrings.pick(lang, "Hapus Dokumen?", "Delete Document?"),
+            message = SimlabStrings.pick(
+                lang,
+                "Anda yakin ingin menghapus '${doc.title}' (${doc.fileName}) secara permanen? Tindakan ini tidak dapat dibatalkan.",
+                "Are you sure you want to permanently delete '${doc.title}' (${doc.fileName})? This action cannot be undone."
+            ),
+            confirmText = SimlabStrings.delete(lang),
             accentColor = Color(0xFFDC2626),
             confirmButtonTag = "btn_confirm_delete_doc",
             onConfirm = {
@@ -286,9 +301,10 @@ fun DocumentsDialogHost(
                             labId = doc.labId,
                             details = "Menghapus dokumen '${doc.title}' dari Lab ${doc.labId}"
                         )
-                        Toast.makeText(context, "Dokumen dihapus", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, SimlabStrings.pick(lang, "Dokumen dihapus", "Document deleted"), Toast.LENGTH_SHORT).show()
                     } else {
-                        Toast.makeText(context, "Gagal menghapus: ${res.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                        val err = SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal menghapus dokumen.", "Failed to delete document.")
+                        Toast.makeText(context, err, Toast.LENGTH_LONG).show()
                     }
                     onDismissDeleteDoc()
                 }

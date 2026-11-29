@@ -303,7 +303,7 @@ fun PreferencesSettingsScreen(
                     if (selected) {
                         Icon(
                             imageVector = Icons.Default.Check,
-                            contentDescription = "Aktif",
+                            contentDescription = localizedText("Aktif", "Active"),
                             tint = primary,
                             modifier = Modifier.size(20.dp)
                         )

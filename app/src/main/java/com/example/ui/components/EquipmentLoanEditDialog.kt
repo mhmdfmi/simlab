@@ -32,7 +32,11 @@ import com.example.data.model.SchoolMajor
 import com.example.data.model.SchoolPersonnel
 import com.example.data.model.UserProfile
 import com.example.domain.MultiMajorScopePolicy
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
+import com.example.ui.theme.labelFor
+import com.example.ui.theme.localizedText
 import com.google.firebase.Timestamp
 import java.util.Date
 
@@ -47,15 +51,16 @@ fun EditLoanDialog(
     onDismiss: () -> Unit,
     onSubmit: (EquipmentLoan) -> Unit
 ) {
-    val personnelOptions = remember(schoolPersonnel) { buildPersonnelDropdownOptions(schoolPersonnel) }
+    val lang = LocalAppLanguage.current
+    val personnelOptions = remember(schoolPersonnel, lang) { buildPersonnelDropdownOptions(schoolPersonnel, lang) }
     val scopedClasses = remember(schoolClasses, userProfile) {
         MultiMajorScopePolicy.filterScopedClassesForUser(schoolClasses, userProfile)
     }
     val scopedMajors = remember(schoolMajors, userProfile) {
         MultiMajorScopePolicy.selectableMajorsForFilter(schoolMajors, userProfile)
     }
-    val classMajorOptions = remember(scopedClasses, scopedMajors) {
-        buildClassMajorDropdownOptions(scopedClasses, scopedMajors)
+    val classMajorOptions = remember(scopedClasses, scopedMajors, lang) {
+        buildClassMajorDropdownOptions(scopedClasses, scopedMajors, lang)
     }
 
     var borrowerName by remember { mutableStateOf(loan.borrowerName) }
@@ -74,7 +79,7 @@ fun EditLoanDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit Peminjaman Alat", fontWeight = FontWeight.Bold) },
+        title = { Text(localizedText("Edit Peminjaman Alat", "Edit Equipment Loan"), fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 modifier = Modifier
@@ -94,7 +99,7 @@ fun EditLoanDialog(
                 )
 
                 MasterDropdownWithOther(
-                    label = "Nama Siswa / Guru *",
+                    label = localizedText("Nama Siswa / Guru *", "Student / Teacher Name *"),
                     options = personnelOptions,
                     selectedValue = borrowerName,
                     isOtherMode = isOtherBorrowerName,
@@ -112,14 +117,14 @@ fun EditLoanDialog(
                         borrowerName = it
                         validationError = null
                     },
-                    manualInputLabel = "Ketik Nama Siswa / Peminjam Manual *",
-                    manualInputPlaceholder = "mis. Ahmad Fauzan (Siswa)",
-                    placeholderText = "Pilih Guru/Staff atau Lainnya untuk Siswa...",
+                    manualInputLabel = localizedText("Ketik Nama Siswa / Peminjam Manual *", "Enter Student / Borrower Name Manually *"),
+                    manualInputPlaceholder = localizedText("mis. Ahmad Fauzan (Siswa)", "e.g. Ahmad Fauzan (Student)"),
+                    placeholderText = localizedText("Pilih Guru/Staf atau Lainnya untuk Siswa...", "Select Teacher/Staff or Other for Student..."),
                     dropdownTestTag = "dropdown_edit_loan_borrower_name",
                     manualTestTag = "input_edit_loan_borrower_name_other"
                 )
                 MasterDropdownWithOther(
-                    label = "Kelas *",
+                    label = localizedText("Kelas / Jurusan *", "Class / Major *"),
                     options = classMajorOptions,
                     selectedValue = borrowerClass,
                     isOtherMode = isOtherBorrowerClass,
@@ -137,15 +142,15 @@ fun EditLoanDialog(
                         borrowerClass = it
                         validationError = null
                     },
-                    manualInputLabel = "Ketik Kelas Manual *",
-                    manualInputPlaceholder = "mis. XII A / Ruang Guru",
-                    placeholderText = "Pilih Kelas / Jurusan...",
+                    manualInputLabel = localizedText("Ketik Kelas / Jurusan Manual *", "Enter Class / Major Manually *"),
+                    manualInputPlaceholder = localizedText("mis. XII A / Ruang Guru", "e.g. XII A / Teachers Room"),
+                    placeholderText = localizedText("Pilih Kelas / Jurusan...", "Select Class / Major..."),
                     dropdownTestTag = "dropdown_edit_loan_borrower_class",
                     manualTestTag = "input_edit_loan_borrower_class_other"
                 )
 
                 CalendarDateTimeRow(
-                    sectionLabel = "Waktu Mulai Dipinjam",
+                    sectionLabel = localizedText("Waktu Mulai Dipinjam", "Loan Start Date & Time"),
                     timeInMillis = borrowTimeMillis,
                     onTimeChanged = {
                         borrowTimeMillis = it
@@ -154,7 +159,7 @@ fun EditLoanDialog(
                 )
 
                 CalendarDateTimeRow(
-                    sectionLabel = "Rencana Dikembalikan",
+                    sectionLabel = localizedText("Rencana Dikembalikan", "Planned Return Date & Time"),
                     timeInMillis = returnTimeMillis,
                     onTimeChanged = {
                         returnTimeMillis = it
@@ -165,11 +170,11 @@ fun EditLoanDialog(
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    label = { Text("Catatan / Keterangan") },
+                    label = { Text(localizedText("Catatan / Keterangan", "Notes / Remarks")) },
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Text("Status Peminjaman:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(localizedText("Status Peminjaman:", "Loan Status:"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -178,7 +183,7 @@ fun EditLoanDialog(
                 ) {
                     LoanStatus.entries.forEach { st ->
                         ConditionFilterChip(
-                            label = st.displayName,
+                            label = st.labelFor(lang),
                             isSelected = selectedStatus == st.code,
                             onClick = { selectedStatus = st.code }
                         )
@@ -201,23 +206,35 @@ fun EditLoanDialog(
                     val trimmedName = borrowerName.trim()
                     if (trimmedName.isBlank()) {
                         validationError = if (isOtherBorrowerName) {
-                            "Nama Siswa / Guru wajib diketik manual karena memilih opsi Lainnya."
+                            SimlabStrings.pick(
+                                lang,
+                                "Nama Siswa / Guru wajib diketik manual karena memilih opsi Lainnya.",
+                                "Student / Teacher Name must be entered manually when Other is selected."
+                            )
                         } else {
-                            "Nama Siswa / Guru wajib dipilih."
+                            SimlabStrings.pick(lang, "Nama Siswa / Guru wajib dipilih.", "Student / Teacher Name must be selected.")
                         }
                         return@Button
                     }
                     val trimmedClass = borrowerClass.trim()
                     if (trimmedClass.isBlank()) {
                         validationError = if (isOtherBorrowerClass) {
-                            "Kelas wajib diketik manual karena memilih opsi Lainnya."
+                            SimlabStrings.pick(
+                                lang,
+                                "Kelas / Jurusan wajib diketik manual karena memilih opsi Lainnya.",
+                                "Class / Major must be entered manually when Other is selected."
+                            )
                         } else {
-                            "Kelas wajib dipilih."
+                            SimlabStrings.pick(lang, "Kelas / Jurusan wajib dipilih.", "Class / Major must be selected.")
                         }
                         return@Button
                     }
                     if (returnTimeMillis <= borrowTimeMillis) {
-                        validationError = "Waktu rencana pengembalian harus lebih akhir dari waktu mulai dipinjam."
+                        validationError = SimlabStrings.pick(
+                            lang,
+                            "Waktu rencana pengembalian harus lebih akhir dari waktu mulai dipinjam.",
+                            "Planned return time must be later than loan start time."
+                        )
                         return@Button
                     }
                     val scopeMeta = MultiMajorScopePolicy.resolveRecordScopeMetadata(loan.labId, labs, userProfile)
@@ -238,11 +255,11 @@ fun EditLoanDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = TealDark)
             ) {
-                Text("Simpan Perubahan")
+                Text(localizedText("Simpan Perubahan", "Save Changes"))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Batal") }
+            TextButton(onClick = onDismiss) { Text(SimlabStrings.cancel(lang)) }
         }
     )
 }

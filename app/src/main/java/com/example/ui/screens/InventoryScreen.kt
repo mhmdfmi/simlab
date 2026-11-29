@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -35,6 +34,7 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.FloatingActionButton
@@ -45,6 +45,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,14 +65,20 @@ import com.example.data.model.Asset
 import com.example.data.model.AssetCategory
 import com.example.data.model.AssetCondition
 import com.example.data.model.AssetStatus
+import com.example.data.model.DamageReport
 import com.example.data.model.EquipmentLoan
 import com.example.data.model.Lab
 import com.example.data.model.LoanStatus
+import com.example.data.model.MaintenanceTask
+import com.example.data.model.StockOpnameSession
 import com.example.data.model.UserProfile
+import com.example.data.model.WorkstationUnit
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.CategoryRepository
 import com.example.data.repository.InventoryRepository
 import com.example.data.repository.LoanRepository
+import com.example.data.repository.WorkstationRepository
+import com.example.domain.AssetStockPolicy
 import com.example.domain.MultiMajorScopePolicy
 import com.example.ui.components.AssetItemCardWithActions
 import com.example.ui.components.ConditionFilterChip
@@ -83,12 +90,16 @@ import com.example.ui.components.SimlabFocusTableDialog
 import com.example.ui.components.SimlabMiniStatItem
 import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabSearchFilterBar
-import com.example.ui.components.SimlabSortToggleChip
+import com.example.ui.components.SimlabSortMenuChip
 import com.example.ui.components.SimlabUniformStatGrid
 import com.example.ui.components.SimlabViewModeToggle
 import com.example.ui.components.computeAdaptiveColumns
 import com.example.ui.components.simlabAdaptiveGridRows
-import com.example.util.RecordSortOrder
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.labelFor
+import com.example.ui.theme.localizedText
+import com.example.util.AssetSortOption
 import com.example.util.RecordSortUtils
 import kotlinx.coroutines.flow.emptyFlow
 
@@ -96,6 +107,8 @@ enum class InventoryViewMode {
     TABLE,
     CARD
 }
+
+private const val FILTER_NONACTIVE_LOST = "NONACTIVE_LOST"
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -108,11 +121,21 @@ fun InventoryScreen(
     auditRepository: AuditRepository,
     loanRepository: LoanRepository? = null,
     onNavigateToCategories: () -> Unit = {},
+    onOpenQrScanner: () -> Unit = {},
+    highlightedAssetId: String? = null,
+    onConsumeHighlightedAsset: () -> Unit = {},
+    schoolName: String = "SIMLAB",
     sharedAssets: List<Asset>? = null,
     sharedLoans: List<EquipmentLoan>? = null,
-    sharedCategories: List<AssetCategory>? = null
+    sharedCategories: List<AssetCategory>? = null,
+    sharedWorkstations: List<WorkstationUnit> = emptyList(),
+    workstationRepository: WorkstationRepository? = null,
+    sharedReports: List<DamageReport> = emptyList(),
+    sharedMaintenanceTasks: List<MaintenanceTask> = emptyList(),
+    sharedOpnameSessions: List<StockOpnameSession> = emptyList()
 ) {
     val context = LocalContext.current
+    val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -166,7 +189,7 @@ fun InventoryScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedConditionFilter by remember { mutableStateOf<String?>(null) }
     var selectedStatusFilter by remember { mutableStateOf<String?>(null) }
-    var sortOrder by remember { mutableStateOf(RecordSortOrder.NEWEST) }
+    var sortOption by remember { mutableStateOf(AssetSortOption.NEWEST) }
     var viewMode by remember { mutableStateOf(InventoryViewMode.TABLE) }
 
     var showAddDialog by remember { mutableStateOf(false) }
@@ -177,43 +200,136 @@ fun InventoryScreen(
     var showFocusTableDialog by remember { mutableStateOf(false) }
     var isFocusWideMode by remember { mutableStateOf(true) }
 
-    val filteredAssets = remember(assets, searchQuery, selectedConditionFilter, selectedStatusFilter, sortOrder) {
+    LaunchedEffect(highlightedAssetId, assets) {
+        val targetId = highlightedAssetId?.trim().orEmpty()
+        if (targetId.isNotEmpty() && assets.isNotEmpty()) {
+            val matched = assets.firstOrNull { it.id == targetId || it.code.equals(targetId, ignoreCase = true) }
+            if (matched != null) {
+                assetToViewDetail = matched
+            }
+            onConsumeHighlightedAsset()
+        }
+    }
+
+    val filteredAssets = remember(assets, activeLoans, searchQuery, selectedConditionFilter, selectedStatusFilter, sortOption) {
         val base = assets.filter { asset ->
             val matchesQuery = searchQuery.isBlank() ||
                 asset.name.contains(searchQuery, ignoreCase = true) ||
                 asset.code.contains(searchQuery, ignoreCase = true) ||
                 asset.brand.contains(searchQuery, ignoreCase = true) ||
                 asset.categoryName.contains(searchQuery, ignoreCase = true)
-            val matchesCondition = selectedConditionFilter == null || asset.condition == selectedConditionFilter
-            val matchesStatus = selectedStatusFilter == null || asset.status == selectedStatusFilter
+            val matchesCondition = when (selectedConditionFilter) {
+                null -> true
+                AssetCondition.GOOD.code -> AssetStockPolicy.hasGoodUnits(asset)
+                AssetCondition.MINOR_DAMAGE.code -> AssetStockPolicy.needsRepairOrMinorDamage(asset)
+                AssetCondition.HEAVY_DAMAGE.code -> AssetStockPolicy.hasHeavyDamage(asset)
+                AssetCondition.LOST.code -> AssetStockPolicy.hasLostUnits(asset)
+                FILTER_NONACTIVE_LOST -> AssetStockPolicy.isNonActiveOrLost(asset)
+                else -> asset.condition == selectedConditionFilter
+            }
+            val matchesStatus = when (selectedStatusFilter) {
+                null -> true
+                AssetStatus.AVAILABLE.code -> AssetStockPolicy.isActuallyAvailable(asset, activeLoans)
+                else -> asset.status == selectedStatusFilter
+            }
             matchesQuery && matchesCondition && matchesStatus
         }
-        RecordSortUtils.sortAssets(base, sortOrder)
+        RecordSortUtils.sortAssets(base, sortOption, activeLoans)
     }
 
     val totalCount = assets.size
-    val goodCount = remember(assets) { assets.count { it.condition == AssetCondition.GOOD.code } }
-    val repairCount = remember(assets) {
-        assets.count {
-            it.condition == AssetCondition.MINOR_DAMAGE.code ||
-                it.condition == AssetCondition.HEAVY_DAMAGE.code ||
-                it.status == AssetStatus.UNDER_REPAIR.code
-        }
-    }
-    val lostOrDisposedCount = remember(assets) {
-        assets.count {
-            it.condition == AssetCondition.LOST.code || it.status == AssetStatus.DISPOSED.code
-        }
+    val totalUnits = remember(assets) { assets.sumOf { it.totalStock.coerceAtLeast(0) } }
+    val goodItemCount = remember(assets) { assets.count { AssetStockPolicy.hasGoodUnits(it) } }
+    val goodUnits = remember(assets) { assets.sumOf { AssetStockPolicy.goodUnits(it) } }
+    val repairItemCount = remember(assets) { assets.count { AssetStockPolicy.needsRepairOrMinorDamage(it) } }
+    val minorUnits = remember(assets) { assets.sumOf { AssetStockPolicy.minorDamageUnits(it) } }
+    val heavyItemCount = remember(assets) { assets.count { AssetStockPolicy.hasHeavyDamage(it) } }
+    val lostItemCount = remember(assets) { assets.count { AssetStockPolicy.hasLostUnits(it) } }
+    val nonActiveItemCount = remember(assets) { assets.count { AssetStockPolicy.isNonActiveOrLost(it) } }
+    val nonActiveUnits = remember(assets) { assets.sumOf { AssetStockPolicy.nonActiveOrLostUnits(it) } }
+    val availableItemCount = remember(assets, activeLoans) {
+        assets.count { AssetStockPolicy.isActuallyAvailable(it, activeLoans) }
     }
 
     val primary = MaterialTheme.colorScheme.primary
-    val statItems = remember(totalCount, goodCount, repairCount, lostOrDisposedCount, primary) {
+    val statItems = remember(
+        totalCount, totalUnits,
+        goodItemCount, goodUnits,
+        repairItemCount, minorUnits,
+        nonActiveItemCount, nonActiveUnits,
+        primary, lang
+    ) {
         listOf(
-            SimlabMiniStatItem("Total Aset", totalCount.toString(), "Unit", Icons.Default.Inventory2, primary),
-            SimlabMiniStatItem("Kondisi Baik", goodCount.toString(), "Siap", Icons.Default.CheckCircle, Color(0xFF10B981)),
-            SimlabMiniStatItem("Perlu Servis", repairCount.toString(), "Perbaikan", Icons.Default.Build, Color(0xFFF59E0B)),
-            SimlabMiniStatItem("Hilang / Nonaktif", lostOrDisposedCount.toString(), "Arsip", Icons.Default.Warning, Color(0xFFEF4444))
+            SimlabMiniStatItem(
+                SimlabStrings.pick(lang, "Total Aset", "Total Assets"),
+                totalCount.toString(),
+                SimlabStrings.unitCount(totalUnits, lang),
+                Icons.Default.Inventory2,
+                primary
+            ),
+            SimlabMiniStatItem(
+                SimlabStrings.pick(lang, "Kondisi Baik", "Good Condition"),
+                goodItemCount.toString(),
+                SimlabStrings.unitCount(goodUnits, lang),
+                Icons.Default.CheckCircle,
+                Color(0xFF10B981)
+            ),
+            SimlabMiniStatItem(
+                SimlabStrings.pick(lang, "Perlu Perbaikan", "Needs Repair"),
+                repairItemCount.toString(),
+                SimlabStrings.pick(lang, "$minorUnits R.Ringan", "$minorUnits Minor"),
+                Icons.Default.Build,
+                Color(0xFFF59E0B)
+            ),
+            SimlabMiniStatItem(
+                SimlabStrings.pick(lang, "Nonaktif / Hilang", "Inactive / Lost"),
+                nonActiveItemCount.toString(),
+                SimlabStrings.unitCount(nonActiveUnits, lang),
+                Icons.Default.Warning,
+                Color(0xFFEF4444)
+            )
         )
+    }
+
+    val conditionSummaryBanner = remember(selectedConditionFilter, filteredAssets, lang) {
+        when (selectedConditionFilter) {
+            AssetCondition.HEAVY_DAMAGE.code -> {
+                val heavyUnits = filteredAssets.sumOf { AssetStockPolicy.heavyDamageUnits(it) }
+                val totalScope = filteredAssets.sumOf { it.totalStock }
+                SimlabStrings.pick(
+                    lang,
+                    "Rusak Berat: ${filteredAssets.size} aset • $heavyUnits unit rusak berat (dari total $totalScope unit, tidak dihitung tersedia)",
+                    "Heavy Damage: ${filteredAssets.size} assets • $heavyUnits heavy damage units (out of $totalScope total units, excluded from available stock)"
+                )
+            }
+            AssetCondition.MINOR_DAMAGE.code -> {
+                val mUnits = filteredAssets.sumOf { AssetStockPolicy.minorDamageUnits(it) }
+                val usable = filteredAssets.sumOf { AssetStockPolicy.usableUnits(it) }
+                SimlabStrings.pick(
+                    lang,
+                    "Perlu Perbaikan: ${filteredAssets.size} aset • $mUnits unit rusak ringan (masih bisa dipakai, $usable unit siap pakai)",
+                    "Needs Repair: ${filteredAssets.size} assets • $mUnits minor damage units (still usable, $usable usable total)"
+                )
+            }
+            AssetCondition.LOST.code -> {
+                val lUnits = filteredAssets.sumOf { AssetStockPolicy.lostUnits(it) }
+                SimlabStrings.pick(
+                    lang,
+                    "Hilang: ${filteredAssets.size} aset • $lUnits unit hilang (dikurangi dari stok tersedia)",
+                    "Lost: ${filteredAssets.size} assets • $lUnits lost units (deducted from available stock)"
+                )
+            }
+            FILTER_NONACTIVE_LOST -> {
+                val naUnits = filteredAssets.sumOf { AssetStockPolicy.nonActiveOrLostUnits(it) }
+                val totalScope = filteredAssets.sumOf { it.totalStock }
+                SimlabStrings.pick(
+                    lang,
+                    "Nonaktif / Hilang: ${filteredAssets.size} aset • $naUnits unit rusak berat/hilang dari $totalScope total unit",
+                    "Inactive / Lost: ${filteredAssets.size} assets • $naUnits heavily damaged/lost out of $totalScope total units"
+                )
+            }
+            else -> null
+        }
     }
 
     Scaffold(
@@ -228,7 +344,7 @@ fun InventoryScreen(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.testTag("fab_add_asset")
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = "Tambah Aset")
+                    Icon(Icons.Default.Add, contentDescription = localizedText("Tambah Aset", "Add Asset"))
                 }
             }
         }
@@ -243,7 +359,7 @@ fun InventoryScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             SimlabPageHeader(
-                title = "Inventaris Lab",
+                title = localizedText("Inventaris Aset", "Asset Inventory"),
                 leadingIcon = Icons.Default.Inventory2
             )
 
@@ -256,7 +372,7 @@ fun InventoryScreen(
             SimlabSearchFilterBar(
                 query = searchQuery,
                 onQueryChanged = { searchQuery = it },
-                placeholder = "Cari aset..."
+                placeholder = localizedText("Cari aset...", "Search assets...")
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -268,48 +384,89 @@ fun InventoryScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 ConditionFilterChip(
-                    label = "Semua (${assets.size})",
+                    label = "${SimlabStrings.all(lang)} (${assets.size})",
                     isSelected = selectedConditionFilter == null && selectedStatusFilter == null,
                     onClick = {
                         selectedConditionFilter = null
                         selectedStatusFilter = null
-                    }
+                    },
+                    modifier = Modifier.testTag("chip_filter_all")
                 )
                 ConditionFilterChip(
-                    label = "Baik ($goodCount)",
+                    label = "${AssetCondition.GOOD.labelFor(lang)} ($goodItemCount)",
                     isSelected = selectedConditionFilter == AssetCondition.GOOD.code,
                     onClick = {
                         selectedConditionFilter = if (selectedConditionFilter == AssetCondition.GOOD.code) null else AssetCondition.GOOD.code
-                    }
+                    },
+                    modifier = Modifier.testTag("chip_filter_good")
                 )
                 ConditionFilterChip(
-                    label = "Rusak Ringan",
+                    label = localizedText("Perlu Perbaikan ($repairItemCount)", "Needs Repair ($repairItemCount)"),
                     isSelected = selectedConditionFilter == AssetCondition.MINOR_DAMAGE.code,
                     onClick = {
                         selectedConditionFilter = if (selectedConditionFilter == AssetCondition.MINOR_DAMAGE.code) null else AssetCondition.MINOR_DAMAGE.code
-                    }
+                    },
+                    modifier = Modifier.testTag("chip_filter_minor_damage")
                 )
                 ConditionFilterChip(
-                    label = "Rusak Berat",
+                    label = "${AssetCondition.HEAVY_DAMAGE.labelFor(lang)} ($heavyItemCount)",
                     isSelected = selectedConditionFilter == AssetCondition.HEAVY_DAMAGE.code,
                     onClick = {
                         selectedConditionFilter = if (selectedConditionFilter == AssetCondition.HEAVY_DAMAGE.code) null else AssetCondition.HEAVY_DAMAGE.code
-                    }
+                    },
+                    modifier = Modifier.testTag("chip_filter_heavy_damage")
                 )
                 ConditionFilterChip(
-                    label = "Maintenance",
+                    label = "${AssetCondition.LOST.labelFor(lang)} ($lostItemCount)",
+                    isSelected = selectedConditionFilter == AssetCondition.LOST.code,
+                    onClick = {
+                        selectedConditionFilter = if (selectedConditionFilter == AssetCondition.LOST.code) null else AssetCondition.LOST.code
+                    },
+                    modifier = Modifier.testTag("chip_filter_lost")
+                )
+                ConditionFilterChip(
+                    label = localizedText("Nonaktif / Hilang ($nonActiveItemCount)", "Inactive / Lost ($nonActiveItemCount)"),
+                    isSelected = selectedConditionFilter == FILTER_NONACTIVE_LOST,
+                    onClick = {
+                        selectedConditionFilter = if (selectedConditionFilter == FILTER_NONACTIVE_LOST) null else FILTER_NONACTIVE_LOST
+                    },
+                    modifier = Modifier.testTag("chip_filter_nonactive")
+                )
+                ConditionFilterChip(
+                    label = SimlabStrings.maintenance(lang),
                     isSelected = selectedStatusFilter == AssetStatus.UNDER_REPAIR.code,
                     onClick = {
                         selectedStatusFilter = if (selectedStatusFilter == AssetStatus.UNDER_REPAIR.code) null else AssetStatus.UNDER_REPAIR.code
-                    }
+                    },
+                    modifier = Modifier.testTag("chip_filter_maintenance")
                 )
                 ConditionFilterChip(
-                    label = "Tersedia",
+                    label = "${AssetStatus.AVAILABLE.labelFor(lang)} ($availableItemCount)",
                     isSelected = selectedStatusFilter == AssetStatus.AVAILABLE.code,
                     onClick = {
                         selectedStatusFilter = if (selectedStatusFilter == AssetStatus.AVAILABLE.code) null else AssetStatus.AVAILABLE.code
-                    }
+                    },
+                    modifier = Modifier.testTag("chip_filter_available")
                 )
+            }
+
+            if (conditionSummaryBanner != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f))
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = conditionSummaryBanner,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -324,8 +481,11 @@ fun InventoryScreen(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(modifier = Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
                     Text(
-                        text = "${filteredAssets.size} Aset",
-                        fontSize = 12.sp,
+                        text = localizedText(
+                            "${filteredAssets.size} Aset • ${filteredAssets.sumOf { AssetStockPolicy.effectiveAvailableStock(it, activeLoans) }}/${filteredAssets.sumOf { it.totalStock }} Unit",
+                            "${filteredAssets.size} Assets • ${filteredAssets.sumOf { AssetStockPolicy.effectiveAvailableStock(it, activeLoans) }}/${filteredAssets.sumOf { it.totalStock }} Units"
+                        ),
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -336,15 +496,17 @@ fun InventoryScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.horizontalScroll(rememberScrollState())
                 ) {
-                    SimlabSortToggleChip(
-                        sortOrder = sortOrder,
-                        onToggle = { sortOrder = sortOrder.toggled() },
+                    SimlabSortMenuChip(
+                        options = AssetSortOption.entries,
+                        selectedOption = sortOption,
+                        optionLabel = { it.labelFor(lang) },
+                        onSelect = { sortOption = it },
                         testTag = "btn_sort_inventory"
                     )
                     if (userProfile?.canManageCategories == true) {
                         Box(
                             modifier = Modifier
-                                .heightIn(min = 36.dp)
+                                .heightIn(min = 38.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
                                 .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
@@ -354,8 +516,8 @@ fun InventoryScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Icon(Icons.Default.Category, contentDescription = "Kelola Kategori", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
-                                Text("Kategori", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
+                                Icon(Icons.Default.Category, contentDescription = localizedText("Kelola Kategori", "Manage Categories"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+                                Text(localizedText("Kategori", "Categories"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -369,19 +531,41 @@ fun InventoryScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0x1810B981))
-                        .border(1.dp, Color(0xFF10B981).copy(alpha = 0.45f), RoundedCornerShape(12.dp))
-                        .clickable { showExportCategoryDialog = true }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Default.Share, contentDescription = "Ekspor Excel", tint = Color(0xFF10B981), modifier = Modifier.size(15.dp))
-                        Text("Ekspor Excel", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF10B981))
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0x1810B981))
+                            .border(1.dp, Color(0xFF10B981).copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                            .clickable { showExportCategoryDialog = true }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Default.Share, contentDescription = SimlabStrings.exportExcel(lang), tint = Color(0xFF10B981), modifier = Modifier.size(15.dp))
+                            Text(SimlabStrings.exportExcel(lang), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF10B981))
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                            .clickable { onOpenQrScanner() }
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .testTag("btn_scan_qr_inventory"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Default.QrCodeScanner, contentDescription = localizedText("Pindai QR Aset", "Scan Asset QR"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
+                            Text(SimlabStrings.scanQr(lang), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        }
                     }
                 }
 
@@ -423,8 +607,8 @@ fun InventoryScreen(
                     ) {
                         SimlabEmptyState(
                             icon = Icons.Default.Inventory2,
-                            title = "Tidak Ada Aset",
-                            subtitle = "Ubah filter atau kata kunci pencarian."
+                            title = localizedText("Tidak Ada Aset", "No Assets Found"),
+                            subtitle = localizedText("Ubah filter atau kata kunci pencarian.", "Adjust filters or search keywords.")
                         )
                     }
                     1 -> InventoryDataTable(
@@ -441,7 +625,7 @@ fun InventoryScreen(
                         val isCompact = maxWidth < 380.dp
                         val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 3)
                         LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxSize().testTag("inventory_card_list"),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             simlabAdaptiveGridRows(
@@ -486,11 +670,17 @@ fun InventoryScreen(
         categoryOptions = categoryOptions,
         inventoryRepository = inventoryRepository,
         auditRepository = auditRepository,
+        workstations = sharedWorkstations,
+        workstationRepository = workstationRepository,
+        reports = sharedReports,
+        maintenanceTasks = sharedMaintenanceTasks,
+        opnameSessions = sharedOpnameSessions,
         showAddDialog = showAddDialog,
         assetToEdit = assetToEdit,
         assetToViewDetail = assetToViewDetail,
         assetToDelete = assetToDelete,
         showExportCategoryDialog = showExportCategoryDialog,
+        schoolName = schoolName,
         onDismissAdd = { showAddDialog = false },
         onDismissEdit = { assetToEdit = null },
         onDismissDetail = { assetToViewDetail = null },
@@ -504,8 +694,8 @@ fun InventoryScreen(
 
     if (showFocusTableDialog) {
         SimlabFocusTableDialog(
-            title = "Mode Fokus • Inventaris Lab",
-            countLabel = "${filteredAssets.size} Aset Ditampilkan",
+            title = localizedText("Mode Fokus • Inventaris Aset", "Focus Mode • Asset Inventory"),
+            countLabel = localizedText("${filteredAssets.size} Aset Ditampilkan", "${filteredAssets.size} Assets Shown"),
             isWideMode = isFocusWideMode,
             onToggleWideMode = { isFocusWideMode = !isFocusWideMode },
             onDismiss = { showFocusTableDialog = false }

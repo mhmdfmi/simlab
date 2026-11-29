@@ -38,6 +38,9 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.SchoolPersonnel
 import com.example.data.model.SchoolSubject
 import com.example.data.model.SchoolSubjectCode
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.classScopeLabelFor
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -49,6 +52,7 @@ internal fun SubjectItemCard(
     modifier: Modifier = Modifier,
     isCompact: Boolean = false
 ) {
+    val lang = LocalAppLanguage.current
     val badgeFont = if (isCompact) 10.sp else 10.5.sp
     val badgePad = if (isCompact) 6.dp else 8.dp
     val titleFont = if (isCompact) 13.5.sp else 14.5.sp
@@ -92,13 +96,13 @@ internal fun SubjectItemCard(
                             onClick = onEdit,
                             modifier = Modifier.size(48.dp).testTag("btn_edit_subject_${subject.id}")
                         ) {
-                            Icon(Icons.Default.Edit, contentDescription = "Ubah Mata Pelajaran", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
+                            Icon(Icons.Default.Edit, contentDescription = SimlabStrings.pick(lang, "Ubah Mata Pelajaran", "Edit Subject"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
                         }
                         IconButton(
                             onClick = onDelete,
                             modifier = Modifier.size(48.dp).testTag("btn_delete_subject_${subject.id}")
                         ) {
-                            Icon(Icons.Default.Delete, contentDescription = "Hapus Mata Pelajaran", tint = Color(0xFFEF4444), modifier = Modifier.size(19.dp))
+                            Icon(Icons.Default.Delete, contentDescription = SimlabStrings.pick(lang, "Hapus Mata Pelajaran", "Delete Subject"), tint = Color(0xFFEF4444), modifier = Modifier.size(19.dp))
                         }
                     }
                 }
@@ -118,13 +122,21 @@ internal fun SubjectItemCard(
                         )
                     }
                     SimlabStatusBadge(
-                        text = subject.classScopeLabel(),
+                        text = subject.classScopeLabelFor(lang),
                         variant = if (subject.isGeneralSubject) BadgeVariant.PURPLE else BadgeVariant.WARNING,
                         fontSize = badgeFont,
                         horizontalPadding = badgePad
                     )
                     SimlabStatusBadge(
-                        text = if (teachers.isEmpty()) "0 Guru" else "${teachers.size} Guru",
+                        text = if (teachers.isEmpty()) {
+                            SimlabStrings.pick(lang, "0 Guru", "0 Teachers")
+                        } else {
+                            SimlabStrings.pick(
+                                lang,
+                                "${teachers.size} Guru",
+                                if (teachers.size == 1) "1 Teacher" else "${teachers.size} Teachers"
+                            )
+                        },
                         variant = if (teachers.isEmpty()) BadgeVariant.NEUTRAL else BadgeVariant.SUCCESS,
                         fontSize = badgeFont,
                         horizontalPadding = badgePad
@@ -133,7 +145,7 @@ internal fun SubjectItemCard(
 
                 if (!subject.isGeneralSubject && subject.targetClassNames.size > 3) {
                     Text(
-                        text = "Kelas: ${subject.targetClassNames.joinToString(", ")}",
+                        text = SimlabStrings.pick(lang, "Kelas: ${subject.targetClassNames.joinToString(", ")}", "Classes: ${subject.targetClassNames.joinToString(", ")}"),
                         fontSize = metaFont,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Medium,
@@ -157,7 +169,11 @@ internal fun SubjectItemCard(
             Spacer(modifier = Modifier.height(6.dp))
 
             Text(
-                text = if (teachers.isEmpty()) "Pengampu: Belum ditetapkan" else "Pengampu: ${teachers.joinToString(", ") { it.name }}",
+                text = if (teachers.isEmpty()) {
+                    SimlabStrings.pick(lang, "Pengampu: Belum ditetapkan", "Assigned: Unassigned")
+                } else {
+                    SimlabStrings.pick(lang, "Pengampu: ${teachers.joinToString(", ") { it.name }}", "Assigned: ${teachers.joinToString(", ") { it.name }}")
+                },
                 fontSize = metaFont,
                 color = if (teachers.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Medium,
@@ -178,6 +194,7 @@ internal fun SubjectCodeItemCard(
     modifier: Modifier = Modifier,
     isCompact: Boolean = false
 ) {
+    val lang = LocalAppLanguage.current
     val badgeFont = if (isCompact) 10.sp else 10.5.sp
     val badgePad = if (isCompact) 6.dp else 8.dp
     val bodyFont = if (isCompact) 11.sp else 12.sp
@@ -209,7 +226,15 @@ internal fun SubjectCodeItemCard(
                 ) {
                     SimlabStatusBadge(text = subjectCode.code, variant = BadgeVariant.INFO, fontSize = badgeFont, horizontalPadding = badgePad)
                     SimlabStatusBadge(
-                        text = if (linkedSubjectCount > 0) "Dipakai $linkedSubjectCount Mapel" else "Belum Dipakai",
+                        text = if (linkedSubjectCount > 0) {
+                            SimlabStrings.pick(
+                                lang,
+                                "Dipakai $linkedSubjectCount Mapel",
+                                if (linkedSubjectCount == 1) "Used by 1 Subject" else "Used by $linkedSubjectCount Subjects"
+                            )
+                        } else {
+                            SimlabStrings.pick(lang, "Belum Dipakai", "Unused")
+                        },
                         variant = if (linkedSubjectCount > 0) BadgeVariant.SUCCESS else BadgeVariant.NEUTRAL,
                         fontSize = badgeFont,
                         horizontalPadding = badgePad
@@ -218,10 +243,10 @@ internal fun SubjectCodeItemCard(
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onEdit, modifier = Modifier.size(48.dp).testTag("btn_edit_subject_code_${subjectCode.id}")) {
-                        Icon(Icons.Default.Edit, contentDescription = "Ubah Kode Mapel", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
+                        Icon(Icons.Default.Edit, contentDescription = SimlabStrings.pick(lang, "Ubah Kode Mapel", "Edit Subject Code"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
                     }
                     IconButton(onClick = onDelete, modifier = Modifier.size(48.dp).testTag("btn_delete_subject_code_${subjectCode.id}")) {
-                        Icon(Icons.Default.Delete, contentDescription = "Hapus Kode Mapel", tint = Color(0xFFEF4444), modifier = Modifier.size(19.dp))
+                        Icon(Icons.Default.Delete, contentDescription = SimlabStrings.pick(lang, "Hapus Kode Mapel", "Delete Subject Code"), tint = Color(0xFFEF4444), modifier = Modifier.size(19.dp))
                     }
                 }
             }
@@ -243,6 +268,7 @@ internal fun SubjectCodeItemCard(
 
 @Composable
 internal fun AccessRestrictedCreatorBox(message: String) {
+    val lang = LocalAppLanguage.current
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -254,8 +280,13 @@ internal fun AccessRestrictedCreatorBox(message: String) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Icon(imageVector = Icons.Default.Lock, contentDescription = "Akses Dibatasi", tint = Color(0xFFEF4444), modifier = Modifier.size(48.dp))
-            Text("Akses Khusus Creator Web", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            Icon(imageVector = Icons.Default.Lock, contentDescription = SimlabStrings.pick(lang, "Akses Dibatasi", "Access Restricted"), tint = Color(0xFFEF4444), modifier = Modifier.size(48.dp))
+            Text(
+                SimlabStrings.pick(lang, "Akses Khusus Creator Web", "Web Creator Access Only"),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
             Text(message, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

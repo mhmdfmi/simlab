@@ -39,7 +39,11 @@ import com.example.data.model.SchoolPersonnel
 import com.example.data.model.UserProfile
 import com.example.data.repository.SchoolOperationalHours
 import com.example.domain.MultiMajorScopePolicy
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
+import com.example.ui.theme.labelFor
+import com.example.ui.theme.localizedText
 import com.example.util.ScheduleTimeUtils
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -57,6 +61,7 @@ fun EditBookingDialog(
     onDismiss: () -> Unit,
     onSubmit: (LabBooking) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val isoFormat = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
     val initialIso = remember(booking) {
         booking.dateString.ifBlank {
@@ -73,8 +78,8 @@ fun EditBookingDialog(
     val scopedMajors = remember(schoolMajors, userProfile) {
         MultiMajorScopePolicy.selectableMajorsForFilter(schoolMajors, userProfile)
     }
-    val personnelOptions = remember(schoolPersonnel) { buildPersonnelDropdownOptions(schoolPersonnel) }
-    val classMajorOptions = remember(scopedClasses, scopedMajors) { buildClassMajorDropdownOptions(scopedClasses, scopedMajors) }
+    val personnelOptions = remember(schoolPersonnel, lang) { buildPersonnelDropdownOptions(schoolPersonnel, lang) }
+    val classMajorOptions = remember(scopedClasses, scopedMajors, lang) { buildClassMajorDropdownOptions(scopedClasses, scopedMajors, lang) }
 
     var selectedLabCode by remember { mutableStateOf(booking.labId) }
     var borrowerName by remember { mutableStateOf(booking.borrowerName) }
@@ -110,7 +115,7 @@ fun EditBookingDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit Peminjaman Lab", fontWeight = FontWeight.Bold) },
+        title = { Text(localizedText("Edit Peminjaman Lab", "Edit Lab Booking"), fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 modifier = Modifier
@@ -118,7 +123,7 @@ fun EditBookingDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("Ruang Laboratorium:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("${SimlabStrings.labRoom(lang)}:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 val labCodes = remember(labs, booking.labId) {
                     labs.map { it.code }.ifEmpty { listOf(booking.labId).filter { it.isNotBlank() && it != "ALL" } }
                 }
@@ -130,9 +135,12 @@ fun EditBookingDialog(
                 ) {
                     if (canApplyAllLabs) {
                         val allLabel = if (userProfile?.isPermanentCreatorWeb == true) {
-                            "Semua Lab"
+                            SimlabStrings.allLabRooms(lang)
                         } else {
-                            "Semua Lab ${userProfile?.assignedMajorCode.orEmpty()}".trim()
+                            localizedText(
+                                "Semua Ruang Lab ${userProfile?.assignedMajorCode.orEmpty()}".trim(),
+                                "All ${userProfile?.assignedMajorCode.orEmpty()} Lab Rooms".trim()
+                            )
                         }
                         ConditionFilterChip(label = allLabel, isSelected = selectedLabCode == "ALL", onClick = { selectedLabCode = "ALL" })
                     }
@@ -154,42 +162,47 @@ fun EditBookingDialog(
                 )
 
                 MasterDropdownWithOther(
-                    label = "Nama Peminjam / Penanggung Jawab *",
+                    label = localizedText("Nama Peminjam / Penanggung Jawab *", "Borrower / Person in Charge *"),
                     options = personnelOptions,
                     selectedValue = borrowerName,
                     isOtherMode = isOtherBorrowerName,
                     onSelectOption = { opt -> borrowerName = opt.value; isOtherBorrowerName = false; validationError = null },
                     onSelectOther = { isOtherBorrowerName = true; borrowerName = ""; validationError = null },
                     onManualValueChange = { borrowerName = it; validationError = null },
-                    manualInputLabel = "Ketik Nama Peminjam Manual *",
-                    manualInputPlaceholder = "mis. Nama Siswa / Tamu / Peminjam",
-                    placeholderText = "Pilih Guru / Staff...",
+                    manualInputLabel = localizedText("Ketik Nama Peminjam Manual *", "Enter Borrower Name Manually *"),
+                    manualInputPlaceholder = localizedText("mis. Nama Siswa / Tamu / Peminjam", "e.g. Student / Guest / Borrower Name"),
+                    placeholderText = localizedText("Pilih Guru / Staf...", "Select Teacher / Staff..."),
                     dropdownTestTag = "dropdown_edit_booking_borrower_name",
                     manualTestTag = "input_edit_booking_borrower_name_other"
                 )
                 MasterDropdownWithOther(
-                    label = "Kelas / Jurusan *",
+                    label = localizedText("Kelas / Jurusan *", "Class / Major *"),
                     options = classMajorOptions,
                     selectedValue = borrowerClass,
                     isOtherMode = isOtherBorrowerClass,
                     onSelectOption = { opt -> borrowerClass = opt.value; isOtherBorrowerClass = false; validationError = null },
                     onSelectOther = { isOtherBorrowerClass = true; borrowerClass = ""; validationError = null },
                     onManualValueChange = { borrowerClass = it; validationError = null },
-                    manualInputLabel = "Ketik Kelas / Jurusan Manual *",
-                    manualInputPlaceholder = "mis. XII A / Ekstrakurikuler",
-                    placeholderText = "Pilih Kelas / Jurusan...",
+                    manualInputLabel = localizedText("Ketik Kelas / Jurusan Manual *", "Enter Class / Major Manually *"),
+                    manualInputPlaceholder = localizedText("mis. XII A / Ekstrakurikuler", "e.g. XII A / Extracurricular"),
+                    placeholderText = localizedText("Pilih Kelas / Jurusan...", "Select Class / Major..."),
                     dropdownTestTag = "dropdown_edit_booking_borrower_class",
                     manualTestTag = "input_edit_booking_borrower_class_other"
                 )
                 OutlinedTextField(
                     value = purpose,
                     onValueChange = { purpose = it },
-                    label = { Text("Keperluan / Mata Pelajaran") },
+                    label = { Text(localizedText("Keperluan / Mata Pelajaran", "Purpose / Subject")) },
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 if (!booking.isKbmSchedule()) {
-                    PickerTriggerField("Tanggal Pemakaian Lab", dateString.ifBlank { "Pilih dari kalender" }, Icons.Default.CalendarMonth, { showDatePicker = true })
+                    PickerTriggerField(
+                        localizedText("Tanggal Pemakaian Ruang Lab", "Lab Room Usage Date"),
+                        dateString.ifBlank { localizedText("Pilih dari kalender", "Pick from calendar") },
+                        Icons.Default.CalendarMonth,
+                        { showDatePicker = true }
+                    )
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -197,8 +210,12 @@ fun EditBookingDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Sehari Penuh (Full Day)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            Text("Gantikan KBM penuh tanggal ini", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(localizedText("Sehari Penuh (Full Day)", "Full Day"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                localizedText("Gantikan KBM penuh tanggal ini", "Replace full-day regular classes on this date"),
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                         Switch(
                             checked = isFullDay,
@@ -219,8 +236,12 @@ fun EditBookingDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Kurangi / Timpa KBM Tetap", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            Text("Potong waktu KBM sesuai kegiatan", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(localizedText("Kurangi / Timpa KBM Tetap", "Adjust / Override Regular Classes"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                localizedText("Potong waktu KBM sesuai kegiatan", "Shorten regular class time for this activity"),
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                         Switch(
                             checked = overrideKbm || isFullDay,
@@ -230,15 +251,15 @@ fun EditBookingDialog(
 
                     if (!isFullDay) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PickerTriggerField("Jam Mulai", "$startTimeText WIB", Icons.Default.Schedule, { showStartTimePicker = true }, Modifier.weight(1f))
-                            PickerTriggerField("Jam Selesai", "$endTimeText WIB", Icons.Default.Schedule, { showEndTimePicker = true }, Modifier.weight(1f))
+                            PickerTriggerField(localizedText("Jam Mulai", "Start Time"), "$startTimeText WIB", Icons.Default.Schedule, { showStartTimePicker = true }, Modifier.weight(1f))
+                            PickerTriggerField(localizedText("Jam Selesai", "End Time"), "$endTimeText WIB", Icons.Default.Schedule, { showEndTimePicker = true }, Modifier.weight(1f))
                         }
                         if (overrideKbm) {
-                            Text("Jeda Transisi Pasca Kegiatan:", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            Text(localizedText("Jeda Transisi Pasca Kegiatan:", "Post-Activity Transition Buffer:"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                             Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf(0, 15, 30, 60).forEach { mins ->
                                     ConditionFilterChip(
-                                        label = if (mins == 0) "Langsung (0 mnt)" else "+$mins mnt",
+                                        label = if (mins == 0) localizedText("Langsung (0 mnt)", "Immediate (0 min)") else localizedText("+$mins mnt", "+$mins min"),
                                         isSelected = transitionMinutes == mins,
                                         onClick = { transitionMinutes = mins }
                                     )
@@ -248,7 +269,7 @@ fun EditBookingDialog(
                     }
                 }
 
-                Text("Status Peminjaman:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(localizedText("Status Peminjaman:", "Booking Status:"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -256,7 +277,7 @@ fun EditBookingDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     BookingStatus.entries.forEach { st ->
-                        ConditionFilterChip(label = st.displayName, isSelected = status == st.code, onClick = { status = st.code })
+                        ConditionFilterChip(label = st.labelFor(lang), isSelected = status == st.code, onClick = { status = st.code })
                     }
                 }
 
@@ -270,12 +291,20 @@ fun EditBookingDialog(
                 onClick = {
                     val trimmedName = borrowerName.trim()
                     if (trimmedName.isBlank()) {
-                        validationError = if (isOtherBorrowerName) "Nama Peminjam wajib diketik manual." else "Nama Peminjam wajib dipilih."
+                        validationError = if (isOtherBorrowerName) {
+                            SimlabStrings.pick(lang, "Nama Peminjam wajib diketik manual.", "Borrower Name must be entered manually.")
+                        } else {
+                            SimlabStrings.pick(lang, "Nama Peminjam wajib dipilih.", "Borrower Name must be selected.")
+                        }
                         return@Button
                     }
                     val trimmedClass = borrowerClass.trim()
                     if (trimmedClass.isBlank()) {
-                        validationError = if (isOtherBorrowerClass) "Kelas / Jurusan wajib diketik manual." else "Kelas / Jurusan wajib dipilih."
+                        validationError = if (isOtherBorrowerClass) {
+                            SimlabStrings.pick(lang, "Kelas / Jurusan wajib diketik manual.", "Class / Major must be entered manually.")
+                        } else {
+                            SimlabStrings.pick(lang, "Kelas / Jurusan wajib dipilih.", "Class / Major must be selected.")
+                        }
                         return@Button
                     }
 
@@ -316,14 +345,14 @@ fun EditBookingDialog(
                     } else {
                         val dayName = ScheduleTimeUtils.dayNameFromIsoDate(dateString)
                         if (dayName.isBlank()) {
-                            validationError = "Format tanggal harus YYYY-MM-DD."
+                            validationError = SimlabStrings.pick(lang, "Format tanggal harus YYYY-MM-DD.", "Date format must be YYYY-MM-DD.")
                             return@Button
                         }
                         val sStr = if (isFullDay) operationalHours.startTime else startTimeText
                         val eStr = if (isFullDay) operationalHours.endTime else endTimeText
                         val timestamps = ScheduleTimeUtils.buildTimestampsForDate(dateString, sStr, eStr)
                         if (timestamps == null) {
-                            validationError = "Jam mulai & selesai tidak valid."
+                            validationError = SimlabStrings.pick(lang, "Jam mulai & selesai tidak valid.", "Start & end times are invalid.")
                             return@Button
                         }
                         val sMin = ScheduleTimeUtils.parseTimeMinutes(sStr) ?: 0
@@ -361,10 +390,10 @@ fun EditBookingDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = TealDark)
             ) {
-                Text("Simpan Perubahan")
+                Text(localizedText("Simpan Perubahan", "Save Changes"))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(SimlabStrings.cancel(lang)) } }
     )
 
     if (showDatePicker) {
@@ -374,13 +403,23 @@ fun EditBookingDialog(
     }
     if (showStartTimePicker) {
         val initMins = ScheduleTimeUtils.parseTimeMinutes(startTimeText) ?: (7 * 60)
-        MaterialClockTimePickerModal("Jam Mulai Pemakaian Lab", initMins / 60, initMins % 60, { showStartTimePicker = false }) { _, _, formatted ->
+        MaterialClockTimePickerModal(
+            localizedText("Jam Mulai Pemakaian Lab", "Lab Usage Start Time"),
+            initMins / 60,
+            initMins % 60,
+            { showStartTimePicker = false }
+        ) { _, _, formatted ->
             startTimeText = formatted; validationError = null; showStartTimePicker = false
         }
     }
     if (showEndTimePicker) {
         val initMins = ScheduleTimeUtils.parseTimeMinutes(endTimeText) ?: (10 * 60)
-        MaterialClockTimePickerModal("Jam Selesai Pemakaian Lab", initMins / 60, initMins % 60, { showEndTimePicker = false }) { _, _, formatted ->
+        MaterialClockTimePickerModal(
+            localizedText("Jam Selesai Pemakaian Lab", "Lab Usage End Time"),
+            initMins / 60,
+            initMins % 60,
+            { showEndTimePicker = false }
+        ) { _, _, formatted ->
             endTimeText = formatted; validationError = null; showEndTimePicker = false
         }
     }

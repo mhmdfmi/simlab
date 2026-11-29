@@ -43,7 +43,11 @@ import com.example.data.model.DocumentCategory
 import com.example.data.model.DocumentFolder
 import com.example.data.model.Lab
 import com.example.data.model.UserRole
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
+import com.example.ui.theme.categoryDisplayLabelFor
+import com.example.ui.theme.labelFor
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -54,7 +58,7 @@ fun UserFolderFormDialog(
     labs: List<Lab>,
     canChooseAllLabs: Boolean,
     defaultLabId: String,
-    allLabsLabel: String = "Semua Lab",
+    allLabsLabel: String = "",
     onDismiss: () -> Unit,
     onSave: (
         name: String,
@@ -65,6 +69,8 @@ fun UserFolderFormDialog(
         allowedRoles: List<String>
     ) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
+    val resolvedAllLabsLabel = allLabsLabel.ifBlank { SimlabStrings.allLabRooms(lang) }
     val folderById = remember(availableParentFolders) { availableParentFolders.associateBy { it.id } }
     var name by remember { mutableStateOf(initialFolder?.name ?: "") }
     var description by remember { mutableStateOf(initialFolder?.description ?: "") }
@@ -139,9 +145,9 @@ fun UserFolderFormDialog(
                 Icon(Icons.Default.CreateNewFolder, contentDescription = null, tint = TealDark, modifier = Modifier.size(20.dp))
                 Text(
                     text = when {
-                        initialFolder != null -> "Ubah Folder"
-                        selectedParent != null -> "Buat Subfolder Baru"
-                        else -> "Buat Folder Dokumen Baru"
+                        initialFolder != null -> SimlabStrings.pick(lang, "Ubah Folder", "Edit Folder")
+                        selectedParent != null -> SimlabStrings.pick(lang, "Buat Subfolder Baru", "Create New Subfolder")
+                        else -> SimlabStrings.pick(lang, "Buat Folder Dokumen Baru", "Create New Document Folder")
                     },
                     fontWeight = FontWeight.Bold,
                     fontSize = 17.sp
@@ -161,8 +167,8 @@ fun UserFolderFormDialog(
                         name = it
                         validationError = null
                     },
-                    label = { Text("Nama Folder") },
-                    placeholder = { Text("mis. Modul Praktikum, Arsip Kegiatan") },
+                    label = { Text(SimlabStrings.pick(lang, "Nama Folder", "Folder Name")) },
+                    placeholder = { Text(SimlabStrings.pick(lang, "mis. Modul Praktikum, Arsip Kegiatan", "e.g. Lab Modules, Activity Archive")) },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -172,21 +178,21 @@ fun UserFolderFormDialog(
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("Deskripsi Singkat (Opsional)") },
+                    label = { Text(SimlabStrings.pick(lang, "Deskripsi Singkat (Opsional)", "Short Description (Optional)")) },
                     minLines = 2,
                     maxLines = 3,
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 if (selectableParents.isNotEmpty()) {
-                    Text("Lokasi / Induk Folder:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(SimlabStrings.pick(lang, "Lokasi / Induk Folder:", "Location / Parent Folder:"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         ConditionFilterChip(
-                            label = "Folder Utama (Root)",
+                            label = SimlabStrings.pick(lang, "Folder Utama (Root)", "Main Folder (Root)"),
                             isSelected = selectedParentId.isBlank(),
                             onClick = { selectedParentId = "" }
                         )
@@ -200,10 +206,10 @@ fun UserFolderFormDialog(
                     }
                 }
 
-                Text("Scope Laboratorium Folder:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(SimlabStrings.pick(lang, "Cakupan Ruang Lab Folder:", "Folder Lab Room Scope:"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 if (selectedParent != null && selectedParent.labId != "ALL") {
                     Text(
-                        text = "Mengikuti lab folder induk: ${selectedParent.labId}",
+                        text = SimlabStrings.pick(lang, "Mengikuti ruang lab folder induk: ${selectedParent.labId}", "Inherits parent folder lab room: ${selectedParent.labId}"),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = TealDark
@@ -216,7 +222,7 @@ fun UserFolderFormDialog(
                     ) {
                         if (canChooseAllLabs) {
                             ConditionFilterChip(
-                                label = allLabsLabel,
+                                label = resolvedAllLabsLabel,
                                 isSelected = labScope == "ALL",
                                 onClick = { labScope = "ALL" }
                             )
@@ -231,10 +237,14 @@ fun UserFolderFormDialog(
                     }
                 }
 
-                Text("Kategori Dokumen Folder:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(SimlabStrings.pick(lang, "Kategori Dokumen Folder:", "Folder Document Category:"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 if (selectedParent != null && selectedParent.category.isNotBlank() && selectedParent.category != DocumentFolder.CATEGORY_ALL) {
                     Text(
-                        text = "Mengikuti kategori folder induk: ${selectedParent.categoryDisplayLabel()}",
+                        text = SimlabStrings.pick(
+                            lang,
+                            "Mengikuti kategori folder induk: ${selectedParent.categoryDisplayLabelFor(lang)}",
+                            "Inherits parent folder category: ${selectedParent.categoryDisplayLabelFor(lang)}"
+                        ),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = TealDark
@@ -246,13 +256,13 @@ fun UserFolderFormDialog(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         ConditionFilterChip(
-                            label = "Semua Kategori",
+                            label = SimlabStrings.pick(lang, "Semua Kategori", "All Categories"),
                             isSelected = folderCategory == DocumentFolder.CATEGORY_ALL,
                             onClick = { folderCategory = DocumentFolder.CATEGORY_ALL }
                         )
                         DocumentCategory.entries.forEach { cat ->
                             ConditionFilterChip(
-                                label = cat.displayName,
+                                label = cat.labelFor(lang),
                                 isSelected = folderCategory == cat.code,
                                 onClick = { folderCategory = cat.code }
                             )
@@ -262,9 +272,13 @@ fun UserFolderFormDialog(
 
                 HorizontalDivider()
 
-                Text("Siapa Saja yang Boleh Membaca/Mengakses:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(SimlabStrings.pick(lang, "Siapa Saja yang Boleh Membaca/Mengakses:", "Who Can Read / Access:"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    text = "Anda sebagai pembuat selalu dapat mengakses, mengubah, & menghapus folder ini. Pengguna lain pada cakupan jurusan yang sama hanya dapat membaca jika diberi akses.",
+                    text = SimlabStrings.pick(
+                        lang,
+                        "Anda sebagai pembuat selalu dapat mengakses, mengubah, & menghapus folder ini. Pengguna lain pada cakupan jurusan yang sama hanya dapat membaca jika diberi akses.",
+                        "As the creator, you can always access, edit, & delete this folder. Other users in the same major scope can read if granted access."
+                    ),
                     fontSize = 10.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 14.sp
@@ -293,7 +307,7 @@ fun UserFolderFormDialog(
                             colors = CheckboxDefaults.colors(checkedColor = TealDark)
                         )
                         Text(
-                            text = role.displayName,
+                            text = role.labelFor(lang),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -315,15 +329,15 @@ fun UserFolderFormDialog(
                 onClick = {
                     val trimmed = name.trim()
                     if (trimmed.isBlank()) {
-                        validationError = "Nama folder wajib diisi."
+                        validationError = SimlabStrings.pick(lang, "Nama folder wajib diisi.", "Folder name is required.")
                         return@Button
                     }
                     if (trimmed.length > 80) {
-                        validationError = "Nama folder maksimal 80 karakter."
+                        validationError = SimlabStrings.pick(lang, "Nama folder maksimal 80 karakter.", "Folder name cannot exceed 80 characters.")
                         return@Button
                     }
                     if (labScope.isBlank()) {
-                        validationError = "Pilih ruang laboratorium terlebih dahulu."
+                        validationError = SimlabStrings.pick(lang, "Pilih ruang lab terlebih dahulu.", "Please select a lab room first.")
                         return@Button
                     }
                     onSave(trimmed, description.trim(), labScope, folderCategory, selectedParentId, allowedRoles.toList())
@@ -331,12 +345,15 @@ fun UserFolderFormDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = TealDark),
                 modifier = Modifier.testTag("btn_save_user_folder")
             ) {
-                Text(if (initialFolder == null) "Simpan Folder" else "Simpan Perubahan")
+                Text(
+                    if (initialFolder == null) SimlabStrings.pick(lang, "Simpan Folder", "Save Folder")
+                    else SimlabStrings.pick(lang, "Simpan Perubahan", "Save Changes")
+                )
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Batal")
+                Text(SimlabStrings.cancel(lang))
             }
         }
     )

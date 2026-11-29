@@ -4,10 +4,21 @@ import android.content.Context
 import android.util.Log
 import com.example.data.model.Asset
 import com.example.data.model.AuditLog
+import com.example.data.model.ConsumableItem
 import com.example.data.model.DamageReport
 import com.example.data.model.EquipmentLoan
 import com.example.data.model.LabBooking
+import com.example.data.model.LabShiftLog
+import com.example.data.model.MaintenanceTask
+import com.example.data.model.StockOpnameItem
+import com.example.data.model.StockOpnameSession
+import com.example.data.repository.AppLanguage
+import com.example.data.repository.AppPreferencesRepository
 import com.example.data.repository.SystemConfigRepository
+import com.example.domain.AssetStockPolicy
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.labelFor
+import com.example.ui.theme.scopeSummaryFor
 import com.example.util.ExcelExportFormatters.buildExcelFilename
 import com.example.util.ExcelExportFormatters.buildHeaderRows
 import com.example.util.ExcelExportFormatters.buildScheduleRow
@@ -16,111 +27,172 @@ import com.example.util.ExcelExportFormatters.humanDateFormat
 import com.example.util.ExcelExportFormatters.shareFile
 import com.example.util.ExcelExportFormatters.shortDateFormat
 import com.example.util.ExcelExportFormatters.textCells
+import com.example.util.ExcelExportFormatters.writeMultiSheetXlsxFile
 import com.example.util.ExcelExportFormatters.writeXlsxFile
 import java.io.File
 
 object ExcelExportHelper {
 
+    private fun resolveLanguage(context: Context, explicit: AppLanguage?): AppLanguage =
+        explicit ?: AppPreferencesRepository.getCachedLanguageStatic(context)
+
+    private fun buildInventorySheet(
+        context: Context,
+        assets: List<Asset>,
+        labFilter: String,
+        actorName: String,
+        categoryLabel: String?,
+        activeLoans: List<EquipmentLoan>,
+        lang: AppLanguage
+    ): XlsxExportWriter.WorkbookSheet {
+        val generalInfo = SystemConfigRepository.getCachedGeneralInfoStatic(context)
+        val totalGood = assets.sumOf { AssetStockPolicy.goodUnits(it) }
+        val totalMinor = assets.sumOf { AssetStockPolicy.minorDamageUnits(it) }
+        val totalHeavy = assets.sumOf { AssetStockPolicy.heavyDamageUnits(it) }
+        val totalLost = assets.sumOf { AssetStockPolicy.lostUnits(it) }
+        val totalUsable = assets.sumOf { AssetStockPolicy.usableUnits(it) }
+        val totalNonActive = assets.sumOf { AssetStockPolicy.nonActiveOrLostUnits(it) }
+        val totalBorrowed = assets.sumOf { it.borrowedCount(activeLoans) }
+        val totalAvailable = assets.sumOf { AssetStockPolicy.effectiveAvailableStock(it, activeLoans) }
+        val totalStock = assets.sumOf { it.totalStock }
+
+        val rows = mutableListOf<XlsxExportWriter.SheetRow>()
+        rows.addAll(
+            buildHeaderRows(
+                reportTitle = SimlabStrings.pick(
+                    lang,
+                    "LAPORAN INVENTARIS ASET & RINCIAN KONDISI LABORATORIUM",
+                    "LABORATORY ASSET INVENTORY & CONDITION BREAKDOWN REPORT"
+                ),
+                labFilter = labFilter,
+                actorName = actorName,
+                totalRowsLabel = SimlabStrings.pick(
+                    lang,
+                    "Ringkasan Total: ${assets.size} Aset | Total Unit: $totalStock | Siap Pakai: $totalUsable (Baik: $totalGood, R.Ringan: $totalMinor) | Nonaktif/Hilang: $totalNonActive (R.Berat: $totalHeavy, Hilang: $totalLost)",
+                    "Summary: ${assets.size} Assets | Total Units: $totalStock | Usable: $totalUsable (Good: $totalGood, Minor: $totalMinor) | Non-Active/Lost: $totalNonActive (Heavy: $totalHeavy, Lost: $totalLost)"
+                ),
+                categoryLabel = categoryLabel,
+                schoolName = generalInfo.schoolName,
+                appTitle = generalInfo.appTitle,
+                timeZoneId = generalInfo.timeZoneId,
+                language = lang
+            )
+        )
+        rows.add(
+            XlsxExportWriter.SheetRow(
+                cells = textCells(
+                    SimlabStrings.pick(lang, "No", "No"),
+                    SimlabStrings.pick(lang, "Kode Aset", "Asset Code"),
+                    SimlabStrings.pick(lang, "Nama Aset", "Asset Name"),
+                    SimlabStrings.pick(lang, "Merek", "Brand"),
+                    SimlabStrings.pick(lang, "Model / Tipe", "Model / Type"),
+                    SimlabStrings.labRoom(lang),
+                    SimlabStrings.pick(lang, "Kategori", "Category"),
+                    SimlabStrings.pick(lang, "Kondisi Utama", "Primary Condition"),
+                    SimlabStrings.pick(lang, "Status Operasional", "Operational Status"),
+                    SimlabStrings.pick(lang, "Baik (Unit)", "Good (Units)"),
+                    SimlabStrings.pick(lang, "Rusak Ringan (Unit)", "Minor Damage (Units)"),
+                    SimlabStrings.pick(lang, "Rusak Berat (Unit)", "Heavy Damage (Units)"),
+                    SimlabStrings.pick(lang, "Hilang (Unit)", "Lost (Units)"),
+                    SimlabStrings.pick(lang, "Sedang Dipinjam", "Borrowed"),
+                    SimlabStrings.pick(lang, "Stok Tersedia", "Available Stock"),
+                    SimlabStrings.pick(lang, "Total Stok", "Total Stock"),
+                    SimlabStrings.pick(lang, "Catatan Pemeliharaan", "Maintenance Notes")
+                ),
+                style = XlsxExportWriter.RowStyle.HEADER
+            )
+        )
+
+        assets.forEachIndexed { index, a ->
+            val rowStyle = if (index % 2 == 1) XlsxExportWriter.RowStyle.BODY_ALT else XlsxExportWriter.RowStyle.BODY
+            rows.add(
+                XlsxExportWriter.SheetRow(
+                    cells = listOf(
+                        XlsxExportWriter.CellValue.Number(index + 1),
+                        XlsxExportWriter.CellValue.Text(a.code),
+                        XlsxExportWriter.CellValue.Text(a.name),
+                        XlsxExportWriter.CellValue.Text(a.brand.ifBlank { "-" }),
+                        XlsxExportWriter.CellValue.Text(a.model.ifBlank { "-" }),
+                        XlsxExportWriter.CellValue.Text(a.labId),
+                        XlsxExportWriter.CellValue.Text(a.categoryName.ifBlank { SimlabStrings.pick(lang, "Aset Lab", "Lab Asset") }),
+                        XlsxExportWriter.CellValue.Text(a.assetCondition.labelFor(lang)),
+                        XlsxExportWriter.CellValue.Text(a.assetStatus.labelFor(lang)),
+                        XlsxExportWriter.CellValue.Number(a.effectiveGoodCount()),
+                        XlsxExportWriter.CellValue.Number(a.effectiveMinorDamageCount()),
+                        XlsxExportWriter.CellValue.Number(a.effectiveHeavyDamageCount()),
+                        XlsxExportWriter.CellValue.Number(a.effectiveLostCount()),
+                        XlsxExportWriter.CellValue.Number(a.borrowedCount(activeLoans)),
+                        XlsxExportWriter.CellValue.Number(AssetStockPolicy.effectiveAvailableStock(a, activeLoans)),
+                        XlsxExportWriter.CellValue.Number(a.totalStock),
+                        XlsxExportWriter.CellValue.Text(a.notes.ifBlank { "-" })
+                    ),
+                    style = rowStyle
+                )
+            )
+        }
+
+        rows.add(
+            XlsxExportWriter.SheetRow(
+                cells = listOf(
+                    XlsxExportWriter.CellValue.Text(""),
+                    XlsxExportWriter.CellValue.Text(SimlabStrings.pick(lang, "TOTAL KESELURUHAN", "GRAND TOTAL")),
+                    XlsxExportWriter.CellValue.Text(SimlabStrings.pick(lang, "${assets.size} Jenis Aset", "${assets.size} Asset Types")),
+                    XlsxExportWriter.CellValue.Text(""), XlsxExportWriter.CellValue.Text(""),
+                    XlsxExportWriter.CellValue.Text(""), XlsxExportWriter.CellValue.Text(""),
+                    XlsxExportWriter.CellValue.Text(""), XlsxExportWriter.CellValue.Text(""),
+                    XlsxExportWriter.CellValue.Number(totalGood),
+                    XlsxExportWriter.CellValue.Number(totalMinor),
+                    XlsxExportWriter.CellValue.Number(totalHeavy),
+                    XlsxExportWriter.CellValue.Number(totalLost),
+                    XlsxExportWriter.CellValue.Number(totalBorrowed),
+                    XlsxExportWriter.CellValue.Number(totalAvailable),
+                    XlsxExportWriter.CellValue.Number(totalStock),
+                    XlsxExportWriter.CellValue.Text(
+                        SimlabStrings.pick(
+                            lang,
+                            "Siap pakai: $totalUsable unit | Nonaktif/Hilang: $totalNonActive unit",
+                            "Usable: $totalUsable units | Non-Active/Lost: $totalNonActive units"
+                        )
+                    )
+                ),
+                style = XlsxExportWriter.RowStyle.SUMMARY
+            )
+        )
+
+        val widths = listOf(6.0, 16.0, 28.0, 14.0, 16.0, 12.0, 14.0, 15.0, 16.0, 14.0, 14.0, 14.0, 12.0, 14.0, 14.0, 12.0, 30.0)
+        return XlsxExportWriter.WorkbookSheet(
+            name = SimlabStrings.pick(lang, "Inventaris Aset", "Asset Inventory"),
+            columnWidths = widths,
+            rows = rows
+        )
+    }
+
     fun exportInventory(
         context: Context,
         assets: List<Asset>,
         labFilter: String = "ALL",
-        actorName: String = "Pengelola Lab",
+        actorName: String = "Lab Manager",
         categoryLabel: String? = null,
-        activeLoans: List<EquipmentLoan> = emptyList()
+        activeLoans: List<EquipmentLoan> = emptyList(),
+        language: AppLanguage? = null
     ): Result<File> {
+        val lang = resolveLanguage(context, language)
         return try {
-            val filename = buildExcelFilename("SIMLAB_Inventaris", categoryLabel)
-            val totalGood = assets.sumOf { it.effectiveGoodCount() }
-            val totalMinor = assets.sumOf { it.effectiveMinorDamageCount() }
-            val totalHeavy = assets.sumOf { it.effectiveHeavyDamageCount() }
-            val totalLost = assets.sumOf { it.effectiveLostCount() }
-            val totalBorrowed = assets.sumOf { it.borrowedCount(activeLoans) }
-            val totalAvailable = assets.sumOf { it.availableStock }
-            val totalStock = assets.sumOf { it.totalStock }
-
+            val filename = buildExcelFilename(SimlabStrings.pick(lang, "SIMLAB_InventarisAset", "SIMLAB_AssetInventory"), categoryLabel)
             val generalInfo = SystemConfigRepository.getCachedGeneralInfoStatic(context)
-            val rows = mutableListOf<XlsxExportWriter.SheetRow>()
-            rows.addAll(
-                buildHeaderRows(
-                    reportTitle = "LAPORAN INVENTARIS & RINCIAN KONDISI SARANA LABORATORIUM",
-                    labFilter = labFilter,
-                    actorName = actorName,
-                    totalRowsLabel = "Ringkasan Total: ${assets.size} Item | Total Unit: $totalStock | Baik: $totalGood | Rusak Ringan: $totalMinor | Rusak Berat: $totalHeavy | Hilang: $totalLost",
-                    categoryLabel = categoryLabel,
-                    schoolName = generalInfo.schoolName,
-                    appTitle = generalInfo.appTitle,
-                    timeZoneId = generalInfo.timeZoneId
-                )
+            val sheet = buildInventorySheet(context, assets, labFilter, actorName, categoryLabel, activeLoans, lang)
+            val file = writeXlsxFile(context, filename, sheet.name, sheet.columnWidths, sheet.rows)
+            shareFile(
+                context,
+                file,
+                SimlabStrings.pick(lang, "Laporan Inventaris Aset Lab", "Lab Asset Inventory Report"),
+                generalInfo.schoolName,
+                generalInfo.appTitle,
+                lang
             )
-            rows.add(
-                XlsxExportWriter.SheetRow(
-                    cells = textCells(
-                        "No", "Kode Aset", "Nama Barang", "Merk", "Model / Tipe",
-                        "Lab Lokasi", "Kategori", "Kondisi Utama", "Status Operasional",
-                        "Kondisi Baik (Unit)", "Rusak Ringan (Unit)", "Rusak Berat (Unit)",
-                        "Hilang (Unit)", "Sedang Dipinjam", "Stok Tersedia", "Total Stok", "Catatan Pemeliharaan"
-                    ),
-                    style = XlsxExportWriter.RowStyle.HEADER
-                )
-            )
-
-            assets.forEachIndexed { index, a ->
-                val rowStyle = if (index % 2 == 1) XlsxExportWriter.RowStyle.BODY_ALT else XlsxExportWriter.RowStyle.BODY
-                rows.add(
-                    XlsxExportWriter.SheetRow(
-                        cells = listOf(
-                            XlsxExportWriter.CellValue.Number(index + 1),
-                            XlsxExportWriter.CellValue.Text(a.code),
-                            XlsxExportWriter.CellValue.Text(a.name),
-                            XlsxExportWriter.CellValue.Text(a.brand.ifBlank { "-" }),
-                            XlsxExportWriter.CellValue.Text(a.model.ifBlank { "-" }),
-                            XlsxExportWriter.CellValue.Text(a.labId),
-                            XlsxExportWriter.CellValue.Text(a.categoryName.ifBlank { "Alat Lab" }),
-                            XlsxExportWriter.CellValue.Text(a.assetCondition.displayName),
-                            XlsxExportWriter.CellValue.Text(a.assetStatus.displayName),
-                            XlsxExportWriter.CellValue.Number(a.effectiveGoodCount()),
-                            XlsxExportWriter.CellValue.Number(a.effectiveMinorDamageCount()),
-                            XlsxExportWriter.CellValue.Number(a.effectiveHeavyDamageCount()),
-                            XlsxExportWriter.CellValue.Number(a.effectiveLostCount()),
-                            XlsxExportWriter.CellValue.Number(a.borrowedCount(activeLoans)),
-                            XlsxExportWriter.CellValue.Number(a.availableStock),
-                            XlsxExportWriter.CellValue.Number(a.totalStock),
-                            XlsxExportWriter.CellValue.Text(a.notes.ifBlank { "-" })
-                        ),
-                        style = rowStyle
-                    )
-                )
-            }
-
-            rows.add(
-                XlsxExportWriter.SheetRow(
-                    cells = listOf(
-                        XlsxExportWriter.CellValue.Text(""),
-                        XlsxExportWriter.CellValue.Text("TOTAL KESELURUHAN"),
-                        XlsxExportWriter.CellValue.Text("${assets.size} Jenis Aset"),
-                        XlsxExportWriter.CellValue.Text(""), XlsxExportWriter.CellValue.Text(""),
-                        XlsxExportWriter.CellValue.Text(""), XlsxExportWriter.CellValue.Text(""),
-                        XlsxExportWriter.CellValue.Text(""), XlsxExportWriter.CellValue.Text(""),
-                        XlsxExportWriter.CellValue.Number(totalGood),
-                        XlsxExportWriter.CellValue.Number(totalMinor),
-                        XlsxExportWriter.CellValue.Number(totalHeavy),
-                        XlsxExportWriter.CellValue.Number(totalLost),
-                        XlsxExportWriter.CellValue.Number(totalBorrowed),
-                        XlsxExportWriter.CellValue.Number(totalAvailable),
-                        XlsxExportWriter.CellValue.Number(totalStock),
-                        XlsxExportWriter.CellValue.Text("Kondisi rusak/hilang total: ${totalMinor + totalHeavy + totalLost} unit")
-                    ),
-                    style = XlsxExportWriter.RowStyle.SUMMARY
-                )
-            )
-
-            val widths = listOf(6.0, 16.0, 28.0, 14.0, 16.0, 12.0, 14.0, 15.0, 16.0, 14.0, 14.0, 14.0, 12.0, 14.0, 14.0, 12.0, 30.0)
-            val file = writeXlsxFile(context, filename, "Inventaris Lab", widths, rows)
-            shareFile(context, file, "Laporan Inventaris Aset Lab", generalInfo.schoolName, generalInfo.appTitle)
             Result.success(file)
         } catch (e: Exception) {
-            Log.e("ExcelExport", "Gagal ekspor inventaris", e)
+            Log.e("ExcelExport", "Failed inventory export", e)
             Result.failure(e)
         }
     }
@@ -129,36 +201,56 @@ object ExcelExportHelper {
         context: Context,
         bookings: List<LabBooking>,
         labFilter: String = "ALL",
-        actorName: String = "Pengelola Lab",
-        categoryLabel: String? = null
+        actorName: String = "Lab Manager",
+        categoryLabel: String? = null,
+        language: AppLanguage? = null
     ): Result<File> {
+        val lang = resolveLanguage(context, language)
         return try {
-            val filename = buildExcelFilename("SIMLAB_PeminjamanLab", categoryLabel)
+            val filename = buildExcelFilename(SimlabStrings.pick(lang, "SIMLAB_PeminjamanLab", "SIMLAB_LabBookings"), categoryLabel)
             val generalInfo = SystemConfigRepository.getCachedGeneralInfoStatic(context)
+            val shortFmt = shortDateFormat(lang)
             val rows = mutableListOf<XlsxExportWriter.SheetRow>()
             val images = mutableListOf<XlsxExportWriter.EmbeddedImage>()
-
             val withPhotoCount = bookings.count { it.proofPhotoBase64.isNotBlank() }
+
             rows.addAll(
                 buildHeaderRows(
-                    reportTitle = "LAPORAN PEMAKAIAN & PEMINJAMAN RUANGAN LAB",
+                    reportTitle = SimlabStrings.pick(lang, "LAPORAN PEMINJAMAN & PEMAKAIAN RUANG LAB", "LAB ROOM BOOKINGS & USAGE REPORT"),
                     labFilter = labFilter,
                     actorName = actorName,
-                    totalRowsLabel = "Total Peminjaman Lab: ${bookings.size} | Dilengkapi Foto Bukti: $withPhotoCount",
+                    totalRowsLabel = SimlabStrings.pick(
+                        lang,
+                        "Total Peminjaman Lab: ${bookings.size} | Dilengkapi Foto Bukti: $withPhotoCount",
+                        "Total Lab Bookings: ${bookings.size} | With Proof Photo: $withPhotoCount"
+                    ),
                     categoryLabel = categoryLabel,
                     schoolName = generalInfo.schoolName,
                     appTitle = generalInfo.appTitle,
-                    timeZoneId = generalInfo.timeZoneId
+                    timeZoneId = generalInfo.timeZoneId,
+                    language = lang
                 )
             )
             rows.add(
                 XlsxExportWriter.SheetRow(
                     cells = textCells(
-                        "No", "Kode Booking", "Ruang Lab", "Tipe Jadwal", "Tanggal / Hari",
-                        "Waktu Mulai / Jam", "Jam Selesai", "Status Pengajuan", "Tipe Peminjam",
-                        "Nama Peminjam", "Kelas / Jurusan", "Tujuan / Keperluan",
-                        "Disetujui Oleh", "Dicatat Oleh", "Catatan Penolakan / Alasan",
-                        "Waktu Unggah Bukti", "Foto Bukti Peminjam"
+                        "No",
+                        SimlabStrings.pick(lang, "Kode Booking", "Booking ID"),
+                        SimlabStrings.labRoom(lang),
+                        SimlabStrings.pick(lang, "Tipe Jadwal", "Schedule Type"),
+                        SimlabStrings.pick(lang, "Tanggal / Hari", "Date / Day"),
+                        SimlabStrings.pick(lang, "Waktu Mulai / Jam", "Start Time / Period"),
+                        SimlabStrings.pick(lang, "Jam Selesai", "End Time"),
+                        SimlabStrings.pick(lang, "Status Pengajuan", "Status"),
+                        SimlabStrings.pick(lang, "Tipe Peminjam", "Borrower Type"),
+                        SimlabStrings.pick(lang, "Nama Peminjam", "Borrower Name"),
+                        SimlabStrings.pick(lang, "Kelas / Jurusan", "Class / Major"),
+                        SimlabStrings.pick(lang, "Tujuan / Keperluan", "Purpose / Subject"),
+                        SimlabStrings.pick(lang, "Disetujui Oleh", "Approved By"),
+                        SimlabStrings.pick(lang, "Dicatat Oleh", "Recorded By"),
+                        SimlabStrings.pick(lang, "Catatan Penolakan", "Rejection Note"),
+                        SimlabStrings.pick(lang, "Waktu Unggah Bukti", "Proof Uploaded At"),
+                        SimlabStrings.pick(lang, "Foto Bukti", "Proof Photo")
                     ),
                     style = XlsxExportWriter.RowStyle.HEADER
                 )
@@ -167,14 +259,13 @@ object ExcelExportHelper {
             val photoColIndex = 16
             bookings.forEachIndexed { index, b ->
                 val rowIdx = rows.size
-                val startStr = b.startTime?.toDate()?.let { shortDateFormat.format(it) } ?: b.lessonHour.ifBlank { "-" }
-                val endStr = b.endTime?.toDate()?.let { shortDateFormat.format(it) } ?: "-"
+                val startStr = b.startTime?.toDate()?.let { shortFmt.format(it) } ?: b.lessonHour.ifBlank { "-" }
+                val endStr = b.endTime?.toDate()?.let { shortFmt.format(it) } ?: "-"
                 val dateOrDay = listOf(b.dayOfWeek, b.dateString).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { "-" }
                 val photoBytes = ProofPhotoUtils.decodeBase64ToBytes(b.proofPhotoBase64)
                 if (photoBytes != null && photoBytes.isNotEmpty()) {
                     images.add(XlsxExportWriter.EmbeddedImage(colIndex = photoColIndex, rowIndex = rowIdx, jpegBytes = photoBytes))
                 }
-
                 val rowStyle = if (index % 2 == 1) XlsxExportWriter.RowStyle.BODY_ALT else XlsxExportWriter.RowStyle.BODY
                 rows.add(
                     XlsxExportWriter.SheetRow(
@@ -182,12 +273,18 @@ object ExcelExportHelper {
                             XlsxExportWriter.CellValue.Number(index + 1),
                             XlsxExportWriter.CellValue.Text(b.id),
                             XlsxExportWriter.CellValue.Text(b.labName.ifBlank { b.labId }),
-                            XlsxExportWriter.CellValue.Text(if (b.isKbmSchedule()) "KBM Tetap" else "Peminjaman / Kegiatan"),
+                            XlsxExportWriter.CellValue.Text(
+                                if (b.isKbmSchedule()) {
+                                    SimlabStrings.pick(lang, "KBM Tetap", "Regular Class")
+                                } else {
+                                    SimlabStrings.pick(lang, "Peminjaman / Kegiatan", "Booking / Activity")
+                                }
+                            ),
                             XlsxExportWriter.CellValue.Text(dateOrDay),
                             XlsxExportWriter.CellValue.Text(startStr),
                             XlsxExportWriter.CellValue.Text(endStr),
-                            XlsxExportWriter.CellValue.Text(b.bookingStatus.displayName),
-                            XlsxExportWriter.CellValue.Text(b.borrowerTypeEnum.displayName),
+                            XlsxExportWriter.CellValue.Text(b.bookingStatus.labelFor(lang)),
+                            XlsxExportWriter.CellValue.Text(b.borrowerTypeEnum.labelFor(lang)),
                             XlsxExportWriter.CellValue.Text(b.borrowerName),
                             XlsxExportWriter.CellValue.Text(b.borrowerClass.ifBlank { "-" }),
                             XlsxExportWriter.CellValue.Text(b.purpose.ifBlank { b.subjectName }),
@@ -195,7 +292,9 @@ object ExcelExportHelper {
                             XlsxExportWriter.CellValue.Text(b.createdByName.ifBlank { "-" }),
                             XlsxExportWriter.CellValue.Text(b.rejectionReason.ifBlank { "-" }),
                             XlsxExportWriter.CellValue.Text(b.proofPhotoCapturedAt.ifBlank { "-" }),
-                            XlsxExportWriter.CellValue.Text(if (photoBytes != null) "" else "Tidak ada foto bukti")
+                            XlsxExportWriter.CellValue.Text(
+                                if (photoBytes != null) "" else SimlabStrings.pick(lang, "Tidak ada foto bukti", "No proof photo")
+                            )
                         ),
                         style = rowStyle
                     )
@@ -203,11 +302,25 @@ object ExcelExportHelper {
             }
 
             val widths = listOf(6.0, 20.0, 16.0, 16.0, 18.0, 18.0, 18.0, 16.0, 12.0, 22.0, 16.0, 28.0, 18.0, 18.0, 24.0, 20.0, 24.0)
-            val file = writeXlsxFile(context, filename, "Peminjaman Lab", widths, rows, images)
-            shareFile(context, file, "Laporan Peminjaman Ruang Lab", generalInfo.schoolName, generalInfo.appTitle)
+            val file = writeXlsxFile(
+                context,
+                filename,
+                SimlabStrings.labBookings(lang),
+                widths,
+                rows,
+                images
+            )
+            shareFile(
+                context,
+                file,
+                SimlabStrings.pick(lang, "Laporan Peminjaman Ruang Lab", "Lab Bookings Report"),
+                generalInfo.schoolName,
+                generalInfo.appTitle,
+                lang
+            )
             Result.success(file)
         } catch (e: Exception) {
-            Log.e("ExcelExport", "Gagal ekspor peminjaman lab", e)
+            Log.e("ExcelExport", "Failed lab bookings export", e)
             Result.failure(e)
         }
     }
@@ -216,12 +329,15 @@ object ExcelExportHelper {
         context: Context,
         loans: List<EquipmentLoan>,
         labFilter: String = "ALL",
-        actorName: String = "Pengelola Lab",
-        categoryLabel: String? = null
+        actorName: String = "Lab Manager",
+        categoryLabel: String? = null,
+        language: AppLanguage? = null
     ): Result<File> {
+        val lang = resolveLanguage(context, language)
         return try {
-            val filename = buildExcelFilename("SIMLAB_PeminjamanAlat", categoryLabel)
+            val filename = buildExcelFilename(SimlabStrings.pick(lang, "SIMLAB_PeminjamanAlat", "SIMLAB_EquipmentLoans"), categoryLabel)
             val generalInfo = SystemConfigRepository.getCachedGeneralInfoStatic(context)
+            val dateFmt = dateOnlyFormat(lang)
             val rows = mutableListOf<XlsxExportWriter.SheetRow>()
             val images = mutableListOf<XlsxExportWriter.EmbeddedImage>()
             val withPhotoCount = loans.count { it.proofPhotoBase64.isNotBlank() }
@@ -229,23 +345,42 @@ object ExcelExportHelper {
 
             rows.addAll(
                 buildHeaderRows(
-                    reportTitle = "LAPORAN PEMINJAMAN & SIRKULASI ALAT LAB",
+                    reportTitle = SimlabStrings.pick(lang, "LAPORAN PEMINJAMAN ALAT & SIRKULASI ASET", "EQUIPMENT LOANS & ASSET CIRCULATION REPORT"),
                     labFilter = labFilter,
                     actorName = actorName,
-                    totalRowsLabel = "Total Sesi Pinjam: ${loans.size} | Total Unit Dipinjam: $totalUnitsLoaned | Dilengkapi Foto Bukti: $withPhotoCount",
+                    totalRowsLabel = SimlabStrings.pick(
+                        lang,
+                        "Total Sesi Peminjaman: ${loans.size} | Total Unit Dipinjam: $totalUnitsLoaned | Foto Bukti: $withPhotoCount",
+                        "Total Loan Sessions: ${loans.size} | Total Units Borrowed: $totalUnitsLoaned | Proof Photos: $withPhotoCount"
+                    ),
                     categoryLabel = categoryLabel,
                     schoolName = generalInfo.schoolName,
                     appTitle = generalInfo.appTitle,
-                    timeZoneId = generalInfo.timeZoneId
+                    timeZoneId = generalInfo.timeZoneId,
+                    language = lang
                 )
             )
             rows.add(
                 XlsxExportWriter.SheetRow(
                     cells = textCells(
-                        "No", "ID Peminjaman", "Ruang Lab", "Tanggal Pinjam", "Tenggat Pengembalian",
-                        "Tanggal Dikembalikan", "Status Peminjaman", "Nama Peminjam", "Tipe Peminjam",
-                        "Kelas", "Rincian Alat & Unit", "Total Unit", "Kondisi Saat Keluar",
-                        "Kondisi Saat Kembali", "Petugas Pengesah", "Catatan", "Waktu Unggah Bukti", "Foto Bukti Peminjam"
+                        "No",
+                        SimlabStrings.pick(lang, "ID Peminjaman", "Loan ID"),
+                        SimlabStrings.labRoom(lang),
+                        SimlabStrings.pick(lang, "Tanggal Pinjam", "Loan Date"),
+                        SimlabStrings.pick(lang, "Tenggat Kembali", "Due Date"),
+                        SimlabStrings.pick(lang, "Tanggal Dikembalikan", "Returned Date"),
+                        SimlabStrings.pick(lang, "Status Peminjaman", "Loan Status"),
+                        SimlabStrings.pick(lang, "Nama Peminjam", "Borrower Name"),
+                        SimlabStrings.pick(lang, "Tipe Peminjam", "Borrower Type"),
+                        SimlabStrings.pick(lang, "Kelas", "Class"),
+                        SimlabStrings.pick(lang, "Rincian Aset & Unit", "Asset & Unit Details"),
+                        SimlabStrings.pick(lang, "Total Unit", "Total Units"),
+                        SimlabStrings.pick(lang, "Kondisi Keluar", "Condition Out"),
+                        SimlabStrings.pick(lang, "Kondisi Kembali", "Condition In"),
+                        SimlabStrings.pick(lang, "Petugas Pengesah", "Approved By"),
+                        SimlabStrings.pick(lang, "Catatan", "Notes"),
+                        SimlabStrings.pick(lang, "Waktu Unggah Bukti", "Proof Uploaded At"),
+                        SimlabStrings.pick(lang, "Foto Bukti", "Proof Photo")
                     ),
                     style = XlsxExportWriter.RowStyle.HEADER
                 )
@@ -265,21 +400,27 @@ object ExcelExportHelper {
                             XlsxExportWriter.CellValue.Number(index + 1),
                             XlsxExportWriter.CellValue.Text(l.id),
                             XlsxExportWriter.CellValue.Text(l.labName.ifBlank { l.labId }),
-                            XlsxExportWriter.CellValue.Text(l.loanDate?.toDate()?.let { dateOnlyFormat.format(it) } ?: "-"),
-                            XlsxExportWriter.CellValue.Text(l.dueDate?.toDate()?.let { dateOnlyFormat.format(it) } ?: "-"),
-                            XlsxExportWriter.CellValue.Text(l.returnedAt?.toDate()?.let { dateOnlyFormat.format(it) } ?: "-"),
-                            XlsxExportWriter.CellValue.Text(l.loanStatus.displayName),
+                            XlsxExportWriter.CellValue.Text(l.loanDate?.toDate()?.let { dateFmt.format(it) } ?: "-"),
+                            XlsxExportWriter.CellValue.Text(l.dueDate?.toDate()?.let { dateFmt.format(it) } ?: "-"),
+                            XlsxExportWriter.CellValue.Text(l.returnedAt?.toDate()?.let { dateFmt.format(it) } ?: "-"),
+                            XlsxExportWriter.CellValue.Text(l.loanStatus.labelFor(lang)),
                             XlsxExportWriter.CellValue.Text(l.borrowerName),
-                            XlsxExportWriter.CellValue.Text(l.borrowerTypeEnum.displayName),
+                            XlsxExportWriter.CellValue.Text(l.borrowerTypeEnum.labelFor(lang)),
                             XlsxExportWriter.CellValue.Text(l.borrowerClass.ifBlank { "-" }),
-                            XlsxExportWriter.CellValue.Text(l.items.joinToString("\n") { "• ${it.assetName} (${it.quantity} unit)" }.ifBlank { "-" }),
+                            XlsxExportWriter.CellValue.Text(
+                                l.items.joinToString("\n") {
+                                    "• ${it.assetName} (${SimlabStrings.unitCount(it.quantity, lang)})"
+                                }.ifBlank { "-" }
+                            ),
                             XlsxExportWriter.CellValue.Number(l.items.sumOf { it.quantity }),
                             XlsxExportWriter.CellValue.Text(l.items.joinToString("\n") { "${it.assetName}: ${it.conditionOut}" }.ifBlank { "-" }),
                             XlsxExportWriter.CellValue.Text(l.items.joinToString("\n") { "${it.assetName}: ${it.conditionIn}" }.ifBlank { "-" }),
                             XlsxExportWriter.CellValue.Text(l.approvedByName.ifBlank { l.createdByName.ifBlank { "-" } }),
                             XlsxExportWriter.CellValue.Text(l.notes.ifBlank { "-" }),
                             XlsxExportWriter.CellValue.Text(l.proofPhotoCapturedAt.ifBlank { "-" }),
-                            XlsxExportWriter.CellValue.Text(if (photoBytes != null) "" else "Tidak ada foto bukti")
+                            XlsxExportWriter.CellValue.Text(
+                                if (photoBytes != null) "" else SimlabStrings.pick(lang, "Tidak ada foto bukti", "No proof photo")
+                            )
                         ),
                         style = rowStyle
                     )
@@ -290,8 +431,8 @@ object ExcelExportHelper {
                 XlsxExportWriter.SheetRow(
                     cells = listOf(
                         XlsxExportWriter.CellValue.Text(""),
-                        XlsxExportWriter.CellValue.Text("TOTAL KESELURUHAN"),
-                        XlsxExportWriter.CellValue.Text("${loans.size} Transaksi"),
+                        XlsxExportWriter.CellValue.Text(SimlabStrings.pick(lang, "TOTAL KESELURUHAN", "GRAND TOTAL")),
+                        XlsxExportWriter.CellValue.Text(SimlabStrings.pick(lang, "${loans.size} Transaksi", "${loans.size} Transactions")),
                         XlsxExportWriter.CellValue.Text(""), XlsxExportWriter.CellValue.Text(""),
                         XlsxExportWriter.CellValue.Text(""), XlsxExportWriter.CellValue.Text(""),
                         XlsxExportWriter.CellValue.Text(""), XlsxExportWriter.CellValue.Text(""),
@@ -300,18 +441,32 @@ object ExcelExportHelper {
                         XlsxExportWriter.CellValue.Text(""), XlsxExportWriter.CellValue.Text(""),
                         XlsxExportWriter.CellValue.Text(""), XlsxExportWriter.CellValue.Text(""),
                         XlsxExportWriter.CellValue.Text(""),
-                        XlsxExportWriter.CellValue.Text("$withPhotoCount foto terlampir")
+                        XlsxExportWriter.CellValue.Text(SimlabStrings.pick(lang, "$withPhotoCount foto terlampir", "$withPhotoCount photos attached"))
                     ),
                     style = XlsxExportWriter.RowStyle.SUMMARY
                 )
             )
 
             val widths = listOf(6.0, 20.0, 16.0, 14.0, 16.0, 16.0, 16.0, 22.0, 14.0, 14.0, 30.0, 11.0, 22.0, 22.0, 18.0, 24.0, 20.0, 24.0)
-            val file = writeXlsxFile(context, filename, "Peminjaman Alat", widths, rows, images)
-            shareFile(context, file, "Laporan Peminjaman Alat Lab", generalInfo.schoolName, generalInfo.appTitle)
+            val file = writeXlsxFile(
+                context,
+                filename,
+                SimlabStrings.equipmentLoans(lang),
+                widths,
+                rows,
+                images
+            )
+            shareFile(
+                context,
+                file,
+                SimlabStrings.pick(lang, "Laporan Peminjaman Alat Lab", "Equipment Loans Report"),
+                generalInfo.schoolName,
+                generalInfo.appTitle,
+                lang
+            )
             Result.success(file)
         } catch (e: Exception) {
-            Log.e("ExcelExport", "Gagal ekspor peminjaman alat", e)
+            Log.e("ExcelExport", "Failed equipment loans export", e)
             Result.failure(e)
         }
     }
@@ -320,38 +475,49 @@ object ExcelExportHelper {
         context: Context,
         reports: List<DamageReport>,
         labFilter: String = "ALL",
-        actorName: String = "Pengelola Lab",
-        categoryLabel: String? = null
+        actorName: String = "Lab Manager",
+        categoryLabel: String? = null,
+        language: AppLanguage? = null
     ): Result<File> {
+        val lang = resolveLanguage(context, language)
         return try {
-            val filename = buildExcelFilename("SIMLAB_LaporanKerusakan", categoryLabel)
+            val filename = buildExcelFilename(SimlabStrings.pick(lang, "SIMLAB_LaporanKerusakan", "SIMLAB_DamageReports"), categoryLabel)
             val generalInfo = SystemConfigRepository.getCachedGeneralInfoStatic(context)
+            val shortFmt = shortDateFormat(lang)
             val rows = mutableListOf<XlsxExportWriter.SheetRow>()
             rows.addAll(
                 buildHeaderRows(
-                    reportTitle = "LAPORAN KERUSAKAN & INVESTIGASI SARANA LAB",
+                    reportTitle = SimlabStrings.pick(lang, "LAPORAN KERUSAKAN & INVESTIGASI ASET LAB", "DAMAGE REPORTS & ASSET INVESTIGATION"),
                     labFilter = labFilter,
                     actorName = actorName,
-                    totalRowsLabel = "Total Laporan: ${reports.size}",
+                    totalRowsLabel = SimlabStrings.pick(lang, "Total Laporan: ${reports.size}", "Total Reports: ${reports.size}"),
                     categoryLabel = categoryLabel,
                     schoolName = generalInfo.schoolName,
                     appTitle = generalInfo.appTitle,
-                    timeZoneId = generalInfo.timeZoneId
+                    timeZoneId = generalInfo.timeZoneId,
+                    language = lang
                 )
             )
             rows.add(
                 XlsxExportWriter.SheetRow(
                     cells = textCells(
-                        "No", "ID Laporan", "Ruang Lab", "Komponen / Sarana Bermasalah",
-                        "Tingkat Urgensi (Severity)", "Status Penanganan", "Nama Pelapor",
-                        "Tanggal Pelaporan", "Tindak Lanjut / Solusi", "Deskripsi Kerusakan"
+                        "No",
+                        SimlabStrings.pick(lang, "ID Laporan", "Report ID"),
+                        SimlabStrings.labRoom(lang),
+                        SimlabStrings.pick(lang, "Aset Bermasalah", "Affected Asset"),
+                        SimlabStrings.pick(lang, "Tingkat Urgensi", "Severity"),
+                        SimlabStrings.pick(lang, "Status Penanganan", "Handling Status"),
+                        SimlabStrings.pick(lang, "Nama Pelapor", "Reporter"),
+                        SimlabStrings.pick(lang, "Tanggal Pelaporan", "Reported At"),
+                        SimlabStrings.pick(lang, "Tindak Lanjut / Solusi", "Action Taken"),
+                        SimlabStrings.pick(lang, "Deskripsi Kerusakan", "Description")
                     ),
                     style = XlsxExportWriter.RowStyle.HEADER
                 )
             )
 
             reports.forEachIndexed { index, r ->
-                val dateStr = r.createdAt?.toDate()?.let { shortDateFormat.format(it) } ?: "-"
+                val dateStr = r.createdAt?.toDate()?.let { shortFmt.format(it) } ?: "-"
                 val rowStyle = if (index % 2 == 1) XlsxExportWriter.RowStyle.BODY_ALT else XlsxExportWriter.RowStyle.BODY
                 rows.add(
                     XlsxExportWriter.SheetRow(
@@ -359,12 +525,12 @@ object ExcelExportHelper {
                             XlsxExportWriter.CellValue.Number(index + 1),
                             XlsxExportWriter.CellValue.Text(r.id),
                             XlsxExportWriter.CellValue.Text(r.labName.ifBlank { r.labId }),
-                            XlsxExportWriter.CellValue.Text(r.assetName.ifBlank { "Sarana Lab" }),
-                            XlsxExportWriter.CellValue.Text(r.damageSeverity.displayName),
-                            XlsxExportWriter.CellValue.Text(r.reportStatus.displayName),
+                            XlsxExportWriter.CellValue.Text(r.assetName.ifBlank { SimlabStrings.asset(lang) }),
+                            XlsxExportWriter.CellValue.Text(r.damageSeverity.labelFor(lang)),
+                            XlsxExportWriter.CellValue.Text(r.reportStatus.labelFor(lang)),
                             XlsxExportWriter.CellValue.Text(r.reporterName),
                             XlsxExportWriter.CellValue.Text(dateStr),
-                            XlsxExportWriter.CellValue.Text(r.actionTaken.ifBlank { "Belum ada tindakan" }),
+                            XlsxExportWriter.CellValue.Text(r.actionTaken.ifBlank { SimlabStrings.pick(lang, "Belum ada tindakan", "No action yet") }),
                             XlsxExportWriter.CellValue.Text(r.description)
                         ),
                         style = rowStyle
@@ -373,11 +539,24 @@ object ExcelExportHelper {
             }
 
             val widths = listOf(6.0, 20.0, 16.0, 26.0, 18.0, 16.0, 20.0, 18.0, 28.0, 34.0)
-            val file = writeXlsxFile(context, filename, "Laporan Kerusakan", widths, rows)
-            shareFile(context, file, "Laporan Kerusakan Lab", generalInfo.schoolName, generalInfo.appTitle)
+            val file = writeXlsxFile(
+                context,
+                filename,
+                SimlabStrings.pick(lang, "Laporan Kerusakan", "Damage Reports"),
+                widths,
+                rows
+            )
+            shareFile(
+                context,
+                file,
+                SimlabStrings.pick(lang, "Laporan Kerusakan Lab", "Lab Damage Reports"),
+                generalInfo.schoolName,
+                generalInfo.appTitle,
+                lang
+            )
             Result.success(file)
         } catch (e: Exception) {
-            Log.e("ExcelExport", "Gagal ekspor laporan kerusakan", e)
+            Log.e("ExcelExport", "Failed damage reports export", e)
             Result.failure(e)
         }
     }
@@ -386,37 +565,48 @@ object ExcelExportHelper {
         context: Context,
         logs: List<AuditLog>,
         labFilter: String = "ALL",
-        actorName: String = "Pengelola Lab",
-        categoryLabel: String? = null
+        actorName: String = "Lab Manager",
+        categoryLabel: String? = null,
+        language: AppLanguage? = null
     ): Result<File> {
+        val lang = resolveLanguage(context, language)
         return try {
             val filename = buildExcelFilename("SIMLAB_AuditTrail", categoryLabel)
             val generalInfo = SystemConfigRepository.getCachedGeneralInfoStatic(context)
+            val humanFmt = humanDateFormat(lang, generalInfo.timeZoneId)
             val rows = mutableListOf<XlsxExportWriter.SheetRow>()
             rows.addAll(
                 buildHeaderRows(
-                    reportTitle = "REKAM JEJAK AKTIVITAS & AUDIT TRAIL LABORATORIUM",
+                    reportTitle = SimlabStrings.pick(lang, "REKAM JEJAK AKTIVITAS & AUDIT TRAIL LABORATORIUM", "LABORATORY ACTIVITY AUDIT TRAIL"),
                     labFilter = labFilter,
                     actorName = actorName,
-                    totalRowsLabel = "Total Log Aktivitas: ${logs.size}",
+                    totalRowsLabel = SimlabStrings.pick(lang, "Total Log Aktivitas: ${logs.size}", "Total Audit Logs: ${logs.size}"),
                     categoryLabel = categoryLabel,
                     schoolName = generalInfo.schoolName,
                     appTitle = generalInfo.appTitle,
-                    timeZoneId = generalInfo.timeZoneId
+                    timeZoneId = generalInfo.timeZoneId,
+                    language = lang
                 )
             )
             rows.add(
                 XlsxExportWriter.SheetRow(
                     cells = textCells(
-                        "No", "Waktu Kejadian", "Nama Aktor", "Peran (Role)",
-                        "Aksi", "Tipe Entitas", "ID Entitas", "Lab Lokasi", "Rincian Perubahan"
+                        "No",
+                        SimlabStrings.pick(lang, "Waktu Kejadian", "Timestamp"),
+                        SimlabStrings.pick(lang, "Nama Aktor", "Actor Name"),
+                        SimlabStrings.pick(lang, "Peran", "Role"),
+                        SimlabStrings.pick(lang, "Aksi", "Action"),
+                        SimlabStrings.pick(lang, "Tipe Entitas", "Entity Type"),
+                        SimlabStrings.pick(lang, "ID Entitas", "Entity ID"),
+                        SimlabStrings.labRoom(lang),
+                        SimlabStrings.pick(lang, "Rincian Perubahan", "Details")
                     ),
                     style = XlsxExportWriter.RowStyle.HEADER
                 )
             )
 
             logs.forEachIndexed { index, log ->
-                val dateStr = log.createdAt?.toDate()?.let { humanDateFormat.format(it) } ?: "-"
+                val dateStr = log.createdAt?.toDate()?.let { humanFmt.format(it) } ?: "-"
                 val rowStyle = if (index % 2 == 1) XlsxExportWriter.RowStyle.BODY_ALT else XlsxExportWriter.RowStyle.BODY
                 rows.add(
                     XlsxExportWriter.SheetRow(
@@ -428,7 +618,7 @@ object ExcelExportHelper {
                             XlsxExportWriter.CellValue.Text(log.action),
                             XlsxExportWriter.CellValue.Text(log.entityType),
                             XlsxExportWriter.CellValue.Text(log.entityId),
-                            XlsxExportWriter.CellValue.Text(log.labId.ifBlank { "Semua Lab" }),
+                            XlsxExportWriter.CellValue.Text(log.labId.ifBlank { SimlabStrings.allLabRooms(lang) }),
                             XlsxExportWriter.CellValue.Text(log.details)
                         ),
                         style = rowStyle
@@ -438,10 +628,17 @@ object ExcelExportHelper {
 
             val widths = listOf(6.0, 28.0, 20.0, 14.0, 20.0, 16.0, 20.0, 14.0, 42.0)
             val file = writeXlsxFile(context, filename, "Audit Trail", widths, rows)
-            shareFile(context, file, "Audit Trail Log ${generalInfo.appTitle.ifBlank { "SIMLAB" }}", generalInfo.schoolName, generalInfo.appTitle)
+            shareFile(
+                context,
+                file,
+                "Audit Trail Log ${generalInfo.appTitle.ifBlank { "SIMLAB" }}",
+                generalInfo.schoolName,
+                generalInfo.appTitle,
+                lang
+            )
             Result.success(file)
         } catch (e: Exception) {
-            Log.e("ExcelExport", "Gagal ekspor audit trail", e)
+            Log.e("ExcelExport", "Failed audit trail export", e)
             Result.failure(e)
         }
     }
@@ -450,46 +647,612 @@ object ExcelExportHelper {
         context: Context,
         bookings: List<LabBooking>,
         labFilter: String = "ALL",
-        dayFilter: String = "Semua Hari",
-        actorName: String = "Pengelola Lab",
-        categoryLabel: String? = null
+        dayFilter: String = "All Days",
+        actorName: String = "Lab Manager",
+        categoryLabel: String? = null,
+        language: AppLanguage? = null
     ): Result<File> {
+        val lang = resolveLanguage(context, language)
         return try {
-            val filename = buildExcelFilename("SIMLAB_JadwalLab", categoryLabel)
+            val filename = buildExcelFilename(SimlabStrings.pick(lang, "SIMLAB_JadwalLab", "SIMLAB_LabSchedule"), categoryLabel)
             val generalInfo = SystemConfigRepository.getCachedGeneralInfoStatic(context)
             val rows = mutableListOf<XlsxExportWriter.SheetRow>()
             rows.addAll(
                 buildHeaderRows(
-                    reportTitle = "JADWAL PEMAKAIAN LABORATORIUM ($dayFilter)",
+                    reportTitle = SimlabStrings.pick(lang, "JADWAL PEMAKAIAN RUANG LAB ($dayFilter)", "LAB ROOM SCHEDULE ($dayFilter)"),
                     labFilter = labFilter,
                     actorName = actorName,
-                    totalRowsLabel = "Total Jadwal: ${bookings.size}",
+                    totalRowsLabel = SimlabStrings.pick(lang, "Total Jadwal: ${bookings.size}", "Total Schedules: ${bookings.size}"),
                     categoryLabel = categoryLabel,
                     schoolName = generalInfo.schoolName,
                     appTitle = generalInfo.appTitle,
-                    timeZoneId = generalInfo.timeZoneId
+                    timeZoneId = generalInfo.timeZoneId,
+                    language = lang
                 )
             )
             rows.add(
                 XlsxExportWriter.SheetRow(
                     cells = textCells(
-                        "No", "Tanggal", "Hari", "Jam Ke", "Waktu Jam",
-                        "Ruang Lab", "Mata Pelajaran / Agenda", "Guru / Peminjam", "Kelas", "Tipe Jadwal", "Status"
+                        "No",
+                        SimlabStrings.pick(lang, "Tanggal", "Date"),
+                        SimlabStrings.pick(lang, "Hari", "Day"),
+                        SimlabStrings.pick(lang, "Jam Ke", "Lesson Period"),
+                        SimlabStrings.pick(lang, "Waktu", "Time Slot"),
+                        SimlabStrings.labRoom(lang),
+                        SimlabStrings.pick(lang, "Mata Pelajaran / Agenda", "Subject / Agenda"),
+                        SimlabStrings.pick(lang, "Guru / Peminjam", "Teacher / Borrower"),
+                        SimlabStrings.pick(lang, "Kelas", "Class"),
+                        SimlabStrings.pick(lang, "Tipe Jadwal", "Schedule Type"),
+                        SimlabStrings.pick(lang, "Status", "Status")
                     ),
                     style = XlsxExportWriter.RowStyle.HEADER
                 )
             )
 
             bookings.forEachIndexed { index, b ->
-                rows.add(buildScheduleRow(index, b))
+                rows.add(buildScheduleRow(index, b, lang))
             }
 
             val widths = listOf(6.0, 14.0, 12.0, 20.0, 26.0, 16.0, 30.0, 22.0, 16.0, 18.0, 16.0)
-            val file = writeXlsxFile(context, filename, "Jadwal Lab", widths, rows)
-            shareFile(context, file, "Jadwal Pemakaian Laboratorium ($dayFilter)", generalInfo.schoolName, generalInfo.appTitle)
+            val file = writeXlsxFile(
+                context,
+                filename,
+                SimlabStrings.pick(lang, "Jadwal Lab", "Lab Schedule"),
+                widths,
+                rows
+            )
+            shareFile(
+                context,
+                file,
+                SimlabStrings.pick(lang, "Jadwal Pemakaian Ruang Lab ($dayFilter)", "Lab Room Schedule ($dayFilter)"),
+                generalInfo.schoolName,
+                generalInfo.appTitle,
+                lang
+            )
             Result.success(file)
         } catch (e: Exception) {
-            Log.e("ExcelExport", "Gagal ekspor jadwal", e)
+            Log.e("ExcelExport", "Failed schedule export", e)
+            Result.failure(e)
+        }
+    }
+
+    fun exportStockOpnameReport(
+        context: Context,
+        session: StockOpnameSession,
+        items: List<StockOpnameItem>,
+        actorName: String = "Lab Manager",
+        language: AppLanguage? = null
+    ): Result<File> {
+        val lang = resolveLanguage(context, language)
+        return try {
+            val filename = buildExcelFilename("SIMLAB_StockOpname", "${session.labId}_${session.periodLabel}")
+            val generalInfo = SystemConfigRepository.getCachedGeneralInfoStatic(context)
+            val totalSystemUnits = items.sumOf { it.systemTotalStock }
+            val totalPhysicalUnits = items.sumOf { it.physicalTotalStock }
+            val diffUnits = totalPhysicalUnits - totalSystemUnits
+            val adjustedCount = items.count { it.hasAnyBreakdownDifference }
+
+            val rows = mutableListOf<XlsxExportWriter.SheetRow>()
+            rows.addAll(
+                buildHeaderRows(
+                    reportTitle = SimlabStrings.pick(
+                        lang,
+                        "BERITA ACARA STOCK OPNAME ASET (${session.title})",
+                        "ASSET STOCK OPNAME REPORT (${session.title})"
+                    ),
+                    labFilter = session.labId,
+                    actorName = actorName,
+                    totalRowsLabel = SimlabStrings.pick(
+                        lang,
+                        "Status: ${session.sessionStatus.labelFor(lang)} | Periode: ${session.periodLabel.ifBlank { "-" }} | Aset Dicek: ${session.checkedItems}/${items.size} | Penyesuaian: $adjustedCount aset | Selisih Total: ${if (diffUnits > 0) "+$diffUnits" else diffUnits.toString()} unit",
+                        "Status: ${session.sessionStatus.labelFor(lang)} | Period: ${session.periodLabel.ifBlank { "-" }} | Checked: ${session.checkedItems}/${items.size} | Adjusted: $adjustedCount assets | Variance: ${if (diffUnits > 0) "+$diffUnits" else diffUnits.toString()} units"
+                    ),
+                    categoryLabel = session.labName.ifBlank { session.labId },
+                    schoolName = generalInfo.schoolName,
+                    appTitle = generalInfo.appTitle,
+                    timeZoneId = generalInfo.timeZoneId,
+                    language = lang
+                )
+            )
+            rows.add(
+                XlsxExportWriter.SheetRow(
+                    cells = textCells(
+                        "No",
+                        SimlabStrings.pick(lang, "Kode Aset", "Asset Code"),
+                        SimlabStrings.pick(lang, "Nama Aset", "Asset Name"),
+                        SimlabStrings.pick(lang, "Kategori", "Category"),
+                        SimlabStrings.pick(lang, "Stok Sistem", "System Stock"),
+                        SimlabStrings.pick(lang, "Baik Sistem", "System Good"),
+                        SimlabStrings.pick(lang, "R.Ringan Sistem", "System Minor"),
+                        SimlabStrings.pick(lang, "R.Berat Sistem", "System Heavy"),
+                        SimlabStrings.pick(lang, "Hilang Sistem", "System Lost"),
+                        SimlabStrings.pick(lang, "Stok Fisik", "Physical Stock"),
+                        SimlabStrings.pick(lang, "Baik Fisik", "Physical Good"),
+                        SimlabStrings.pick(lang, "R.Ringan Fisik", "Physical Minor"),
+                        SimlabStrings.pick(lang, "R.Berat Fisik", "Physical Heavy"),
+                        SimlabStrings.pick(lang, "Hilang Fisik", "Physical Lost"),
+                        SimlabStrings.pick(lang, "Selisih Unit", "Unit Variance"),
+                        SimlabStrings.pick(lang, "Status Cek", "Check Status"),
+                        SimlabStrings.pick(lang, "Via QR", "Via QR"),
+                        SimlabStrings.pick(lang, "Petugas Cek", "Checked By"),
+                        SimlabStrings.pick(lang, "Catatan Audit", "Audit Notes")
+                    ),
+                    style = XlsxExportWriter.RowStyle.HEADER
+                )
+            )
+
+            items.forEachIndexed { index, item ->
+                val rowStyle = if (index % 2 == 1) XlsxExportWriter.RowStyle.BODY_ALT else XlsxExportWriter.RowStyle.BODY
+                rows.add(
+                    XlsxExportWriter.SheetRow(
+                        cells = listOf(
+                            XlsxExportWriter.CellValue.Number(index + 1),
+                            XlsxExportWriter.CellValue.Text(item.assetCode),
+                            XlsxExportWriter.CellValue.Text(item.assetName),
+                            XlsxExportWriter.CellValue.Text(item.categoryName.ifBlank { "-" }),
+                            XlsxExportWriter.CellValue.Number(item.systemTotalStock),
+                            XlsxExportWriter.CellValue.Number(item.systemGoodCount),
+                            XlsxExportWriter.CellValue.Number(item.systemMinorCount),
+                            XlsxExportWriter.CellValue.Number(item.systemHeavyCount),
+                            XlsxExportWriter.CellValue.Number(item.systemLostCount),
+                            XlsxExportWriter.CellValue.Number(item.physicalTotalStock),
+                            XlsxExportWriter.CellValue.Number(item.physicalGoodCount),
+                            XlsxExportWriter.CellValue.Number(item.physicalMinorCount),
+                            XlsxExportWriter.CellValue.Number(item.physicalHeavyCount),
+                            XlsxExportWriter.CellValue.Number(item.physicalLostCount),
+                            XlsxExportWriter.CellValue.Number(item.unitDifference),
+                            XlsxExportWriter.CellValue.Text(item.itemStatus.labelFor(lang)),
+                            XlsxExportWriter.CellValue.Text(
+                                if (item.scannedViaQr) SimlabStrings.pick(lang, "Ya", "Yes") else "Manual"
+                            ),
+                            XlsxExportWriter.CellValue.Text(item.checkedByName.ifBlank { "-" }),
+                            XlsxExportWriter.CellValue.Text(item.notes.ifBlank { "-" })
+                        ),
+                        style = rowStyle
+                    )
+                )
+            }
+
+            rows.add(
+                XlsxExportWriter.SheetRow(
+                    cells = listOf(
+                        XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Text(SimlabStrings.pick(lang, "TOTAL KESELURUHAN", "GRAND TOTAL")),
+                        XlsxExportWriter.CellValue.Text(SimlabStrings.pick(lang, "${items.size} Aset", "${items.size} Assets")),
+                        XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Number(totalSystemUnits),
+                        XlsxExportWriter.CellValue.Number(items.sumOf { it.systemGoodCount }),
+                        XlsxExportWriter.CellValue.Number(items.sumOf { it.systemMinorCount }),
+                        XlsxExportWriter.CellValue.Number(items.sumOf { it.systemHeavyCount }),
+                        XlsxExportWriter.CellValue.Number(items.sumOf { it.systemLostCount }),
+                        XlsxExportWriter.CellValue.Number(totalPhysicalUnits),
+                        XlsxExportWriter.CellValue.Number(items.sumOf { it.physicalGoodCount }),
+                        XlsxExportWriter.CellValue.Number(items.sumOf { it.physicalMinorCount }),
+                        XlsxExportWriter.CellValue.Number(items.sumOf { it.physicalHeavyCount }),
+                        XlsxExportWriter.CellValue.Number(items.sumOf { it.physicalLostCount }),
+                        XlsxExportWriter.CellValue.Number(diffUnits),
+                        XlsxExportWriter.CellValue.Text(SimlabStrings.pick(lang, "$adjustedCount penyesuaian", "$adjustedCount adjusted")),
+                        XlsxExportWriter.CellValue.Text("${items.count { it.scannedViaQr }} QR"),
+                        XlsxExportWriter.CellValue.Text(session.finalizedByName.ifBlank { session.createdByName }),
+                        XlsxExportWriter.CellValue.Text(session.notes.ifBlank { "-" })
+                    ),
+                    style = XlsxExportWriter.RowStyle.SUMMARY
+                )
+            )
+
+            val widths = listOf(
+                6.0, 15.0, 26.0, 14.0,
+                11.0, 11.0, 12.0, 12.0, 11.0,
+                11.0, 11.0, 12.0, 12.0, 11.0,
+                11.0, 14.0, 10.0, 18.0, 28.0
+            )
+            val file = writeXlsxFile(
+                context,
+                filename,
+                SimlabStrings.pick(lang, "Berita Acara Opname", "Stock Opname Report"),
+                widths,
+                rows
+            )
+            shareFile(
+                context,
+                file,
+                SimlabStrings.pick(lang, "Berita Acara Stock Opname ${session.labId}", "Stock Opname Report ${session.labId}"),
+                generalInfo.schoolName,
+                generalInfo.appTitle,
+                lang
+            )
+            Result.success(file)
+        } catch (e: Exception) {
+            Log.e("ExcelExport", "Failed stock opname export", e)
+            Result.failure(e)
+        }
+    }
+
+    fun exportConsumables(
+        context: Context,
+        items: List<ConsumableItem>,
+        labFilter: String = "ALL",
+        actorName: String = "Lab Manager",
+        language: AppLanguage? = null
+    ): Result<File> {
+        val lang = resolveLanguage(context, language)
+        return try {
+            val filename = buildExcelFilename(SimlabStrings.pick(lang, "SIMLAB_BahanHabisPakai", "SIMLAB_Consumables"), null)
+            val generalInfo = SystemConfigRepository.getCachedGeneralInfoStatic(context)
+            val sheet = buildConsumablesSheet(context, items, labFilter, actorName, lang)
+            val file = writeXlsxFile(context, filename, sheet.name, sheet.columnWidths, sheet.rows)
+            shareFile(context, file, SimlabStrings.consumables(lang), generalInfo.schoolName, generalInfo.appTitle, lang)
+            Result.success(file)
+        } catch (e: Exception) {
+            Log.e("ExcelExport", "Failed consumables export", e)
+            Result.failure(e)
+        }
+    }
+
+    private fun buildConsumablesSheet(
+        context: Context,
+        items: List<ConsumableItem>,
+        labFilter: String,
+        actorName: String,
+        lang: AppLanguage
+    ): XlsxExportWriter.WorkbookSheet {
+        val generalInfo = SystemConfigRepository.getCachedGeneralInfoStatic(context)
+        val lowCount = items.count { it.isLowStock }
+        val rows = mutableListOf<XlsxExportWriter.SheetRow>()
+        rows.addAll(
+            buildHeaderRows(
+                reportTitle = SimlabStrings.pick(lang, "LAPORAN STOK BAHAN HABIS PAKAI", "CONSUMABLES STOCK REPORT"),
+                labFilter = labFilter,
+                actorName = actorName,
+                totalRowsLabel = SimlabStrings.pick(
+                    lang,
+                    "Total Item: ${items.size} | Stok Menipis/Habis: $lowCount",
+                    "Total Items: ${items.size} | Low/Out of Stock: $lowCount"
+                ),
+                schoolName = generalInfo.schoolName,
+                appTitle = generalInfo.appTitle,
+                timeZoneId = generalInfo.timeZoneId,
+                language = lang
+            )
+        )
+        rows.add(
+            XlsxExportWriter.SheetRow(
+                cells = textCells(
+                    "No",
+                    SimlabStrings.pick(lang, "Kode", "Code"),
+                    SimlabStrings.pick(lang, "Nama Bahan", "Item Name"),
+                    SimlabStrings.pick(lang, "Kategori", "Category"),
+                    SimlabStrings.labRoom(lang),
+                    SimlabStrings.pick(lang, "Stok Saat Ini", "Current Stock"),
+                    SimlabStrings.pick(lang, "Batas Minimum", "Min Threshold"),
+                    SimlabStrings.pick(lang, "Satuan", "Unit"),
+                    SimlabStrings.pick(lang, "Status Stok", "Stock Status"),
+                    SimlabStrings.pick(lang, "Catatan", "Notes")
+                ),
+                style = XlsxExportWriter.RowStyle.HEADER
+            )
+        )
+        items.forEachIndexed { idx, item ->
+            val statusStr = when {
+                item.isOutOfStock -> SimlabStrings.pick(lang, "Habis", "Out of Stock")
+                item.isLowStock -> SimlabStrings.pick(lang, "Stok Menipis", "Low Stock")
+                else -> SimlabStrings.pick(lang, "Aman", "Sufficient")
+            }
+            rows.add(
+                XlsxExportWriter.SheetRow(
+                    cells = listOf(
+                        XlsxExportWriter.CellValue.Number(idx + 1),
+                        XlsxExportWriter.CellValue.Text(item.code),
+                        XlsxExportWriter.CellValue.Text(item.name),
+                        XlsxExportWriter.CellValue.Text(item.category.ifBlank { "-" }),
+                        XlsxExportWriter.CellValue.Text(item.labId),
+                        XlsxExportWriter.CellValue.Number(item.currentStock),
+                        XlsxExportWriter.CellValue.Number(item.minStock),
+                        XlsxExportWriter.CellValue.Text(item.unit),
+                        XlsxExportWriter.CellValue.Text(statusStr),
+                        XlsxExportWriter.CellValue.Text(item.notes.ifBlank { "-" })
+                    ),
+                    style = if (idx % 2 == 1) XlsxExportWriter.RowStyle.BODY_ALT else XlsxExportWriter.RowStyle.BODY
+                )
+            )
+        }
+        return XlsxExportWriter.WorkbookSheet(
+            name = SimlabStrings.consumables(lang),
+            columnWidths = listOf(6.0, 14.0, 26.0, 16.0, 14.0, 13.0, 13.0, 10.0, 16.0, 28.0),
+            rows = rows
+        )
+    }
+
+    fun exportGlobalWorkbook(
+        context: Context,
+        assets: List<Asset>,
+        bookings: List<LabBooking>,
+        loans: List<EquipmentLoan>,
+        reports: List<DamageReport>,
+        maintenanceTasks: List<MaintenanceTask>,
+        consumables: List<ConsumableItem>,
+        shiftLogs: List<LabShiftLog>,
+        actorName: String,
+        language: AppLanguage? = null
+    ): Result<File> {
+        val lang = resolveLanguage(context, language)
+        return try {
+            val generalInfo = SystemConfigRepository.getCachedGeneralInfoStatic(context)
+            val shortFmt = shortDateFormat(lang)
+            val dateFmt = dateOnlyFormat(lang)
+            val sheets = mutableListOf<XlsxExportWriter.WorkbookSheet>()
+
+            sheets.add(buildInventorySheet(context, assets, "ALL", actorName, null, loans, lang))
+            sheets.add(buildConsumablesSheet(context, consumables, "ALL", actorName, lang))
+
+            // Lab Bookings Sheet
+            val bookingRows = mutableListOf<XlsxExportWriter.SheetRow>()
+            bookingRows.addAll(
+                buildHeaderRows(
+                    reportTitle = SimlabStrings.pick(lang, "PEMINJAMAN LAB & JADWAL", "LAB BOOKINGS & SCHEDULES"),
+                    labFilter = "ALL",
+                    actorName = actorName,
+                    totalRowsLabel = "${bookings.size} records",
+                    schoolName = generalInfo.schoolName,
+                    appTitle = generalInfo.appTitle,
+                    timeZoneId = generalInfo.timeZoneId,
+                    language = lang
+                )
+            )
+            bookingRows.add(
+                XlsxExportWriter.SheetRow(
+                    cells = textCells(
+                        "No",
+                        SimlabStrings.pick(lang, "Tanggal", "Date"),
+                        SimlabStrings.pick(lang, "Hari", "Day"),
+                        SimlabStrings.pick(lang, "Jam Ke", "Period"),
+                        SimlabStrings.pick(lang, "Waktu", "Time"),
+                        SimlabStrings.labRoom(lang),
+                        SimlabStrings.pick(lang, "Keperluan / Mapel", "Purpose / Subject"),
+                        SimlabStrings.pick(lang, "Peminjam / Guru", "Borrower / Teacher"),
+                        SimlabStrings.pick(lang, "Kelas", "Class"),
+                        SimlabStrings.pick(lang, "Tipe", "Type"),
+                        SimlabStrings.pick(lang, "Status", "Status")
+                    ),
+                    style = XlsxExportWriter.RowStyle.HEADER
+                )
+            )
+            bookings.forEachIndexed { idx, b -> bookingRows.add(buildScheduleRow(idx, b, lang)) }
+            sheets.add(
+                XlsxExportWriter.WorkbookSheet(
+                    name = SimlabStrings.labBookings(lang),
+                    columnWidths = listOf(6.0, 14.0, 12.0, 18.0, 26.0, 16.0, 28.0, 22.0, 14.0, 18.0, 16.0),
+                    rows = bookingRows
+                )
+            )
+
+            // Equipment Loans Sheet
+            val loanRows = mutableListOf<XlsxExportWriter.SheetRow>()
+            loanRows.addAll(
+                buildHeaderRows(
+                    reportTitle = SimlabStrings.equipmentLoans(lang).uppercase(),
+                    labFilter = "ALL",
+                    actorName = actorName,
+                    totalRowsLabel = "${loans.size} records",
+                    schoolName = generalInfo.schoolName,
+                    appTitle = generalInfo.appTitle,
+                    timeZoneId = generalInfo.timeZoneId,
+                    language = lang
+                )
+            )
+            loanRows.add(
+                XlsxExportWriter.SheetRow(
+                    cells = textCells(
+                        "No",
+                        SimlabStrings.labRoom(lang),
+                        SimlabStrings.pick(lang, "Peminjam", "Borrower"),
+                        SimlabStrings.pick(lang, "Kelas", "Class"),
+                        SimlabStrings.pick(lang, "Tanggal Pinjam", "Loan Date"),
+                        SimlabStrings.pick(lang, "Tenggat", "Due Date"),
+                        SimlabStrings.pick(lang, "Status", "Status"),
+                        SimlabStrings.pick(lang, "Daftar Aset", "Assets Borrowed")
+                    ),
+                    style = XlsxExportWriter.RowStyle.HEADER
+                )
+            )
+            loans.forEachIndexed { idx, l ->
+                loanRows.add(
+                    XlsxExportWriter.SheetRow(
+                        cells = listOf(
+                            XlsxExportWriter.CellValue.Number(idx + 1),
+                            XlsxExportWriter.CellValue.Text(l.labName.ifBlank { l.labId }),
+                            XlsxExportWriter.CellValue.Text(l.borrowerName),
+                            XlsxExportWriter.CellValue.Text(l.borrowerClass.ifBlank { "-" }),
+                            XlsxExportWriter.CellValue.Text(l.loanDate?.toDate()?.let { dateFmt.format(it) } ?: "-"),
+                            XlsxExportWriter.CellValue.Text(l.dueDate?.toDate()?.let { dateFmt.format(it) } ?: "-"),
+                            XlsxExportWriter.CellValue.Text(l.loanStatus.labelFor(lang)),
+                            XlsxExportWriter.CellValue.Text(l.items.joinToString("; ") { "${it.assetName} x${it.quantity}" })
+                        ),
+                        style = if (idx % 2 == 1) XlsxExportWriter.RowStyle.BODY_ALT else XlsxExportWriter.RowStyle.BODY
+                    )
+                )
+            }
+            sheets.add(
+                XlsxExportWriter.WorkbookSheet(
+                    name = SimlabStrings.equipmentLoans(lang),
+                    columnWidths = listOf(6.0, 16.0, 22.0, 14.0, 14.0, 14.0, 16.0, 34.0),
+                    rows = loanRows
+                )
+            )
+
+            // Damage Reports Sheet
+            val reportRows = mutableListOf<XlsxExportWriter.SheetRow>()
+            reportRows.addAll(
+                buildHeaderRows(
+                    reportTitle = SimlabStrings.pick(lang, "LAPORAN KERUSAKAN", "DAMAGE REPORTS"),
+                    labFilter = "ALL",
+                    actorName = actorName,
+                    totalRowsLabel = "${reports.size} records",
+                    schoolName = generalInfo.schoolName,
+                    appTitle = generalInfo.appTitle,
+                    timeZoneId = generalInfo.timeZoneId,
+                    language = lang
+                )
+            )
+            reportRows.add(
+                XlsxExportWriter.SheetRow(
+                    cells = textCells(
+                        "No",
+                        SimlabStrings.labRoom(lang),
+                        SimlabStrings.asset(lang),
+                        SimlabStrings.pick(lang, "Urgensi", "Severity"),
+                        SimlabStrings.pick(lang, "Status", "Status"),
+                        SimlabStrings.pick(lang, "Pelapor", "Reporter"),
+                        SimlabStrings.pick(lang, "Tanggal", "Date"),
+                        SimlabStrings.pick(lang, "Deskripsi", "Description")
+                    ),
+                    style = XlsxExportWriter.RowStyle.HEADER
+                )
+            )
+            reports.forEachIndexed { idx, r ->
+                reportRows.add(
+                    XlsxExportWriter.SheetRow(
+                        cells = listOf(
+                            XlsxExportWriter.CellValue.Number(idx + 1),
+                            XlsxExportWriter.CellValue.Text(r.labName.ifBlank { r.labId }),
+                            XlsxExportWriter.CellValue.Text(r.assetName),
+                            XlsxExportWriter.CellValue.Text(r.damageSeverity.labelFor(lang)),
+                            XlsxExportWriter.CellValue.Text(r.reportStatus.labelFor(lang)),
+                            XlsxExportWriter.CellValue.Text(r.reporterName),
+                            XlsxExportWriter.CellValue.Text(r.createdAt?.toDate()?.let { shortFmt.format(it) } ?: "-"),
+                            XlsxExportWriter.CellValue.Text(r.description)
+                        ),
+                        style = if (idx % 2 == 1) XlsxExportWriter.RowStyle.BODY_ALT else XlsxExportWriter.RowStyle.BODY
+                    )
+                )
+            }
+            sheets.add(
+                XlsxExportWriter.WorkbookSheet(
+                    name = SimlabStrings.pick(lang, "Laporan Kerusakan", "Damage Reports"),
+                    columnWidths = listOf(6.0, 16.0, 24.0, 16.0, 16.0, 20.0, 18.0, 34.0),
+                    rows = reportRows
+                )
+            )
+
+            // Maintenance Tasks Sheet
+            val maintRows = mutableListOf<XlsxExportWriter.SheetRow>()
+            maintRows.addAll(
+                buildHeaderRows(
+                    reportTitle = SimlabStrings.maintenance(lang).uppercase(),
+                    labFilter = "ALL",
+                    actorName = actorName,
+                    totalRowsLabel = "${maintenanceTasks.size} records",
+                    schoolName = generalInfo.schoolName,
+                    appTitle = generalInfo.appTitle,
+                    timeZoneId = generalInfo.timeZoneId,
+                    language = lang
+                )
+            )
+            maintRows.add(
+                XlsxExportWriter.SheetRow(
+                    cells = textCells(
+                        "No",
+                        SimlabStrings.labRoom(lang),
+                        SimlabStrings.pick(lang, "Judul Tugas", "Task Title"),
+                        SimlabStrings.pick(lang, "Target / Cakupan", "Target / Scope"),
+                        SimlabStrings.pick(lang, "Jenis", "Type"),
+                        SimlabStrings.pick(lang, "Status", "Status"),
+                        SimlabStrings.pick(lang, "Catatan Teknisi", "Technician Notes")
+                    ),
+                    style = XlsxExportWriter.RowStyle.HEADER
+                )
+            )
+            maintenanceTasks.forEachIndexed { idx, task ->
+                maintRows.add(
+                    XlsxExportWriter.SheetRow(
+                        cells = listOf(
+                            XlsxExportWriter.CellValue.Number(idx + 1),
+                            XlsxExportWriter.CellValue.Text(task.labName.ifBlank { task.labId }),
+                            XlsxExportWriter.CellValue.Text(task.title),
+                            XlsxExportWriter.CellValue.Text(task.scopeSummaryFor(lang)),
+                            XlsxExportWriter.CellValue.Text(task.typeEnum.labelFor(lang)),
+                            XlsxExportWriter.CellValue.Text(task.effectiveStatus().labelFor(lang)),
+                            XlsxExportWriter.CellValue.Text(task.technicianNotes.ifBlank { "-" })
+                        ),
+                        style = if (idx % 2 == 1) XlsxExportWriter.RowStyle.BODY_ALT else XlsxExportWriter.RowStyle.BODY
+                    )
+                )
+            }
+            sheets.add(
+                XlsxExportWriter.WorkbookSheet(
+                    name = SimlabStrings.maintenance(lang),
+                    columnWidths = listOf(6.0, 16.0, 26.0, 28.0, 18.0, 16.0, 30.0),
+                    rows = maintRows
+                )
+            )
+
+            // Shift Logbook Sheet
+            val shiftRows = mutableListOf<XlsxExportWriter.SheetRow>()
+            shiftRows.addAll(
+                buildHeaderRows(
+                    reportTitle = SimlabStrings.shiftLogbook(lang).uppercase(),
+                    labFilter = "ALL",
+                    actorName = actorName,
+                    totalRowsLabel = "${shiftLogs.size} records",
+                    schoolName = generalInfo.schoolName,
+                    appTitle = generalInfo.appTitle,
+                    timeZoneId = generalInfo.timeZoneId,
+                    language = lang
+                )
+            )
+            shiftRows.add(
+                XlsxExportWriter.SheetRow(
+                    cells = textCells(
+                        "No",
+                        SimlabStrings.pick(lang, "Tanggal", "Date"),
+                        SimlabStrings.pick(lang, "Shift", "Shift"),
+                        SimlabStrings.labRoom(lang),
+                        SimlabStrings.pick(lang, "Cek Kondisi", "Checklist"),
+                        SimlabStrings.pick(lang, "Ringkasan", "Summary"),
+                        SimlabStrings.pick(lang, "Serah Terima", "Handover Notes"),
+                        SimlabStrings.pick(lang, "Petugas", "Staff")
+                    ),
+                    style = XlsxExportWriter.RowStyle.HEADER
+                )
+            )
+            shiftLogs.forEachIndexed { idx, log ->
+                shiftRows.add(
+                    XlsxExportWriter.SheetRow(
+                        cells = listOf(
+                            XlsxExportWriter.CellValue.Number(idx + 1),
+                            XlsxExportWriter.CellValue.Text(log.dateString),
+                            XlsxExportWriter.CellValue.Text(log.shiftEnum.labelFor(lang)),
+                            XlsxExportWriter.CellValue.Text(log.labName.ifBlank { log.labId }),
+                            XlsxExportWriter.CellValue.Text("${log.passedChecklistCount}/5 OK"),
+                            XlsxExportWriter.CellValue.Text(log.summaryNotes.ifBlank { "-" }),
+                            XlsxExportWriter.CellValue.Text(log.handoverNotes.ifBlank { "-" }),
+                            XlsxExportWriter.CellValue.Text(log.createdByName.ifBlank { "-" })
+                        ),
+                        style = if (idx % 2 == 1) XlsxExportWriter.RowStyle.BODY_ALT else XlsxExportWriter.RowStyle.BODY
+                    )
+                )
+            }
+            sheets.add(
+                XlsxExportWriter.WorkbookSheet(
+                    name = SimlabStrings.pick(lang, "Log Shift Lab", "Shift Logbook"),
+                    columnWidths = listOf(6.0, 14.0, 14.0, 16.0, 12.0, 30.0, 30.0, 18.0),
+                    rows = shiftRows
+                )
+            )
+
+            val filename = buildExcelFilename("SIMLAB_GlobalExport", null)
+            val file = writeMultiSheetXlsxFile(context, filename, sheets)
+            shareFile(
+                context,
+                file,
+                SimlabStrings.pick(lang, "Ekspor Data Global SIMLAB", "SIMLAB Global Workbook Export"),
+                generalInfo.schoolName,
+                generalInfo.appTitle,
+                lang
+            )
+            Result.success(file)
+        } catch (e: Exception) {
+            Log.e("ExcelExport", "Failed global workbook export", e)
             Result.failure(e)
         }
     }

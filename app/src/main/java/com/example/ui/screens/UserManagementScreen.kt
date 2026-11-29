@@ -89,14 +89,23 @@ import com.example.ui.components.UserCardItem
 import com.example.ui.components.UserInvitationCard
 import com.example.ui.components.computeAdaptiveColumns
 import com.example.ui.components.simlabAdaptiveGridRows
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.shortLabelFor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
-private enum class UserManagementTab(val label: String) {
-    USERS("Pengguna"),
-    QUEUE("Antrean"),
-    INVITATIONS("Undangan")
+private enum class UserManagementTab {
+    USERS,
+    QUEUE,
+    INVITATIONS;
+
+    fun labelFor(lang: com.example.data.repository.AppLanguage): String = when (this) {
+        USERS -> SimlabStrings.pick(lang, "Pengguna", "Users")
+        QUEUE -> SimlabStrings.pick(lang, "Antrean", "Queue")
+        INVITATIONS -> SimlabStrings.pick(lang, "Undangan", "Invitations")
+    }
 }
 
 @Composable
@@ -109,6 +118,7 @@ fun UserManagementScreen(
     systemConfigRepository: SystemConfigRepository? = null
 ) {
     val context = LocalContext.current
+    val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
     val allUsersRaw by userRepository.observeAllUsers().collectAsState(initial = emptyList())
     val invitations by userRepository.observeUserInvitations().collectAsStateWithLifecycle(initialValue = emptyList())
@@ -224,7 +234,7 @@ fun UserManagementScreen(
         Spacer(modifier = Modifier.height(14.dp))
 
         SimlabPageHeader(
-            title = "Manajemen Pengguna",
+            title = SimlabStrings.pick(lang, "Manajemen Pengguna", "User Management"),
             leadingIcon = Icons.Default.AdminPanelSettings,
             trailingContent = if (isCreator) {
                 {
@@ -241,7 +251,7 @@ fun UserManagementScreen(
                     ) {
                         Icon(Icons.Default.Mail, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Undang", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(SimlabStrings.pick(lang, "Undang", "Invite"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             } else {
@@ -262,7 +272,11 @@ fun UserManagementScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Menu ini khusus Creator Web Permanen.",
+                    text = SimlabStrings.pick(
+                        lang,
+                        "Menu ini khusus Creator Web Permanen.",
+                        "This menu is reserved for Permanent Creator Web."
+                    ),
                     color = Color(0xFFEF4444),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold
@@ -276,21 +290,21 @@ fun UserManagementScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 ConditionFilterChip(
-                    label = UserManagementTab.USERS.label,
+                    label = UserManagementTab.USERS.labelFor(lang),
                     count = allUsers.size,
                     isSelected = selectedTab == UserManagementTab.USERS,
                     onClick = { selectedTab = UserManagementTab.USERS },
                     modifier = Modifier.testTag("tab_users_list")
                 )
                 ConditionFilterChip(
-                    label = UserManagementTab.QUEUE.label,
+                    label = UserManagementTab.QUEUE.labelFor(lang),
                     count = accessRequests.size,
                     isSelected = selectedTab == UserManagementTab.QUEUE,
                     onClick = { selectedTab = UserManagementTab.QUEUE },
                     modifier = Modifier.testTag("tab_users_queue")
                 )
                 ConditionFilterChip(
-                    label = UserManagementTab.INVITATIONS.label,
+                    label = UserManagementTab.INVITATIONS.labelFor(lang),
                     count = pendingInviteCount,
                     isSelected = selectedTab == UserManagementTab.INVITATIONS,
                     onClick = { selectedTab = UserManagementTab.INVITATIONS },
@@ -304,9 +318,9 @@ fun UserManagementScreen(
                 query = searchQuery,
                 onQueryChanged = { searchQuery = it },
                 placeholder = when (selectedTab) {
-                    UserManagementTab.USERS -> "Cari nama, email, jurusan, NIP..."
-                    UserManagementTab.QUEUE -> "Cari nama atau email pemohon..."
-                    UserManagementTab.INVITATIONS -> "Cari email atau jurusan undangan..."
+                    UserManagementTab.USERS -> SimlabStrings.pick(lang, "Cari nama, email, jurusan, NIP...", "Search name, email, major, ID...")
+                    UserManagementTab.QUEUE -> SimlabStrings.pick(lang, "Cari nama atau email pemohon...", "Search applicant name or email...")
+                    UserManagementTab.INVITATIONS -> SimlabStrings.pick(lang, "Cari email atau jurusan undangan...", "Search invited email or major...")
                 }
             )
 
@@ -328,7 +342,7 @@ fun UserManagementScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 ConditionFilterChip(
-                                    label = "Semua",
+                                    label = SimlabStrings.all(lang),
                                     count = allUsers.size,
                                     isSelected = selectedRoleFilter == "ALL",
                                     onClick = { selectedRoleFilter = "ALL" }
@@ -336,7 +350,7 @@ fun UserManagementScreen(
                                 UserRole.entries.forEach { roleEnum ->
                                     val count = roleCounts[roleEnum.code.lowercase()] ?: 0
                                     ConditionFilterChip(
-                                        label = roleEnum.shortName,
+                                        label = roleEnum.shortLabelFor(lang),
                                         count = count,
                                         isSelected = selectedRoleFilter == roleEnum.code,
                                         onClick = { selectedRoleFilter = roleEnum.code }
@@ -358,13 +372,15 @@ fun UserManagementScreen(
                                         item(key = "users_empty") {
                                             SimlabEmptyState(
                                                 icon = Icons.Default.PersonSearch,
-                                                title = "Pengguna Tidak Ditemukan",
+                                                title = SimlabStrings.pick(lang, "Pengguna Tidak Ditemukan", "Users Not Found"),
                                                 subtitle = if (allUsers.isEmpty()) {
-                                                    "Belum ada pengguna aktif."
+                                                    SimlabStrings.pick(lang, "Belum ada pengguna aktif.", "No active users yet.")
                                                 } else {
-                                                    "Tidak ada akun yang cocok."
+                                                    SimlabStrings.pick(lang, "Tidak ada akun yang cocok.", "No matching accounts.")
                                                 },
-                                                actionLabel = if (searchQuery.isNotBlank() || selectedRoleFilter != "ALL") "Reset Filter" else null,
+                                                actionLabel = if (searchQuery.isNotBlank() || selectedRoleFilter != "ALL") {
+                                                    SimlabStrings.pick(lang, "Reset Filter", "Reset Filter")
+                                                } else null,
                                                 onActionClick = {
                                                     searchQuery = ""
                                                     selectedRoleFilter = "ALL"
@@ -416,8 +432,12 @@ fun UserManagementScreen(
                                     item(key = "queue_empty") {
                                         SimlabEmptyState(
                                             icon = Icons.Default.HourglassEmpty,
-                                            title = "Antrean Persetujuan Kosong",
-                                            subtitle = "Akun Google asing yang mencoba masuk tanpa undangan akan muncul di sini dengan batas waktu 24 jam."
+                                            title = SimlabStrings.pick(lang, "Antrean Persetujuan Kosong", "Approval Queue Empty"),
+                                            subtitle = SimlabStrings.pick(
+                                                lang,
+                                                "Akun Google asing yang mencoba masuk tanpa undangan akan muncul di sini dengan batas waktu 24 jam.",
+                                                "Uninvited Google accounts attempting to sign in will appear here with a 24-hour window."
+                                            )
                                         )
                                     }
                                 } else {
@@ -456,9 +476,13 @@ fun UserManagementScreen(
                                     item(key = "invitations_empty") {
                                         SimlabEmptyState(
                                             icon = Icons.Default.MarkEmailRead,
-                                            title = "Belum Ada Undangan",
-                                            subtitle = "Gunakan tombol Undang di kanan atas untuk mengirim tautan aktivasi ke pengelola lab baru.",
-                                            actionLabel = "Undang Pengguna",
+                                            title = SimlabStrings.pick(lang, "Belum Ada Undangan", "No Invitations Yet"),
+                                            subtitle = SimlabStrings.pick(
+                                                lang,
+                                                "Gunakan tombol Undang di kanan atas untuk mengirim tautan aktivasi ke pengelola lab baru.",
+                                                "Use the Invite button in the top right to send an activation link to new lab staff."
+                                            ),
+                                            actionLabel = SimlabStrings.pick(lang, "Undang Pengguna", "Invite User"),
                                             onActionClick = {
                                                 inviteDialogError = null
                                                 showInviteDialog = true
@@ -489,13 +513,22 @@ fun UserManagementScreen(
                                                     if (res.isSuccess) {
                                                         Toast.makeText(
                                                             context,
-                                                            "Tautan undangan dikirim ulang ke ${inv.email}.",
+                                                            SimlabStrings.pick(
+                                                                lang,
+                                                                "Tautan undangan dikirim ulang ke ${inv.email}.",
+                                                                "Invitation link resent to ${inv.email}."
+                                                            ),
                                                             Toast.LENGTH_LONG
                                                         ).show()
                                                     } else {
                                                         inviteActionErrorDetail =
-                                                            "Gagal Mengirim Ulang Undangan" to
-                                                                (res.exceptionOrNull()?.message ?: "Gagal mengirim ulang tautan")
+                                                            SimlabStrings.pick(lang, "Gagal Mengirim Ulang Undangan", "Failed to Resend Invitation") to
+                                                                SimlabStrings.localizeMessage(
+                                                                    res.exceptionOrNull()?.message,
+                                                                    lang,
+                                                                    "Gagal mengirim ulang tautan",
+                                                                    "Failed to resend link"
+                                                                )
                                                     }
                                                 }
                                             },
@@ -558,14 +591,23 @@ fun UserManagementScreen(
                         )
                         Toast.makeText(
                             context,
-                            "Tautan undangan terkirim ke ${email.trim().lowercase()}!",
+                            SimlabStrings.pick(
+                                lang,
+                                "Tautan undangan terkirim ke ${email.trim().lowercase()}!",
+                                "Invitation link sent to ${email.trim().lowercase()}!"
+                            ),
                             Toast.LENGTH_LONG
                         ).show()
                         inviteDialogError = null
                         showInviteDialog = false
                         selectedTab = UserManagementTab.INVITATIONS
                     } else {
-                        inviteDialogError = res.exceptionOrNull()?.message ?: "Gagal mengirim undangan"
+                        inviteDialogError = SimlabStrings.localizeMessage(
+                            res.exceptionOrNull()?.message,
+                            lang,
+                            "Gagal mengirim undangan",
+                            "Failed to send invitation"
+                        )
                     }
                 }
             }
@@ -578,7 +620,7 @@ fun UserManagementScreen(
             icon = {
                 Icon(
                     imageVector = Icons.Default.ErrorOutline,
-                    contentDescription = "Kesalahan pengiriman",
+                    contentDescription = SimlabStrings.pick(lang, "Kesalahan pengiriman", "Delivery error"),
                     tint = Color(0xFFDC2626)
                 )
             },
@@ -608,7 +650,7 @@ fun UserManagementScreen(
                         .heightIn(min = 48.dp)
                         .testTag("btn_close_invite_error_detail")
                 ) {
-                    Text("Tutup")
+                    Text(SimlabStrings.close(lang))
                 }
             }
         )
@@ -647,12 +689,17 @@ fun UserManagementScreen(
                             majorCode = majorCode,
                             details = "Menyetujui akses ${req.email} sebagai $role • Jurusan $majorCode"
                         )
-                        Toast.makeText(context, "Akses ${req.email} telah disetujui!", Toast.LENGTH_LONG).show()
-                        requestForApproval = null
-                    } else {
                         Toast.makeText(
                             context,
-                            "Gagal menyetujui: ${res.exceptionOrNull()?.message}",
+                            SimlabStrings.pick(lang, "Akses ${req.email} telah disetujui!", "Access for ${req.email} approved!"),
+                            Toast.LENGTH_LONG
+                        ).show()
+                        requestForApproval = null
+                    } else {
+                        val msg = SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang)
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Gagal menyetujui: $msg", "Failed to approve: $msg"),
                             Toast.LENGTH_LONG
                         ).show()
                     }
@@ -663,9 +710,13 @@ fun UserManagementScreen(
 
     requestForRejectConfirm?.let { req ->
         SimlabConfirmDialog(
-            title = "Tolak & Hapus Akun?",
-            message = "Tolak permintaan '${req.displayName}' (${req.email})? Akun Firebase Auth dan datanya akan langsung dihapus permanen.",
-            confirmText = "Ya, Tolak & Hapus",
+            title = SimlabStrings.pick(lang, "Tolak & Hapus Akun?", "Reject & Delete Account?"),
+            message = SimlabStrings.pick(
+                lang,
+                "Tolak permintaan '${req.displayName}' (${req.email})? Akun Firebase Auth dan datanya akan langsung dihapus permanen.",
+                "Reject request from '${req.displayName}' (${req.email})? Their Firebase Auth account and data will be permanently deleted."
+            ),
+            confirmText = SimlabStrings.pick(lang, "Ya, Tolak & Hapus", "Yes, Reject & Delete"),
             icon = Icons.Default.Block,
             accentColor = Color(0xFFDC2626),
             confirmButtonTag = "btn_confirm_reject_request",
@@ -692,9 +743,22 @@ fun UserManagementScreen(
                             labId = "GLOBAL",
                             details = "Menolak dan menghapus akun antrean ${target.email}"
                         )
-                        Toast.makeText(context, "Permintaan ${target.email} ditolak & dihapus.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(
+                                lang,
+                                "Permintaan ${target.email} ditolak & dihapus.",
+                                "Request from ${target.email} rejected & deleted."
+                            ),
+                            Toast.LENGTH_SHORT
+                        ).show()
                     } else {
-                        Toast.makeText(context, "Gagal menolak: ${res.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                        val msg = SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang)
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Gagal menolak: $msg", "Failed to reject: $msg"),
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
             },
@@ -704,9 +768,13 @@ fun UserManagementScreen(
 
     inviteForRevokeConfirm?.let { inv ->
         SimlabConfirmDialog(
-            title = "Cabut Undangan?",
-            message = "Cabut tautan undangan untuk ${inv.email}? Penerima tidak akan bisa memakai tautan tersebut.",
-            confirmText = "Ya, Cabut",
+            title = SimlabStrings.pick(lang, "Cabut Undangan?", "Revoke Invitation?"),
+            message = SimlabStrings.pick(
+                lang,
+                "Cabut tautan undangan untuk ${inv.email}? Penerima tidak akan bisa memakai tautan tersebut.",
+                "Revoke invitation link for ${inv.email}? The recipient will no longer be able to use it."
+            ),
+            confirmText = SimlabStrings.pick(lang, "Ya, Cabut", "Yes, Revoke"),
             icon = Icons.Default.Block,
             accentColor = Color(0xFFDC2626),
             confirmButtonTag = "btn_confirm_revoke_invite",
@@ -718,9 +786,17 @@ fun UserManagementScreen(
                     val res = userRepository.revokeInvitation(currentUserProfile?.id ?: "", target.id)
                     isProcessingInviteAction = false
                     if (res.isSuccess) {
-                        Toast.makeText(context, "Undangan ${target.email} dicabut.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Undangan ${target.email} dicabut.", "Invitation for ${target.email} revoked."),
+                            Toast.LENGTH_SHORT
+                        ).show()
                     } else {
-                        Toast.makeText(context, res.exceptionOrNull()?.message ?: "Gagal mencabut", Toast.LENGTH_LONG).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal mencabut", "Failed to revoke"),
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
             },
@@ -755,10 +831,19 @@ fun UserManagementScreen(
                             labId = "GLOBAL",
                             details = "Memperbarui detail pengguna '$name' (${targetUser.email})"
                         )
-                        Toast.makeText(context, "Data ${targetUser.name} diperbarui!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Data ${targetUser.name} diperbarui!", "${targetUser.name}'s profile updated!"),
+                            Toast.LENGTH_SHORT
+                        ).show()
                         userForEditDetails = null
                     } else {
-                        Toast.makeText(context, "Gagal: ${res.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                        val msg = SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang)
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Gagal: $msg", "Failed: $msg"),
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
             }
@@ -769,10 +854,19 @@ fun UserManagementScreen(
         var isDeletingUser by remember(targetUser.id) { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { if (!isDeletingUser) userForDeleteConfirm = null },
-            title = { Text("Konfirmasi Hapus Pengguna", fontWeight = FontWeight.Bold) },
+            title = {
+                Text(
+                    SimlabStrings.pick(lang, "Konfirmasi Hapus Pengguna", "Confirm Delete User"),
+                    fontWeight = FontWeight.Bold
+                )
+            },
             text = {
                 Text(
-                    text = "Apakah Anda yakin ingin menghapus akun ${targetUser.name} (${targetUser.email}) secara permanen beserta sesi Firebase Auth dan riwayat undangannya?",
+                    text = SimlabStrings.pick(
+                        lang,
+                        "Apakah Anda yakin ingin menghapus akun ${targetUser.name} (${targetUser.email}) secara permanen beserta sesi Firebase Auth dan riwayat undangannya?",
+                        "Are you sure you want to permanently delete ${targetUser.name} (${targetUser.email}) along with their Firebase Auth sessions and invitation history?"
+                    ),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -811,25 +905,49 @@ fun UserManagementScreen(
                                     labId = "GLOBAL",
                                     details = "Menghapus permanen akun '${targetUser.name}' (${targetUser.email})"
                                 )
-                                Toast.makeText(context, "Akun ${targetUser.name} telah dihapus permanen", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(
+                                    context,
+                                    SimlabStrings.pick(
+                                        lang,
+                                        "Akun ${targetUser.name} telah dihapus permanen",
+                                        "Account ${targetUser.name} permanently deleted"
+                                    ),
+                                    Toast.LENGTH_SHORT
+                                ).show()
                                 userForDeleteConfirm = null
                             } else {
                                 userForDeleteConfirm = null
                                 inviteActionErrorDetail =
-                                    "Gagal Menghapus Akun Permanen" to
-                                        (res.exceptionOrNull()?.message ?: "Gagal menghapus akun dari server")
+                                    SimlabStrings.pick(
+                                        lang,
+                                        "Gagal Menghapus Akun Permanen",
+                                        "Failed to Permanently Delete Account"
+                                    ) to SimlabStrings.localizeMessage(
+                                        res.exceptionOrNull()?.message,
+                                        lang,
+                                        "Gagal menghapus akun dari server",
+                                        "Failed to delete account from server"
+                                    )
                             }
                         }
                     },
                     enabled = !isDeletingUser,
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
-                ) { Text(if (isDeletingUser) "Menghapus..." else "Hapus Akun") }
+                ) {
+                    Text(
+                        if (isDeletingUser) {
+                            SimlabStrings.pick(lang, "Menghapus...", "Deleting...")
+                        } else {
+                            SimlabStrings.pick(lang, "Hapus Akun", "Delete Account")
+                        }
+                    )
+                }
             },
             dismissButton = {
                 TextButton(
                     onClick = { userForDeleteConfirm = null },
                     enabled = !isDeletingUser
-                ) { Text("Batal") }
+                ) { Text(SimlabStrings.cancel(lang)) }
             }
         )
     }
@@ -851,10 +969,23 @@ fun UserManagementScreen(
                         allLabs = labs
                     )
                     if (res.isSuccess) {
-                        Toast.makeText(context, "Jurusan & lab ${targetUser.name} disimpan!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(
+                                lang,
+                                "Jurusan & Ruang Lab ${targetUser.name} disimpan!",
+                                "Major & Lab Rooms for ${targetUser.name} saved!"
+                            ),
+                            Toast.LENGTH_SHORT
+                        ).show()
                         userForLabAssignment = null
                     } else {
-                        Toast.makeText(context, "Gagal update: ${res.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                        val msg = SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang)
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Gagal update: $msg", "Update failed: $msg"),
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
             }
@@ -863,10 +994,15 @@ fun UserManagementScreen(
 
     pendingRoleChange?.let { (targetUser, newRole) ->
         val nextRoleEnum = UserRole.fromCode(newRole)
+        val nextRoleLabel = nextRoleEnum.shortLabelFor(lang)
         SimlabConfirmDialog(
-            title = "Konfirmasi Ubah Role",
-            message = "Ubah role '${targetUser.name}' (${targetUser.email}) menjadi ${nextRoleEnum.shortName}?",
-            confirmText = "Ya, Ubah Role",
+            title = SimlabStrings.pick(lang, "Konfirmasi Ubah Role", "Confirm Role Change"),
+            message = SimlabStrings.pick(
+                lang,
+                "Ubah role '${targetUser.name}' (${targetUser.email}) menjadi $nextRoleLabel?",
+                "Change role of '${targetUser.name}' (${targetUser.email}) to $nextRoleLabel?"
+            ),
+            confirmText = SimlabStrings.pick(lang, "Ya, Ubah Role", "Yes, Change Role"),
             accentColor = primary,
             confirmButtonTag = "btn_confirm_role_change",
             onConfirm = {
@@ -894,9 +1030,17 @@ fun UserManagementScreen(
                             labId = "GLOBAL",
                             details = "Mengubah role '${targetUser.name}' menjadi $newRole"
                         )
-                        Toast.makeText(context, "Role diperbarui ke ${nextRoleEnum.shortName}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Role diperbarui ke $nextRoleLabel", "Role updated to $nextRoleLabel"),
+                            Toast.LENGTH_SHORT
+                        ).show()
                     } else {
-                        Toast.makeText(context, res.exceptionOrNull()?.message ?: "Gagal ubah role", Toast.LENGTH_LONG).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal ubah role", "Failed to change role"),
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
             },
@@ -906,13 +1050,21 @@ fun UserManagementScreen(
 
     pendingBanAction?.let { (targetUser, banned) ->
         SimlabConfirmDialog(
-            title = if (banned) "Nonaktifkan Akun Pengguna?" else "Aktifkan Kembali Akun?",
-            message = if (banned) {
-                "Nonaktifkan akun '${targetUser.name}' (${targetUser.email})?"
+            title = if (banned) {
+                SimlabStrings.pick(lang, "Nonaktifkan Akun Pengguna?", "Deactivate User Account?")
             } else {
-                "Aktifkan kembali akun '${targetUser.name}' (${targetUser.email})?"
+                SimlabStrings.pick(lang, "Aktifkan Kembali Akun?", "Reactivate User Account?")
             },
-            confirmText = if (banned) "Ya, Nonaktifkan" else "Ya, Aktifkan",
+            message = if (banned) {
+                SimlabStrings.pick(lang, "Nonaktifkan akun '${targetUser.name}' (${targetUser.email})?", "Deactivate '${targetUser.name}' (${targetUser.email})?")
+            } else {
+                SimlabStrings.pick(lang, "Aktifkan kembali akun '${targetUser.name}' (${targetUser.email})?", "Reactivate '${targetUser.name}' (${targetUser.email})?")
+            },
+            confirmText = if (banned) {
+                SimlabStrings.pick(lang, "Ya, Nonaktifkan", "Yes, Deactivate")
+            } else {
+                SimlabStrings.pick(lang, "Ya, Aktifkan", "Yes, Activate")
+            },
             icon = if (banned) Icons.Default.Block else Icons.Default.CheckCircle,
             accentColor = if (banned) Color(0xFFDC2626) else Color(0xFF10B981),
             confirmButtonTag = "btn_confirm_ban_toggle",
@@ -931,9 +1083,21 @@ fun UserManagementScreen(
                             labId = "GLOBAL",
                             details = "${if (banned) "Menonaktifkan" else "Mengaktifkan"} '${targetUser.name}'"
                         )
-                        Toast.makeText(context, if (banned) "Pengguna dinonaktifkan" else "Pengguna diaktifkan", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            if (banned) {
+                                SimlabStrings.pick(lang, "Pengguna dinonaktifkan", "User deactivated")
+                            } else {
+                                SimlabStrings.pick(lang, "Pengguna diaktifkan", "User activated")
+                            },
+                            Toast.LENGTH_SHORT
+                        ).show()
                     } else {
-                        Toast.makeText(context, res.exceptionOrNull()?.message ?: "Gagal", Toast.LENGTH_LONG).show()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang),
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
             },

@@ -53,6 +53,10 @@ import com.example.data.model.Lab
 import com.example.data.model.LabDocument
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.categoryDisplayLabelFor
+import com.example.ui.theme.shortLabelFor
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -67,12 +71,13 @@ fun FolderAccessManagementTab(
     onOpenFolderFiles: (DocumentFolder) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val lang = LocalAppLanguage.current
     if (folders.isEmpty()) {
         Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             SimlabEmptyState(
                 icon = Icons.Default.Folder,
-                title = "Belum Ada Folder",
-                subtitle = "Ketuk + untuk membuat folder baru."
+                title = SimlabStrings.pick(lang, "Belum Ada Folder", "No Folders Yet"),
+                subtitle = SimlabStrings.pick(lang, "Ketuk + untuk membuat folder baru.", "Tap + to create a new folder.")
             )
         }
         return
@@ -134,9 +139,10 @@ private fun AdminFolderCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val primary = MaterialTheme.colorScheme.primary
     val pathLabel = remember(folder, folderById) { buildFolderPathLabel(folder, folderById) }
-    val roleLabels = remember(folder.allowedRoles) { folder.allowedRoles.map { UserRole.fromCode(it).shortName } }
+    val roleLabels = remember(folder.allowedRoles, lang) { folder.allowedRoles.map { UserRole.fromCode(it).shortLabelFor(lang) } }
     val specialUserNames = remember(folder.allowedUserIds, users) {
         folder.allowedUserIds.mapNotNull { uidOrEmail ->
             users.firstOrNull { it.id == uidOrEmail || it.email.equals(uidOrEmail, ignoreCase = true) }?.name
@@ -188,7 +194,11 @@ private fun AdminFolderCard(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "$subCount sub • $fileCount file • Oleh ${folder.createdByName.ifBlank { "Creator" }}",
+                                text = SimlabStrings.pick(
+                                    lang,
+                                    "$subCount sub • $fileCount berkas • Oleh ${folder.createdByName.ifBlank { "Creator" }}",
+                                    "$subCount sub • $fileCount file(s) • By ${folder.createdByName.ifBlank { "Creator" }}"
+                                ),
                                 fontSize = 10.5.sp,
                                 color = primary,
                                 fontWeight = FontWeight.SemiBold,
@@ -206,7 +216,7 @@ private fun AdminFolderCard(
                                     .size(44.dp)
                                     .testTag("btn_edit_folder_${folder.name}")
                             ) {
-                                Icon(Icons.Default.Edit, contentDescription = "Ubah Folder & Akses", tint = primary, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Edit, contentDescription = SimlabStrings.pick(lang, "Ubah Folder & Akses", "Edit Folder & Access"), tint = primary, modifier = Modifier.size(18.dp))
                             }
                             IconButton(
                                 onClick = onDelete,
@@ -214,12 +224,12 @@ private fun AdminFolderCard(
                                     .size(44.dp)
                                     .testTag("btn_delete_folder_${folder.name}")
                             ) {
-                                Icon(Icons.Default.Delete, contentDescription = "Hapus Folder", tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Delete, contentDescription = SimlabStrings.pick(lang, "Hapus Folder", "Delete Folder"), tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
                             }
                         }
                     } else {
                         Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.Lock, contentDescription = "Baca Saja", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.Lock, contentDescription = SimlabStrings.pick(lang, "Baca Saja", "Read Only"), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                         }
                     }
                 }
@@ -240,13 +250,17 @@ private fun AdminFolderCard(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     val labScopeBadge = if (folder.labId == "ALL") {
-                        if (folder.majorCode.isNotBlank() && folder.majorCode != Lab.SHARED_MAJOR_CODE) "Semua Lab ${folder.majorCode}" else "Semua Lab"
+                        if (folder.majorCode.isNotBlank() && folder.majorCode != Lab.SHARED_MAJOR_CODE) {
+                            SimlabStrings.pick(lang, "Semua Ruang Lab ${folder.majorCode}", "All ${folder.majorCode} Lab Rooms")
+                        } else {
+                            SimlabStrings.allLabRooms(lang)
+                        }
                     } else {
                         folder.labId
                     }
                     SimlabStatusBadge(text = labScopeBadge, variant = BadgeVariant.INFO)
                     SimlabStatusBadge(
-                        text = folder.categoryDisplayLabel(),
+                        text = folder.categoryDisplayLabelFor(lang),
                         variant = if (folder.category == DocumentFolder.CATEGORY_ALL || folder.category.isBlank()) BadgeVariant.NEUTRAL else BadgeVariant.WARNING
                     )
                     Icon(Icons.Default.Group, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp).align(Alignment.CenterVertically))
@@ -254,7 +268,7 @@ private fun AdminFolderCard(
                         SimlabStatusBadge(text = label, variant = BadgeVariant.INFO)
                     }
                     if (folder.allowedUserIds.isNotEmpty()) {
-                        SimlabStatusBadge(text = "+${folder.allowedUserIds.size} Akun", variant = BadgeVariant.PURPLE)
+                        SimlabStatusBadge(text = SimlabStrings.pick(lang, "+${folder.allowedUserIds.size} Akun", "+${folder.allowedUserIds.size} Accounts"), variant = BadgeVariant.PURPLE)
                     }
                 }
             }
@@ -262,7 +276,7 @@ private fun AdminFolderCard(
             if (specialUserNames.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Akses khusus: ${specialUserNames.joinToString(", ")}",
+                    text = SimlabStrings.pick(lang, "Akses khusus: ${specialUserNames.joinToString(", ")}", "Special access: ${specialUserNames.joinToString(", ")}"),
                     fontSize = 10.sp,
                     color = Color(0xFF7C3AED),
                     maxLines = 1,
@@ -291,6 +305,7 @@ fun FileManagementTab(
     onDelete: (LabDocument) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val lang = LocalAppLanguage.current
     val docCountByFolder = remember(docs) {
         docs.filter { it.folderId.isNotBlank() }.groupingBy { it.folderId }.eachCount()
     }
@@ -316,7 +331,7 @@ fun FileManagementTab(
         SimlabSearchFilterBar(
             query = searchQuery,
             onQueryChanged = onSearchQueryChanged,
-            placeholder = "Cari file, judul, atau folder..."
+            placeholder = SimlabStrings.pick(lang, "Cari berkas, judul, atau folder...", "Search files, titles, or folders...")
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -327,8 +342,8 @@ fun FileManagementTab(
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            ConditionFilterChip(label = "Semua Folder", count = docs.size, isSelected = selectedFolderFilter == null, onClick = { onFolderFilterChanged(null) })
-            ConditionFilterChip(label = "Umum", count = unfiledCount, isSelected = selectedFolderFilter == "", onClick = { onFolderFilterChanged("") })
+            ConditionFilterChip(label = SimlabStrings.pick(lang, "Semua Folder", "All Folders"), count = docs.size, isSelected = selectedFolderFilter == null, onClick = { onFolderFilterChanged(null) })
+            ConditionFilterChip(label = SimlabStrings.pick(lang, "Umum", "General"), count = unfiledCount, isSelected = selectedFolderFilter == "", onClick = { onFolderFilterChanged("") })
             folders.forEach { folder ->
                 ConditionFilterChip(label = folder.name, count = docCountByFolder[folder.id] ?: 0, isSelected = selectedFolderFilter == folder.id, onClick = { onFolderFilterChanged(folder.id) })
             }
@@ -340,9 +355,9 @@ fun FileManagementTab(
             Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 SimlabEmptyState(
                     icon = Icons.Default.FolderOpen,
-                    title = "Berkas Kosong",
-                    subtitle = "Tidak ada berkas yang cocok.",
-                    actionLabel = if (selectedFolderFilter != null || searchQuery.isNotBlank()) "Reset Filter" else null,
+                    title = SimlabStrings.pick(lang, "Berkas Kosong", "No Files Found"),
+                    subtitle = SimlabStrings.pick(lang, "Tidak ada berkas yang cocok.", "No matching files found."),
+                    actionLabel = if (selectedFolderFilter != null || searchQuery.isNotBlank()) SimlabStrings.pick(lang, "Reset Filter", "Reset Filters") else null,
                     onActionClick = {
                         onFolderFilterChanged(null)
                         onSearchQueryChanged("")
@@ -395,6 +410,7 @@ private fun AdminFileCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val primary = MaterialTheme.colorScheme.primary
     val extBadge = doc.fileExtension.uppercase().ifBlank { "FILE" }
     Box(
@@ -416,13 +432,19 @@ private fun AdminFileCard(
                     ) {
                         SimlabStatusBadge(text = extBadge, variant = BadgeVariant.INFO)
                         SimlabStatusBadge(text = doc.labId.ifBlank { "ALL" }, variant = BadgeVariant.SUCCESS)
-                        SimlabStatusBadge(text = doc.folderName.ifBlank { "Umum" }, variant = BadgeVariant.PURPLE)
+                        SimlabStatusBadge(text = doc.folderName.ifBlank { SimlabStrings.pick(lang, "Umum", "General") }, variant = BadgeVariant.PURPLE)
                     }
                     Text(doc.fileSize, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
 
                 Text(doc.title, fontSize = if (isCompact) 12.5.sp else 13.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text("${doc.fileName} • Oleh ${doc.uploadedByName.ifBlank { "Pengelola Lab" }}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "${doc.fileName} • ${SimlabStrings.pick(lang, "Oleh", "By")} ${doc.uploadedByName.ifBlank { SimlabStrings.pick(lang, "Pengelola Lab", "Lab Manager") }}",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
 
             Row(
@@ -434,7 +456,7 @@ private fun AdminFileCard(
                     OutlinedButton(onClick = onMoveFolder, shape = RoundedCornerShape(8.dp), modifier = Modifier.height(36.dp)) {
                         Icon(Icons.AutoMirrored.Filled.DriveFileMove, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Pindah", fontSize = 11.sp)
+                        Text(SimlabStrings.pick(lang, "Pindah", "Move"), fontSize = 11.sp)
                     }
                     Spacer(modifier = Modifier.width(4.dp))
                 }
@@ -442,15 +464,15 @@ private fun AdminFileCard(
                     if (isDownloading) {
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = primary)
                     } else {
-                        Icon(Icons.Default.Download, contentDescription = "Unduh", tint = primary, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Download, contentDescription = SimlabStrings.pick(lang, "Unduh", "Download"), tint = primary, modifier = Modifier.size(18.dp))
                     }
                 }
                 if (canModifyDoc) {
                     IconButton(onClick = onEdit, modifier = Modifier.size(44.dp)) {
-                        Icon(Icons.Default.Edit, contentDescription = "Edit File", tint = primary, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Edit, contentDescription = SimlabStrings.pick(lang, "Edit Berkas", "Edit File"), tint = primary, modifier = Modifier.size(18.dp))
                     }
                     IconButton(onClick = onDelete, modifier = Modifier.size(44.dp)) {
-                        Icon(Icons.Default.Delete, contentDescription = "Hapus File", tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Delete, contentDescription = SimlabStrings.pick(lang, "Hapus Berkas", "Delete File"), tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
                     }
                 }
             }

@@ -14,3 +14,8 @@ val LocalUiDisplayStyle = staticCompositionLocalOf { UiDisplayStyle.COMFORTABLE 
 fun localizedText(id: String, en: String): String {
     return if (LocalAppLanguage.current == AppLanguage.ENGLISH) en else id
 }
+
+@Composable
+@ReadOnlyComposable
+fun isEnglishLanguage(): Boolean = LocalAppLanguage.current == AppLanguage.ENGLISH
+

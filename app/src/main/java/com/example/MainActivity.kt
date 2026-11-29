@@ -43,6 +43,8 @@ import com.example.ui.screens.AuthSyncLoadingScreen
 import com.example.ui.screens.PendingApprovalScreen
 import com.example.ui.screens.RejectedAccountScreen
 import com.example.ui.screens.TamperedAppScreen
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.SimlabTheme
 import com.example.util.AppIntegrityGuard
 import com.example.util.configureAppCheck
@@ -143,6 +145,7 @@ fun SimlabApp(
     onConsumedNotificationRoute: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val lang = LocalAppLanguage.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
@@ -264,7 +267,11 @@ fun SimlabApp(
         if (sessionRevoked) {
             Toast.makeText(
                 context,
-                "Sesi perangkat ini telah diakhiri dari perangkat lain.",
+                SimlabStrings.pick(
+                    lang,
+                    "Sesi perangkat ini telah diakhiri dari perangkat lain.",
+                    "This device session was terminated from another device."
+                ),
                 Toast.LENGTH_LONG
             ).show()
             performSignOut()
@@ -338,11 +345,23 @@ fun SimlabApp(
                                 isRefreshingApproval = false
                                 pendingStatusMessage = when {
                                     refreshed == null || refreshed.isRejected ->
-                                        "Permintaan akses tidak ditemukan atau telah dibatalkan."
+                                        SimlabStrings.pick(
+                                            lang,
+                                            "Permintaan akses tidak ditemukan atau telah dibatalkan.",
+                                            "Access request not found or has been cancelled."
+                                        )
                                     refreshed.isActiveApproved ->
-                                        "Akses disetujui! Memuat aplikasi..."
+                                        SimlabStrings.pick(
+                                            lang,
+                                            "Akses disetujui! Memuat aplikasi...",
+                                            "Access approved! Loading application..."
+                                        )
                                     else ->
-                                        "Masih menunggu persetujuan Creator Web."
+                                        SimlabStrings.pick(
+                                            lang,
+                                            "Masih menunggu persetujuan Creator Web.",
+                                            "Still waiting for Creator Web approval."
+                                        )
                                 }
                             }
                         }

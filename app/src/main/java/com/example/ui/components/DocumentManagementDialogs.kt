@@ -44,7 +44,12 @@ import com.example.data.model.Lab
 import com.example.data.model.LabDocument
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
+import com.example.ui.theme.categoryDisplayLabelFor
+import com.example.ui.theme.labelFor
+import com.example.ui.theme.shortLabelFor
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -53,7 +58,7 @@ fun AdminFolderFormDialog(
     allFolders: List<DocumentFolder>,
     labs: List<Lab>,
     canChooseAllLabs: Boolean,
-    allLabsLabel: String = "Semua Lab (ALL)",
+    allLabsLabel: String = "",
     currentUserProfile: UserProfile?,
     users: List<UserProfile>,
     onDismiss: () -> Unit,
@@ -67,6 +72,8 @@ fun AdminFolderFormDialog(
         allowedUserIds: List<String>
     ) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
+    val resolvedAllLabsLabel = allLabsLabel.ifBlank { SimlabStrings.allLabRooms(lang) }
     val folderById = remember(allFolders) { allFolders.associateBy { it.id } }
     var name by remember { mutableStateOf(initialFolder?.name ?: "") }
     var description by remember { mutableStateOf(initialFolder?.description ?: "") }
@@ -120,7 +127,11 @@ fun AdminFolderFormDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = if (initialFolder == null) "Buat Folder Dokumen Baru" else "Ubah Folder & Izin Akses",
+                text = if (initialFolder == null) {
+                    SimlabStrings.pick(lang, "Buat Folder Dokumen Baru", "Create New Document Folder")
+                } else {
+                    SimlabStrings.pick(lang, "Ubah Folder & Izin Akses", "Edit Folder & Access Permissions")
+                },
                 fontWeight = FontWeight.Bold
             )
         },
@@ -137,8 +148,8 @@ fun AdminFolderFormDialog(
                         name = it
                         validationError = null
                     },
-                    label = { Text("Nama Folder") },
-                    placeholder = { Text("mis. SOP Praktikum, Arsip Rahasia") },
+                    label = { Text(SimlabStrings.pick(lang, "Nama Folder", "Folder Name")) },
+                    placeholder = { Text(SimlabStrings.pick(lang, "mis. SOP Praktikum, Arsip Rahasia", "e.g. Lab SOPs, Restricted Archive")) },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -148,21 +159,21 @@ fun AdminFolderFormDialog(
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("Deskripsi Folder") },
-                    placeholder = { Text("Keterangan isi & tujuan folder") },
+                    label = { Text(SimlabStrings.pick(lang, "Deskripsi Folder", "Folder Description")) },
+                    placeholder = { Text(SimlabStrings.pick(lang, "Keterangan isi & tujuan folder", "Folder contents & purpose description")) },
                     minLines = 2,
                     maxLines = 3,
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 if (selectableParents.isNotEmpty()) {
-                    Text("Induk Folder (Opsional):", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(SimlabStrings.pick(lang, "Induk Folder (Opsional):", "Parent Folder (Optional):"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        ConditionFilterChip(label = "Utama (Root)", isSelected = parentFolderId.isBlank(), onClick = { parentFolderId = "" })
+                        ConditionFilterChip(label = SimlabStrings.pick(lang, "Utama (Root)", "Main (Root)"), isSelected = parentFolderId.isBlank(), onClick = { parentFolderId = "" })
                         selectableParents.forEach { parent ->
                             ConditionFilterChip(
                                 label = buildFolderPathLabel(parent, folderById),
@@ -179,9 +190,9 @@ fun AdminFolderFormDialog(
                     }
                 }
 
-                Text("Scope Laboratorium Folder:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(SimlabStrings.pick(lang, "Cakupan Ruang Lab Folder:", "Folder Lab Room Scope:"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 if (selectedParent != null && selectedParent.labId != "ALL") {
-                    Text("Mengikuti lab folder induk: ${selectedParent.labId}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = TealDark)
+                    Text(SimlabStrings.pick(lang, "Mengikuti ruang lab folder induk: ${selectedParent.labId}", "Inherits parent folder lab room: ${selectedParent.labId}"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = TealDark)
                 } else {
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
@@ -189,7 +200,7 @@ fun AdminFolderFormDialog(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         if (canChooseAllLabs) {
-                            ConditionFilterChip(label = allLabsLabel, isSelected = labScope == "ALL", onClick = { labScope = "ALL" })
+                            ConditionFilterChip(label = resolvedAllLabsLabel, isSelected = labScope == "ALL", onClick = { labScope = "ALL" })
                         }
                         labs.forEach { lab ->
                             ConditionFilterChip(
@@ -201,24 +212,33 @@ fun AdminFolderFormDialog(
                     }
                 }
 
-                Text("Relasi Kategori Dokumen Folder:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(SimlabStrings.pick(lang, "Relasi Kategori Dokumen Folder:", "Folder Document Category Relation:"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 if (selectedParent != null && selectedParent.category.isNotBlank() && selectedParent.category != DocumentFolder.CATEGORY_ALL) {
-                    Text("Mengikuti kategori folder induk: ${selectedParent.categoryDisplayLabel()}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = TealDark)
+                    Text(
+                        SimlabStrings.pick(
+                            lang,
+                            "Mengikuti kategori folder induk: ${selectedParent.categoryDisplayLabelFor(lang)}",
+                            "Inherits parent folder category: ${selectedParent.categoryDisplayLabelFor(lang)}"
+                        ),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TealDark
+                    )
                 } else {
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        ConditionFilterChip(label = "Semua Kategori", isSelected = folderCategory == DocumentFolder.CATEGORY_ALL, onClick = { folderCategory = DocumentFolder.CATEGORY_ALL })
+                        ConditionFilterChip(label = SimlabStrings.pick(lang, "Semua Kategori", "All Categories"), isSelected = folderCategory == DocumentFolder.CATEGORY_ALL, onClick = { folderCategory = DocumentFolder.CATEGORY_ALL })
                         DocumentCategory.entries.forEach { cat ->
-                            ConditionFilterChip(label = cat.displayName, isSelected = folderCategory == cat.code, onClick = { folderCategory = cat.code })
+                            ConditionFilterChip(label = cat.labelFor(lang), isSelected = folderCategory == cat.code, onClick = { folderCategory = cat.code })
                         }
                     }
                 }
 
                 HorizontalDivider()
-                Text("Siapa Saja yang Boleh Mengakses (Peran/Role):", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(SimlabStrings.pick(lang, "Siapa Saja yang Boleh Mengakses (Peran/Role):", "Who Can Access (Roles):"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 UserRole.entries.forEach { role ->
                     val isCreatorRole = role == UserRole.CREATOR_WEB
                     val checked = isCreatorRole || (role.code in allowedRoles)
@@ -243,9 +263,9 @@ fun AdminFolderFormDialog(
                             colors = CheckboxDefaults.colors(checkedColor = TealDark)
                         )
                         Column {
-                            Text(role.displayName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(role.labelFor(lang), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             if (isCreatorRole) {
-                                Text("Selalu memiliki akses penuh", fontSize = 10.sp, color = TealDark)
+                                Text(SimlabStrings.pick(lang, "Selalu memiliki akses penuh", "Always has full access"), fontSize = 10.sp, color = TealDark)
                             }
                         }
                     }
@@ -255,9 +275,17 @@ fun AdminFolderFormDialog(
                     HorizontalDivider()
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(Icons.Default.People, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
-                        Text("Izin Akun Pengguna Spesifik (Opsional):", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(SimlabStrings.pick(lang, "Izin Akun Pengguna Spesifik (Opsional):", "Specific User Permissions (Optional):"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
-                    Text("Centang akun tertentu jika hanya pengguna spesifik tersebut yang diizinkan mengakses folder.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        SimlabStrings.pick(
+                            lang,
+                            "Centang akun tertentu jika hanya pengguna spesifik tersebut yang diizinkan mengakses folder.",
+                            "Check specific accounts if only selected users should be allowed to access this folder."
+                        ),
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     nonCreatorUsers.forEach { targetUser ->
                         val userKey = targetUser.id.ifBlank { targetUser.email.lowercase() }
                         val checked = userKey in allowedUserIds || targetUser.email.lowercase() in allowedUserIds
@@ -280,7 +308,7 @@ fun AdminFolderFormDialog(
                             )
                             Column {
                                 Text(targetUser.name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                Text("${targetUser.userRole.shortName} • ${targetUser.email}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("${targetUser.userRole.shortLabelFor(lang)} • ${targetUser.email}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -296,15 +324,15 @@ fun AdminFolderFormDialog(
                 onClick = {
                     val trimmed = name.trim()
                     if (trimmed.isBlank()) {
-                        validationError = "Nama folder wajib diisi."
+                        validationError = SimlabStrings.pick(lang, "Nama folder wajib diisi.", "Folder name is required.")
                         return@Button
                     }
                     if (trimmed.length > 80) {
-                        validationError = "Nama folder maksimal 80 karakter."
+                        validationError = SimlabStrings.pick(lang, "Nama folder maksimal 80 karakter.", "Folder name cannot exceed 80 characters.")
                         return@Button
                     }
                     if (labScope.isBlank()) {
-                        validationError = "Pilih laboratorium tujuan folder terlebih dahulu."
+                        validationError = SimlabStrings.pick(lang, "Pilih ruang lab tujuan folder terlebih dahulu.", "Please select a destination lab room first.")
                         return@Button
                     }
                     onSave(trimmed, description, labScope, folderCategory, parentFolderId, allowedRoles.toList(), allowedUserIds.toList())
@@ -312,11 +340,11 @@ fun AdminFolderFormDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = TealDark),
                 modifier = Modifier.testTag("btn_save_folder")
             ) {
-                Text(if (initialFolder == null) "Buat Folder" else "Simpan Pengaturan")
+                Text(if (initialFolder == null) SimlabStrings.pick(lang, "Buat Folder", "Create Folder") else SimlabStrings.pick(lang, "Simpan Pengaturan", "Save Settings"))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Batal") }
+            TextButton(onClick = onDismiss) { Text(SimlabStrings.cancel(lang)) }
         }
     )
 }
@@ -329,6 +357,7 @@ fun MoveFileFolderDialog(
     onDismiss: () -> Unit,
     onConfirmMove: (targetFolderId: String, targetFolderName: String) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val compatibleFolders = remember(folders, doc.labId, doc.category) {
         folders.filter { folder ->
             (folder.labId == "ALL" || folder.labId == doc.labId) && folder.matchesCategory(doc.category)
@@ -342,7 +371,7 @@ fun MoveFileFolderDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Pindahkan ke Folder", fontWeight = FontWeight.Bold) },
+        title = { Text(SimlabStrings.pick(lang, "Pindahkan ke Folder", "Move to Folder"), fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 modifier = Modifier
@@ -351,7 +380,11 @@ fun MoveFileFolderDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    "Pilih folder tujuan yang sesuai Lab (${doc.labId}) & Kategori (${doc.documentCategory.displayName}) untuk '${doc.title}':",
+                    SimlabStrings.pick(
+                        lang,
+                        "Pilih folder tujuan yang sesuai Ruang Lab (${doc.labId}) & Kategori (${doc.documentCategory.labelFor(lang)}) untuk '${doc.title}':",
+                        "Choose a destination folder matching Lab Room (${doc.labId}) & Category (${doc.documentCategory.labelFor(lang)}) for '${doc.title}':"
+                    ),
                     fontSize = 12.sp
                 )
                 FlowRow(
@@ -359,10 +392,10 @@ fun MoveFileFolderDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    ConditionFilterChip(label = "Umum (Tanpa Folder)", isSelected = selectedFolderId.isBlank(), onClick = { selectedFolderId = "" })
+                    ConditionFilterChip(label = SimlabStrings.pick(lang, "Umum (Tanpa Folder)", "General (No Folder)"), isSelected = selectedFolderId.isBlank(), onClick = { selectedFolderId = "" })
                     compatibleFolders.forEach { folder ->
                         ConditionFilterChip(
-                            label = "${buildFolderPathLabel(folder, folderById)} (${folder.labId} • ${folder.categoryDisplayLabel()})",
+                            label = "${buildFolderPathLabel(folder, folderById)} (${folder.labId} • ${folder.categoryDisplayLabelFor(lang)})",
                             isSelected = selectedFolderId == folder.id,
                             onClick = { selectedFolderId = folder.id }
                         )
@@ -372,11 +405,11 @@ fun MoveFileFolderDialog(
         },
         confirmButton = {
             Button(onClick = { onConfirmMove(selectedFolderId, selectedFolderName) }, colors = ButtonDefaults.buttonColors(containerColor = TealDark)) {
-                Text("Pindahkan")
+                Text(SimlabStrings.pick(lang, "Pindahkan", "Move"))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Batal") }
+            TextButton(onClick = onDismiss) { Text(SimlabStrings.cancel(lang)) }
         }
     )
 }

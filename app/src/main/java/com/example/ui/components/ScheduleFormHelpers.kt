@@ -15,15 +15,27 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.SchoolClass
 import com.example.data.model.SchoolPersonnel
 import com.example.data.model.SchoolSubject
+import com.example.data.repository.AppLanguage
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.classScopeLabelFor
+import com.example.ui.theme.localizedText
 import com.example.util.ScheduleTimeUtils
 
-fun buildSchedulePersonnelOptions(pool: List<SchoolPersonnel>): List<DropdownOptionItem> {
+fun buildSchedulePersonnelOptions(
+    pool: List<SchoolPersonnel>,
+    lang: AppLanguage = AppLanguage.INDONESIAN
+): List<DropdownOptionItem> {
     return pool.map { person ->
         val sub = if (person.isTeacher) {
             val mapelText = person.subjectNames.joinToString(", ")
-            if (person.homeroomClassName.isNotBlank()) "Guru • Wali ${person.homeroomClassName}" else "Guru • $mapelText"
+            if (person.homeroomClassName.isNotBlank()) {
+                SimlabStrings.pick(lang, "Guru • Wali ${person.homeroomClassName}", "Teacher • Homeroom ${person.homeroomClassName}")
+            } else {
+                "${SimlabStrings.pick(lang, "Guru", "Teacher")} • $mapelText"
+            }
         } else {
-            "Staff"
+            SimlabStrings.pick(lang, "Staf", "Staff")
         }
         DropdownOptionItem(value = person.name, label = person.name, subtitle = sub)
     }
@@ -35,7 +47,8 @@ fun buildScheduleSubjectOptions(
     isOtherTeacher: Boolean,
     selectedClassObj: SchoolClass?,
     borrowerClass: String,
-    schoolSubjects: List<SchoolSubject>
+    schoolSubjects: List<SchoolSubject>,
+    lang: AppLanguage = AppLanguage.INDONESIAN
 ): List<DropdownOptionItem> {
     if (!isRecurringKBM) return emptyList()
     if (selectedGuru == null && !isOtherTeacher) return emptyList()
@@ -54,12 +67,12 @@ fun buildScheduleSubjectOptions(
                     DropdownOptionItem(
                         value = s.name,
                         label = s.name,
-                        subtitle = "$codePrefix${s.classScopeLabel()}"
+                        subtitle = "$codePrefix${s.classScopeLabelFor(lang)}"
                     )
                 }
         } else {
             selectedGuru.subjectNames.map { sName ->
-                DropdownOptionItem(value = sName, label = sName, subtitle = "Mapel Pengampu")
+                DropdownOptionItem(value = sName, label = sName, subtitle = SimlabStrings.pick(lang, "Mapel Pengampu", "Assigned Subject"))
             }
         }
     } else {
@@ -71,7 +84,7 @@ fun buildScheduleSubjectOptions(
                 DropdownOptionItem(
                     value = s.name,
                     label = s.name,
-                    subtitle = "$codePrefix${s.classScopeLabel()}"
+                    subtitle = "$codePrefix${s.classScopeLabelFor(lang)}"
                 )
             }
     }
@@ -88,8 +101,8 @@ internal fun ScheduleRecurringToggleRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text("Jadwal KBM Tetap Mingguan", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            Text("Berulang tiap minggu (Senin-Sabtu)", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(localizedText("Jadwal KBM Tetap Mingguan", "Weekly Regular Class Schedule"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(localizedText("Berulang tiap minggu (Senin-Sabtu)", "Repeats weekly (Mon–Sat)"), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked = isRecurringKBM, onCheckedChange = onCheckedChange)
     }
@@ -110,6 +123,7 @@ internal fun SchedulePickerModalsHost(
     onDismissEndTimePicker: () -> Unit,
     onEndTimePicked: (String) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     if (showDatePicker) {
         MaterialCalendarDatePickerModal(
             initialIsoDate = dateString,
@@ -119,13 +133,13 @@ internal fun SchedulePickerModalsHost(
     }
     if (showStartTimePicker) {
         val mins = ScheduleTimeUtils.parseTimeMinutes(startTimeText) ?: (7 * 60)
-        MaterialClockTimePickerModal("Pilih Jam Mulai", mins / 60, mins % 60, onDismissStartTimePicker) { _, _, fmt ->
+        MaterialClockTimePickerModal(SimlabStrings.pick(lang, "Pilih Jam Mulai", "Select Start Time"), mins / 60, mins % 60, onDismissStartTimePicker) { _, _, fmt ->
             onStartTimePicked(fmt)
         }
     }
     if (showEndTimePicker) {
         val mins = ScheduleTimeUtils.parseTimeMinutes(endTimeText) ?: (10 * 60)
-        MaterialClockTimePickerModal("Pilih Jam Selesai", mins / 60, mins % 60, onDismissEndTimePicker) { _, _, fmt ->
+        MaterialClockTimePickerModal(SimlabStrings.pick(lang, "Pilih Jam Selesai", "Select End Time"), mins / 60, mins % 60, onDismissEndTimePicker) { _, _, fmt ->
             onEndTimePicked(fmt)
         }
     }

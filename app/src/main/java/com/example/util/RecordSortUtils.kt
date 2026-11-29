@@ -1,8 +1,15 @@
 package com.example.util
 
 import com.example.data.model.Asset
+import com.example.data.model.AuditLog
+import com.example.data.model.BookingStatus
+import com.example.data.model.DamageReport
+import com.example.data.model.DamageReportStatus
+import com.example.data.model.DamageSeverity
 import com.example.data.model.EquipmentLoan
 import com.example.data.model.LabBooking
+import com.example.data.model.LoanStatus
+import com.example.domain.AssetStockPolicy
 import com.google.firebase.Timestamp
 
 enum class RecordSortOrder(val label: String) {
@@ -10,6 +17,26 @@ enum class RecordSortOrder(val label: String) {
     OLDEST("Terlama");
 
     fun toggled(): RecordSortOrder = if (this == NEWEST) OLDEST else NEWEST
+}
+
+enum class AssetSortOption(val label: String) {
+    NEWEST("Terbaru"),
+    OLDEST("Terlama"),
+    NAME_ASC("Nama A–Z"),
+    CODE_ASC("Kode Aset"),
+    AVAILABLE_DESC("Tersedia Terbanyak"),
+    AVAILABLE_ASC("Tersedia Tersedikit"),
+    HEAVY_DAMAGE_DESC("Rusak Berat Terbanyak"),
+    MINOR_DAMAGE_DESC("Rusak Ringan Terbanyak"),
+    NONACTIVE_DESC("Nonaktif / Hilang Terbanyak")
+}
+
+enum class OperationalSortOption(val label: String) {
+    NEWEST("Terbaru"),
+    OLDEST("Terlama"),
+    URGENT_FIRST("Prioritas / Mendesak"),
+    NAME_ASC("Nama / Subjek A–Z"),
+    LAB_ASC("Ruang Lab A–Z")
 }
 
 object RecordSortUtils {
@@ -39,47 +66,199 @@ object RecordSortUtils {
     }
 
     fun sortAssets(assets: List<Asset>, sortOrder: RecordSortOrder): List<Asset> {
-        val comparator = Comparator<Asset> { a, b ->
-            val timeCmp = assetSortMillis(a).compareTo(assetSortMillis(b))
-            if (timeCmp != 0) {
-                if (sortOrder == RecordSortOrder.NEWEST) -timeCmp else timeCmp
-            } else {
-                val codeCmp = a.code.compareTo(b.code, ignoreCase = true)
-                if (sortOrder == RecordSortOrder.NEWEST) -codeCmp else codeCmp
+        return sortAssets(
+            assets = assets,
+            option = if (sortOrder == RecordSortOrder.NEWEST) AssetSortOption.NEWEST else AssetSortOption.OLDEST
+        )
+    }
+
+    fun sortAssets(
+        assets: List<Asset>,
+        option: AssetSortOption,
+        activeLoans: List<EquipmentLoan>? = null
+    ): List<Asset> {
+        val comparator = when (option) {
+            AssetSortOption.NEWEST -> Comparator<Asset> { a, b ->
+                val timeCmp = assetSortMillis(b).compareTo(assetSortMillis(a))
+                if (timeCmp != 0) timeCmp else b.code.compareTo(a.code, ignoreCase = true)
             }
+            AssetSortOption.OLDEST -> Comparator { a, b ->
+                val timeCmp = assetSortMillis(a).compareTo(assetSortMillis(b))
+                if (timeCmp != 0) timeCmp else a.code.compareTo(b.code, ignoreCase = true)
+            }
+            AssetSortOption.NAME_ASC -> compareBy<Asset>(
+                { it.name.lowercase() },
+                { it.code.lowercase() }
+            )
+            AssetSortOption.CODE_ASC -> compareBy<Asset>(
+                { it.code.lowercase() },
+                { it.name.lowercase() }
+            )
+            AssetSortOption.AVAILABLE_DESC -> compareByDescending<Asset> {
+                AssetStockPolicy.effectiveAvailableStock(it, activeLoans)
+            }.thenBy { it.name.lowercase() }
+            AssetSortOption.AVAILABLE_ASC -> compareBy<Asset> {
+                AssetStockPolicy.effectiveAvailableStock(it, activeLoans)
+            }.thenBy { it.name.lowercase() }
+            AssetSortOption.HEAVY_DAMAGE_DESC -> compareByDescending<Asset> {
+                AssetStockPolicy.heavyDamageUnits(it)
+            }.thenByDescending {
+                AssetStockPolicy.nonActiveOrLostUnits(it)
+            }.thenBy { it.name.lowercase() }
+            AssetSortOption.MINOR_DAMAGE_DESC -> compareByDescending<Asset> {
+                AssetStockPolicy.minorDamageUnits(it)
+            }.thenBy { it.name.lowercase() }
+            AssetSortOption.NONACTIVE_DESC -> compareByDescending<Asset> {
+                AssetStockPolicy.nonActiveOrLostUnits(it)
+            }.thenBy { it.name.lowercase() }
         }
         return assets.sortedWith(comparator)
     }
 
     fun sortBookings(bookings: List<LabBooking>, sortOrder: RecordSortOrder): List<LabBooking> {
-        val comparator = Comparator<LabBooking> { a, b ->
-            val timeCmp = bookingSortMillis(a).compareTo(bookingSortMillis(b))
-            if (timeCmp != 0) {
-                if (sortOrder == RecordSortOrder.NEWEST) -timeCmp else timeCmp
-            } else {
-                val dateCmp = a.dateString.compareTo(b.dateString)
-                if (dateCmp != 0) {
-                    if (sortOrder == RecordSortOrder.NEWEST) -dateCmp else dateCmp
-                } else {
-                    val idCmp = a.id.compareTo(b.id)
-                    if (sortOrder == RecordSortOrder.NEWEST) -idCmp else idCmp
-                }
+        return sortBookings(
+            bookings = bookings,
+            option = if (sortOrder == RecordSortOrder.NEWEST) OperationalSortOption.NEWEST else OperationalSortOption.OLDEST
+        )
+    }
+
+    fun sortBookings(bookings: List<LabBooking>, option: OperationalSortOption): List<LabBooking> {
+        val comparator = when (option) {
+            OperationalSortOption.NEWEST -> Comparator<LabBooking> { a, b ->
+                val timeCmp = bookingSortMillis(b).compareTo(bookingSortMillis(a))
+                if (timeCmp != 0) timeCmp else b.dateString.compareTo(a.dateString)
             }
+            OperationalSortOption.OLDEST -> Comparator { a, b ->
+                val timeCmp = bookingSortMillis(a).compareTo(bookingSortMillis(b))
+                if (timeCmp != 0) timeCmp else a.dateString.compareTo(b.dateString)
+            }
+            OperationalSortOption.URGENT_FIRST -> compareBy<LabBooking>(
+                {
+                    when (it.bookingStatus) {
+                        BookingStatus.PENDING -> 0
+                        BookingStatus.APPROVED -> 1
+                        BookingStatus.COMPLETED -> 2
+                        BookingStatus.REJECTED -> 3
+                        BookingStatus.CANCELLED -> 4
+                    }
+                },
+                { it.dateString.ifBlank { "9999-12-31" } },
+                { -bookingSortMillis(it) }
+            )
+            OperationalSortOption.NAME_ASC -> compareBy<LabBooking>(
+                { it.borrowerName.ifBlank { it.subjectName }.lowercase() },
+                { -bookingSortMillis(it) }
+            )
+            OperationalSortOption.LAB_ASC -> compareBy<LabBooking>(
+                { it.labId.lowercase() },
+                { -bookingSortMillis(it) }
+            )
         }
         return bookings.sortedWith(comparator)
     }
 
     fun sortLoans(loans: List<EquipmentLoan>, sortOrder: RecordSortOrder): List<EquipmentLoan> {
-        val comparator = Comparator<EquipmentLoan> { a, b ->
-            val timeCmp = loanSortMillis(a).compareTo(loanSortMillis(b))
-            if (timeCmp != 0) {
-                if (sortOrder == RecordSortOrder.NEWEST) -timeCmp else timeCmp
-            } else {
-                val idCmp = a.id.compareTo(b.id)
-                if (sortOrder == RecordSortOrder.NEWEST) -idCmp else idCmp
+        return sortLoans(
+            loans = loans,
+            option = if (sortOrder == RecordSortOrder.NEWEST) OperationalSortOption.NEWEST else OperationalSortOption.OLDEST
+        )
+    }
+
+    fun sortLoans(loans: List<EquipmentLoan>, option: OperationalSortOption): List<EquipmentLoan> {
+        val comparator = when (option) {
+            OperationalSortOption.NEWEST -> Comparator<EquipmentLoan> { a, b ->
+                val timeCmp = loanSortMillis(b).compareTo(loanSortMillis(a))
+                if (timeCmp != 0) timeCmp else b.id.compareTo(a.id)
             }
+            OperationalSortOption.OLDEST -> Comparator { a, b ->
+                val timeCmp = loanSortMillis(a).compareTo(loanSortMillis(b))
+                if (timeCmp != 0) timeCmp else a.id.compareTo(b.id)
+            }
+            OperationalSortOption.URGENT_FIRST -> compareBy<EquipmentLoan>(
+                {
+                    when (it.loanStatus) {
+                        LoanStatus.OVERDUE -> 0
+                        LoanStatus.BORROWED, LoanStatus.PARTIALLY_RETURNED -> 1
+                        LoanStatus.RETURNED -> 2
+                    }
+                },
+                { it.dueDate.epochMillis().takeIf { ms -> ms > 0L } ?: Long.MAX_VALUE }
+            )
+            OperationalSortOption.NAME_ASC -> compareBy<EquipmentLoan>(
+                { it.borrowerName.lowercase() },
+                { -loanSortMillis(it) }
+            )
+            OperationalSortOption.LAB_ASC -> compareBy<EquipmentLoan>(
+                { it.labId.lowercase() },
+                { -loanSortMillis(it) }
+            )
         }
         return loans.sortedWith(comparator)
+    }
+
+    fun sortReports(reports: List<DamageReport>, option: OperationalSortOption): List<DamageReport> {
+        val comparator = when (option) {
+            OperationalSortOption.NEWEST -> compareByDescending<DamageReport> { it.createdAt.epochMillis() }
+                .thenBy { it.id }
+            OperationalSortOption.OLDEST -> compareBy<DamageReport> { it.createdAt.epochMillis() }
+                .thenBy { it.id }
+            OperationalSortOption.URGENT_FIRST -> compareBy<DamageReport>(
+                {
+                    when (it.reportStatus) {
+                        DamageReportStatus.PENDING -> 0
+                        DamageReportStatus.VERIFIED -> 1
+                        DamageReportStatus.IN_REPAIR -> 2
+                        DamageReportStatus.RESOLVED -> 3
+                        DamageReportStatus.REJECTED -> 4
+                    }
+                },
+                {
+                    when (it.damageSeverity) {
+                        DamageSeverity.CRITICAL -> 0
+                        DamageSeverity.HIGH -> 1
+                        DamageSeverity.MEDIUM -> 2
+                        DamageSeverity.LOW -> 3
+                    }
+                },
+                { -it.createdAt.epochMillis() }
+            )
+            OperationalSortOption.NAME_ASC -> compareBy<DamageReport>(
+                { it.assetName.lowercase() },
+                { -it.createdAt.epochMillis() }
+            )
+            OperationalSortOption.LAB_ASC -> compareBy<DamageReport>(
+                { it.labId.lowercase() },
+                { -it.createdAt.epochMillis() }
+            )
+        }
+        return reports.sortedWith(comparator)
+    }
+
+    fun sortAuditLogs(logs: List<AuditLog>, option: OperationalSortOption): List<AuditLog> {
+        val comparator = when (option) {
+            OperationalSortOption.NEWEST -> compareByDescending<AuditLog> { it.createdAt.epochMillis() }.thenBy { it.id }
+            OperationalSortOption.OLDEST -> compareBy<AuditLog> { it.createdAt.epochMillis() }.thenBy { it.id }
+            OperationalSortOption.URGENT_FIRST -> compareBy<AuditLog>(
+                {
+                    when {
+                        it.action.contains("DELETE", true) -> 0
+                        it.action.contains("FINALIZE", true) || it.action.contains("MAINTENANCE", true) -> 1
+                        it.action.contains("CREATE", true) -> 2
+                        else -> 3
+                    }
+                },
+                { -it.createdAt.epochMillis() }
+            )
+            OperationalSortOption.NAME_ASC -> compareBy<AuditLog>(
+                { it.actorName.lowercase() },
+                { -it.createdAt.epochMillis() }
+            )
+            OperationalSortOption.LAB_ASC -> compareBy<AuditLog>(
+                { it.labId.lowercase() },
+                { -it.createdAt.epochMillis() }
+            )
+        }
+        return logs.sortedWith(comparator)
     }
 
     inline fun <T> sortByTimestamp(

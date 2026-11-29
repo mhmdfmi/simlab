@@ -60,8 +60,11 @@ import com.example.data.repository.AuthRepository
 import com.example.data.repository.SystemConfigRepository
 import com.example.data.repository.SystemGeneralInfo
 import com.example.ui.components.SchoolLogoImage
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.TealLight
+import com.example.ui.theme.localizedText
 import kotlinx.coroutines.flow.flowOf
 
 @Composable
@@ -71,6 +74,7 @@ fun AuthScreen(
     onAuthSuccess: () -> Unit
 ) {
     val context = LocalContext.current
+    val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
     var isLoading by remember { mutableStateOf(false) }
@@ -192,7 +196,7 @@ fun AuthScreen(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "Masuk Akun Pengelola",
+                                    text = localizedText("Masuk Akun Pengelola", "Manager Account Sign-In"),
                                     color = Color(0xFFE2E8F0),
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold
@@ -202,7 +206,7 @@ fun AuthScreen(
                             Spacer(modifier = Modifier.height(8.dp))
 
                             Text(
-                                text = "Gunakan akun Google terdaftar.",
+                                text = localizedText("Gunakan akun Google terdaftar.", "Use your registered Google account."),
                                 color = Color(0xFF94A3B8),
                                 fontSize = 12.sp,
                                 textAlign = TextAlign.Center
@@ -237,7 +241,11 @@ fun AuthScreen(
                                     val activity = context.findActivity()
                                     if (activity == null) {
                                         isLoading = false
-                                        errorMessage = "Konteks layar tidak siap untuk membuka popup Google Sign-In."
+                                        errorMessage = SimlabStrings.pick(
+                                            lang,
+                                            "Konteks layar tidak siap untuk membuka popup Google Sign-In.",
+                                            "Screen context is not ready to open the Google Sign-In prompt."
+                                        )
                                         return@Button
                                     }
                                     isLoading = true
@@ -251,17 +259,26 @@ fun AuthScreen(
                                         },
                                         onError = { err ->
                                             isLoading = false
-                                            errorMessage = err
-                                            android.widget.Toast.makeText(context, "Gagal login: $err", android.widget.Toast.LENGTH_LONG).show()
+                                            val localizedErr = SimlabStrings.localizeMessage(err, lang)
+                                            errorMessage = localizedErr
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                "${SimlabStrings.pick(lang, "Gagal login", "Sign-in failed")}: $localizedErr",
+                                                android.widget.Toast.LENGTH_LONG
+                                            ).show()
                                         },
                                         onCancelled = { detail ->
                                             isLoading = false
                                             if (!detail.isNullOrBlank()) {
-                                                errorMessage = "Login Google dibatalkan sistem: $detail"
+                                                errorMessage = "${SimlabStrings.pick(lang, "Login Google dibatalkan sistem", "Google Sign-In cancelled by system")}: $detail"
                                             }
                                             android.widget.Toast.makeText(
                                                 context,
-                                                if (detail.isNullOrBlank()) "Pemilihan akun dibatalkan" else "Login dibatalkan: $detail",
+                                                if (detail.isNullOrBlank()) {
+                                                    SimlabStrings.pick(lang, "Pemilihan akun dibatalkan", "Account selection cancelled")
+                                                } else {
+                                                    "${SimlabStrings.pick(lang, "Login dibatalkan", "Sign-in cancelled")}: $detail"
+                                                },
                                                 android.widget.Toast.LENGTH_LONG
                                             ).show()
                                         },
@@ -294,7 +311,7 @@ fun AuthScreen(
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            text = "Masuk dengan Google",
+                                            text = localizedText("Masuk dengan Google", "Sign in with Google"),
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 14.sp
                                         )

@@ -8,8 +8,12 @@ import androidx.compose.ui.Modifier
 import com.example.data.model.Lab
 import com.example.data.model.LabBooking
 import com.example.data.model.UserProfile
+import com.example.data.repository.AppLanguage
 import com.example.data.repository.SchoolOperationalHours
 import com.example.domain.MultiMajorScopePolicy
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.localizeDayName
+import com.example.ui.theme.monthTitleForLanguage
 import com.example.util.CalendarDayMeta
 import com.example.util.EffectiveKbmEntry
 import com.example.util.ScheduleTimeUtils
@@ -43,7 +47,8 @@ fun buildScheduleExportPayload(
     monthYear: Pair<Int, Int>,
     labFilter: String,
     schoolHours: SchoolOperationalHours,
-    allBookings: List<LabBooking>
+    allBookings: List<LabBooking>,
+    lang: AppLanguage = AppLanguage.INDONESIAN
 ): Pair<List<LabBooking>, String> {
     val includeKbm = categoryFilter != ScheduleCategoryFilter.ACTIVITY_ONLY
     val includeActivity = categoryFilter != ScheduleCategoryFilter.KBM_ONLY
@@ -58,7 +63,11 @@ fun buildScheduleExportPayload(
                 includeKbm = includeKbm,
                 includeActivity = includeActivity
             )
-            entries to "Harian: $dailyDayName ($dailyIso)"
+            entries to SimlabStrings.pick(
+                lang,
+                "Harian: ${localizeDayName(dailyDayName, lang)} ($dailyIso)",
+                "Daily: ${localizeDayName(dailyDayName, lang)} ($dailyIso)"
+            )
         }
         ScheduleViewMode.WEEKLY -> {
             val entries = ScheduleTimeUtils.buildScheduleExportEntriesForDates(
@@ -71,11 +80,11 @@ fun buildScheduleExportPayload(
             )
             val start = weekDays.firstOrNull()?.isoDate.orEmpty()
             val end = weekDays.lastOrNull()?.isoDate.orEmpty()
-            entries to "Mingguan ($start s.d. $end)"
+            entries to SimlabStrings.pick(lang, "Mingguan ($start s.d. $end)", "Weekly ($start to $end)")
         }
         ScheduleViewMode.MONTHLY -> {
             val monthDays = ScheduleTimeUtils.monthDates(monthYear.first, monthYear.second)
-            val monthTitle = ScheduleTimeUtils.monthTitleIndonesian(monthYear.first, monthYear.second)
+            val monthTitle = monthTitleForLanguage(monthYear.first, monthYear.second, lang)
             val entries = ScheduleTimeUtils.buildScheduleExportEntriesForDates(
                 dates = monthDays,
                 labFilter = labFilter,
@@ -84,7 +93,7 @@ fun buildScheduleExportPayload(
                 includeKbm = includeKbm,
                 includeActivity = includeActivity
             )
-            entries to "Bulan $monthTitle (1 - ${monthDays.size})"
+            entries to SimlabStrings.pick(lang, "Bulan $monthTitle (1 - ${monthDays.size})", "Month $monthTitle (1 - ${monthDays.size})")
         }
     }
 }

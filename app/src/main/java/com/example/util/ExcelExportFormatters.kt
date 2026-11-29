@@ -6,8 +6,10 @@ import android.util.Log
 import androidx.core.content.FileProvider
 import com.example.data.model.BookingStatus
 import com.example.data.model.LabBooking
-import com.example.data.repository.SystemConfigRepository
+import com.example.data.repository.AppLanguage
 import com.example.data.repository.SystemGeneralInfo
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.labelFor
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -17,14 +19,32 @@ import java.util.TimeZone
 
 internal object ExcelExportFormatters {
 
-    val fileDateFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.forLanguageTag("id-ID"))
-    val humanDateFormat = SimpleDateFormat("EEEE, dd MMMM yyyy • HH:mm 'WIB'", Locale.forLanguageTag("id-ID"))
-    val shortDateFormat = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.forLanguageTag("id-ID"))
-    val dateOnlyFormat = SimpleDateFormat("dd/MM/yyyy", Locale.forLanguageTag("id-ID"))
+    val fileDateFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
     val isoOnlyFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
 
     private const val XLSX_MIME_TYPE =
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+    fun localeFor(lang: AppLanguage): Locale =
+        if (lang == AppLanguage.ENGLISH) Locale.US else Locale.forLanguageTag("id-ID")
+
+    fun shortDateFormat(lang: AppLanguage): SimpleDateFormat =
+        SimpleDateFormat("dd/MM/yyyy HH:mm", localeFor(lang))
+
+    fun dateOnlyFormat(lang: AppLanguage): SimpleDateFormat =
+        SimpleDateFormat("dd/MM/yyyy", localeFor(lang))
+
+    fun humanDateFormat(lang: AppLanguage, timeZoneId: String = "Asia/Jakarta"): SimpleDateFormat {
+        val zoneTag = when (timeZoneId) {
+            "Asia/Makassar" -> "WITA"
+            "Asia/Jayapura" -> "WIT"
+            else -> "WIB"
+        }
+        val tz = runCatching { TimeZone.getTimeZone(timeZoneId) }.getOrElse { TimeZone.getTimeZone("Asia/Jakarta") }
+        return SimpleDateFormat("EEEE, dd MMMM yyyy • HH:mm '$zoneTag'", localeFor(lang)).apply {
+            timeZone = tz
+        }
+    }
 
     fun sanitizeFilenamePart(raw: String): String {
         return raw.trim()
@@ -47,54 +67,73 @@ internal object ExcelExportFormatters {
         categoryLabel: String? = null,
         schoolName: String = SystemGeneralInfo.DEFAULT_SCHOOL_NAME,
         appTitle: String = SystemGeneralInfo.DEFAULT_APP_TITLE,
-        timeZoneId: String = "Asia/Jakarta"
+        timeZoneId: String = "Asia/Jakarta",
+        language: AppLanguage = AppLanguage.INDONESIAN
     ): List<XlsxExportWriter.SheetRow> {
-        val zoneTag = when (timeZoneId) {
-            "Asia/Makassar" -> "WITA"
-            "Asia/Jayapura" -> "WIT"
-            else -> "WIB"
-        }
-        val tz = runCatching { TimeZone.getTimeZone(timeZoneId) }.getOrElse { TimeZone.getTimeZone("Asia/Jakarta") }
-        val now = SimpleDateFormat("EEEE, dd MMMM yyyy • HH:mm '$zoneTag'", Locale.forLanguageTag("id-ID"))
-            .apply { timeZone = tz }
-            .format(Date())
+        val locale = localeFor(language)
+        val now = humanDateFormat(language, timeZoneId).format(Date())
         val labStr = if (labFilter.isBlank() || labFilter.equals("ALL", ignoreCase = true)) {
-            "Seluruh Laboratorium Terdaftar"
+            SimlabStrings.pick(language, "Seluruh Ruang Lab Terdaftar", "All Registered Lab Rooms")
         } else {
-            "Laboratorium $labFilter"
+            SimlabStrings.pick(language, "Ruang Lab $labFilter", "Lab Room $labFilter")
         }
         val cleanTitle = appTitle.ifBlank { SystemGeneralInfo.DEFAULT_APP_TITLE }
         val cleanSchool = schoolName.ifBlank { SystemGeneralInfo.DEFAULT_SCHOOL_NAME }
+        val systemBanner = SimlabStrings.pick(
+            language,
+            "SISTEM INFORMASI MANAJEMEN LABORATORIUM TERPADU ($cleanTitle)",
+            "INTEGRATED LABORATORY MANAGEMENT SYSTEM ($cleanTitle)"
+        )
         val rows = mutableListOf(
             XlsxExportWriter.SheetRow(
-                cells = listOf(XlsxExportWriter.CellValue.Text("SISTEM INFORMASI MANAJEMEN LABORATORIUM TERPADU ($cleanTitle)")),
+                cells = listOf(XlsxExportWriter.CellValue.Text(systemBanner)),
                 style = XlsxExportWriter.RowStyle.TITLE
             ),
             XlsxExportWriter.SheetRow(
-                cells = listOf(XlsxExportWriter.CellValue.Text(cleanSchool.uppercase(Locale.forLanguageTag("id-ID")))),
+                cells = listOf(XlsxExportWriter.CellValue.Text(cleanSchool.uppercase(locale))),
                 style = XlsxExportWriter.RowStyle.META
             ),
             XlsxExportWriter.SheetRow(
-                cells = listOf(XlsxExportWriter.CellValue.Text("DOKUMEN RESMI LAPORAN: $reportTitle")),
+                cells = listOf(
+                    XlsxExportWriter.CellValue.Text(
+                        SimlabStrings.pick(language, "DOKUMEN RESMI LAPORAN: $reportTitle", "OFFICIAL REPORT: $reportTitle")
+                    )
+                ),
                 style = XlsxExportWriter.RowStyle.META
             ),
             XlsxExportWriter.SheetRow(
-                cells = listOf(XlsxExportWriter.CellValue.Text("Cakupan Lab: $labStr")),
+                cells = listOf(
+                    XlsxExportWriter.CellValue.Text(
+                        SimlabStrings.pick(language, "Cakupan Ruang Lab: $labStr", "Lab Room Scope: $labStr")
+                    )
+                ),
                 style = XlsxExportWriter.RowStyle.META
             ),
             XlsxExportWriter.SheetRow(
-                cells = listOf(XlsxExportWriter.CellValue.Text("Waktu Ekspor: $now")),
+                cells = listOf(
+                    XlsxExportWriter.CellValue.Text(
+                        SimlabStrings.pick(language, "Waktu Ekspor: $now", "Exported At: $now")
+                    )
+                ),
                 style = XlsxExportWriter.RowStyle.META
             ),
             XlsxExportWriter.SheetRow(
-                cells = listOf(XlsxExportWriter.CellValue.Text("Dicetak Oleh: $actorName")),
+                cells = listOf(
+                    XlsxExportWriter.CellValue.Text(
+                        SimlabStrings.pick(language, "Dicetak Oleh: $actorName", "Exported By: $actorName")
+                    )
+                ),
                 style = XlsxExportWriter.RowStyle.META
             )
         )
         if (!categoryLabel.isNullOrBlank()) {
             rows.add(
                 XlsxExportWriter.SheetRow(
-                    cells = listOf(XlsxExportWriter.CellValue.Text("Kategori Ekspor: $categoryLabel")),
+                    cells = listOf(
+                        XlsxExportWriter.CellValue.Text(
+                            SimlabStrings.pick(language, "Kategori Ekspor: $categoryLabel", "Export Filter: $categoryLabel")
+                        )
+                    ),
                     style = XlsxExportWriter.RowStyle.META
                 )
             )
@@ -134,12 +173,30 @@ internal object ExcelExportFormatters {
         return file
     }
 
+    fun writeMultiSheetXlsxFile(
+        context: Context,
+        filename: String,
+        sheets: List<XlsxExportWriter.WorkbookSheet>
+    ): File {
+        val dir = File(context.cacheDir, "reports").apply { if (!exists()) mkdirs() }
+        val file = File(dir, filename)
+        FileOutputStream(file).use { fos ->
+            XlsxExportWriter.writeMultiSheetXlsx(
+                outputStream = fos,
+                sheets = sheets
+            )
+            fos.flush()
+        }
+        return file
+    }
+
     fun shareFile(
         context: Context,
         file: File,
         subject: String,
         schoolName: String = SystemGeneralInfo.DEFAULT_SCHOOL_NAME,
-        appTitle: String = SystemGeneralInfo.DEFAULT_APP_TITLE
+        appTitle: String = SystemGeneralInfo.DEFAULT_APP_TITLE,
+        language: AppLanguage = AppLanguage.INDONESIAN
     ) {
         try {
             val authority = "${context.packageName}.fileprovider"
@@ -153,33 +210,44 @@ internal object ExcelExportFormatters {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
 
-            val chooser = Intent.createChooser(shareIntent, "Buka / Ekspor Laporan Excel ($subject)").apply {
+            val chooserTitle = SimlabStrings.pick(
+                language,
+                "Buka / Ekspor Laporan Excel ($subject)",
+                "Open / Export Excel Report ($subject)"
+            )
+            val chooser = Intent.createChooser(shareIntent, chooserTitle).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(chooser)
         } catch (e: Exception) {
-            Log.e("ExcelExport", "Gagal membagikan berkas laporan", e)
+            Log.e("ExcelExport", "Failed to share exported workbook", e)
         }
     }
 
     fun textCells(vararg values: String): List<XlsxExportWriter.CellValue> =
         values.map { XlsxExportWriter.CellValue.Text(it) }
 
-    fun buildScheduleRow(index: Int, b: LabBooking): XlsxExportWriter.SheetRow {
+    fun buildScheduleRow(
+        index: Int,
+        b: LabBooking,
+        language: AppLanguage = AppLanguage.INDONESIAN
+    ): XlsxExportWriter.SheetRow {
+        val shortFmt = shortDateFormat(language)
         val dateStr = b.dateString.ifBlank {
             b.startTime?.toDate()?.let { isoOnlyFormat.format(it) } ?: "-"
         }
         val dayStr = b.dayOfWeek.ifBlank { "-" }
         val hourStr = b.lessonHour.ifBlank { "-" }
         val timeStr = if (b.startTime != null && b.endTime != null) {
-            "${shortDateFormat.format(b.startTime.toDate())} - ${shortDateFormat.format(b.endTime.toDate())}"
+            "${shortFmt.format(b.startTime.toDate())} - ${shortFmt.format(b.endTime.toDate())}"
         } else {
             b.lessonHour.ifBlank { "-" }
         }
         val title = b.subjectName.ifBlank { b.purpose }
         val teacher = b.teacherName.ifBlank { b.borrowerName }
         val rowStyle = if (index % 2 == 1) XlsxExportWriter.RowStyle.BODY_ALT else XlsxExportWriter.RowStyle.BODY
-        val statusText = runCatching { b.bookingStatus.displayName }.getOrDefault(BookingStatus.PENDING.displayName)
+        val statusText = runCatching { b.bookingStatus.labelFor(language) }
+            .getOrDefault(BookingStatus.PENDING.labelFor(language))
 
         return XlsxExportWriter.SheetRow(
             cells = listOf(
@@ -192,7 +260,13 @@ internal object ExcelExportFormatters {
                 XlsxExportWriter.CellValue.Text(title),
                 XlsxExportWriter.CellValue.Text(teacher),
                 XlsxExportWriter.CellValue.Text(b.borrowerClass.ifBlank { "-" }),
-                XlsxExportWriter.CellValue.Text(if (b.isKbmSchedule()) "KBM Rutin" else "Praktikum / Kegiatan"),
+                XlsxExportWriter.CellValue.Text(
+                    if (b.isKbmSchedule()) {
+                        SimlabStrings.pick(language, "KBM Rutin", "Regular Class (KBM)")
+                    } else {
+                        SimlabStrings.pick(language, "Praktikum / Kegiatan", "Practicum / Activity")
+                    }
+                ),
                 XlsxExportWriter.CellValue.Text(statusText)
             ),
             style = rowStyle

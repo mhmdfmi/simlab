@@ -40,7 +40,13 @@ import com.example.data.model.EquipmentLoan
 import com.example.data.model.Lab
 import com.example.data.model.LoanStatus
 import com.example.data.model.UserProfile
+import com.example.data.repository.AppLanguage
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealLight
+import com.example.ui.theme.labelFor
+import com.example.ui.theme.localizeConditionString
+import com.example.ui.theme.localizedText
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -56,9 +62,11 @@ fun LoanItemCard(
     onDelete: () -> Unit,
     onReturn: () -> Unit
 ) {
-    val dateFormat = remember { SimpleDateFormat("dd MMM yyyy • HH:mm", Locale.forLanguageTag("id-ID")) }
-    val loanDateStr = loan.loanDate?.toDate()?.let { dateFormat.format(it) } ?: "Waktu Pinjam"
-    val dueDateStr = loan.dueDate?.toDate()?.let { dateFormat.format(it) } ?: "Tenggat"
+    val lang = LocalAppLanguage.current
+    val locale = if (lang == AppLanguage.ENGLISH) Locale.US else Locale.forLanguageTag("id-ID")
+    val dateFormat = remember(lang) { SimpleDateFormat("dd MMM yyyy • HH:mm", locale) }
+    val loanDateStr = loan.loanDate?.toDate()?.let { dateFormat.format(it) } ?: localizedText("Waktu Pinjam", "Loan Date")
+    val dueDateStr = loan.dueDate?.toDate()?.let { dateFormat.format(it) } ?: localizedText("Tenggat", "Due Date")
     val canAct = canUserActOnLoan(userProfile, loan, labs)
     val canDelete = canUserDeleteLoan(userProfile, loan, labs)
 
@@ -102,7 +110,7 @@ fun LoanItemCard(
                         )
                     }
                     ProofPhotoBadge(hasPhoto = loan.proofPhotoBase64.isNotBlank())
-                    SimlabStatusBadge(text = loan.loanStatus.displayName, variant = statusVariant)
+                    SimlabStatusBadge(text = loan.loanStatus.labelFor(lang), variant = statusVariant)
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -134,14 +142,14 @@ fun LoanItemCard(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = "Alat Dipinjam",
+                        text = localizedText("Aset Dipinjam", "Borrowed Assets"),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary
                     )
                     loan.items.take(3).forEach { item ->
                         Text(
-                            text = "• ${item.assetName} (${item.quantity} unit) - ${item.conditionOut}",
+                            text = "• ${item.assetName} (${SimlabStrings.unitCount(item.quantity, lang)}) - ${localizeConditionString(item.conditionOut, lang)}",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
@@ -150,7 +158,7 @@ fun LoanItemCard(
                     }
                     if (loan.items.size > 3) {
                         Text(
-                            text = "+${loan.items.size - 3} alat lainnya",
+                            text = localizedText("+${loan.items.size - 3} aset lainnya", "+${loan.items.size - 3} more assets"),
                             fontSize = 10.sp,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold
@@ -167,13 +175,13 @@ fun LoanItemCard(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 OutlinedButton(onClick = onViewDetail, shape = RoundedCornerShape(8.dp), modifier = Modifier.height(36.dp)) {
-                    Text("Detail", fontSize = 11.sp)
+                    Text(localizedText("Detail", "Details"), fontSize = 11.sp)
                 }
                 if (canAct) {
                     OutlinedButton(onClick = onEdit, shape = RoundedCornerShape(8.dp), modifier = Modifier.height(36.dp)) {
                         Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(13.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Edit", fontSize = 11.sp)
+                        Text(SimlabStrings.edit(lang), fontSize = 11.sp)
                     }
                 }
                 if (canDelete) {
@@ -185,7 +193,7 @@ fun LoanItemCard(
                     ) {
                         Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(13.dp), tint = Color(0xFFEF4444))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Hapus", fontSize = 11.sp, color = Color(0xFFEF4444))
+                        Text(SimlabStrings.delete(lang), fontSize = 11.sp, color = Color(0xFFEF4444))
                     }
                 }
                 if (canAct && (loan.loanStatus == LoanStatus.BORROWED || loan.loanStatus == LoanStatus.OVERDUE)) {
@@ -197,7 +205,7 @@ fun LoanItemCard(
                     ) {
                         Icon(Icons.AutoMirrored.Filled.AssignmentReturn, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Kembalikan", fontSize = 11.sp)
+                        Text(localizedText("Kembalikan", "Return"), fontSize = 11.sp)
                     }
                 }
             }

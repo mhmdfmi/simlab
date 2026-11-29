@@ -45,7 +45,11 @@ import com.example.data.model.SchoolSubject
 import com.example.data.model.UserProfile
 import com.example.data.repository.SchoolOperationalHours
 import com.example.domain.MultiMajorScopePolicy
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
+import com.example.ui.theme.localizeDayName
+import com.example.ui.theme.localizedText
 import com.example.util.ScheduleTimeUtils
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -65,6 +69,7 @@ fun AddEditScheduleDialog(
     onDismiss: () -> Unit,
     onSubmit: (LabBooking) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val isEdit = existingBooking != null
     val canAdminMasterKbm = remember(labs, userProfile) {
         userProfile?.isPermanentCreatorWeb == true || labs.any { MultiMajorScopePolicy.canUserApproveInLab(userProfile, it) }
@@ -111,12 +116,12 @@ fun AddEditScheduleDialog(
     val activePersonnelPool = remember(isRecurringKBM, guruList, schoolPersonnel) {
         if (isRecurringKBM) guruList else schoolPersonnel
     }
-    val personnelOptions = remember(activePersonnelPool) { buildSchedulePersonnelOptions(activePersonnelPool) }
+    val personnelOptions = remember(activePersonnelPool, lang) { buildSchedulePersonnelOptions(activePersonnelPool, lang) }
     val scopedClasses = remember(schoolClasses, userProfile) {
         MultiMajorScopePolicy.filterScopedClassesForUser(schoolClasses, userProfile)
     }
-    val classOptions = remember(scopedClasses) {
-        scopedClasses.map { cls -> DropdownOptionItem(value = cls.name, label = cls.name, subtitle = "Jurusan ${cls.majorCode}") }
+    val classOptions = remember(scopedClasses, lang) {
+        scopedClasses.map { cls -> DropdownOptionItem(value = cls.name, label = cls.name, subtitle = SimlabStrings.pick(lang, "Jurusan ${cls.majorCode}", "Major ${cls.majorCode}")) }
     }
 
     var isOtherTeacher by remember {
@@ -131,8 +136,8 @@ fun AddEditScheduleDialog(
         if (isOtherClass || borrowerClass.isBlank()) null
         else scopedClasses.firstOrNull { it.name.equals(borrowerClass.trim(), ignoreCase = true) }
     }
-    val dependentSubjectOptions = remember(isRecurringKBM, selectedGuru, isOtherTeacher, selectedClassObj, borrowerClass, schoolSubjects) {
-        buildScheduleSubjectOptions(isRecurringKBM, selectedGuru, isOtherTeacher, selectedClassObj, borrowerClass, schoolSubjects)
+    val dependentSubjectOptions = remember(isRecurringKBM, selectedGuru, isOtherTeacher, selectedClassObj, borrowerClass, schoolSubjects, lang) {
+        buildScheduleSubjectOptions(isRecurringKBM, selectedGuru, isOtherTeacher, selectedClassObj, borrowerClass, schoolSubjects, lang)
     }
     var isOtherSubject by remember {
         mutableStateOf(
@@ -153,9 +158,9 @@ fun AddEditScheduleDialog(
         title = {
             Text(
                 text = when {
-                    isEdit -> "Edit Jadwal / Kegiatan"
-                    isRecurringKBM -> "Tambah Jadwal KBM Tetap"
-                    else -> "Tambah Kegiatan / Override KBM"
+                    isEdit -> localizedText("Edit Jadwal / Kegiatan", "Edit Schedule / Activity")
+                    isRecurringKBM -> localizedText("Tambah Jadwal KBM Tetap", "Add Weekly Regular Class")
+                    else -> localizedText("Tambah Kegiatan / Override KBM", "Add Activity / Class Override")
                 },
                 fontWeight = FontWeight.Bold,
                 fontSize = 16.sp
@@ -184,12 +189,12 @@ fun AddEditScheduleDialog(
 
                 Box(modifier = Modifier.fillMaxWidth()) {
                     val allLabLabel = if (userProfile?.isPermanentCreatorWeb == true) {
-                        "Semua Laboratorium (Global)"
+                        localizedText("Semua Ruang Lab (Global)", "All Lab Rooms (Global)")
                     } else {
-                        "Semua Lab Jurusan ${userProfile?.assignedMajorCode?.ifBlank { "" }.orEmpty()}".trim()
+                        localizedText("Semua Ruang Lab Jurusan ${userProfile?.assignedMajorCode?.ifBlank { "" }.orEmpty()}", "All ${userProfile?.assignedMajorCode?.ifBlank { "" }.orEmpty()} Lab Rooms").trim()
                     }
                     val selectedLabDisplay = if (selectedLabId == "ALL") allLabLabel else labs.firstOrNull { it.code == selectedLabId }?.name ?: selectedLabId
-                    OutlinedTextField(value = selectedLabDisplay, onValueChange = {}, readOnly = true, label = { Text("Laboratorium") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = selectedLabDisplay, onValueChange = {}, readOnly = true, label = { Text(SimlabStrings.labRoom(lang)) }, modifier = Modifier.fillMaxWidth())
                     Box(modifier = Modifier.matchParentSize().clickable { labDropdownExpanded = true })
                     DropdownMenu(expanded = labDropdownExpanded, onDismissRequest = { labDropdownExpanded = false }) {
                         if (!isRecurringKBM && canApplyAllLabs) {
@@ -203,18 +208,18 @@ fun AddEditScheduleDialog(
 
                 if (isRecurringKBM) {
                     Box(modifier = Modifier.fillMaxWidth()) {
-                        OutlinedTextField(value = dayOfWeek, onValueChange = {}, readOnly = true, label = { Text("Hari Pelaksanaan") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = localizeDayName(dayOfWeek, lang), onValueChange = {}, readOnly = true, label = { Text(localizedText("Hari Pelaksanaan", "Schedule Day")) }, modifier = Modifier.fillMaxWidth())
                         Box(modifier = Modifier.matchParentSize().clickable { dayDropdownExpanded = true })
                         DropdownMenu(expanded = dayDropdownExpanded, onDismissRequest = { dayDropdownExpanded = false }) {
                             ScheduleTimeUtils.WORK_DAYS.forEach { d ->
-                                DropdownMenuItem(text = { Text(d) }, onClick = { dayOfWeek = d; dayDropdownExpanded = false })
+                                DropdownMenuItem(text = { Text(localizeDayName(d, lang)) }, onClick = { dayOfWeek = d; dayDropdownExpanded = false })
                             }
                         }
                     }
                 } else {
                     PickerTriggerField(
-                        label = "Tanggal Kegiatan (Kalender)",
-                        valueText = "$dateString (${ScheduleTimeUtils.dayNameFromIsoDate(dateString).ifBlank { "Pilih" }})",
+                        label = localizedText("Tanggal Kegiatan (Kalender)", "Activity Date (Calendar)"),
+                        valueText = "$dateString (${ScheduleTimeUtils.dayNameFromIsoDate(dateString).let { if (it.isBlank()) localizedText("Pilih", "Select") else localizeDayName(it, lang) }})",
                         icon = Icons.Default.CalendarMonth,
                         onClick = { showDatePicker = true }
                     )
@@ -229,8 +234,8 @@ fun AddEditScheduleDialog(
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Sehari Penuh (Full Day)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            Text("Menggantikan seluruh KBM tetap pada tanggal ini", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(localizedText("Sehari Penuh (Full Day)", "Full Day"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(localizedText("Menggantikan seluruh KBM tetap pada tanggal ini", "Replaces all regular classes on this date"), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(checked = isFullDay, onCheckedChange = { checked ->
                             isFullDay = checked
@@ -243,8 +248,8 @@ fun AddEditScheduleDialog(
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Konfirmasi: Kurangi / Timpa KBM Tetap", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            Text("Otomatis potong jam KBM tetap sesuai waktu kegiatan", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(localizedText("Konfirmasi: Kurangi / Timpa KBM Tetap", "Confirm: Reduce / Override Regular Classes"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(localizedText("Otomatis potong jam KBM tetap sesuai waktu kegiatan", "Automatically adjusts regular class hours around this activity"), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(checked = overrideKbm || isFullDay, onCheckedChange = { checked -> if (!isFullDay) overrideKbm = checked })
                     }
@@ -252,22 +257,26 @@ fun AddEditScheduleDialog(
 
                 if (isRecurringKBM || !isFullDay) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PickerTriggerField(label = "Jam Mulai (WIB)", valueText = "$startTimeText WIB", icon = Icons.Default.Schedule, onClick = { showStartTimePicker = true }, modifier = Modifier.weight(1f))
-                        PickerTriggerField(label = "Jam Selesai (WIB)", valueText = "$endTimeText WIB", icon = Icons.Default.Schedule, onClick = { showEndTimePicker = true }, modifier = Modifier.weight(1f))
+                        PickerTriggerField(label = localizedText("Jam Mulai (WIB)", "Start Time (WIB)"), valueText = "$startTimeText WIB", icon = Icons.Default.Schedule, onClick = { showStartTimePicker = true }, modifier = Modifier.weight(1f))
+                        PickerTriggerField(label = localizedText("Jam Selesai (WIB)", "End Time (WIB)"), valueText = "$endTimeText WIB", icon = Icons.Default.Schedule, onClick = { showEndTimePicker = true }, modifier = Modifier.weight(1f))
                     }
                 }
 
                 if (!isRecurringKBM && overrideKbm && !isFullDay) {
-                    Text("Jeda Transisi Pasca Kegiatan (Opsional):", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text(localizedText("Jeda Transisi Pasca Kegiatan (Opsional):", "Post-Activity Transition Buffer (Optional):"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(0, 15, 30, 60).forEach { mins ->
-                            ConditionFilterChip(label = if (mins == 0) "Langsung (0 mnt)" else "+$mins mnt", isSelected = transitionMinutes == mins, onClick = { transitionMinutes = mins })
+                            ConditionFilterChip(
+                                label = if (mins == 0) localizedText("Langsung (0 mnt)", "Immediate (0 min)") else "+$mins ${localizedText("mnt", "min")}",
+                                isSelected = transitionMinutes == mins,
+                                onClick = { transitionMinutes = mins }
+                            )
                         }
                     }
                 }
 
                 MasterDropdownWithOther(
-                    label = if (isRecurringKBM) "Guru Pengampu *" else "Penanggung Jawab *",
+                    label = if (isRecurringKBM) localizedText("Guru Pengampu *", "Subject Teacher *") else localizedText("Penanggung Jawab *", "Person in Charge *"),
                     options = personnelOptions,
                     selectedValue = teacherName,
                     isOtherMode = isOtherTeacher,
@@ -285,17 +294,17 @@ fun AddEditScheduleDialog(
                     },
                     onSelectOther = { isOtherTeacher = true; teacherName = ""; if (isRecurringKBM && !isOtherSubject) subjectName = ""; validationError = null },
                     onManualValueChange = { teacherName = it; validationError = null },
-                    manualInputLabel = if (isRecurringKBM) "Ketik Nama Guru Pengampu Manual *" else "Ketik Nama Penanggung Jawab Manual *",
-                    manualInputPlaceholder = "mis. Budi Santoso, S.Kom",
-                    placeholderText = if (isRecurringKBM) "Pilih guru pengampu..." else "Pilih penanggung jawab...",
-                    emptyListHint = "Belum ada data master Guru/Staff — pilih Lainnya untuk input manual",
+                    manualInputLabel = if (isRecurringKBM) localizedText("Ketik Nama Guru Pengampu Manual *", "Enter Teacher Name Manually *") else localizedText("Ketik Nama Penanggung Jawab Manual *", "Enter Person in Charge Name Manually *"),
+                    manualInputPlaceholder = localizedText("mis. Budi Santoso, S.Kom", "e.g. Budi Santoso, S.Kom"),
+                    placeholderText = if (isRecurringKBM) localizedText("Pilih guru pengampu...", "Select teacher...") else localizedText("Pilih penanggung jawab...", "Select person in charge..."),
+                    emptyListHint = localizedText("Belum ada data master Guru/Staff — pilih Lainnya untuk input manual", "No Teacher/Staff master data yet — select Other to enter manually"),
                     dropdownTestTag = "dropdown_schedule_teacher",
                     manualTestTag = "input_schedule_teacher_other"
                 )
 
                 val classDropdownBlock: @Composable () -> Unit = {
                     MasterDropdownWithOther(
-                        label = "Kelas / Peserta *",
+                        label = localizedText("Kelas / Peserta *", "Class / Participants *"),
                         options = classOptions,
                         selectedValue = borrowerClass,
                         isOtherMode = isOtherClass,
@@ -318,10 +327,10 @@ fun AddEditScheduleDialog(
                             }
                             validationError = null
                         },
-                        manualInputLabel = "Ketik Kelas / Peserta Manual *",
-                        manualInputPlaceholder = "mis. Tim LKS / XI A",
-                        placeholderText = "Pilih kelas dari daftar...",
-                        emptyListHint = "Daftar kelas kosong — pilih Lainnya untuk input manual",
+                        manualInputLabel = localizedText("Ketik Kelas / Peserta Manual *", "Enter Class / Participants Manually *"),
+                        manualInputPlaceholder = localizedText("mis. Tim LKS / XI A", "e.g. Robotics Team / Grade 11 A"),
+                        placeholderText = localizedText("Pilih kelas dari daftar...", "Select class from list..."),
+                        emptyListHint = localizedText("Daftar kelas kosong — pilih Lainnya untuk input manual", "Class list is empty — select Other to enter manually"),
                         dropdownTestTag = "dropdown_schedule_class",
                         manualTestTag = "input_schedule_class_other"
                     )
@@ -330,44 +339,52 @@ fun AddEditScheduleDialog(
                 if (isRecurringKBM) {
                     classDropdownBlock()
                     MasterDropdownWithOther(
-                        label = "Mata Pelajaran *",
+                        label = localizedText("Mata Pelajaran *", "Subject *"),
                         options = dependentSubjectOptions,
                         selectedValue = subjectName,
                         isOtherMode = isOtherSubject,
                         onSelectOption = { opt -> subjectName = opt.value; isOtherSubject = false; validationError = null },
                         onSelectOther = { isOtherSubject = true; subjectName = ""; validationError = null },
                         onManualValueChange = { subjectName = it; validationError = null },
-                        manualInputLabel = "Ketik Nama Mata Pelajaran Manual *",
-                        manualInputPlaceholder = "mis. Praktikum Jaringan Dasar",
+                        manualInputLabel = localizedText("Ketik Nama Mata Pelajaran Manual *", "Enter Subject Name Manually *"),
+                        manualInputPlaceholder = localizedText("mis. Praktikum Jaringan Dasar", "e.g. Basic Networking Practicum"),
                         placeholderText = when {
-                            selectedGuru == null && !isOtherTeacher -> "Pilih Guru Pengampu terlebih dahulu..."
-                            borrowerClass.isBlank() -> "Pilih Kelas / Peserta terlebih dahulu..."
-                            else -> "Pilih mata pelajaran kelas $borrowerClass..."
+                            selectedGuru == null && !isOtherTeacher -> localizedText("Pilih Guru Pengampu terlebih dahulu...", "Select Teacher first...")
+                            borrowerClass.isBlank() -> localizedText("Pilih Kelas / Peserta terlebih dahulu...", "Select Class / Participants first...")
+                            else -> localizedText("Pilih mata pelajaran kelas $borrowerClass...", "Select subject for class $borrowerClass...")
                         },
                         emptyListHint = when {
-                            selectedGuru == null && !isOtherTeacher -> "Pilih Guru Pengampu terlebih dahulu atau pilih Lainnya"
-                            borrowerClass.isBlank() -> "Pilih Kelas / Peserta terlebih dahulu agar mapel tersaring"
-                            else -> "Guru ini belum memiliki mapel untuk kelas '$borrowerClass' — pilih Lainnya"
+                            selectedGuru == null && !isOtherTeacher -> localizedText("Pilih Guru Pengampu terlebih dahulu atau pilih Lainnya", "Select Teacher first or choose Other")
+                            borrowerClass.isBlank() -> localizedText("Pilih Kelas / Peserta terlebih dahulu agar mapel tersaring", "Select Class / Participants first to filter subjects")
+                            else -> localizedText("Guru ini belum memiliki mapel untuk kelas '$borrowerClass' — pilih Lainnya", "This teacher has no subjects for class '$borrowerClass' — choose Other")
                         },
                         dropdownTestTag = "dropdown_schedule_subject",
                         manualTestTag = "input_schedule_subject_other"
                     )
                     if ((selectedGuru != null || isOtherTeacher) && borrowerClass.isNotBlank()) {
-                        Text("Menampilkan ${dependentSubjectOptions.size} mapel ${selectedGuru?.name ?: "master"} untuk kelas $borrowerClass", fontSize = 10.sp, color = TealDark, fontWeight = FontWeight.Medium)
+                        Text(
+                            localizedText(
+                                "Menampilkan ${dependentSubjectOptions.size} mapel ${selectedGuru?.name ?: "master"} untuk kelas $borrowerClass",
+                                "Showing ${dependentSubjectOptions.size} subjects (${selectedGuru?.name ?: "master"}) for class $borrowerClass"
+                            ),
+                            fontSize = 10.sp,
+                            color = TealDark,
+                            fontWeight = FontWeight.Medium
+                        )
                     }
                 } else {
                     OutlinedTextField(
                         value = subjectName,
                         onValueChange = { subjectName = it; validationError = null },
-                        label = { Text("Nama Kegiatan / Praktikum *") },
-                        placeholder = { Text("mis. Uji Kompetensi Keahlian / Rapat Jurusan") },
+                        label = { Text(localizedText("Nama Kegiatan / Praktikum *", "Activity / Practicum Name *")) },
+                        placeholder = { Text(localizedText("mis. Uji Kompetensi Keahlian / Rapat Jurusan", "e.g. Competency Exam / Department Meeting")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("input_schedule_activity_name")
                     )
                     classDropdownBlock()
                 }
 
-                OutlinedTextField(value = purpose, onValueChange = { purpose = it }, label = { Text("Keterangan / Materi Tambahan") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = purpose, onValueChange = { purpose = it }, label = { Text(localizedText("Keterangan / Materi Tambahan", "Notes / Additional Material")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
 
                 if (validationError != null) {
                     Text(validationError!!, color = Color(0xFFEF4444), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
@@ -381,19 +398,23 @@ fun AddEditScheduleDialog(
                     val trimmedSubject = subjectName.trim()
                     val trimmedClass = borrowerClass.trim()
                     if (selectedLabId.isBlank()) {
-                        validationError = "Laboratorium wajib dipilih."
+                        validationError = SimlabStrings.pick(lang, "Ruang Lab wajib dipilih.", "Lab Room is required.")
                         return@Button
                     }
                     if (trimmedTeacher.isBlank()) {
-                        validationError = if (isOtherTeacher) "Nama ${if (isRecurringKBM) "Guru Pengampu" else "Penanggung Jawab"} wajib diketik manual." else "${if (isRecurringKBM) "Guru Pengampu" else "Penanggung Jawab"} wajib dipilih."
+                        validationError = if (isOtherTeacher) {
+                            SimlabStrings.pick(lang, "Nama ${if (isRecurringKBM) "Guru Pengampu" else "Penanggung Jawab"} wajib diketik manual.", "${if (isRecurringKBM) "Teacher" else "Person in Charge"} name must be entered manually.")
+                        } else {
+                            SimlabStrings.pick(lang, "${if (isRecurringKBM) "Guru Pengampu" else "Penanggung Jawab"} wajib dipilih.", "${if (isRecurringKBM) "Teacher" else "Person in Charge"} must be selected.")
+                        }
                         return@Button
                     }
                     if (trimmedSubject.isBlank()) {
-                        validationError = if (isRecurringKBM) "Mata Pelajaran wajib diisi." else "Nama Kegiatan / Praktikum wajib diisi."
+                        validationError = if (isRecurringKBM) SimlabStrings.pick(lang, "Mata Pelajaran wajib diisi.", "Subject is required.") else SimlabStrings.pick(lang, "Nama Kegiatan / Praktikum wajib diisi.", "Activity / Practicum name is required.")
                         return@Button
                     }
                     if (trimmedClass.isBlank()) {
-                        validationError = "Kelas / Peserta wajib diisi."
+                        validationError = SimlabStrings.pick(lang, "Kelas / Peserta wajib diisi.", "Class / Participants is required.")
                         return@Button
                     }
                     val sStr = if (!isRecurringKBM && isFullDay) operationalHours.startTime else startTimeText
@@ -401,20 +422,20 @@ fun AddEditScheduleDialog(
                     val sMin = ScheduleTimeUtils.parseTimeMinutes(sStr)
                     val eMin = ScheduleTimeUtils.parseTimeMinutes(eStr)
                     if (sMin == null || eMin == null || eMin <= sMin) {
-                        validationError = "Jam mulai & selesai harus valid (format HH:mm, selesai > mulai)."
+                        validationError = SimlabStrings.pick(lang, "Jam mulai & selesai harus valid (format HH:mm, selesai > mulai).", "Start & end times must be valid (HH:mm format, end > start).")
                         return@Button
                     }
                     if (isRecurringKBM) {
                         val opStart = ScheduleTimeUtils.parseTimeMinutes(operationalHours.startTime) ?: (7 * 60)
                         val opEnd = ScheduleTimeUtils.parseTimeMinutes(operationalHours.endTime) ?: (16 * 60)
                         if (sMin < opStart || eMin > opEnd) {
-                            validationError = "Jadwal KBM Tetap harus di dalam jam operasional (${operationalHours.startTime} - ${operationalHours.endTime} WIB)."
+                            validationError = SimlabStrings.pick(lang, "Jadwal KBM Tetap harus di dalam jam operasional (${operationalHours.startTime} - ${operationalHours.endTime} WIB).", "Regular class schedule must be within operating hours (${operationalHours.startTime} - ${operationalHours.endTime} WIB).")
                             return@Button
                         }
                     } else {
                         val dayFromIso = ScheduleTimeUtils.dayNameFromIsoDate(dateString)
                         if (dayFromIso.isBlank()) {
-                            validationError = "Tanggal tidak valid. Gunakan format YYYY-MM-DD."
+                            validationError = SimlabStrings.pick(lang, "Tanggal tidak valid. Gunakan format YYYY-MM-DD.", "Invalid date. Use YYYY-MM-DD format.")
                             return@Button
                         }
                         dayOfWeek = dayFromIso
@@ -466,10 +487,10 @@ fun AddEditScheduleDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = TealDark),
                 modifier = Modifier.testTag("btn_submit_schedule")
             ) {
-                Text(if (isEdit) "Simpan Perubahan" else "Tambah Jadwal")
+                Text(if (isEdit) localizedText("Simpan Perubahan", "Save Changes") else localizedText("Tambah Jadwal", "Add Schedule"))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(SimlabStrings.cancel(lang)) } }
     )
 
     SchedulePickerModalsHost(

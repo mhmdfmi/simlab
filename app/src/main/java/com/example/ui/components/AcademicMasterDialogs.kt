@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.SchoolClass
 import com.example.data.model.SchoolClassLetter
 import com.example.data.model.SchoolMajor
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
 
 @Composable
@@ -46,6 +48,7 @@ internal fun AddEditClassDialog(
     onDismiss: () -> Unit,
     onSave: (gradeLevel: String, majorId: String, section: String) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val sectionOptions = remember(availableLetters, initialClass?.section) {
         val base = availableLetters.ifEmpty { SchoolClass.DEFAULT_SECTIONS }
         val initSec = initialClass?.section?.trim()?.uppercase().orEmpty()
@@ -62,21 +65,35 @@ internal fun AddEditClassDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (isEdit) "Ubah Data Kelas" else "Tambah Kelas Baru", fontWeight = FontWeight.Bold) },
+        title = {
+            Text(
+                if (isEdit) SimlabStrings.pick(lang, "Ubah Data Kelas", "Edit Class")
+                else SimlabStrings.pick(lang, "Tambah Kelas Baru", "Add New Class"),
+                fontWeight = FontWeight.Bold
+            )
+        },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("Tingkat Kelas (X - XII):", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(SimlabStrings.pick(lang, "Tingkat Kelas (X - XII):", "Grade Level (X - XII):"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SchoolClass.GRADE_LEVELS.forEach { g ->
                         ConditionFilterChip(label = g, isSelected = gradeLevel == g, onClick = { gradeLevel = g; validationError = null })
                     }
                 }
-                Text("Jurusan Kompetensi Keahlian:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(SimlabStrings.pick(lang, "Jurusan Kompetensi Keahlian:", "Major / Vocational Program:"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 if (majors.isEmpty()) {
-                    Text("Belum ada data Jurusan. Tambahkan jurusan terlebih dahulu di tab Jurusan.", fontSize = 11.sp, color = Color(0xFFEF4444))
+                    Text(
+                        SimlabStrings.pick(
+                            lang,
+                            "Belum ada data Jurusan. Tambahkan jurusan terlebih dahulu di tab Jurusan.",
+                            "No majors yet. Add a major first in the Majors tab."
+                        ),
+                        fontSize = 11.sp,
+                        color = Color(0xFFEF4444)
+                    )
                 } else {
                     Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         majors.forEach { major ->
@@ -85,7 +102,7 @@ internal fun AddEditClassDialog(
                     }
                     selectedMajor?.let { Text(it.name, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
-                Text("Tingkatan Letter / Rombel:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(SimlabStrings.pick(lang, "Tingkatan Letter / Rombel:", "Section / Letter:"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     sectionOptions.forEach { sec ->
                         ConditionFilterChip(label = sec, isSelected = section.equals(sec, ignoreCase = true), onClick = { section = sec; validationError = null })
@@ -96,7 +113,7 @@ internal fun AddEditClassDialog(
                         .background(TealDark.copy(alpha = 0.1f)).border(1.dp, TealDark.copy(alpha = 0.3f), RoundedCornerShape(10.dp)).padding(10.dp)
                 ) {
                     Column {
-                        Text("Format Nama Kelas Hasil:", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(SimlabStrings.pick(lang, "Format Nama Kelas Hasil:", "Resulting Class Name:"), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(previewName, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TealDark)
                     }
                 }
@@ -106,17 +123,23 @@ internal fun AddEditClassDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    if (majorId.isBlank() || selectedMajor == null) validationError = "Jurusan wajib dipilih."
-                    else onSave(gradeLevel, majorId, section)
+                    if (majorId.isBlank() || selectedMajor == null) {
+                        validationError = SimlabStrings.pick(lang, "Jurusan wajib dipilih.", "Major must be selected.")
+                    } else {
+                        onSave(gradeLevel, majorId, section)
+                    }
                 },
                 enabled = majors.isNotEmpty(),
                 colors = ButtonDefaults.buttonColors(containerColor = TealDark),
                 modifier = Modifier.testTag("btn_save_class")
             ) {
-                Text(if (isEdit) "Simpan Perubahan" else "Simpan Kelas")
+                Text(
+                    if (isEdit) SimlabStrings.pick(lang, "Simpan Perubahan", "Save Changes")
+                    else SimlabStrings.pick(lang, "Simpan Kelas", "Save Class")
+                )
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(SimlabStrings.cancel(lang)) } }
     )
 }
 
@@ -126,6 +149,7 @@ internal fun AddEditMajorDialog(
     onDismiss: () -> Unit,
     onSave: (code: String, name: String, description: String) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     var code by remember { mutableStateOf(initialMajor?.code ?: "") }
     var name by remember { mutableStateOf(initialMajor?.name ?: "") }
     var description by remember { mutableStateOf(initialMajor?.description ?: "") }
@@ -134,29 +158,35 @@ internal fun AddEditMajorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (isEdit) "Ubah Data Jurusan" else "Tambah Jurusan Baru", fontWeight = FontWeight.Bold) },
+        title = {
+            Text(
+                if (isEdit) SimlabStrings.pick(lang, "Ubah Data Jurusan", "Edit Major")
+                else SimlabStrings.pick(lang, "Tambah Jurusan Baru", "Add New Major"),
+                fontWeight = FontWeight.Bold
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = code,
                     onValueChange = { code = it.uppercase().replace(" ", ""); validationError = null },
-                    label = { Text("Kode Jurusan *") },
-                    placeholder = { Text("mis. TKJ, TKR, TOI, ANIMASI") },
+                    label = { Text(SimlabStrings.pick(lang, "Kode Jurusan *", "Major Code *")) },
+                    placeholder = { Text(SimlabStrings.pick(lang, "mis. TKJ, TKR, TOI, ANIMASI", "e.g., TKJ, TKR, TOI, ANIMATION")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("input_major_code")
                 )
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it; validationError = null },
-                    label = { Text("Nama Lengkap Jurusan *") },
-                    placeholder = { Text("mis. Teknik Kendaraan Ringan") },
+                    label = { Text(SimlabStrings.pick(lang, "Nama Lengkap Jurusan *", "Full Major Name *")) },
+                    placeholder = { Text(SimlabStrings.pick(lang, "mis. Teknik Kendaraan Ringan", "e.g., Computer & Network Engineering")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("input_major_name")
                 )
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("Deskripsi (Opsional)") },
+                    label = { Text(SimlabStrings.pick(lang, "Deskripsi (Opsional)", "Description (Optional)")) },
                     minLines = 2,
                     maxLines = 3,
                     modifier = Modifier.fillMaxWidth().testTag("input_major_desc")
@@ -170,18 +200,21 @@ internal fun AddEditMajorDialog(
                     val normCode = code.trim().uppercase()
                     val normName = name.trim()
                     when {
-                        normCode.isBlank() -> validationError = "Kode jurusan wajib diisi (tanpa spasi)."
-                        normName.isBlank() -> validationError = "Nama lengkap jurusan wajib diisi."
+                        normCode.isBlank() -> validationError = SimlabStrings.pick(lang, "Kode jurusan wajib diisi (tanpa spasi).", "Major code is required (no spaces).")
+                        normName.isBlank() -> validationError = SimlabStrings.pick(lang, "Nama lengkap jurusan wajib diisi.", "Full major name is required.")
                         else -> onSave(normCode, normName, description.trim())
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = TealDark),
                 modifier = Modifier.testTag("btn_save_major")
             ) {
-                Text(if (isEdit) "Simpan Perubahan" else "Simpan Jurusan")
+                Text(
+                    if (isEdit) SimlabStrings.pick(lang, "Simpan Perubahan", "Save Changes")
+                    else SimlabStrings.pick(lang, "Simpan Jurusan", "Save Major")
+                )
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(SimlabStrings.cancel(lang)) } }
     )
 }
 
@@ -192,6 +225,7 @@ internal fun AddEditClassLetterDialog(
     onDismiss: () -> Unit,
     onSave: (letter: String, order: Int, description: String) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val isEdit = initialLetter != null
     var letter by remember { mutableStateOf(initialLetter?.letter ?: "") }
     var orderText by remember { mutableStateOf((initialLetter?.order ?: suggestedOrder).toString()) }
@@ -200,7 +234,13 @@ internal fun AddEditClassLetterDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (isEdit) "Ubah Tingkatan Letter '${initialLetter?.letter}'" else "Tambah Tingkatan Letter", fontWeight = FontWeight.Bold) },
+        title = {
+            Text(
+                if (isEdit) SimlabStrings.pick(lang, "Ubah Tingkatan Letter '${initialLetter?.letter}'", "Edit Section Letter '${initialLetter?.letter}'")
+                else SimlabStrings.pick(lang, "Tambah Tingkatan Letter", "Add Section Letter"),
+                fontWeight = FontWeight.Bold
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -215,10 +255,17 @@ internal fun AddEditClassLetterDialog(
                     },
                     readOnly = isEdit,
                     enabled = !isEdit,
-                    label = { Text("Kode Tingkatan Letter *") },
-                    placeholder = { Text("mis. D, E, F") },
+                    label = { Text(SimlabStrings.pick(lang, "Kode Tingkatan Letter *", "Section Letter Code *")) },
+                    placeholder = { Text(SimlabStrings.pick(lang, "mis. D, E, F", "e.g., D, E, F")) },
                     supportingText = {
-                        Text(if (isEdit) "Kode letter tidak dapat diubah agar relasi kelas konsisten." else "1-5 huruf/angka kapital tanpa spasi.", fontSize = 10.sp)
+                        Text(
+                            if (isEdit) {
+                                SimlabStrings.pick(lang, "Kode letter tidak dapat diubah agar relasi kelas konsisten.", "Section letter code cannot be changed to preserve class links.")
+                            } else {
+                                SimlabStrings.pick(lang, "1-5 huruf/angka kapital tanpa spasi.", "1-5 uppercase letters/digits without spaces.")
+                            },
+                            fontSize = 10.sp
+                        )
                     },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("input_letter_code")
@@ -226,7 +273,7 @@ internal fun AddEditClassLetterDialog(
                 OutlinedTextField(
                     value = orderText,
                     onValueChange = { orderText = it.filter { c -> c.isDigit() }.take(3); validationError = null },
-                    label = { Text("Urutan Tampil *") },
+                    label = { Text(SimlabStrings.pick(lang, "Urutan Tampil *", "Display Order *")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("input_letter_order")
@@ -234,8 +281,8 @@ internal fun AddEditClassLetterDialog(
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("Keterangan (Opsional)") },
-                    placeholder = { Text("mis. Paralel / Rombel D") },
+                    label = { Text(SimlabStrings.pick(lang, "Keterangan (Opsional)", "Description (Optional)")) },
+                    placeholder = { Text(SimlabStrings.pick(lang, "mis. Paralel / Rombel D", "e.g., Parallel / Section D")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("input_letter_desc")
                 )
@@ -248,17 +295,22 @@ internal fun AddEditClassLetterDialog(
                     val normLetter = SchoolClassLetter.normalize(letter)
                     val orderInt = orderText.toIntOrNull()
                     when {
-                        !SchoolClassLetter.LETTER_REGEX.matches(normLetter) -> validationError = "Kode tingkatan letter harus 1-5 huruf/angka."
-                        orderInt == null || orderInt !in 1..999 -> validationError = "Urutan tampil wajib angka 1 sampai 999."
+                        !SchoolClassLetter.LETTER_REGEX.matches(normLetter) ->
+                            validationError = SimlabStrings.pick(lang, "Kode tingkatan letter harus 1-5 huruf/angka.", "Section letter code must be 1-5 letters/digits.")
+                        orderInt == null || orderInt !in 1..999 ->
+                            validationError = SimlabStrings.pick(lang, "Urutan tampil wajib angka 1 sampai 999.", "Display order must be between 1 and 999.")
                         else -> onSave(normLetter, orderInt, description.trim())
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = TealDark),
                 modifier = Modifier.testTag("btn_save_letter")
             ) {
-                Text(if (isEdit) "Simpan Perubahan" else "Simpan Letter")
+                Text(
+                    if (isEdit) SimlabStrings.pick(lang, "Simpan Perubahan", "Save Changes")
+                    else SimlabStrings.pick(lang, "Simpan Letter", "Save Section")
+                )
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(SimlabStrings.cancel(lang)) } }
     )
 }

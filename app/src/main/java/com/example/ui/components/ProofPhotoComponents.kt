@@ -57,7 +57,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
+import com.example.ui.theme.localizedText
 import com.example.util.ProofPhotoUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -72,6 +75,7 @@ fun ProofPhotoPickerCard(
     onPhotoSelected: (base64: String, capturedAt: String) -> Unit
 ) {
     val context = LocalContext.current
+    val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
     val bitmap = rememberAsyncBase64ImageBitmap(proofPhotoBase64)
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
@@ -90,9 +94,18 @@ fun ProofPhotoPickerCard(
                 isCompressing = false
                 res.onSuccess { (b64, ts) ->
                     onPhotoSelected(b64, ts)
-                    Toast.makeText(context, "Foto bukti peminjam berhasil dilampirkan.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        context,
+                        SimlabStrings.pick(lang, "Foto bukti peminjam berhasil dilampirkan.", "Borrower proof photo attached."),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }.onFailure { err ->
-                    Toast.makeText(context, "Gagal memproses foto: ${err.message}", Toast.LENGTH_LONG).show()
+                    val detail = SimlabStrings.localizeMessage(err.message, lang, "Berkas foto tidak dapat diproses.", "Could not process photo file.")
+                    Toast.makeText(
+                        context,
+                        "${SimlabStrings.pick(lang, "Gagal memproses foto", "Failed to process photo")}: $detail",
+                        Toast.LENGTH_LONG
+                    ).show()
                 }
             }
         }
@@ -111,9 +124,18 @@ fun ProofPhotoPickerCard(
                 isCompressing = false
                 res.onSuccess { (b64, ts) ->
                     onPhotoSelected(b64, ts)
-                    Toast.makeText(context, "Foto bukti kamera berhasil disimpan.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        context,
+                        SimlabStrings.pick(lang, "Foto bukti kamera berhasil disimpan.", "Camera proof photo saved."),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }.onFailure { err ->
-                    Toast.makeText(context, "Gagal memproses foto kamera: ${err.message}", Toast.LENGTH_LONG).show()
+                    val detail = SimlabStrings.localizeMessage(err.message, lang, "Berkas foto tidak dapat diproses.", "Could not process photo file.")
+                    Toast.makeText(
+                        context,
+                        "${SimlabStrings.pick(lang, "Gagal memproses foto kamera", "Failed to process camera photo")}: $detail",
+                        Toast.LENGTH_LONG
+                    ).show()
                 }
             }
         }
@@ -129,7 +151,11 @@ fun ProofPhotoPickerCard(
         } else {
             Toast.makeText(
                 context,
-                "Izin kamera ditolak. Anda tetap dapat memilih foto bukti dari Galeri.",
+                SimlabStrings.pick(
+                    lang,
+                    "Izin kamera ditolak. Anda tetap dapat memilih foto bukti dari Galeri.",
+                    "Camera permission denied. You can still select a proof photo from Gallery."
+                ),
                 Toast.LENGTH_LONG
             ).show()
         }
@@ -166,9 +192,9 @@ fun ProofPhotoPickerCard(
             )
             Text(
                 text = if (isRequired && bitmap == null) {
-                    "Foto Bukti Peminjam (Wajib)"
+                    localizedText("Foto Bukti Peminjam (Wajib)", "Borrower Proof Photo (Required)")
                 } else {
-                    "Foto Bukti Peminjam (Permanen)"
+                    localizedText("Foto Bukti Peminjam (Permanen)", "Borrower Proof Photo (Permanent)")
                 },
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
@@ -182,7 +208,11 @@ fun ProofPhotoPickerCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
-                Text("Mengoptimalkan foto bukti...", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    localizedText("Mengoptimalkan foto bukti...", "Optimizing proof photo..."),
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
@@ -196,7 +226,7 @@ fun ProofPhotoPickerCard(
             ) {
                 Image(
                     bitmap = bitmap,
-                    contentDescription = "Pratinjau foto bukti peminjam",
+                    contentDescription = localizedText("Pratinjau foto bukti peminjam", "Borrower proof photo preview"),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxWidth().height(140.dp)
                 )
@@ -210,14 +240,20 @@ fun ProofPhotoPickerCard(
                 ) {
                     Icon(Icons.Default.ZoomIn, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
                     Spacer(modifier = Modifier.width(3.dp))
-                    Text("Perbesar", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                    Text(localizedText("Perbesar", "Zoom"), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
             Text(
                 text = if (proofPhotoCapturedAt.isNotBlank()) {
-                    "Tersimpan permanen ($proofPhotoCapturedAt) • Tidak terhapus kecuali data dihapus"
+                    localizedText(
+                        "Tersimpan permanen ($proofPhotoCapturedAt) • Tidak terhapus kecuali data dihapus",
+                        "Saved permanently ($proofPhotoCapturedAt) • Retained unless record is deleted"
+                    )
                 } else {
-                    "Foto bukti tersimpan permanen di Firestore & ikut terekspor ke Excel"
+                    localizedText(
+                        "Foto bukti tersimpan permanen di Firestore & ikut terekspor ke Excel",
+                        "Proof photo saved permanently in Firestore & included in Excel export"
+                    )
                 },
                 fontSize = 10.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -225,9 +261,15 @@ fun ProofPhotoPickerCard(
         } else {
             Text(
                 text = if (isEditMode) {
-                    "Belum ada foto bukti pada data ini. Unggah foto peminjam agar tersimpan permanen."
+                    localizedText(
+                        "Belum ada foto bukti pada data ini. Unggah foto peminjam agar tersimpan permanen.",
+                        "No proof photo on this record yet. Upload a borrower photo to save permanently."
+                    )
                 } else {
-                    "Ambil foto peminjam / kartu identitas. Foto tersimpan permanen di cloud & terlampir di Excel."
+                    localizedText(
+                        "Ambil foto peminjam / kartu identitas. Foto tersimpan permanen di cloud & terlampir di Excel.",
+                        "Take a photo of the borrower / ID card. Saved permanently in cloud & attached to Excel."
+                    )
                 },
                 fontSize = 10.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -259,9 +301,13 @@ fun ProofPhotoPickerCard(
                     .testTag("btn_proof_camera"),
                 shape = RoundedCornerShape(10.dp)
             ) {
-                Icon(Icons.Default.CameraAlt, contentDescription = "Ambil Foto Kamera", modifier = Modifier.size(16.dp))
+                Icon(Icons.Default.CameraAlt, contentDescription = localizedText("Ambil Foto Kamera", "Take Camera Photo"), modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text(if (bitmap != null) "Foto Ulang" else "Kamera", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (bitmap != null) localizedText("Foto Ulang", "Retake") else localizedText("Kamera", "Camera"),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
 
             Button(
@@ -278,9 +324,13 @@ fun ProofPhotoPickerCard(
                     .testTag("btn_proof_gallery"),
                 shape = RoundedCornerShape(10.dp)
             ) {
-                Icon(Icons.Default.PhotoLibrary, contentDescription = "Pilih Foto Galeri", modifier = Modifier.size(16.dp))
+                Icon(Icons.Default.PhotoLibrary, contentDescription = localizedText("Pilih Foto Galeri", "Select Gallery Photo"), modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text(if (bitmap != null) "Ganti Galeri" else "Galeri", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (bitmap != null) localizedText("Ganti Galeri", "Replace Photo") else localizedText("Galeri", "Gallery"),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
     }
@@ -295,11 +345,11 @@ fun ProofPhotoPickerCard(
                     .padding(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("Bukti Foto Peminjam", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(localizedText("Bukti Foto Peminjam", "Borrower Proof Photo"), fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 Spacer(modifier = Modifier.height(8.dp))
                 Image(
                     bitmap = bitmap,
-                    contentDescription = "Foto bukti peminjam ukuran penuh",
+                    contentDescription = localizedText("Foto bukti peminjam ukuran penuh", "Full-size borrower proof photo"),
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -308,10 +358,14 @@ fun ProofPhotoPickerCard(
                 )
                 if (proofPhotoCapturedAt.isNotBlank()) {
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text("Diunggah: $proofPhotoCapturedAt", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "${localizedText("Diunggah", "Uploaded")}: $proofPhotoCapturedAt",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
                 TextButton(onClick = { showZoomPreview = false }) {
-                    Text("Tutup")
+                    Text(SimlabStrings.close(lang))
                 }
             }
         }
@@ -323,6 +377,7 @@ fun ProofPhotoViewerCard(
     proofPhotoBase64: String,
     proofPhotoCapturedAt: String
 ) {
+    val lang = LocalAppLanguage.current
     val bitmap = rememberAsyncBase64ImageBitmap(proofPhotoBase64)
     var showZoom by remember { mutableStateOf(false) }
 
@@ -346,7 +401,11 @@ fun ProofPhotoViewerCard(
                 modifier = Modifier.size(15.dp)
             )
             Text(
-                text = if (bitmap != null) "Bukti Foto Peminjam (Permanen)" else "Belum Ada Foto Bukti",
+                text = if (bitmap != null) {
+                    localizedText("Bukti Foto Peminjam (Permanen)", "Borrower Proof Photo (Permanent)")
+                } else {
+                    localizedText("Belum Ada Foto Bukti", "No Proof Photo Yet")
+                },
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -362,7 +421,7 @@ fun ProofPhotoViewerCard(
             ) {
                 Image(
                     bitmap = bitmap,
-                    contentDescription = "Foto bukti peminjam",
+                    contentDescription = localizedText("Foto bukti peminjam", "Borrower proof photo"),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxWidth().height(150.dp)
                 )
@@ -376,19 +435,22 @@ fun ProofPhotoViewerCard(
                 ) {
                     Icon(Icons.Default.ZoomIn, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
                     Spacer(modifier = Modifier.width(3.dp))
-                    Text("Perbesar", color = Color.White, fontSize = 9.sp)
+                    Text(localizedText("Perbesar", "Zoom"), color = Color.White, fontSize = 9.sp)
                 }
             }
             if (proofPhotoCapturedAt.isNotBlank()) {
                 Text(
-                    text = "Diunggah: $proofPhotoCapturedAt",
+                    text = "${localizedText("Diunggah", "Uploaded")}: $proofPhotoCapturedAt",
                     fontSize = 10.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         } else {
             Text(
-                text = "Data ini dibuat sebelum fitur wajib foto bukti atau belum dilampiri foto.",
+                text = localizedText(
+                    "Data ini dibuat sebelum fitur wajib foto bukti atau belum dilampiri foto.",
+                    "This record was created before proof photo was required or has no photo attached."
+                ),
                 fontSize = 10.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -405,11 +467,11 @@ fun ProofPhotoViewerCard(
                     .padding(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("Bukti Foto Peminjam", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(localizedText("Bukti Foto Peminjam", "Borrower Proof Photo"), fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 Spacer(modifier = Modifier.height(8.dp))
                 Image(
                     bitmap = bitmap,
-                    contentDescription = "Foto bukti peminjam ukuran penuh",
+                    contentDescription = localizedText("Foto bukti peminjam ukuran penuh", "Full-size borrower proof photo"),
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -418,10 +480,14 @@ fun ProofPhotoViewerCard(
                 )
                 if (proofPhotoCapturedAt.isNotBlank()) {
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text("Diunggah: $proofPhotoCapturedAt", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "${localizedText("Diunggah", "Uploaded")}: $proofPhotoCapturedAt",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
                 TextButton(onClick = { showZoom = false }) {
-                    Text("Tutup")
+                    Text(SimlabStrings.close(lang))
                 }
             }
         }
@@ -447,7 +513,7 @@ fun ProofPhotoBadge(hasPhoto: Boolean) {
             modifier = Modifier.size(11.dp)
         )
         Text(
-            text = if (hasPhoto) "Foto Bukti" else "No Foto",
+            text = if (hasPhoto) localizedText("Foto Bukti", "Proof Photo") else localizedText("Tanpa Foto", "No Photo"),
             fontSize = 9.sp,
             fontWeight = FontWeight.SemiBold,
             color = if (hasPhoto) Color(0xFF059669) else Color(0xFF64748B)

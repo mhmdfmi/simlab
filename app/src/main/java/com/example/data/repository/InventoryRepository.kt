@@ -10,6 +10,7 @@ import com.example.data.model.DamageReportStatus
 import com.example.data.model.EquipmentLoan
 import com.example.data.model.Lab
 import com.example.data.model.LoanStatus
+import com.example.domain.AssetStockPolicy
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -88,48 +89,6 @@ class InventoryRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    private data class NormalizedConditionCounts(
-        val good: Int,
-        val minorDamage: Int,
-        val heavyDamage: Int,
-        val lost: Int,
-        val summaryCondition: String
-    )
-
-    private fun normalizeConditionCounts(asset: Asset): NormalizedConditionCounts {
-        val rawSum = asset.goodCount + asset.minorDamageCount + asset.heavyDamageCount + asset.lostCount
-        val (good, minor, heavy, lost) = if (rawSum > 0) {
-            require(
-                asset.goodCount >= 0 &&
-                    asset.minorDamageCount >= 0 &&
-                    asset.heavyDamageCount >= 0 &&
-                    asset.lostCount >= 0
-            ) {
-                "Rincian jumlah kondisi aset tidak boleh negatif."
-            }
-            require(rawSum == asset.totalStock) {
-                "Total rincian kondisi ($rawSum unit) harus sama dengan Total Stok (${asset.totalStock} unit)."
-            }
-            listOf(asset.goodCount, asset.minorDamageCount, asset.heavyDamageCount, asset.lostCount)
-        } else {
-            when (AssetCondition.fromCode(asset.condition)) {
-                AssetCondition.GOOD -> listOf(asset.totalStock, 0, 0, 0)
-                AssetCondition.MINOR_DAMAGE -> listOf(0, asset.totalStock, 0, 0)
-                AssetCondition.HEAVY_DAMAGE -> listOf(0, 0, asset.totalStock, 0)
-                AssetCondition.LOST -> listOf(0, 0, 0, asset.totalStock)
-            }
-        }
-        val summaryCondition = when {
-            good > 0 && minor == 0 && heavy == 0 && lost == 0 -> AssetCondition.GOOD.code
-            heavy > 0 && good == 0 -> AssetCondition.HEAVY_DAMAGE.code
-            lost > 0 && good == 0 -> AssetCondition.LOST.code
-            minor > 0 && good == 0 -> AssetCondition.MINOR_DAMAGE.code
-            good > 0 -> AssetCondition.GOOD.code
-            else -> AssetCondition.fromCode(asset.condition).code
-        }
-        return NormalizedConditionCounts(good, minor, heavy, lost, summaryCondition)
-    }
-
     private suspend fun getActiveLoansForAsset(assetId: String, assetName: String = "", assetLabId: String = ""): List<EquipmentLoan> {
         val activeStatuses = setOf(
             LoanStatus.BORROWED.code,
@@ -172,12 +131,7 @@ class InventoryRepository(private val db: FirebaseFirestore) {
             val normalizedName = asset.name.trim()
             require(normalizedCode.isNotBlank()) { "Kode aset wajib diisi." }
             require(normalizedName.isNotBlank()) { "Nama aset wajib diisi." }
-            require(asset.totalStock >= 0) { "Total stok tidak boleh negatif." }
-            require(asset.availableStock in 0..asset.totalStock) {
-                "Stok tersedia harus berada di antara 0 dan total stok (${asset.totalStock})."
-            }
-
-            val normalizedCounts = normalizeConditionCounts(asset)
+            val normalized = AssetStockPolicy.normalizeForSave(asset, loanedQuantity = 0)
             val existingWithCode = assetsCollection.whereEqualTo("labId", asset.labId).get().await()
                 .documents.any { it.getString("code").equals(normalizedCode, ignoreCase = true) }
             if (existingWithCode) {
@@ -195,14 +149,14 @@ class InventoryRepository(private val db: FirebaseFirestore) {
                 "name" to normalizedName,
                 "brand" to asset.brand.trim(),
                 "model" to asset.model.trim(),
-                "condition" to normalizedCounts.summaryCondition,
-                "status" to asset.status,
-                "totalStock" to asset.totalStock,
-                "availableStock" to asset.availableStock,
-                "goodCount" to normalizedCounts.good,
-                "minorDamageCount" to normalizedCounts.minorDamage,
-                "heavyDamageCount" to normalizedCounts.heavyDamage,
-                "lostCount" to normalizedCounts.lost,
+                "condition" to normalized.summaryCondition,
+                "status" to normalized.resolvedStatus,
+                "totalStock" to normalized.totalStock,
+                "availableStock" to normalized.availableStock,
+                "goodCount" to normalized.goodCount,
+                "minorDamageCount" to normalized.minorDamageCount,
+                "heavyDamageCount" to normalized.heavyDamageCount,
+                "lostCount" to normalized.lostCount,
                 "notes" to asset.notes.trim(),
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
@@ -246,11 +200,7 @@ class InventoryRepository(private val db: FirebaseFirestore) {
                 }
             }
 
-            val maxAvailable = (asset.totalStock - loanedQty).coerceAtLeast(0)
-            require(asset.availableStock in 0..maxAvailable) {
-                "Stok tersedia tidak valid (maksimal $maxAvailable unit karena $loanedQty unit sedang dipinjam)."
-            }
-            val normalizedCounts = normalizeConditionCounts(asset)
+            val normalized = AssetStockPolicy.normalizeForSave(asset, loanedQuantity = loanedQty)
 
             val payload = mapOf(
                 "labId" to asset.labId,
@@ -262,14 +212,14 @@ class InventoryRepository(private val db: FirebaseFirestore) {
                 "name" to normalizedName,
                 "brand" to asset.brand.trim(),
                 "model" to asset.model.trim(),
-                "condition" to normalizedCounts.summaryCondition,
-                "status" to asset.status,
-                "totalStock" to asset.totalStock,
-                "availableStock" to asset.availableStock,
-                "goodCount" to normalizedCounts.good,
-                "minorDamageCount" to normalizedCounts.minorDamage,
-                "heavyDamageCount" to normalizedCounts.heavyDamage,
-                "lostCount" to normalizedCounts.lost,
+                "condition" to normalized.summaryCondition,
+                "status" to normalized.resolvedStatus,
+                "totalStock" to normalized.totalStock,
+                "availableStock" to normalized.availableStock,
+                "goodCount" to normalized.goodCount,
+                "minorDamageCount" to normalized.minorDamageCount,
+                "heavyDamageCount" to normalized.heavyDamageCount,
+                "lostCount" to normalized.lostCount,
                 "notes" to asset.notes.trim(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -339,17 +289,29 @@ class InventoryRepository(private val db: FirebaseFirestore) {
             val asset = assetSnap.toObject(Asset::class.java)
                 ?: return Result.failure(IllegalStateException("Data aset tidak ditemukan."))
 
+            val activeLoans = getActiveLoansForAsset(assetId, asset.name, asset.labId)
+            val loanedQty = countLoanedQuantity(activeLoans, assetId, asset.name)
+            val maxAvail = AssetStockPolicy.maxAvailableStock(asset.copy(status = status), loanedQty)
+            val desiredAvail = (availableStockAdjustment ?: asset.availableStock).coerceIn(0, maxAvail)
+            if (availableStockAdjustment != null) {
+                require(availableStockAdjustment in 0..maxAvail) {
+                    "Stok tersedia harus berada di antara 0 dan $maxAvail unit siap pakai."
+                }
+            }
+            val resolvedStatus = AssetStockPolicy.resolveOperationalStatus(
+                requestedStatus = status,
+                totalStock = asset.totalStock,
+                usableUnits = AssetStockPolicy.usableUnits(asset),
+                availableStock = desiredAvail,
+                loanedQuantity = loanedQty
+            )
+
             val updates = mutableMapOf<String, Any>(
                 "condition" to condition,
-                "status" to status,
+                "status" to resolvedStatus,
+                "availableStock" to desiredAvail,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            if (availableStockAdjustment != null) {
-                require(availableStockAdjustment in 0..asset.totalStock) {
-                    "Stok tersedia harus berada di antara 0 dan total stok (${asset.totalStock})."
-                }
-                updates["availableStock"] = availableStockAdjustment
-            }
             if (!notes.isNullOrBlank()) {
                 updates["notes"] = notes
             }

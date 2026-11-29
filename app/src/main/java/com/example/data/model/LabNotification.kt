@@ -43,6 +43,8 @@ data class LabNotification(
             "DOCUMENT_POLICY" -> "Kebijakan Dokumen"
             "LAB" -> "Ruangan Lab"
             "USER" -> "Akun Pengguna"
+            "MAINTENANCE_TASK" -> "Maintenance Unit"
+            "STOCK_OPNAME" -> "Opname Stok"
             else -> "Data Lab"
         }
 

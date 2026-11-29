@@ -2,9 +2,11 @@ package com.example.data.repository
 
 import android.content.Context
 import android.util.Log
+import com.example.data.model.Asset
 import com.example.data.model.DamageReport
 import com.example.data.model.DamageReportStatus
 import com.example.data.model.DamageSeverity
+import com.example.domain.AssetStockPolicy
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
@@ -19,6 +21,7 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
     constructor(context: Context) : this(FirestoreProvider.getFirestore(context))
 
     private val reportsCollection = db.collection("damage_reports")
+    private val assetsCollection = db.collection("assets")
     private val labsCollection = db.collection("labs")
 
     fun observeReports(labIdFilter: String? = null, allowedLabIds: List<String>? = null): Flow<List<DamageReport>> {
@@ -98,6 +101,75 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("DamageRepo", "Gagal memperbarui status laporan", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateReportStatusWithAssetSync(
+        reportId: String,
+        newStatus: DamageReportStatus,
+        actionTaken: String,
+        updatedGood: Int? = null,
+        updatedMinor: Int? = null,
+        updatedHeavy: Int? = null,
+        updatedLost: Int? = null
+    ): Result<Unit> {
+        return try {
+            require(reportId.isNotBlank()) { "ID laporan tidak valid." }
+            val reportRef = reportsCollection.document(reportId)
+            db.runTransaction { tx ->
+                val report = tx.get(reportRef).toObject(DamageReport::class.java)
+                    ?: throw IllegalStateException("Laporan kerusakan tidak ditemukan.")
+                val shouldSyncAsset = report.assetId.isNotBlank() &&
+                    updatedGood != null && updatedMinor != null && updatedHeavy != null && updatedLost != null
+                val assetRef = if (shouldSyncAsset) assetsCollection.document(report.assetId) else null
+                val asset = assetRef?.let { tx.get(it).toObject(Asset::class.java) }
+
+                tx.update(
+                    reportRef,
+                    mapOf(
+                        "status" to newStatus.code,
+                        "actionTaken" to actionTaken.trim(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+
+                if (assetRef != null && asset != null) {
+                    val candidate = asset.copy(
+                        goodCount = updatedGood!!.coerceAtLeast(0),
+                        minorDamageCount = updatedMinor!!.coerceAtLeast(0),
+                        heavyDamageCount = updatedHeavy!!.coerceAtLeast(0),
+                        lostCount = updatedLost!!.coerceAtLeast(0),
+                        totalStock = (updatedGood + updatedMinor + updatedHeavy + updatedLost).coerceAtLeast(0)
+                    )
+                    val desiredAvail = asset.availableStock.coerceIn(
+                        0,
+                        AssetStockPolicy.usableUnits(candidate)
+                    )
+                    val normalized = AssetStockPolicy.normalizeForSave(
+                        asset = candidate.copy(availableStock = desiredAvail),
+                        loanedQuantity = 0
+                    )
+                    tx.update(
+                        assetRef,
+                        mapOf(
+                            "condition" to normalized.summaryCondition,
+                            "status" to normalized.resolvedStatus,
+                            "totalStock" to normalized.totalStock,
+                            "availableStock" to normalized.availableStock,
+                            "goodCount" to normalized.goodCount,
+                            "minorDamageCount" to normalized.minorDamageCount,
+                            "heavyDamageCount" to normalized.heavyDamageCount,
+                            "lostCount" to normalized.lostCount,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+                null
+            }.await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e("DamageRepo", "Gagal memperbarui laporan & kondisi aset", e)
             Result.failure(e)
         }
     }

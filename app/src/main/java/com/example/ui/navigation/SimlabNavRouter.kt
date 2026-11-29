@@ -15,19 +15,27 @@ import androidx.compose.ui.platform.LocalContext
 import com.example.application.ReminderSyncCoordinator
 import com.example.application.SimlabAppUiState
 import com.example.application.SimlabAppViewModel
+import com.example.data.model.Asset
 import com.example.data.model.UserProfile
 import com.example.data.repository.AppPreferences
 import com.example.data.repository.SimlabRepositories
 import com.example.ui.screens.AnalyticsScreen
 import com.example.ui.screens.AuditTrailScreen
+import com.example.ui.screens.BackupRestoreScreen
+import com.example.ui.screens.BulkImportScreen
 import com.example.ui.screens.CategoriesManagementScreen
+import com.example.ui.screens.ConsumablesScreen
 import com.example.ui.screens.DamageReportScreen
 import com.example.ui.screens.DashboardScreen
+import com.example.ui.screens.DataHealthScreen
 import com.example.ui.screens.DocumentManagementScreen
 import com.example.ui.screens.DocumentsScreen
 import com.example.ui.screens.EquipmentLoanScreen
+import com.example.ui.screens.GlobalAnnouncementsScreen
 import com.example.ui.screens.InventoryScreen
 import com.example.ui.screens.LabBookingScreen
+import com.example.ui.screens.LabShiftLogScreen
+import com.example.ui.screens.MaintenanceScreen
 import com.example.ui.screens.NotificationCenterScreen
 import com.example.ui.screens.NotificationDiagnosticsSubScreen
 import com.example.ui.screens.NotificationScheduleSubScreen
@@ -40,8 +48,10 @@ import com.example.ui.screens.ScheduleScreen
 import com.example.ui.screens.SchoolClassesMajorsManagementScreen
 import com.example.ui.screens.SchoolPersonnelManagementScreen
 import com.example.ui.screens.SchoolSubjectsManagementScreen
+import com.example.ui.screens.SecurityAuditRadarScreen
 import com.example.ui.screens.SecuritySettingsScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.StockOpnameScreen
 import com.example.ui.screens.SystemGeneralInfoScreen
 import com.example.ui.screens.SystemSettingsScreen
 import com.example.ui.screens.UserManagementScreen
@@ -60,6 +70,15 @@ fun SimlabNavRouter(
     onSelectLab: (String) -> Unit,
     onNavigate: (SimlabNavDestination) -> Unit,
     onNavigateWithReturn: (destination: SimlabNavDestination, returnTarget: SimlabNavDestination) -> Unit,
+    onOpenQrScanner: () -> Unit = {},
+    highlightedInventoryAssetId: String? = null,
+    onConsumeHighlightedInventoryAsset: () -> Unit = {},
+    prefilledLoanAsset: Asset? = null,
+    onConsumePrefilledLoanAsset: () -> Unit = {},
+    prefilledReportAsset: Asset? = null,
+    onConsumePrefilledReportAsset: () -> Unit = {},
+    prefilledMaintenanceAsset: Asset? = null,
+    onConsumePrefilledMaintenanceAsset: () -> Unit = {},
     onSignOutComplete: () -> Unit
 ) {
     AnimatedContent(
@@ -98,6 +117,7 @@ fun SimlabNavRouter(
                 auditRepository = repositories.auditRepository,
                 systemConfigRepository = repositories.systemConfigRepository,
                 onNavigate = onNavigate,
+                onOpenQrScanner = onOpenQrScanner,
                 reminderSummary = uiState.reminderSummary,
                 sharedAssets = uiState.sharedAssets,
                 sharedBookings = uiState.sharedBookings,
@@ -105,7 +125,9 @@ fun SimlabNavRouter(
                 sharedReports = uiState.sharedReports,
                 sharedIsDummyCleaned = uiState.isDummyCleaned,
                 sharedOperationalHours = uiState.operationalHours,
-                sharedGeneralInfo = uiState.generalInfo
+                sharedGeneralInfo = uiState.generalInfo,
+                sharedConsumables = uiState.sharedConsumables,
+                sharedAnnouncements = uiState.sharedAnnouncements
             )
             SimlabNavDestination.ANALYTICS -> AnalyticsScreen(
                 userProfile = userProfile,
@@ -127,9 +149,35 @@ fun SimlabNavRouter(
                 onNavigateToCategories = {
                     onNavigateWithReturn(SimlabNavDestination.CATEGORIES, SimlabNavDestination.INVENTORY)
                 },
+                onOpenQrScanner = onOpenQrScanner,
+                highlightedAssetId = highlightedInventoryAssetId,
+                onConsumeHighlightedAsset = onConsumeHighlightedInventoryAsset,
+                schoolName = uiState.generalInfo.schoolName,
                 sharedAssets = uiState.sharedAssets,
                 sharedLoans = uiState.sharedLoans,
-                sharedCategories = uiState.categories
+                sharedCategories = uiState.categories,
+                sharedWorkstations = uiState.sharedWorkstations,
+                workstationRepository = repositories.workstationRepository,
+                sharedReports = uiState.sharedReports,
+                sharedMaintenanceTasks = uiState.sharedMaintenanceTasks,
+                sharedOpnameSessions = uiState.sharedOpnameSessions
+            )
+            SimlabNavDestination.CONSUMABLES -> ConsumablesScreen(
+                userProfile = userProfile,
+                labs = uiState.allLabs,
+                selectedLabId = selectedLabId,
+                consumables = uiState.sharedConsumables,
+                consumableLogs = uiState.sharedConsumableLogs,
+                consumableRepository = repositories.consumableRepository,
+                auditRepository = repositories.auditRepository
+            )
+            SimlabNavDestination.SHIFT_LOGBOOK -> LabShiftLogScreen(
+                userProfile = userProfile,
+                labs = uiState.allLabs,
+                selectedLabId = selectedLabId,
+                shiftLogs = uiState.sharedShiftLogs,
+                shiftLogRepository = repositories.labShiftLogRepository,
+                auditRepository = repositories.auditRepository
             )
             SimlabNavDestination.BOOKING -> LabBookingScreen(
                 userProfile = userProfile,
@@ -168,7 +216,9 @@ fun SimlabNavRouter(
                 schoolClasses = uiState.classes,
                 schoolMajors = uiState.majors,
                 sharedLoans = uiState.sharedLoans,
-                sharedAssets = uiState.sharedAssets
+                sharedAssets = uiState.sharedAssets,
+                prefilledAsset = prefilledLoanAsset,
+                onConsumePrefilledAsset = onConsumePrefilledLoanAsset
             )
             SimlabNavDestination.DOCUMENTS -> DocumentsScreen(
                 userProfile = userProfile,
@@ -188,7 +238,33 @@ fun SimlabNavRouter(
                 selectedLabId = selectedLabId,
                 damageReportRepository = repositories.damageReportRepository,
                 auditRepository = repositories.auditRepository,
-                sharedReports = uiState.sharedReports
+                sharedReports = uiState.sharedReports,
+                sharedAssets = uiState.sharedAssets,
+                prefilledAsset = prefilledReportAsset,
+                onConsumePrefilledAsset = onConsumePrefilledReportAsset
+            )
+            SimlabNavDestination.STOCK_OPNAME -> StockOpnameScreen(
+                userProfile = userProfile,
+                labs = uiState.allLabs,
+                selectedLabId = selectedLabId,
+                stockOpnameRepository = repositories.stockOpnameRepository,
+                inventoryRepository = repositories.inventoryRepository,
+                auditRepository = repositories.auditRepository,
+                sharedOpnameSessions = uiState.sharedOpnameSessions,
+                sharedAssets = uiState.sharedAssets
+            )
+            SimlabNavDestination.MAINTENANCE -> MaintenanceScreen(
+                userProfile = userProfile,
+                labs = uiState.allLabs,
+                selectedLabId = selectedLabId,
+                maintenanceRepository = repositories.maintenanceRepository,
+                inventoryRepository = repositories.inventoryRepository,
+                auditRepository = repositories.auditRepository,
+                sharedMaintenanceTasks = uiState.sharedMaintenanceTasks,
+                sharedAssets = uiState.sharedAssets,
+                sharedWorkstations = uiState.sharedWorkstations,
+                prefilledAsset = prefilledMaintenanceAsset,
+                onConsumePrefilledAsset = onConsumePrefilledMaintenanceAsset
             )
             SimlabNavDestination.AUDIT -> AuditTrailScreen(
                 selectedLabId = selectedLabId,
@@ -251,7 +327,8 @@ fun SimlabNavRouter(
                 preferences = uiState.reminderPreferences,
                 onToggleLoan = { appViewModel.updateLoanReminderEnabled(it) },
                 onToggleKbm = { appViewModel.updateKbmReminderEnabled(it) },
-                onSelectLeadMinutes = { appViewModel.updateKbmLeadMinutes(it) }
+                onSelectLeadMinutes = { appViewModel.updateKbmLeadMinutes(it) },
+                onToggleMaintenance = { appViewModel.updateMaintenanceReminderEnabled(it) }
             )
             SimlabNavDestination.NOTIFICATION_DIAGNOSTICS -> {
                 if (userProfile?.isPermanentCreatorWeb == true) {
@@ -310,12 +387,59 @@ fun SimlabNavRouter(
                         },
                         onNavigateToSubjects = {
                             onNavigateWithReturn(SimlabNavDestination.SCHOOL_SUBJECTS, SimlabNavDestination.SYSTEM_SETTINGS)
+                        },
+                        onNavigateToBackupRestore = {
+                            onNavigateWithReturn(SimlabNavDestination.BACKUP_RESTORE, SimlabNavDestination.SYSTEM_SETTINGS)
+                        },
+                        onNavigateToDataHealth = {
+                            onNavigateWithReturn(SimlabNavDestination.DATA_HEALTH, SimlabNavDestination.SYSTEM_SETTINGS)
+                        },
+                        onNavigateToBulkImport = {
+                            onNavigateWithReturn(SimlabNavDestination.BULK_IMPORT, SimlabNavDestination.SYSTEM_SETTINGS)
+                        },
+                        onNavigateToGlobalAnnouncements = {
+                            onNavigateWithReturn(SimlabNavDestination.GLOBAL_ANNOUNCEMENTS, SimlabNavDestination.SYSTEM_SETTINGS)
+                        },
+                        onNavigateToSecurityAuditRadar = {
+                            onNavigateWithReturn(SimlabNavDestination.SECURITY_AUDIT_RADAR, SimlabNavDestination.SYSTEM_SETTINGS)
                         }
                     )
                 } else {
                     LaunchedEffect(Unit) { onNavigate(SimlabNavDestination.DASHBOARD) }
                 }
             }
+            SimlabNavDestination.BACKUP_RESTORE -> BackupRestoreScreen(
+                currentUserProfile = userProfile,
+                uiState = uiState,
+                dataGovernanceRepository = repositories.dataGovernanceRepository,
+                auditRepository = repositories.auditRepository
+            )
+            SimlabNavDestination.DATA_HEALTH -> DataHealthScreen(
+                currentUserProfile = userProfile,
+                uiState = uiState,
+                dataGovernanceRepository = repositories.dataGovernanceRepository,
+                auditRepository = repositories.auditRepository
+            )
+            SimlabNavDestination.BULK_IMPORT -> BulkImportScreen(
+                currentUserProfile = userProfile,
+                labs = uiState.allLabs,
+                existingAssets = uiState.sharedAssets,
+                dataGovernanceRepository = repositories.dataGovernanceRepository,
+                auditRepository = repositories.auditRepository
+            )
+            SimlabNavDestination.GLOBAL_ANNOUNCEMENTS -> GlobalAnnouncementsScreen(
+                currentUserProfile = userProfile,
+                labs = uiState.allLabs,
+                majors = uiState.majors,
+                announcements = uiState.sharedAnnouncements,
+                globalAnnouncementRepository = repositories.globalAnnouncementRepository,
+                auditRepository = repositories.auditRepository
+            )
+            SimlabNavDestination.SECURITY_AUDIT_RADAR -> SecurityAuditRadarScreen(
+                currentUserProfile = userProfile,
+                userRepository = repositories.userRepository,
+                auditRepository = repositories.auditRepository
+            )
             SimlabNavDestination.SYSTEM_GENERAL_INFO -> {
                 if (userProfile?.isPermanentCreatorWeb == true) {
                     SystemGeneralInfoScreen(
@@ -430,9 +554,13 @@ fun SimlabNavRouter(
                 onNavigateEntity = { entityType ->
                     val target = when (entityType.uppercase()) {
                         "ASSET" -> SimlabNavDestination.INVENTORY
+                        "CONSUMABLE" -> SimlabNavDestination.CONSUMABLES
+                        "LAB_SHIFT_LOG" -> SimlabNavDestination.SHIFT_LOGBOOK
                         "LAB_BOOKING" -> SimlabNavDestination.SCHEDULE
                         "EQUIPMENT_LOAN" -> SimlabNavDestination.LOAN
                         "DAMAGE_REPORT" -> SimlabNavDestination.REPORTS
+                        "MAINTENANCE_TASK" -> SimlabNavDestination.MAINTENANCE
+                        "STOCK_OPNAME" -> SimlabNavDestination.STOCK_OPNAME
                         "DOCUMENT", "DOCUMENT_FOLDER" -> SimlabNavDestination.DOCUMENTS
                         else -> null
                     }

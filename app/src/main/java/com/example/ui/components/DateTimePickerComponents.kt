@@ -41,7 +41,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.repository.AppLanguage
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
+import com.example.ui.theme.localizedText
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -113,6 +117,7 @@ fun MaterialCalendarDatePickerModal(
     onDismiss: () -> Unit,
     onDateSelected: (isoDate: String, year: Int, monthZeroBased: Int, dayOfMonth: Int) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val initialUtcMillis = remember(initialIsoDate) {
         isoDateToUtcMidnightMillis(initialIsoDate)
     }
@@ -134,12 +139,12 @@ fun MaterialCalendarDatePickerModal(
                     onDateSelected(iso, y, m, d)
                 }
             ) {
-                Text("Pilih Tanggal", fontWeight = FontWeight.Bold, color = TealDark)
+                Text(localizedText("Pilih Tanggal", "Select Date"), fontWeight = FontWeight.Bold, color = TealDark)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Batal")
+                Text(SimlabStrings.cancel(lang))
             }
         }
     ) {
@@ -153,12 +158,14 @@ fun MaterialCalendarDatePickerModal(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MaterialClockTimePickerModal(
-    title: String = "Pilih Jam (WIB)",
+    title: String? = null,
     initialHour: Int,
     initialMinute: Int,
     onDismiss: () -> Unit,
     onTimeSelected: (hour: Int, minute: Int, formatted: String) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
+    val resolvedTitle = title ?: localizedText("Pilih Jam (WIB)", "Select Time (WIB)")
     val timePickerState = rememberTimePickerState(
         initialHour = initialHour.coerceIn(0, 23),
         initialMinute = initialMinute.coerceIn(0, 59),
@@ -167,7 +174,7 @@ fun MaterialClockTimePickerModal(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title, fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+        title = { Text(resolvedTitle, fontWeight = FontWeight.Bold, fontSize = 16.sp) },
         text = {
             Box(
                 modifier = Modifier.fillMaxWidth(),
@@ -185,12 +192,12 @@ fun MaterialClockTimePickerModal(
                     onTimeSelected(h, m, formatted)
                 }
             ) {
-                Text("Pilih Jam", fontWeight = FontWeight.Bold, color = TealDark)
+                Text(localizedText("Pilih Jam", "Select Time"), fontWeight = FontWeight.Bold, color = TealDark)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Batal")
+                Text(SimlabStrings.cancel(lang))
             }
         }
     )
@@ -205,10 +212,14 @@ fun CalendarDateTimeRow(
     timeInMillis: Long,
     onTimeChanged: (Long) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val cal = remember(timeInMillis) {
         Calendar.getInstance().apply { setTimeInMillis(timeInMillis) }
     }
-    val dateDisplayFormat = remember { SimpleDateFormat("EEE, dd MMM yyyy", Locale.forLanguageTag("id-ID")) }
+    val locale = remember(lang) {
+        if (lang == AppLanguage.ENGLISH) Locale.US else Locale.forLanguageTag("id-ID")
+    }
+    val dateDisplayFormat = remember(locale) { SimpleDateFormat("EEE, dd MMM yyyy", locale) }
     val timeDisplayFormat = remember { SimpleDateFormat("HH:mm", Locale.US) }
     val isoFormat = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
 
@@ -227,14 +238,14 @@ fun CalendarDateTimeRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             PickerTriggerField(
-                label = "Tanggal (Kalender)",
+                label = localizedText("Tanggal (Kalender)", "Date (Calendar)"),
                 valueText = dateDisplayFormat.format(cal.time),
                 icon = Icons.Default.CalendarMonth,
                 onClick = { showDatePicker = true },
                 modifier = Modifier.weight(1.35f)
             )
             PickerTriggerField(
-                label = "Jam (WIB)",
+                label = localizedText("Jam (WIB)", "Time (WIB)"),
                 valueText = "${timeDisplayFormat.format(cal.time)} WIB",
                 icon = Icons.Default.Schedule,
                 onClick = { showTimePicker = true },
@@ -264,7 +275,7 @@ fun CalendarDateTimeRow(
 
     if (showTimePicker) {
         MaterialClockTimePickerModal(
-            title = "Pilih Jam ($sectionLabel)",
+            title = localizedText("Pilih Jam ($sectionLabel)", "Select Time ($sectionLabel)"),
             initialHour = cal.get(Calendar.HOUR_OF_DAY),
             initialMinute = cal.get(Calendar.MINUTE),
             onDismiss = { showTimePicker = false },

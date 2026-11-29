@@ -1,0 +1,234 @@
+package com.example.data.repository
+
+import android.content.Context
+import android.util.Log
+import com.example.data.model.ConsumableItem
+import com.example.data.model.ConsumableTransaction
+import com.example.data.model.ConsumableTxType
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.tasks.await
+
+class ConsumableRepository(private val db: FirebaseFirestore) {
+    constructor(context: Context) : this(FirestoreProvider.getFirestore(context))
+
+    private val consumablesCol = db.collection("consumables")
+    private val logsCol = db.collection("consumable_logs")
+
+    fun observeConsumables(
+        labIdFilter: String? = null,
+        allowedLabIds: List<String>? = null
+    ): Flow<List<ConsumableItem>> {
+        if (allowedLabIds != null) {
+            val cleanAllowed = allowedLabIds.filter { it.isNotBlank() && it != "ALL" }.distinct()
+            if (cleanAllowed.isEmpty()) return flowOf(emptyList())
+            val targetLabs = if (!labIdFilter.isNullOrBlank() && labIdFilter != "ALL") {
+                if (labIdFilter !in cleanAllowed) return flowOf(emptyList())
+                listOf(labIdFilter)
+            } else {
+                cleanAllowed
+            }
+            return FirestoreQueryUtils.observeChunkedLabField(
+                collection = consumablesCol,
+                labCodes = targetLabs,
+                mapper = { snap -> snap.toObjects(ConsumableItem::class.java) },
+                logTag = "ConsumableRepo"
+            ).map { list ->
+                list.distinctBy { it.id }.sortedWith(compareBy({ !it.isLowStock }, { it.name.lowercase() }))
+            }.catch { emit(emptyList()) }
+        }
+
+        val query: Query = if (labIdFilter.isNullOrBlank() || labIdFilter == "ALL") {
+            consumablesCol
+        } else {
+            consumablesCol.whereEqualTo("labId", labIdFilter)
+        }
+        return query.snapshots()
+            .map { snap ->
+                snap.toObjects(ConsumableItem::class.java)
+                    .distinctBy { it.id }
+                    .sortedWith(compareBy({ !it.isLowStock }, { it.name.lowercase() }))
+            }
+            .catch { error ->
+                Log.w("ConsumableRepo", "Failed observing consumables: ${error.message}")
+                emit(emptyList())
+            }
+    }
+
+    fun observeConsumableLogs(
+        labIdFilter: String? = null,
+        allowedLabIds: List<String>? = null
+    ): Flow<List<ConsumableTransaction>> {
+        if (allowedLabIds != null) {
+            val cleanAllowed = allowedLabIds.filter { it.isNotBlank() && it != "ALL" }.distinct()
+            if (cleanAllowed.isEmpty()) return flowOf(emptyList())
+            val targetLabs = if (!labIdFilter.isNullOrBlank() && labIdFilter != "ALL") {
+                if (labIdFilter !in cleanAllowed) return flowOf(emptyList())
+                listOf(labIdFilter)
+            } else {
+                cleanAllowed
+            }
+            return FirestoreQueryUtils.observeChunkedLabField(
+                collection = logsCol,
+                labCodes = targetLabs,
+                mapper = { snap -> snap.toObjects(ConsumableTransaction::class.java) },
+                logTag = "ConsumableLogsRepo"
+            ).map { list ->
+                list.distinctBy { it.id }.sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
+            }.catch { emit(emptyList()) }
+        }
+
+        val query: Query = if (labIdFilter.isNullOrBlank() || labIdFilter == "ALL") {
+            logsCol
+        } else {
+            logsCol.whereEqualTo("labId", labIdFilter)
+        }
+        return query.snapshots()
+            .map { snap ->
+                snap.toObjects(ConsumableTransaction::class.java)
+                    .distinctBy { it.id }
+                    .sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
+            }
+            .catch { error ->
+                Log.w("ConsumableRepo", "Failed observing consumable logs: ${error.message}")
+                emit(emptyList())
+            }
+    }
+
+    suspend fun saveConsumable(item: ConsumableItem, actorName: String = ""): Result<String> {
+        return try {
+            require(item.labId.isNotBlank()) { "Ruang Lab wajib dipilih." }
+            require(item.code.trim().isNotBlank()) { "Kode bahan wajib diisi." }
+            require(item.name.trim().isNotBlank()) { "Nama bahan wajib diisi." }
+            require(item.currentStock >= 0) { "Stok tidak boleh negatif." }
+            require(item.minStock >= 0) { "Batas minimum stok tidak boleh negatif." }
+
+            val scopeMeta = FirestoreQueryUtils.resolveLabScopeMeta(db, item.labId)
+            val normalized = item.copy(
+                code = item.code.trim().uppercase(),
+                name = item.name.trim(),
+                category = item.category.trim().ifBlank { "Kabel & Konektor" },
+                unit = item.unit.trim().ifBlank { "pcs" },
+                majorId = item.majorId.ifBlank { scopeMeta.majorId },
+                majorCode = item.majorCode.ifBlank { scopeMeta.majorCode }
+            )
+
+            if (normalized.id.isBlank()) {
+                val docRef = consumablesCol.document()
+                docRef.set(
+                    normalized.toCreateMap(FieldValue.serverTimestamp(), FieldValue.serverTimestamp())
+                ).await()
+                if (normalized.currentStock > 0) {
+                    val txRef = logsCol.document()
+                    val log = ConsumableTransaction(
+                        consumableId = docRef.id,
+                        consumableName = normalized.name,
+                        labId = normalized.labId,
+                        majorId = normalized.majorId,
+                        majorCode = normalized.majorCode,
+                        txType = ConsumableTxType.IN.code,
+                        quantity = normalized.currentStock,
+                        beforeStock = 0,
+                        afterStock = normalized.currentStock,
+                        purposeOrSource = "Stok awal registrasi item",
+                        actorId = normalized.createdBy,
+                        actorName = actorName.ifBlank { "Staf Lab" }
+                    )
+                    txRef.set(log.toCreateMap(FieldValue.serverTimestamp())).await()
+                }
+                Result.success(docRef.id)
+            } else {
+                val updateMap = normalized.toCreateMap(
+                    serverCreatedAt = FieldValue.serverTimestamp(),
+                    serverUpdatedAt = FieldValue.serverTimestamp()
+                ).toMutableMap()
+                updateMap.remove("createdAt")
+                consumablesCol.document(normalized.id).set(updateMap, SetOptions.merge()).await()
+                Result.success(normalized.id)
+            }
+        } catch (e: Exception) {
+            Log.e("ConsumableRepo", "Failed saving consumable", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun recordTransaction(
+        consumableId: String,
+        txType: ConsumableTxType,
+        quantity: Int,
+        purposeOrSource: String,
+        actorId: String,
+        actorName: String
+    ): Result<Int> {
+        return try {
+            require(consumableId.isNotBlank()) { "ID bahan tidak valid." }
+            require(quantity > 0) { "Jumlah transaksi harus lebih dari 0." }
+            require(purposeOrSource.trim().isNotBlank()) { "Keterangan sumber/pemakaian wajib diisi." }
+
+            val itemRef = consumablesCol.document(consumableId)
+            val logRef = logsCol.document()
+
+            val newStock = db.runTransaction { tx ->
+                val current = tx.get(itemRef).toObject(ConsumableItem::class.java)
+                    ?: throw IllegalStateException("Bahan habis pakai tidak ditemukan.")
+                val before = current.currentStock.coerceAtLeast(0)
+                val after = when (txType) {
+                    ConsumableTxType.IN -> before + quantity
+                    ConsumableTxType.OUT -> {
+                        if (quantity > before) {
+                            throw IllegalStateException(
+                                "Pemakaian ($quantity ${current.unit}) melebihi stok tersedia ($before ${current.unit})."
+                            )
+                        }
+                        before - quantity
+                    }
+                }
+                tx.update(
+                    itemRef,
+                    mapOf(
+                        "currentStock" to after,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                val log = ConsumableTransaction(
+                    consumableId = consumableId,
+                    consumableName = current.name,
+                    labId = current.labId,
+                    majorId = current.majorId,
+                    majorCode = current.majorCode,
+                    txType = txType.code,
+                    quantity = quantity,
+                    beforeStock = before,
+                    afterStock = after,
+                    purposeOrSource = purposeOrSource.trim(),
+                    actorId = actorId,
+                    actorName = actorName.ifBlank { "Staf Lab" }
+                )
+                tx.set(logRef, log.toCreateMap(FieldValue.serverTimestamp()))
+                after
+            }.await()
+            Result.success(newStock)
+        } catch (e: Exception) {
+            Log.e("ConsumableRepo", "Failed recording consumable transaction", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteConsumable(consumableId: String): Result<Unit> {
+        return try {
+            require(consumableId.isNotBlank()) { "ID bahan tidak valid." }
+            consumablesCol.document(consumableId).delete().await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e("ConsumableRepo", "Failed deleting consumable", e)
+            Result.failure(e)
+        }
+    }
+}

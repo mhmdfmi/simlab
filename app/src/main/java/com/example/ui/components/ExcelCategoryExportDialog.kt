@@ -39,7 +39,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
+import com.example.ui.theme.localizedText
 
 data class ExcelExportCategoryOption(
     val key: String,
@@ -55,6 +58,7 @@ fun ExcelCategoryExportDialog(
     onDismiss: () -> Unit,
     onExport: (ExcelExportCategoryOption) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     var selectedKey by remember(options) {
         mutableStateOf(options.firstOrNull { it.count > 0 }?.key ?: options.firstOrNull()?.key.orEmpty())
     }
@@ -88,7 +92,10 @@ fun ExcelCategoryExportDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "Pilih cakupan kategori data yang ingin diekspor ke berkas Excel (.xlsx):",
+                    text = localizedText(
+                        "Pilih cakupan kategori data yang ingin diekspor ke berkas Excel (.xlsx):",
+                        "Choose the data category scope to export to an Excel (.xlsx) file:"
+                    ),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -142,7 +149,7 @@ fun ExcelCategoryExportDialog(
                             }
                         }
                         SimlabStatusBadge(
-                            text = "${option.count} data",
+                            text = "${option.count} ${localizedText("data", "records")}",
                             variant = if (hasData) BadgeVariant.INFO else BadgeVariant.NEUTRAL
                         )
                     }
@@ -156,12 +163,12 @@ fun ExcelCategoryExportDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = TealDark),
                 modifier = Modifier.testTag("btn_confirm_export_excel")
             ) {
-                Text("Ekspor (.xlsx)")
+                Text(localizedText("Ekspor (.xlsx)", "Export (.xlsx)"))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Batal", color = Color(0xFF64748B))
+                Text(SimlabStrings.cancel(lang), color = Color(0xFF64748B))
             }
         }
     )

@@ -45,7 +45,12 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.Lab
 import com.example.data.model.UserProfile
 import com.example.data.repository.SystemGeneralInfo
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealLight
+import com.example.ui.theme.effectiveMajorLabelFor
+import com.example.ui.theme.localizedText
+import com.example.ui.theme.shortLabelFor
 
 @Composable
 fun SimlabHeroCard(
@@ -58,6 +63,7 @@ fun SimlabHeroCard(
     appTitle: String = SystemGeneralInfo.DEFAULT_APP_TITLE,
     modifier: Modifier = Modifier
 ) {
+    val lang = LocalAppLanguage.current
     var expanded by remember { mutableStateOf(false) }
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
@@ -80,12 +86,14 @@ fun SimlabHeroCard(
         if (hasGlobalAccess) labs else labs.filter { userProfile?.hasLabScope(it) == true }
     }
 
-    val selectedLabName = remember(selectedLabId, scopedLabs, labs, hasGlobalAccess) {
+    val selectedLabName = remember(selectedLabId, scopedLabs, labs, hasGlobalAccess, lang) {
         when {
-            !hasGlobalAccess && scopedLabs.isEmpty() -> "Belum ada lab ditugaskan"
+            !hasGlobalAccess && scopedLabs.isEmpty() ->
+                SimlabStrings.pick(lang, "Belum ada ruang lab ditugaskan", "No lab room assigned")
             selectedLabId == "ALL" || selectedLabId.isBlank() -> {
-                if (hasGlobalAccess) "Semua Lab"
-                else scopedLabs.firstOrNull()?.let { "${it.name} (${it.code})" } ?: "Belum ada lab ditugaskan"
+                if (hasGlobalAccess) SimlabStrings.allLabRooms(lang)
+                else scopedLabs.firstOrNull()?.let { "${it.name} (${it.code})" }
+                    ?: SimlabStrings.pick(lang, "Belum ada ruang lab ditugaskan", "No lab room assigned")
             }
             else -> scopedLabs.firstOrNull { it.code == selectedLabId }?.name
                 ?: labs.firstOrNull { it.code == selectedLabId }?.name
@@ -137,7 +145,7 @@ fun SimlabHeroCard(
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                     ) {
                         Text(
-                            text = userProfile?.effectiveMajorLabel() ?: "Jurusan",
+                            text = userProfile?.effectiveMajorLabelFor(lang) ?: localizedText("Jurusan", "Major"),
                             color = Color(0xFFA7F3D0),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -151,7 +159,7 @@ fun SimlabHeroCard(
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                     ) {
                         Text(
-                            text = userProfile?.userRole?.shortName ?: "Pengelola Lab",
+                            text = userProfile?.userRole?.shortLabelFor(lang) ?: localizedText("Pengelola Lab", "Lab Manager"),
                             color = TealLight,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -177,7 +185,7 @@ fun SimlabHeroCard(
                 ) {
                     SchoolLogoImage(
                         logoBase64 = schoolLogoBase64,
-                        contentDescription = "Logo Sekolah",
+                        contentDescription = localizedText("Logo Sekolah", "School Logo"),
                         modifier = Modifier
                             .size(40.dp)
                             .clip(RoundedCornerShape(10.dp))
@@ -212,7 +220,7 @@ fun SimlabHeroCard(
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                         Icon(
                             imageVector = Icons.Default.Science,
-                            contentDescription = "Pilih Lab",
+                            contentDescription = localizedText("Pilih Ruang Lab", "Select Lab Room"),
                             tint = Color(0xFF0F766E),
                             modifier = Modifier.size(18.dp)
                         )
@@ -228,7 +236,7 @@ fun SimlabHeroCard(
                     }
                     Icon(
                         imageVector = Icons.Default.ArrowDropDown,
-                        contentDescription = "Buka menu lab",
+                        contentDescription = localizedText("Buka menu ruang lab", "Open lab room menu"),
                         tint = Color(0xFF64748B),
                         modifier = Modifier.rotate(chevronRotation)
                     )
@@ -243,7 +251,7 @@ fun SimlabHeroCard(
                         DropdownMenuItem(
                             text = {
                                 Text(
-                                    "Semua Lab",
+                                    SimlabStrings.allLabRooms(lang),
                                     color = if (selectedLabId == "ALL") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                     fontWeight = if (selectedLabId == "ALL") FontWeight.Bold else FontWeight.Normal
                                 )
@@ -258,7 +266,7 @@ fun SimlabHeroCard(
                         DropdownMenuItem(
                             text = {
                                 Text(
-                                    "Belum ada lab yang ditugaskan",
+                                    localizedText("Belum ada ruang lab yang ditugaskan", "No lab room assigned yet"),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontSize = 12.sp
                                 )
@@ -277,7 +285,7 @@ fun SimlabHeroCard(
                                     )
                                     val picPart = if (lab.picName.isNotBlank()) " • ${lab.picName}" else ""
                                     Text(
-                                        "${lab.capacity} kursi$picPart",
+                                        "${lab.capacity} ${localizedText("kursi", "seats")}$picPart",
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

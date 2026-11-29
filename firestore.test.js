@@ -553,3 +553,331 @@ test("System General Info: readable for branding/info, writable only by Permanen
   );
 });
 
+test("Stock Opname: staf scoped to assigned lab can create/check/finalize, finalized session is immutable, cross-lab denied", async () => {
+  await seedLabAndUsers();
+  const stafDb = testEnv
+    .authenticatedContext(STAF_UID, {
+      email: STAF_EMAIL,
+      email_verified: true,
+    })
+    .firestore();
+
+  const sessionRef = stafDb.collection("stock_opname_sessions").doc("opn_tkj1");
+  await assertSucceeds(
+    sessionRef.set({
+      labId: "TKJ1",
+      labName: "Lab TKJ 1",
+      title: "Opname Semester Ganjil",
+      status: "DRAFT",
+      totalItems: 1,
+      checkedItems: 0,
+      discrepancyItems: 0,
+      createdBy: STAF_UID,
+    })
+  );
+
+  // Cross-lab creation denied for TKJ staff
+  await assertFails(
+    stafDb.collection("stock_opname_sessions").doc("opn_tkr1").set({
+      labId: "TKR1",
+      labName: "Lab TKR 1",
+      title: "Opname TKR Illegal",
+      status: "DRAFT",
+      totalItems: 1,
+      checkedItems: 0,
+      discrepancyItems: 0,
+      createdBy: STAF_UID,
+    })
+  );
+
+  const itemRef = sessionRef.collection("items").doc("asset_tkj_1");
+  await assertSucceeds(
+    itemRef.set({
+      sessionId: "opn_tkj1",
+      assetId: "asset_tkj_1",
+      labId: "TKJ1",
+      physicalGoodCount: 8,
+      physicalMinorCount: 1,
+      physicalHeavyCount: 1,
+      physicalLostCount: 0,
+      checkStatus: "ADJUSTED",
+    })
+  );
+
+  // Finalize session
+  await assertSucceeds(
+    sessionRef.update({
+      status: "FINALIZED",
+      checkedItems: 1,
+      discrepancyItems: 1,
+    })
+  );
+
+  // Mutating finalized session or items must fail
+  await assertFails(
+    sessionRef.update({
+      title: "Tampered Title",
+    })
+  );
+  await assertFails(
+    itemRef.update({
+      physicalGoodCount: 99,
+    })
+  );
+  await assertFails(sessionRef.delete());
+});
+
+test("Maintenance Tasks: enforces lab scope and requires unit labels when scopeType is SPECIFIC_UNITS", async () => {
+  await seedLabAndUsers();
+  const stafDb = testEnv
+    .authenticatedContext(STAF_UID, {
+      email: STAF_EMAIL,
+      email_verified: true,
+    })
+    .firestore();
+  const nowMs = Date.now() + 86400000;
+
+  // SPECIFIC_UNITS without targetUnitLabels must fail
+  await assertFails(
+    stafDb.collection("maintenance_tasks").doc("maint_invalid").set({
+      labId: "TKJ1",
+      title: "Maintenance PC-01",
+      scopeType: "SPECIFIC_UNITS",
+      targetUnitLabels: [],
+      status: "SCHEDULED",
+      scheduledAtMs: nowMs,
+      intervalDays: 30,
+      recurring: true,
+      createdBy: STAF_UID,
+    })
+  );
+
+  // Valid SPECIFIC_UNITS in own lab succeeds
+  await assertSucceeds(
+    stafDb.collection("maintenance_tasks").doc("maint_valid_pc").set({
+      labId: "TKJ1",
+      title: "Thermal Paste PC-01 & PC-02",
+      scopeType: "SPECIFIC_UNITS",
+      targetUnitLabels: ["PC-01", "PC-02"],
+      status: "SCHEDULED",
+      scheduledAtMs: nowMs,
+      intervalDays: 90,
+      recurring: true,
+      createdBy: STAF_UID,
+    })
+  );
+
+  // Cross-lab maintenance task denied
+  await assertFails(
+    stafDb.collection("maintenance_tasks").doc("maint_cross_lab").set({
+      labId: "TKR1",
+      title: "Maintenance Engine Stand",
+      scopeType: "ALL_UNITS",
+      targetUnitLabels: [],
+      status: "SCHEDULED",
+      scheduledAtMs: nowMs,
+      intervalDays: 30,
+      recurring: false,
+      createdBy: STAF_UID,
+    })
+  );
+});
+
+test("Workstations, Consumables, Consumable Logs, and Shift Logs enforce lab scope and ledger immutability", async () => {
+  await seedLabAndUsers();
+  const stafDb = testEnv
+    .authenticatedContext(STAF_UID, {
+      email: STAF_EMAIL,
+      email_verified: true,
+    })
+    .firestore();
+  const now = new Date(Date.now() - 1000);
+
+  // 1. WorkstationUnit in own lab succeeds; cross-lab denied
+  await assertSucceeds(
+    stafDb.collection("asset_workstations").doc("ws_pc01").set({
+      assetId: "asset_tkj_1",
+      assetCode: "PC-TKJ1-01",
+      assetName: "PC Praktik",
+      labId: "TKJ1",
+      majorId: "MAJOR_TKJ",
+      majorCode: "TKJ",
+      unitLabel: "PC-01",
+      serialNumber: "SN-001",
+      specsSummary: "i5 / 16GB / SSD 512GB",
+      condition: "GOOD",
+      notes: "Normal",
+      lastMaintenanceAtMs: Date.now() - 10000,
+      createdBy: STAF_UID,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    stafDb.collection("asset_workstations").doc("ws_tkr01").set({
+      assetId: "asset_tkr_1",
+      assetName: "Engine Stand",
+      labId: "TKR1",
+      unitLabel: "UNIT-01",
+      condition: "GOOD",
+      createdBy: STAF_UID,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // 2. Consumables + Consumable Logs (logs are immutable after create)
+  await assertSucceeds(
+    stafDb.collection("consumables").doc("cons_utp_1").set({
+      labId: "TKJ1",
+      majorId: "MAJOR_TKJ",
+      majorCode: "TKJ",
+      code: "UTP-CAT6",
+      name: "Kabel UTP Cat6",
+      category: "Jaringan",
+      unit: "meter",
+      currentStock: 100,
+      minStock: 25,
+      notes: "Stok semester genap",
+      createdBy: STAF_UID,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    stafDb.collection("consumable_logs").doc("clog_1").set({
+      consumableId: "cons_utp_1",
+      consumableName: "Kabel UTP Cat6",
+      labId: "TKJ1",
+      majorId: "MAJOR_TKJ",
+      majorCode: "TKJ",
+      txType: "OUT",
+      quantity: 10,
+      beforeStock: 100,
+      afterStock: 90,
+      purposeOrSource: "Praktikum Crimping XI TKJ",
+      actorId: STAF_UID,
+      actorName: "Staf TKJ 1",
+      createdAt: now,
+    })
+  );
+  await assertFails(
+    stafDb.collection("consumable_logs").doc("clog_1").update({
+      quantity: 999,
+    })
+  );
+
+  // 3. Lab Shift Logs
+  await assertSucceeds(
+    stafDb.collection("lab_shift_logs").doc("shift_1").set({
+      labId: "TKJ1",
+      labName: "Lab TKJ 1",
+      majorId: "MAJOR_TKJ",
+      majorCode: "TKJ",
+      dateString: "2026-11-28",
+      shiftPeriod: "MORNING",
+      powerOk: true,
+      networkOk: true,
+      acOk: true,
+      cleanlinessOk: true,
+      securityLockOk: true,
+      summaryNotes: "Semua workstation normal selama praktikum pagi.",
+      handoverNotes: "Lanjutkan pengecekan PC-14 di shift siang.",
+      createdBy: STAF_UID,
+      createdByName: "Staf TKJ 1",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    stafDb.collection("lab_shift_logs").doc("shift_tkr").set({
+      labId: "TKR1",
+      dateString: "2026-11-28",
+      shiftPeriod: "MORNING",
+      powerOk: true,
+      networkOk: true,
+      acOk: true,
+      cleanlinessOk: true,
+      securityLockOk: true,
+      summaryNotes: "Cross-lab forbidden",
+      createdBy: STAF_UID,
+      createdByName: "Staf TKJ 1",
+    })
+  );
+});
+
+test("Global Announcements: writable only by Permanent Creator, active announcements readable by approved users", async () => {
+  await seedLabAndUsers();
+  const creatorDb = testEnv
+    .authenticatedContext(CREATOR_UID, {
+      email: CREATOR_EMAIL,
+      email_verified: true,
+    })
+    .firestore();
+  const stafDb = testEnv
+    .authenticatedContext(STAF_UID, {
+      email: STAF_EMAIL,
+      email_verified: true,
+    })
+    .firestore();
+  const now = new Date(Date.now() - 1000);
+
+  await assertSucceeds(
+    creatorDb.collection("global_announcements").doc("ann_active").set({
+      title: "Stock Opname Akhir Semester",
+      message: "Harap seluruh staf lab menyelesaikan pengecekan fisik sebelum Jumat.",
+      priority: "URGENT",
+      targetScope: "ALL",
+      targetId: "",
+      targetLabel: "Semua Pengguna",
+      isPinned: true,
+      isActive: true,
+      expiresAtMs: Date.now() + 86400000 * 5,
+      createdBy: CREATOR_UID,
+      createdByName: "Creator Web",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  await assertSucceeds(
+    creatorDb.collection("global_announcements").doc("ann_draft").set({
+      title: "Draft Internal",
+      message: "Belum dirilis",
+      priority: "INFO",
+      targetScope: "ALL",
+      isPinned: false,
+      isActive: false,
+      expiresAtMs: 0,
+      createdBy: CREATOR_UID,
+      createdByName: "Creator Web",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Approved staff can query active announcements and get active announcement
+  await assertSucceeds(
+    stafDb.collection("global_announcements").where("isActive", "==", true).get()
+  );
+  await assertSucceeds(stafDb.collection("global_announcements").doc("ann_active").get());
+
+  // Approved staff cannot read inactive drafts or write announcements
+  await assertFails(stafDb.collection("global_announcements").doc("ann_draft").get());
+  await assertFails(
+    stafDb.collection("global_announcements").doc("ann_spoof").set({
+      title: "Fake Broadcast",
+      message: "Unauthorized",
+      priority: "URGENT",
+      targetScope: "ALL",
+      isPinned: true,
+      isActive: true,
+      expiresAtMs: 0,
+      createdBy: STAF_UID,
+      createdByName: "Staf TKJ 1",
+    })
+  );
+});
+
+
+

@@ -39,6 +39,8 @@ import com.example.data.model.SchoolClass
 import com.example.data.model.SchoolClassLetter
 import com.example.data.model.SchoolMajor
 import com.example.data.model.SchoolPersonnel
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -50,6 +52,7 @@ internal fun ClassItemCard(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val lang = LocalAppLanguage.current
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -79,10 +82,10 @@ internal fun ClassItemCard(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     IconButton(onClick = onEdit, modifier = Modifier.size(48.dp).testTag("btn_edit_class_${schoolClass.id}")) {
-                        Icon(Icons.Default.Edit, contentDescription = "Ubah Kelas", tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Default.Edit, contentDescription = SimlabStrings.pick(lang, "Ubah Kelas", "Edit Class"), tint = MaterialTheme.colorScheme.primary)
                     }
                     IconButton(onClick = onDelete, modifier = Modifier.size(48.dp).testTag("btn_delete_class_${schoolClass.id}")) {
-                        Icon(Icons.Default.Delete, contentDescription = "Hapus Kelas", tint = Color(0xFFEF4444))
+                        Icon(Icons.Default.Delete, contentDescription = SimlabStrings.pick(lang, "Hapus Kelas", "Delete Class"), tint = Color(0xFFEF4444))
                     }
                 }
             }
@@ -92,14 +95,18 @@ internal fun ClassItemCard(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 JurusanBadge(majorCode = schoolClass.majorCode)
-                SimlabStatusBadge(text = "Tingkat ${schoolClass.gradeLevel}", variant = BadgeVariant.PURPLE)
-                SimlabStatusBadge(text = "Letter ${schoolClass.section}", variant = BadgeVariant.NEUTRAL)
+                SimlabStatusBadge(text = SimlabStrings.pick(lang, "Tingkat ${schoolClass.gradeLevel}", "Grade ${schoolClass.gradeLevel}"), variant = BadgeVariant.PURPLE)
+                SimlabStatusBadge(text = SimlabStrings.pick(lang, "Letter ${schoolClass.section}", "Section ${schoolClass.section}"), variant = BadgeVariant.NEUTRAL)
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(majorName, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    text = if (homeroomTeacher != null) "Wali: ${homeroomTeacher.name}" else "Wali: -",
+                    text = if (homeroomTeacher != null) {
+                        SimlabStrings.pick(lang, "Wali: ${homeroomTeacher.name}", "Homeroom: ${homeroomTeacher.name}")
+                    } else {
+                        SimlabStrings.pick(lang, "Wali: -", "Homeroom: -")
+                    },
                     fontSize = 11.sp,
                     color = if (homeroomTeacher != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = if (homeroomTeacher != null) FontWeight.SemiBold else FontWeight.Normal,
@@ -124,6 +131,7 @@ internal fun MajorItemCard(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val lang = LocalAppLanguage.current
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -154,17 +162,17 @@ internal fun MajorItemCard(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         IconButton(onClick = onEdit, modifier = Modifier.size(48.dp).testTag("btn_edit_major_${major.id}")) {
-                            Icon(Icons.Default.Edit, contentDescription = "Ubah Jurusan", tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Default.Edit, contentDescription = SimlabStrings.pick(lang, "Ubah Jurusan", "Edit Major"), tint = MaterialTheme.colorScheme.primary)
                         }
                         IconButton(onClick = onDelete, modifier = Modifier.size(48.dp).testTag("btn_delete_major_${major.id}")) {
-                            Icon(Icons.Default.Delete, contentDescription = "Hapus Jurusan", tint = Color(0xFFEF4444))
+                            Icon(Icons.Default.Delete, contentDescription = SimlabStrings.pick(lang, "Hapus Jurusan", "Delete Major"), tint = Color(0xFFEF4444))
                         }
                     }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     JurusanBadge(majorCode = major.code)
                     SimlabStatusBadge(
-                        text = "$classCount / $expectedCount Kelas",
+                        text = SimlabStrings.pick(lang, "$classCount / $expectedCount Kelas", "$classCount / $expectedCount Classes"),
                         variant = if (missingCount == 0 && classCount > 0) BadgeVariant.SUCCESS else BadgeVariant.NEUTRAL
                     )
                 }
@@ -181,7 +189,12 @@ internal fun MajorItemCard(
                 ) {
                     Icon(Icons.Default.AutoFixHigh, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Buat Kelas X–XII ${major.code} ($letterRangeSummary)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        SimlabStrings.pick(lang, "Buat Kelas X–XII ${major.code} ($letterRangeSummary)", "Generate Classes X–XII ${major.code} ($letterRangeSummary)"),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
         }
@@ -197,6 +210,7 @@ internal fun ClassLetterItemCard(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val lang = LocalAppLanguage.current
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -222,13 +236,22 @@ internal fun ClassLetterItemCard(
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        SimlabStatusBadge(text = "Urutan #${letterItem.order}", variant = BadgeVariant.PURPLE)
+                        SimlabStatusBadge(text = SimlabStrings.pick(lang, "Urutan #${letterItem.order}", "Order #${letterItem.order}"), variant = BadgeVariant.PURPLE)
                         SimlabStatusBadge(
-                            text = if (usedClassCount > 0) "$usedClassCount Kelas" else "Belum Dipakai",
+                            text = if (usedClassCount > 0) {
+                                SimlabStrings.pick(lang, "$usedClassCount Kelas", "$usedClassCount Classes")
+                            } else {
+                                SimlabStrings.pick(lang, "Belum Dipakai", "Unused")
+                            },
                             variant = if (usedClassCount > 0) BadgeVariant.SUCCESS else BadgeVariant.NEUTRAL
                         )
                     }
-                    Text("Paralel / Letter ${letterItem.letter}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Text(
+                        SimlabStrings.pick(lang, "Paralel / Letter ${letterItem.letter}", "Parallel / Section ${letterItem.letter}"),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                     if (letterItem.description.isNotBlank()) {
                         Text(letterItem.description, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -236,10 +259,10 @@ internal fun ClassLetterItemCard(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 IconButton(onClick = onEdit, modifier = Modifier.size(48.dp).testTag("btn_edit_letter_${letterItem.letter}")) {
-                    Icon(Icons.Default.Edit, contentDescription = "Ubah Tingkatan Letter", tint = primary)
+                    Icon(Icons.Default.Edit, contentDescription = SimlabStrings.pick(lang, "Ubah Tingkatan Letter", "Edit Section Letter"), tint = primary)
                 }
                 IconButton(onClick = onDelete, modifier = Modifier.size(48.dp).testTag("btn_delete_letter_${letterItem.letter}")) {
-                    Icon(Icons.Default.Delete, contentDescription = "Hapus Tingkatan Letter", tint = Color(0xFFEF4444))
+                    Icon(Icons.Default.Delete, contentDescription = SimlabStrings.pick(lang, "Hapus Tingkatan Letter", "Delete Section Letter"), tint = Color(0xFFEF4444))
                 }
             }
         }

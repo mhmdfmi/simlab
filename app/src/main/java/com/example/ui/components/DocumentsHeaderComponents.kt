@@ -52,6 +52,9 @@ import com.example.data.model.DocumentCategory
 import com.example.data.model.DocumentFolder
 import com.example.data.model.Lab
 import com.example.data.model.LabDocument
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.labelFor
 
 @Composable
 fun DocumentsHeaderSection(
@@ -76,6 +79,7 @@ fun DocumentsHeaderSection(
     onCreateFolderClick: () -> Unit,
     onNavigateToDocumentManagement: () -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val primary = MaterialTheme.colorScheme.primary
     val docCountsByFolder = remember(docs) { docs.groupingBy { it.folderId }.eachCount() }
     val docCountsByCategory = remember(docs) { docs.groupingBy { it.category }.eachCount() }
@@ -84,8 +88,8 @@ fun DocumentsHeaderSection(
     Column(modifier = Modifier.fillMaxWidth()) {
         Spacer(modifier = Modifier.height(12.dp))
         SimlabPageHeader(
-            title = "Dokumen & SOP Laboratorium",
-            subtitle = if (!isPermanentCreator && !activeMajorLabel.isNullOrBlank()) "Jurusan $activeMajorLabel" else null,
+            title = SimlabStrings.pick(lang, "Dokumen & SOP Ruang Lab", "Lab Room Documents & SOPs"),
+            subtitle = if (!isPermanentCreator && !activeMajorLabel.isNullOrBlank()) SimlabStrings.pick(lang, "Jurusan $activeMajorLabel", "$activeMajorLabel Major") else null,
             leadingIcon = Icons.Default.Description
         )
 
@@ -104,7 +108,7 @@ fun DocumentsHeaderSection(
                     Icon(Icons.Default.CreateNewFolder, contentDescription = null, tint = primary, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (currentOpenFolder != null) "Subfolder" else "Folder Baru",
+                        text = if (currentOpenFolder != null) SimlabStrings.pick(lang, "Subfolder", "Subfolder") else SimlabStrings.pick(lang, "Folder Baru", "New Folder"),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = primary,
@@ -122,7 +126,7 @@ fun DocumentsHeaderSection(
                     Icon(Icons.Default.FolderShared, contentDescription = null, tint = primary, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Kelola Akses",
+                        text = SimlabStrings.pick(lang, "Kelola Akses", "Manage Access"),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = primary,
@@ -137,12 +141,12 @@ fun DocumentsHeaderSection(
         OutlinedTextField(
             value = searchQuery,
             onValueChange = onSearchQueryChange,
-            placeholder = { Text("Cari folder atau dokumen...", fontSize = 12.sp) },
+            placeholder = { Text(SimlabStrings.pick(lang, "Cari folder atau dokumen...", "Search folders or documents..."), fontSize = 12.sp) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
                     IconButton(onClick = { onSearchQueryChange("") }) {
-                        Icon(Icons.Default.Clear, contentDescription = "Hapus Pencarian")
+                        Icon(Icons.Default.Clear, contentDescription = SimlabStrings.pick(lang, "Hapus Pencarian", "Clear Search"))
                     }
                 }
             },
@@ -158,14 +162,14 @@ fun DocumentsHeaderSection(
         ) {
             if (isPermanentCreator) {
                 ConditionFilterChip(
-                    label = "Semua Lab",
+                    label = SimlabStrings.allLabRooms(lang),
                     count = null,
                     isSelected = activeLabFilter == "ALL" || activeLabFilter.isBlank(),
                     onClick = { onSelectLabFilter("ALL") }
                 )
             } else if (scopedLabs.size > 1) {
                 ConditionFilterChip(
-                    label = "Semua Lab",
+                    label = SimlabStrings.allLabRooms(lang),
                     count = null,
                     isSelected = activeLabFilter == "ALL" || activeLabFilter.isBlank(),
                     onClick = { onSelectLabFilter("ALL") }
@@ -187,13 +191,13 @@ fun DocumentsHeaderSection(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             ConditionFilterChip(
-                label = "Semua Folder",
+                label = SimlabStrings.pick(lang, "Semua Folder", "All Folders"),
                 count = docs.size,
                 isSelected = selectedFolderFilter == null,
                 onClick = { onSelectFolderFilter(null) }
             )
             ConditionFilterChip(
-                label = "Umum",
+                label = SimlabStrings.pick(lang, "Umum", "General"),
                 count = unfiledDocCount,
                 isSelected = selectedFolderFilter == "",
                 onClick = { onSelectFolderFilter("") }
@@ -229,14 +233,14 @@ fun DocumentsHeaderSection(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             ConditionFilterChip(
-                label = "Semua Kategori",
+                label = SimlabStrings.pick(lang, "Semua Kategori", "All Categories"),
                 count = docs.size,
                 isSelected = selectedCategoryFilter == null,
                 onClick = { onSelectCategoryFilter(null) }
             )
             DocumentCategory.entries.forEach { cat ->
                 ConditionFilterChip(
-                    label = cat.displayName,
+                    label = cat.labelFor(lang),
                     count = docCountsByCategory[cat.code] ?: 0,
                     isSelected = selectedCategoryFilter == cat.code,
                     onClick = { onSelectCategoryFilter(cat.code) }
@@ -252,6 +256,7 @@ fun DocumentsErrorBanner(
     isRecovering: Boolean,
     onRecoverClick: () -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -265,9 +270,9 @@ fun DocumentsErrorBanner(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Warning, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Gagal Memuat Dokumen", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFEF4444))
+                Text(SimlabStrings.pick(lang, "Gagal Memuat Dokumen", "Failed to Load Documents"), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFEF4444))
             }
-            Text(errorMessage, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(SimlabStrings.localizeMessage(errorMessage, lang), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(
                 onClick = onRecoverClick,
                 enabled = !isRecovering,
@@ -278,7 +283,7 @@ fun DocumentsErrorBanner(
                 Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = if (isRecovering) "Memuat Ulang..." else "Muat Ulang",
+                    text = if (isRecovering) SimlabStrings.pick(lang, "Memuat Ulang...", "Refreshing...") else SimlabStrings.refresh(lang),
                     fontSize = 12.sp
                 )
             }

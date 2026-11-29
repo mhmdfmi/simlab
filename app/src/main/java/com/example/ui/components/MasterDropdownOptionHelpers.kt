@@ -3,14 +3,25 @@ package com.example.ui.components
 import com.example.data.model.SchoolClass
 import com.example.data.model.SchoolMajor
 import com.example.data.model.SchoolPersonnel
+import com.example.data.repository.AppLanguage
+import com.example.ui.theme.SimlabStrings
 
-fun buildPersonnelDropdownOptions(schoolPersonnel: List<SchoolPersonnel>): List<DropdownOptionItem> {
+fun buildPersonnelDropdownOptions(
+    schoolPersonnel: List<SchoolPersonnel>,
+    lang: AppLanguage = AppLanguage.INDONESIAN
+): List<DropdownOptionItem> {
     return schoolPersonnel.map { person ->
         val sub = if (person.isTeacher) {
             val mapel = person.subjectNames.joinToString(", ")
-            if (person.homeroomClassName.isNotBlank()) "Guru • Wali ${person.homeroomClassName}" else "Guru • $mapel"
+            val teacherLabel = SimlabStrings.pick(lang, "Guru", "Teacher")
+            if (person.homeroomClassName.isNotBlank()) {
+                val homeroom = SimlabStrings.pick(lang, "Wali", "Homeroom")
+                "$teacherLabel • $homeroom ${person.homeroomClassName}"
+            } else {
+                "$teacherLabel • $mapel"
+            }
         } else {
-            "Staff"
+            SimlabStrings.pick(lang, "Staf", "Staff")
         }
         DropdownOptionItem(value = person.name, label = person.name, subtitle = sub)
     }
@@ -18,19 +29,23 @@ fun buildPersonnelDropdownOptions(schoolPersonnel: List<SchoolPersonnel>): List<
 
 fun buildClassMajorDropdownOptions(
     schoolClasses: List<SchoolClass>,
-    schoolMajors: List<SchoolMajor>
+    schoolMajors: List<SchoolMajor>,
+    lang: AppLanguage = AppLanguage.INDONESIAN
 ): List<DropdownOptionItem> {
+    val classLabel = SimlabStrings.pick(lang, "Kelas", "Class")
+    val majorLabel = SimlabStrings.pick(lang, "Jurusan", "Major")
+    val allClassesMajor = SimlabStrings.pick(lang, "Semua Kelas Jurusan", "All Classes in Major")
     return schoolClasses.map { cls ->
         DropdownOptionItem(
             value = cls.name,
             label = cls.name,
-            subtitle = "Kelas • Jurusan ${cls.majorCode}"
+            subtitle = "$classLabel • $majorLabel ${cls.majorCode}"
         )
     } + schoolMajors.map { major ->
         DropdownOptionItem(
             value = "Jurusan ${major.code}",
-            label = "Jurusan ${major.code} (${major.name})",
-            subtitle = "Semua Kelas Jurusan ${major.code}"
+            label = "$majorLabel ${major.code} (${major.name})",
+            subtitle = "$allClassesMajor ${major.code}"
         )
     }
 }

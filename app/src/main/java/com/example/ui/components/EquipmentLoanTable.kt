@@ -44,7 +44,13 @@ import com.example.data.model.EquipmentLoan
 import com.example.data.model.Lab
 import com.example.data.model.LoanStatus
 import com.example.data.model.UserProfile
+import com.example.data.repository.AppLanguage
 import com.example.domain.MultiMajorScopePolicy
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.labelFor
+import com.example.ui.theme.localizeConditionString
+import com.example.ui.theme.localizedText
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -116,8 +122,10 @@ fun LoanDataTable(
     onDelete: (EquipmentLoan) -> Unit,
     onReturn: (EquipmentLoan) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
+    val locale = if (lang == AppLanguage.ENGLISH) Locale.US else Locale.forLanguageTag("id-ID")
     val horizontalScrollState = rememberScrollState()
-    val dateFormat = remember { SimpleDateFormat("dd/MM/yy HH:mm", Locale.forLanguageTag("id-ID")) }
+    val dateFormat = remember(lang) { SimpleDateFormat("dd/MM/yy HH:mm", locale) }
     val wScale = if (isWideMode) 1.25f else 1f
     val colId = 110.dp * wScale
     val colLab = 95.dp * wScale
@@ -148,14 +156,14 @@ fun LoanDataTable(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TableHeaderCell(text = "NO / ID", width = colId)
-                TableHeaderCell(text = "RUANG LAB", width = colLab)
-                TableHeaderCell(text = "PEMINJAM", width = colBorrower)
-                TableHeaderCell(text = "DAFTAR ALAT & JUMLAH", width = colItems)
-                TableHeaderCell(text = "TGL PINJAM - KEMBALI", width = colDates)
+                TableHeaderCell(text = SimlabStrings.labRoom(lang).uppercase(), width = colLab)
+                TableHeaderCell(text = localizedText("PEMINJAM", "BORROWER"), width = colBorrower)
+                TableHeaderCell(text = localizedText("DAFTAR ASET & JUMLAH", "ASSETS & QUANTITY"), width = colItems)
+                TableHeaderCell(text = localizedText("TGL PINJAM - KEMBALI", "LOAN - DUE DATE"), width = colDates)
                 TableHeaderCell(text = "STATUS", width = colStatus)
-                TableHeaderCell(text = "BUKTI FOTO", width = colPhoto)
-                TableHeaderCell(text = "PETUGAS APPROVAL", width = colApprover)
-                TableHeaderCell(text = "AKSI", width = colActions)
+                TableHeaderCell(text = localizedText("BUKTI FOTO", "PROOF PHOTO"), width = colPhoto)
+                TableHeaderCell(text = localizedText("PETUGAS APPROVAL", "APPROVED BY"), width = colApprover)
+                TableHeaderCell(text = localizedText("AKSI", "ACTIONS"), width = colActions)
             }
 
             LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -231,7 +239,7 @@ fun LoanDataTable(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${loan.borrowerTypeEnum.displayName} • ${loan.borrowerClass}",
+                                text = "${loan.borrowerTypeEnum.labelFor(lang)} • ${loan.borrowerClass}",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 11.sp,
                                 maxLines = 1,
@@ -242,16 +250,16 @@ fun LoanDataTable(
                         Column(modifier = Modifier.width(colItems).padding(end = 10.dp)) {
                             val itemsSummary = loan.items.joinToString(", ") { "${it.assetName} (${it.quantity}x)" }
                             Text(
-                                text = itemsSummary.ifBlank { "Alat Lab" },
+                                text = itemsSummary.ifBlank { localizedText("Aset Lab", "Lab Asset") },
                                 color = MaterialTheme.colorScheme.onSurface,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = if (isWideMode) 3 else 2,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            val conditionOutStr = loan.items.firstOrNull()?.conditionOut ?: "GOOD"
+                            val conditionOutStr = localizeConditionString(loan.items.firstOrNull()?.conditionOut ?: "GOOD", lang)
                             Text(
-                                text = "Kondisi Keluar: $conditionOutStr",
+                                text = localizedText("Kondisi Keluar: $conditionOutStr", "Condition Out: $conditionOutStr"),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 10.sp
                             )
@@ -259,19 +267,23 @@ fun LoanDataTable(
 
                         Column(modifier = Modifier.width(colDates).padding(end = 8.dp)) {
                             Text(
-                                text = "$loanDateStr s.d. $dueDateStr",
+                                text = "$loanDateStr – $dueDateStr",
                                 color = MaterialTheme.colorScheme.onSurface,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                             if (loan.loanStatus == LoanStatus.RETURNED && loan.returnedAt != null) {
                                 val retStr = dateFormat.format(loan.returnedAt.toDate())
-                                Text(text = "Kembali: $retStr", color = Color(0xFF10B981), fontSize = 10.sp)
+                                Text(
+                                    text = localizedText("Kembali: $retStr", "Returned: $retStr"),
+                                    color = Color(0xFF10B981),
+                                    fontSize = 10.sp
+                                )
                             }
                         }
 
                         Box(modifier = Modifier.width(colStatus)) {
-                            SimlabStatusBadge(text = loan.loanStatus.displayName, variant = statusVariant)
+                            SimlabStatusBadge(text = loan.loanStatus.labelFor(lang), variant = statusVariant)
                         }
 
                         Box(modifier = Modifier.width(colPhoto)) {
@@ -302,8 +314,18 @@ fun LoanDataTable(
                                         .padding(horizontal = 8.dp, vertical = 6.dp)
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Icon(Icons.AutoMirrored.Filled.AssignmentReturn, contentDescription = "Kembali", tint = Color(0xFF10B981), modifier = Modifier.size(13.dp))
-                                        Text("Kembalikan", color = Color(0xFF10B981), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.AssignmentReturn,
+                                            contentDescription = localizedText("Kembalikan", "Return"),
+                                            tint = Color(0xFF10B981),
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Text(
+                                            localizedText("Kembalikan", "Return"),
+                                            color = Color(0xFF10B981),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
                                     }
                                 }
                             }
@@ -315,7 +337,7 @@ fun LoanDataTable(
                                     .clickable { onViewDetail(loan) },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.Info, contentDescription = "Detail", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Info, contentDescription = localizedText("Detail", "Details"), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                             }
                             if (canAct) {
                                 Box(
@@ -326,7 +348,7 @@ fun LoanDataTable(
                                         .clickable { onEdit(loan) },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Default.Edit, contentDescription = "Edit", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Edit, contentDescription = SimlabStrings.edit(lang), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                                 }
                             }
                             if (canDeleteLoan) {
@@ -338,7 +360,7 @@ fun LoanDataTable(
                                         .clickable { onDelete(loan) },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Hapus", tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Delete, contentDescription = SimlabStrings.delete(lang), tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))
                                 }
                             }
                         }

@@ -25,6 +25,13 @@ class SimlabRepositories(context: Context) {
     val labNotificationRepository = LabNotificationRepository(db, appContext)
     val appPreferencesRepository = AppPreferencesRepository(appContext)
     val securitySessionRepository = SecuritySessionRepository(db, appContext)
+    val stockOpnameRepository = StockOpnameRepository(db)
+    val maintenanceRepository = MaintenanceRepository(db)
+    val workstationRepository = WorkstationRepository(db)
+    val consumableRepository = ConsumableRepository(db)
+    val labShiftLogRepository = LabShiftLogRepository(db)
+    val globalAnnouncementRepository = GlobalAnnouncementRepository(db)
+    val dataGovernanceRepository = DataGovernanceRepository(db)
 
     val bootstrapCoordinator = SystemBootstrapCoordinator(
         db = db,

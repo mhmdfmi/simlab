@@ -9,6 +9,7 @@ import com.example.data.model.EquipmentLoan
 import com.example.data.model.Lab
 import com.example.data.model.LoanItem
 import com.example.data.model.LoanStatus
+import com.example.domain.AssetStockPolicy
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
@@ -103,21 +104,27 @@ class LoanRepository(private val db: FirebaseFirestore) {
                         throw IllegalStateException("Aset '${asset.name}' berada di ${asset.labId}, bukan di ${loan.labId}.")
                     }
                     if (asset.status == AssetStatus.DISPOSED.code) {
-                        throw IllegalStateException("Aset '${asset.name}' berstatus Afkir/Dihapus dan tidak dapat dipinjam.")
+                        throw IllegalStateException("Aset '${asset.name}' berstatus Afkir/Nonaktif dan tidak dapat dipinjam.")
                     }
-                    if (asset.availableStock < requestedQty) {
+                    val usableUnits = AssetStockPolicy.usableUnits(asset)
+                    if (usableUnits <= 0) {
+                        throw IllegalStateException("Aset '${asset.name}' tidak memiliki unit siap pakai (rusak berat/hilang seluruhnya).")
+                    }
+                    val effectiveAvailable = AssetStockPolicy.effectiveAvailableStock(asset)
+                    if (effectiveAvailable < requestedQty) {
                         throw IllegalStateException(
-                            "Stok tersedia '${asset.name}' tidak mencukupi (tersedia: ${asset.availableStock}, diminta: $requestedQty)."
+                            "Stok tersedia '${asset.name}' tidak mencukupi (tersedia siap pakai: $effectiveAvailable, diminta: $requestedQty)."
                         )
                     }
                 }
 
                 for ((assetId, requestedQty) in qtyByAssetId) {
                     val asset = loadedAssets[assetId]!!
+                    val effectiveAvailable = AssetStockPolicy.effectiveAvailableStock(asset)
                     tx.update(
                         assetsCollection.document(assetId),
                         mapOf(
-                            "availableStock" to (asset.availableStock - requestedQty),
+                            "availableStock" to (effectiveAvailable - requestedQty).coerceAtLeast(0),
                             "updatedAt" to FieldValue.serverTimestamp()
                         )
                     )
@@ -203,7 +210,12 @@ class LoanRepository(private val db: FirebaseFirestore) {
                     val oldQty = oldMap[assetId] ?: 0
                     val newQty = newMap[assetId] ?: 0
                     val delta = oldQty - newQty
-                    val updatedAvail = (asset.availableStock + delta).coerceAtMost(asset.totalStock)
+                    val effectiveAvailable = AssetStockPolicy.effectiveAvailableStock(asset)
+                    val maxAvail = AssetStockPolicy.maxAvailableStock(asset)
+                    if (newQty > oldQty && maxAvail <= 0) {
+                        throw IllegalStateException("Aset '${asset.name}' tidak memiliki unit siap pakai.")
+                    }
+                    val updatedAvail = (effectiveAvailable + delta).coerceAtMost(maxAvail)
                     if (updatedAvail < 0) {
                         throw IllegalStateException("Stok tersedia '${asset.name}' tidak mencukupi.")
                     }
@@ -215,7 +227,9 @@ class LoanRepository(private val db: FirebaseFirestore) {
                     val newQty = newMap[assetId] ?: 0
                     if (oldQty != newQty) {
                         val delta = oldQty - newQty
-                        val updatedAvail = (asset.availableStock + delta).coerceIn(0, asset.totalStock)
+                        val effectiveAvailable = AssetStockPolicy.effectiveAvailableStock(asset)
+                        val maxAvail = AssetStockPolicy.maxAvailableStock(asset)
+                        val updatedAvail = (effectiveAvailable + delta).coerceIn(0, maxAvail)
                         tx.update(
                             assetsCollection.document(assetId),
                             mapOf(
@@ -317,7 +331,8 @@ class LoanRepository(private val db: FirebaseFirestore) {
 
                 for ((assetId, returnedQty) in qtyByAssetId) {
                     val asset = loadedAssets[assetId] ?: continue
-                    val restored = (asset.availableStock + returnedQty).coerceIn(0, asset.totalStock)
+                    val maxAvail = AssetStockPolicy.maxAvailableStock(asset)
+                    val restored = (asset.availableStock.coerceAtLeast(0) + returnedQty).coerceIn(0, maxAvail)
                     tx.update(
                         assetsCollection.document(assetId),
                         mapOf(

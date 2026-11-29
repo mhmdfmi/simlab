@@ -39,14 +39,19 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.localizedText
 
 @Composable
 fun SimlabSearchFilterBar(
     query: String,
     onQueryChanged: (String) -> Unit,
-    placeholder: String = "Cari data...",
+    placeholder: String? = null,
     modifier: Modifier = Modifier
 ) {
+    val lang = LocalAppLanguage.current
+    val resolvedPlaceholder = placeholder ?: localizedText("Cari data...", "Search records...")
     var isFocused by remember { mutableStateOf(false) }
     val borderColor by animateColorAsState(
         targetValue = if (isFocused) {
@@ -87,7 +92,7 @@ fun SimlabSearchFilterBar(
         ) {
             Icon(
                 imageVector = Icons.Default.Search,
-                contentDescription = "Cari",
+                contentDescription = SimlabStrings.search(lang),
                 tint = iconTint,
                 modifier = Modifier.size(20.dp)
             )
@@ -100,7 +105,7 @@ fun SimlabSearchFilterBar(
             ) {
                 if (query.isEmpty()) {
                     Text(
-                        text = placeholder,
+                        text = resolvedPlaceholder,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                         fontSize = 13.sp,
                         maxLines = 1,
@@ -132,7 +137,7 @@ fun SimlabSearchFilterBar(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "Hapus pencarian",
+                        contentDescription = localizedText("Hapus pencarian", "Clear search"),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
                     )
