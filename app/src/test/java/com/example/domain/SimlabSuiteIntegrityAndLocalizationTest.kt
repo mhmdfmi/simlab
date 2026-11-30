@@ -1,0 +1,214 @@
+package com.example.domain
+
+import com.example.data.model.Asset
+import com.example.data.model.AssetCondition
+import com.example.data.model.AssetStatus
+import com.example.data.model.AuditLog
+import com.example.data.model.EquipmentLoan
+import com.example.data.model.Lab
+import com.example.data.model.LoanItem
+import com.example.data.model.LoanStatus
+import com.example.data.model.MaintenanceStatus
+import com.example.data.model.MaintenanceTask
+import com.example.data.model.SchoolMajor
+import com.example.data.model.UserRole
+import com.example.data.model.WorkstationUnit
+import com.example.data.repository.AppLanguage
+import com.example.ui.theme.SimlabStrings
+import com.google.firebase.Timestamp
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Date
+
+class SimlabSuiteIntegrityAndLocalizationTest {
+
+    @Test
+    fun bulkImportParser_parsesFloatEncodedWholeNumbersFromXlsxAndRejectsMalformedCells() {
+        assertEquals(0, BulkImportParser.parseWholeIntCell("0"))
+        assertEquals(20, BulkImportParser.parseWholeIntCell("20.0"))
+        assertEquals(20, BulkImportParser.parseWholeIntCell("20,0"))
+        assertEquals(-5, BulkImportParser.parseWholeIntCell("-5"))
+        assertNull(BulkImportParser.parseWholeIntCell("3.5"))
+        assertNull(BulkImportParser.parseWholeIntCell("abc"))
+        assertNull(BulkImportParser.parseWholeIntCell(""))
+
+        val labs = listOf(Lab(code = "TKJ1", name = "Lab TKJ 1", majorId = "m_tkj", majorCode = "TKJ"))
+        val matrix = listOf(
+            listOf("code", "name", "labId", "goodCount", "minorDamageCount", "heavyDamageCount", "lostCount"),
+            listOf("PC-001", "PC Client", "TKJ1", "20.0", "2.0", "1.0", "0.0"),
+            listOf("PC-002", "Switch", "TKJ1", "abc", "0", "0", "0"),
+            listOf("PC-003", "Router", "TKJ1", "2.5", "0", "0", "0")
+        )
+        val preview = BulkImportParser.validateAssetsMatrix(matrix, labs, emptySet())
+        assertEquals(1, preview.validRows.size)
+        val valid = preview.validRows.first()
+        assertEquals(20, valid.goodCount)
+        assertEquals(2, valid.minorDamageCount)
+        assertEquals(1, valid.heavyDamageCount)
+        assertEquals(0, valid.lostCount)
+        assertEquals(23, valid.totalStock)
+        assertEquals(22, valid.availableStock)
+
+        assertEquals(2, preview.errors.size)
+        assertTrue(preview.errors.all { it.columnHint == "stock" })
+    }
+
+    @Test
+    fun assetTimelineAggregator_includesReturnedLoansAndLocalizesConditionAndRoleInEnglish() {
+        val asset = Asset(
+            id = "ast-1",
+            labId = "TKJ1",
+            code = "AST-TKJ1-001",
+            name = "MikroTik Router",
+            totalStock = 5,
+            availableStock = 5
+        )
+        val loans = listOf(
+            EquipmentLoan(
+                id = "loan-ret",
+                labId = "TKJ1",
+                borrowerName = "Budi",
+                borrowerClass = "XI TKJ 1",
+                status = LoanStatus.RETURNED.code,
+                returnedAt = Timestamp(Date(5_000_000L)),
+                items = listOf(
+                    LoanItem(
+                        assetId = "ast-1",
+                        assetName = "MikroTik Router",
+                        quantity = 2,
+                        conditionOut = "RUSAK RINGAN"
+                    )
+                )
+            )
+        )
+        val logs = listOf(
+            AuditLog(
+                id = "audit-1",
+                labId = "TKJ1",
+                entityId = "ast-1",
+                actorName = "Siti",
+                actorRole = UserRole.STAF_LAB.code,
+                action = "UPDATE_ASSET",
+                entityType = "ASSET",
+                details = "Updated AST-TKJ1-001",
+                createdAt = Timestamp(Date(4_000_000L))
+            )
+        )
+
+        val events = AssetTimelineAggregator.aggregate(
+            asset = asset,
+            loans = loans,
+            reports = emptyList(),
+            maintenanceTasks = emptyList(),
+            workstations = emptyList(),
+            auditLogs = logs,
+            opnameSessions = emptyList(),
+            lang = AppLanguage.ENGLISH
+        )
+
+        val loanEvent = events.first { it.category == TimelineEventCategory.LOAN }
+        assertEquals("Returned", loanEvent.badgeText)
+        assertTrue(loanEvent.subtitle.contains("Minor Damage"))
+
+        val auditEvent = events.first { it.category == TimelineEventCategory.AUDIT }
+        assertEquals("Lab Staff", auditEvent.badgeText)
+    }
+
+    @Test
+    fun simlabStringsLocalizeMessage_translatesRepositoryAndBackupValidationMessagesInEnglish() {
+        assertEquals(
+            "Ruang Lab wajib dipilih.",
+            SimlabStrings.localizeMessage("Ruang Lab wajib dipilih.", AppLanguage.INDONESIAN)
+        )
+        assertEquals(
+            "Lab Room must be selected.",
+            SimlabStrings.localizeMessage("Ruang Lab wajib dipilih.", AppLanguage.ENGLISH)
+        )
+        assertEquals(
+            "Only Permanent Creator Web can execute global data restore.",
+            SimlabStrings.localizeMessage(
+                "Hanya Creator Web Permanen yang dapat menjalankan restore data global.",
+                AppLanguage.ENGLISH
+            )
+        )
+        assertEquals(
+            "Usable stock (2 units) is lower than currently borrowed (3 units).",
+            SimlabStrings.localizeMessage(
+                "Stok siap pakai (2 unit) lebih kecil dari yang sedang dipinjam (3 unit).",
+                AppLanguage.ENGLISH
+            )
+        )
+        assertEquals(
+            "Workstation unit cannot be deleted because 2 units of asset 'PC Client' are currently borrowed.",
+            SimlabStrings.localizeMessage(
+                "Unit workstation tidak dapat dihapus karena 2 unit aset 'PC Client' sedang dipinjam.",
+                AppLanguage.ENGLISH
+            )
+        )
+    }
+
+    @Test
+    fun backupSerializer_roundTripPreservesCollections() {
+        val bundle = BackupSerializer.buildBundle(
+            exportedBy = "creator@simlab.test",
+            labs = listOf(Lab(code = "TKJ1", name = "Lab TKJ 1", majorId = "m1", majorCode = "TKJ")),
+            assets = listOf(Asset(id = "a1", labId = "TKJ1", code = "AST-1", name = "Switch", totalStock = 4, availableStock = 4, goodCount = 4)),
+            workstations = listOf(WorkstationUnit(id = "w1", assetId = "a1", labId = "TKJ1", unitLabel = "PC-01", condition = AssetCondition.GOOD.code))
+        )
+        val json = BackupSerializer.toJson(bundle)
+        val decoded = BackupSerializer.fromJson(json).getOrThrow()
+        assertEquals(bundle.schemaVersion, decoded.schemaVersion)
+        assertEquals(1, decoded.labs.size)
+        assertEquals(1, decoded.assets.size)
+        assertEquals(1, decoded.workstations.size)
+        assertEquals("PC-01", decoded.workstations.first().unitLabel)
+    }
+
+    @Test
+    fun dataHealthAnalyzer_detectsStockWorkstationAndOverdueMaintenanceIssues() {
+        val labs = listOf(Lab(code = "TKJ1", name = "Lab TKJ 1", majorId = "m_tkj", majorCode = "TKJ"))
+        val majors = listOf(SchoolMajor(id = "m_tkj", code = "TKJ", name = "TKJ"))
+        val assets = listOf(
+            Asset(
+                id = "a1",
+                labId = "TKJ1",
+                majorId = "m_tkj",
+                majorCode = "TKJ",
+                code = "AST-1",
+                name = "PC Praktikum",
+                totalStock = 2,
+                availableStock = 2,
+                goodCount = 2,
+                status = AssetStatus.AVAILABLE.code
+            )
+        )
+        val workstations = listOf(
+            WorkstationUnit(id = "w1", assetId = "a1", labId = "TKJ1", unitLabel = "PC-01", condition = AssetCondition.GOOD.code),
+            WorkstationUnit(id = "w2", assetId = "a1", labId = "TKJ1", unitLabel = "PC-02", condition = AssetCondition.HEAVY_DAMAGE.code),
+            WorkstationUnit(id = "w3", assetId = "a1", labId = "TKJ1", unitLabel = "PC-03", condition = AssetCondition.GOOD.code)
+        )
+        val tasks = listOf(
+            MaintenanceTask(
+                id = "t1",
+                labId = "TKJ1",
+                title = "Cek Berkala",
+                status = MaintenanceStatus.SCHEDULED.code,
+                scheduledAtMs = 1_000L
+            )
+        )
+
+        val report = DataHealthAnalyzer.analyze(
+            assets = assets,
+            loans = emptyList(),
+            maintenanceTasks = tasks,
+            labs = labs,
+            majors = majors,
+            workstations = workstations,
+            nowMs = 5_000L
+        )
+        assertTrue(report.issues.any { it.type == DataHealthIssueType.WORKSTATION_COUNT_MISMATCH })
+        assertTrue(report.issues.any { it.type == DataHealthIssueType.OVERDUE_MAINTENANCE_TASK })
+    }
+}

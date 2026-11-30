@@ -147,6 +147,11 @@ fun CreateDamageReportDialog(
         mutableStateOf(preferred)
     }
     var selectedAssetId by remember(initialAsset) { mutableStateOf(initialAsset?.id.orEmpty()) }
+    var linkedAssetDisplay by remember(initialAsset) {
+        mutableStateOf(
+            if (initialAsset != null) "${initialAsset.name} (${initialAsset.code})" else ""
+        )
+    }
     var assetName by remember(initialAsset) {
         mutableStateOf(
             if (initialAsset != null) "${initialAsset.name} (${initialAsset.code})" else ""
@@ -189,6 +194,7 @@ fun CreateDamageReportDialog(
                                         matchingLabAssets.none { it.id == selectedAssetId && it.labId.equals(lCode, ignoreCase = true) }
                                     ) {
                                         selectedAssetId = ""
+                                        linkedAssetDisplay = ""
                                     }
                                 }
                             )
@@ -207,15 +213,20 @@ fun CreateDamageReportDialog(
                         ConditionFilterChip(
                             label = SimlabStrings.pick(lang, "Input Manual", "Manual Input"),
                             isSelected = selectedAssetId.isBlank(),
-                            onClick = { selectedAssetId = "" }
+                            onClick = {
+                                selectedAssetId = ""
+                                linkedAssetDisplay = ""
+                            }
                         )
                         matchingLabAssets.take(15).forEach { asset ->
                             ConditionFilterChip(
                                 label = "${asset.code} • ${asset.name}",
                                 isSelected = selectedAssetId == asset.id,
                                 onClick = {
+                                    val display = "${asset.name} (${asset.code})"
                                     selectedAssetId = asset.id
-                                    assetName = "${asset.name} (${asset.code})"
+                                    linkedAssetDisplay = display
+                                    assetName = display
                                 }
                             )
                         }
@@ -242,8 +253,9 @@ fun CreateDamageReportDialog(
                     value = assetName,
                     onValueChange = {
                         assetName = it
-                        if (selectedAssetId.isNotBlank() && !it.contains(selectedAssetId)) {
-                            // Keep assetId only while user keeps linked selection or explicitly clears it
+                        if (selectedAssetId.isNotBlank() && it.trim() != linkedAssetDisplay.trim()) {
+                            selectedAssetId = ""
+                            linkedAssetDisplay = ""
                         }
                     },
                     label = { Text(SimlabStrings.pick(lang, "Nama Aset / Komponen Bermasalah", "Affected Asset / Component Name")) },

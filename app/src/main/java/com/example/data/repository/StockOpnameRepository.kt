@@ -93,7 +93,7 @@ class StockOpnameRepository(private val db: FirebaseFirestore) {
         actorName: String
     ): Result<String> {
         return try {
-            require(lab.code.isNotBlank()) { "Laboratorium wajib dipilih." }
+            require(lab.code.isNotBlank()) { "Ruang Lab wajib dipilih." }
             require(title.trim().isNotBlank()) { "Judul sesi opname wajib diisi." }
             require(actorUid.isNotBlank()) { "Identitas petugas tidak valid." }
 
@@ -107,7 +107,7 @@ class StockOpnameRepository(private val db: FirebaseFirestore) {
 
             if (labAssets.isEmpty()) {
                 return Result.failure(
-                    IllegalStateException("Laboratorium ${lab.code} belum memiliki data inventaris untuk dilakukan stock opname.")
+                    IllegalStateException("Ruang Lab ${lab.code} belum memiliki data inventaris untuk dilakukan stock opname.")
                 )
             }
 

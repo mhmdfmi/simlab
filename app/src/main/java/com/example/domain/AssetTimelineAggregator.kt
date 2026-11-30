@@ -7,10 +7,13 @@ import com.example.data.model.EquipmentLoan
 import com.example.data.model.MaintenanceTask
 import com.example.data.model.StockOpnameSession
 import com.example.data.model.WorkstationUnit
+import com.example.data.model.UserRole
 import com.example.data.repository.AppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.labelFor
+import com.example.ui.theme.localizeConditionString
 import com.example.ui.theme.scopeSummaryFor
+import com.example.ui.theme.shortLabelFor
 
 enum class TimelineEventCategory {
     ALL,
@@ -77,10 +80,11 @@ object AssetTimelineAggregator {
                             "Loaned to ${loan.borrowerName} (${SimlabStrings.unitCount(qty, lang)})"
                         ),
                         subtitle = loan.notes.ifBlank {
+                            val condOut = localizeConditionString(matchedItems.first().conditionOut, lang)
                             SimlabStrings.pick(
                                 lang,
-                                "Kelas/Unit: ${loan.borrowerClass.ifBlank { "-" }} • Kondisi keluar: ${matchedItems.first().conditionOut}",
-                                "Class/Unit: ${loan.borrowerClass.ifBlank { "-" }} • Condition out: ${matchedItems.first().conditionOut}"
+                                "Kelas/Unit: ${loan.borrowerClass.ifBlank { "-" }} • Kondisi keluar: $condOut",
+                                "Class/Unit: ${loan.borrowerClass.ifBlank { "-" }} • Condition out: $condOut"
                             )
                         },
                         badgeText = statusLabel,
@@ -189,7 +193,7 @@ object AssetTimelineAggregator {
                     timestampMs = ts,
                     title = "${log.action} (${log.entityType})",
                     subtitle = log.details,
-                    badgeText = log.actorRole.ifBlank { "LOG" },
+                    badgeText = if (log.actorRole.isBlank()) "LOG" else UserRole.fromCode(log.actorRole).shortLabelFor(lang),
                     actorName = log.actorName
                 )
             )

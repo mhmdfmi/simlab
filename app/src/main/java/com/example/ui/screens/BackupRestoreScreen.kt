@@ -416,8 +416,8 @@ fun BackupRestoreScreen(
                     )
                     Text(
                         text = localizedText(
-                            "Aset: ${bundle.assets.size} | Ruang Lab: ${bundle.labs.size} | Workstation: ${bundle.workstations.size} | Bahan Habis Pakai: ${bundle.consumables.size} | Jadwal/Pinjaman: ${bundle.bookings.size} | Perawatan: ${bundle.maintenanceTasks.size} | Log Shift: ${bundle.shiftLogs.size}",
-                            "Assets: ${bundle.assets.size} | Lab Rooms: ${bundle.labs.size} | Workstations: ${bundle.workstations.size} | Consumables: ${bundle.consumables.size} | Bookings: ${bundle.bookings.size} | Maintenance: ${bundle.maintenanceTasks.size} | Shift Logs: ${bundle.shiftLogs.size}"
+                            "Aset: ${bundle.assets.size} | Ruang Lab: ${bundle.labs.size} | Workstation: ${bundle.workstations.size} | Bahan Habis Pakai: ${bundle.consumables.size} | Peminjaman Lab: ${bundle.bookings.size} | Peminjaman Alat: ${bundle.loans.size} | Laporan Kerusakan: ${bundle.damageReports.size} | Perawatan: ${bundle.maintenanceTasks.size} | Log Shift: ${bundle.shiftLogs.size}",
+                            "Assets: ${bundle.assets.size} | Lab Rooms: ${bundle.labs.size} | Workstations: ${bundle.workstations.size} | Consumables: ${bundle.consumables.size} | Lab Bookings: ${bundle.bookings.size} | Equipment Loans: ${bundle.loans.size} | Damage Reports: ${bundle.damageReports.size} | Maintenance: ${bundle.maintenanceTasks.size} | Shift Logs: ${bundle.shiftLogs.size}"
                         ),
                         fontSize = 11.5.sp,
                         color = MaterialTheme.colorScheme.onSurface
@@ -452,7 +452,13 @@ fun BackupRestoreScreen(
                     onClick = {
                         isBusy = true
                         scope.launch {
-                            val res = dataGovernanceRepository.restoreFromBackup(bundle, selectedMode)
+                            val actorName = currentUserProfile.name.ifBlank { currentUserProfile.email.ifBlank { "Creator Web" } }
+                            val res = dataGovernanceRepository.restoreFromBackup(
+                                bundle = bundle,
+                                mode = selectedMode,
+                                actorUid = currentUserProfile.id,
+                                actorName = actorName
+                            )
                             isBusy = false
                             res.onSuccess { summary ->
                                 auditRepository.logActivity(

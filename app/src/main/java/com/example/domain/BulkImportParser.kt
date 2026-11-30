@@ -298,11 +298,29 @@ object BulkImportParser {
             val model = map.pick("model", "tipe", "type")
             val notes = map.pick("notes", "catatan")
 
-            val good = map.pick("goodcount", "baik", "good").toIntOrNull() ?: 0
-            val minor = map.pick("minordamagecount", "rusakringan", "minor").toIntOrNull() ?: 0
-            val heavy = map.pick("heavydamagecount", "rusakberat", "heavy").toIntOrNull() ?: 0
-            val lost = map.pick("lostcount", "hilang", "lost").toIntOrNull() ?: 0
-            val fallbackTotal = map.pick("totalstock", "total", "stok").toIntOrNull() ?: 0
+            val goodRaw = map.pick("goodcount", "baik", "good")
+            val minorRaw = map.pick("minordamagecount", "rusakringan", "minor")
+            val heavyRaw = map.pick("heavydamagecount", "rusakberat", "heavy")
+            val lostRaw = map.pick("lostcount", "hilang", "lost")
+            val totalRaw = map.pick("totalstock", "total", "stok")
+
+            val goodParsed = parseWholeIntCell(goodRaw)
+            val minorParsed = parseWholeIntCell(minorRaw)
+            val heavyParsed = parseWholeIntCell(heavyRaw)
+            val lostParsed = parseWholeIntCell(lostRaw)
+            val totalParsed = parseWholeIntCell(totalRaw)
+
+            val hasInvalidNumericCell = (goodRaw.isNotBlank() && goodParsed == null) ||
+                (minorRaw.isNotBlank() && minorParsed == null) ||
+                (heavyRaw.isNotBlank() && heavyParsed == null) ||
+                (lostRaw.isNotBlank() && lostParsed == null) ||
+                (totalRaw.isNotBlank() && totalParsed == null)
+
+            val good = goodParsed ?: 0
+            val minor = minorParsed ?: 0
+            val heavy = heavyParsed ?: 0
+            val lost = lostParsed ?: 0
+            val fallbackTotal = totalParsed ?: 0
 
             when {
                 code.isBlank() -> errors.add(
@@ -316,6 +334,9 @@ object BulkImportParser {
                 )
                 labId.isBlank() || labId !in labsByCode -> errors.add(
                     ImportRowError(rowNum, "labId", "Kode Ruang Lab '$labId' tidak terdaftar.", "Lab Room '$labId' does not exist.")
+                )
+                hasInvalidNumericCell -> errors.add(
+                    ImportRowError(rowNum, "stock", "Jumlah stok/kondisi harus berupa bilangan bulat valid.", "Stock/condition quantities must be valid whole integers.")
                 )
                 good < 0 || minor < 0 || heavy < 0 || lost < 0 -> errors.add(
                     ImportRowError(rowNum, "stock", "Jumlah kondisi tidak boleh negatif.", "Condition counts cannot be negative.")
@@ -518,4 +539,15 @@ object BulkImportParser {
 
     private fun Map<String, String>.pick(vararg keys: String): String =
         keys.firstNotNullOfOrNull { k -> this[k]?.takeIf { it.isNotBlank() } } ?: ""
+
+    internal fun parseWholeIntCell(raw: String): Int? {
+        val clean = raw.trim()
+        if (clean.isBlank()) return null
+        clean.toIntOrNull()?.let { return it }
+        val normalized = clean.replace(',', '.')
+        val d = normalized.toDoubleOrNull() ?: return null
+        if (!d.isFinite() || d % 1.0 != 0.0) return null
+        if (d < Int.MIN_VALUE.toDouble() || d > Int.MAX_VALUE.toDouble()) return null
+        return d.toInt()
+    }
 }

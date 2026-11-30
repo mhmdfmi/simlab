@@ -6,6 +6,8 @@ import com.example.data.model.Asset
 import com.example.data.model.DamageReport
 import com.example.data.model.DamageReportStatus
 import com.example.data.model.DamageSeverity
+import com.example.data.model.EquipmentLoan
+import com.example.data.model.LoanStatus
 import com.example.domain.AssetStockPolicy
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -22,6 +24,7 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
 
     private val reportsCollection = db.collection("damage_reports")
     private val assetsCollection = db.collection("assets")
+    private val loansCollection = db.collection("equipment_loans")
     private val labsCollection = db.collection("labs")
 
     fun observeReports(labIdFilter: String? = null, allowedLabIds: List<String>? = null): Flow<List<DamageReport>> {
@@ -59,7 +62,7 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
 
     suspend fun createReport(report: DamageReport): Result<String> {
         return try {
-            require(report.labId.isNotBlank()) { "Laboratorium wajib dipilih." }
+            require(report.labId.isNotBlank()) { "Ruang Lab wajib dipilih." }
             require(report.description.trim().isNotBlank()) { "Deskripsi kerusakan wajib diisi." }
             val scopeMeta = FirestoreQueryUtils.resolveLabScopeMeta(db, report.labId)
 
@@ -117,6 +120,26 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
         return try {
             require(reportId.isNotBlank()) { "ID laporan tidak valid." }
             val reportRef = reportsCollection.document(reportId)
+            val shouldPotentiallySync = updatedGood != null && updatedMinor != null && updatedHeavy != null && updatedLost != null
+            val preReport = if (shouldPotentiallySync) {
+                reportRef.get().await().toObject(DamageReport::class.java)
+                    ?: return Result.failure(IllegalStateException("Laporan kerusakan tidak ditemukan."))
+            } else {
+                null
+            }
+            val activeStatuses = setOf(
+                LoanStatus.BORROWED.code,
+                LoanStatus.OVERDUE.code,
+                LoanStatus.PARTIALLY_RETURNED.code
+            )
+            val activeLoans = if (preReport != null && preReport.assetId.isNotBlank()) {
+                loansCollection.whereEqualTo("labId", preReport.labId).get().await()
+                    .toObjects(EquipmentLoan::class.java)
+                    .filter { it.status in activeStatuses }
+            } else {
+                emptyList()
+            }
+
             db.runTransaction { tx ->
                 val report = tx.get(reportRef).toObject(DamageReport::class.java)
                     ?: throw IllegalStateException("Laporan kerusakan tidak ditemukan.")
@@ -125,16 +148,8 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
                 val assetRef = if (shouldSyncAsset) assetsCollection.document(report.assetId) else null
                 val asset = assetRef?.let { tx.get(it).toObject(Asset::class.java) }
 
-                tx.update(
-                    reportRef,
-                    mapOf(
-                        "status" to newStatus.code,
-                        "actionTaken" to actionTaken.trim(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                )
-
                 if (assetRef != null && asset != null) {
+                    val loanedQty = asset.activeLoanedQuantity(activeLoans)
                     val candidate = asset.copy(
                         goodCount = updatedGood!!.coerceAtLeast(0),
                         minorDamageCount = updatedMinor!!.coerceAtLeast(0),
@@ -142,13 +157,23 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
                         lostCount = updatedLost!!.coerceAtLeast(0),
                         totalStock = (updatedGood + updatedMinor + updatedHeavy + updatedLost).coerceAtLeast(0)
                     )
-                    val desiredAvail = asset.availableStock.coerceIn(
-                        0,
-                        AssetStockPolicy.usableUnits(candidate)
-                    )
+                    val usable = AssetStockPolicy.usableUnits(candidate)
+                    if (usable < loanedQty) {
+                        throw IllegalStateException("Stok siap pakai ($usable unit) lebih kecil dari yang sedang dipinjam ($loanedQty unit).")
+                    }
+                    val desiredAvail = (usable - loanedQty).coerceIn(0, usable)
                     val normalized = AssetStockPolicy.normalizeForSave(
                         asset = candidate.copy(availableStock = desiredAvail),
-                        loanedQuantity = 0
+                        loanedQuantity = loanedQty
+                    )
+
+                    tx.update(
+                        reportRef,
+                        mapOf(
+                            "status" to newStatus.code,
+                            "actionTaken" to actionTaken.trim(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
                     )
                     tx.update(
                         assetRef,
@@ -161,6 +186,15 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
                             "minorDamageCount" to normalized.minorDamageCount,
                             "heavyDamageCount" to normalized.heavyDamageCount,
                             "lostCount" to normalized.lostCount,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                } else {
+                    tx.update(
+                        reportRef,
+                        mapOf(
+                            "status" to newStatus.code,
+                            "actionTaken" to actionTaken.trim(),
                             "updatedAt" to FieldValue.serverTimestamp()
                         )
                     )

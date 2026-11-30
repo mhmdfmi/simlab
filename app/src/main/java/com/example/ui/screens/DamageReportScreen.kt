@@ -175,7 +175,7 @@ fun DamageReportScreen(
         listOf(
             SimlabMiniStatItem(SimlabStrings.pick(lang, "Total Laporan", "Total Reports"), totalCount.toString(), SimlabStrings.all(lang), Icons.Default.ReportProblem, Color(0xFFEF4444)),
             SimlabMiniStatItem(DamageReportStatus.PENDING.labelFor(lang), pendingCount.toString(), SimlabStrings.pick(lang, "Baru", "New"), Icons.Default.HourglassTop, Color(0xFFF59E0B)),
-            SimlabMiniStatItem(SimlabStrings.pick(lang, "Perbaikan", "In Repair"), inRepairCount.toString(), SimlabStrings.pick(lang, "Servis", "Service"), Icons.Default.Construction, Color(0xFF8B5CF6)),
+            SimlabMiniStatItem(SimlabStrings.pick(lang, "Perbaikan", "In Repair"), inRepairCount.toString(), SimlabStrings.pick(lang, "Proses", "Active"), Icons.Default.Construction, Color(0xFF8B5CF6)),
             SimlabMiniStatItem(DamageReportStatus.RESOLVED.labelFor(lang), resolvedCount.toString(), SimlabStrings.pick(lang, "Normal", "Resolved"), Icons.Default.CheckCircle, Color(0xFF10B981))
         )
     }

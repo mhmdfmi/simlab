@@ -42,6 +42,7 @@ fun InventoryDialogHost(
     assets: List<Asset>,
     filteredAssets: List<Asset>,
     activeLoans: List<EquipmentLoan>,
+    allLoans: List<EquipmentLoan> = activeLoans,
     categoryOptions: List<AssetCategory>,
     inventoryRepository: InventoryRepository,
     auditRepository: AuditRepository,
@@ -129,6 +130,7 @@ fun InventoryDialogHost(
             labs = editableLabs,
             categories = categoryOptions,
             inventoryRepository = inventoryRepository,
+            activeLoans = activeLoans,
             onDismiss = onDismissEdit,
             onSave = { updatedAsset ->
                 coroutineScope.launch {
@@ -215,7 +217,7 @@ fun InventoryDialogHost(
     timelineAsset?.let { targetAsset ->
         AssetTimelineSheet(
             asset = targetAsset,
-            loans = activeLoans,
+            loans = allLoans,
             reports = reports,
             maintenanceTasks = maintenanceTasks,
             workstations = workstations,

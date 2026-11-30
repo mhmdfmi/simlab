@@ -39,6 +39,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.AuditLog
 import com.example.data.model.UserInvitation
 import com.example.data.model.UserProfile
+import com.example.data.model.UserRole
+import com.example.data.repository.AppLanguage
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.UserRepository
 import com.example.ui.components.BadgeVariant
@@ -305,7 +307,7 @@ fun SecurityAuditRadarScreen(
             }
         } else {
             items(filteredLogs.take(60), key = { it.id.ifBlank { "${it.actorId}_${it.action}_${it.details.hashCode()}" } }) { log ->
-                SecurityAuditFeedCard(log = log, dateFormatter = dateFormatter)
+                SecurityAuditFeedCard(log = log, dateFormatter = dateFormatter, lang = lang)
             }
         }
     }
@@ -314,7 +316,8 @@ fun SecurityAuditRadarScreen(
 @Composable
 private fun SecurityAuditFeedCard(
     log: AuditLog,
-    dateFormatter: SimpleDateFormat
+    dateFormatter: SimpleDateFormat,
+    lang: AppLanguage
 ) {
     val actUpper = log.action.uppercase()
     val variant = when {
@@ -355,8 +358,9 @@ private fun SecurityAuditFeedCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            val roleLabel = if (log.actorRole.isBlank()) "-" else UserRole.fromCode(log.actorRole).shortLabelFor(lang)
             Text(
-                text = "${log.actorName.ifBlank { "-" }} (${log.actorRole})",
+                text = "${log.actorName.ifBlank { "-" }} ($roleLabel)",
                 fontSize = 10.5.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

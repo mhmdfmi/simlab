@@ -12,13 +12,16 @@ import com.example.data.model.LabShiftLog
 import com.example.data.model.MaintenanceTask
 import com.example.data.model.StockOpnameItem
 import com.example.data.model.StockOpnameSession
+import com.example.data.model.UserRole
 import com.example.data.repository.AppLanguage
 import com.example.data.repository.AppPreferencesRepository
 import com.example.data.repository.SystemConfigRepository
 import com.example.domain.AssetStockPolicy
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.labelFor
+import com.example.ui.theme.localizeConditionString
 import com.example.ui.theme.scopeSummaryFor
+import com.example.ui.theme.shortLabelFor
 import com.example.util.ExcelExportFormatters.buildExcelFilename
 import com.example.util.ExcelExportFormatters.buildHeaderRows
 import com.example.util.ExcelExportFormatters.buildScheduleRow
@@ -413,8 +416,8 @@ object ExcelExportHelper {
                                 }.ifBlank { "-" }
                             ),
                             XlsxExportWriter.CellValue.Number(l.items.sumOf { it.quantity }),
-                            XlsxExportWriter.CellValue.Text(l.items.joinToString("\n") { "${it.assetName}: ${it.conditionOut}" }.ifBlank { "-" }),
-                            XlsxExportWriter.CellValue.Text(l.items.joinToString("\n") { "${it.assetName}: ${it.conditionIn}" }.ifBlank { "-" }),
+                            XlsxExportWriter.CellValue.Text(l.items.joinToString("\n") { "${it.assetName}: ${localizeConditionString(it.conditionOut, lang)}" }.ifBlank { "-" }),
+                            XlsxExportWriter.CellValue.Text(l.items.joinToString("\n") { "${it.assetName}: ${localizeConditionString(it.conditionIn, lang)}" }.ifBlank { "-" }),
                             XlsxExportWriter.CellValue.Text(l.approvedByName.ifBlank { l.createdByName.ifBlank { "-" } }),
                             XlsxExportWriter.CellValue.Text(l.notes.ifBlank { "-" }),
                             XlsxExportWriter.CellValue.Text(l.proofPhotoCapturedAt.ifBlank { "-" }),
@@ -614,7 +617,7 @@ object ExcelExportHelper {
                             XlsxExportWriter.CellValue.Number(index + 1),
                             XlsxExportWriter.CellValue.Text(dateStr),
                             XlsxExportWriter.CellValue.Text(log.actorName),
-                            XlsxExportWriter.CellValue.Text(log.actorRole),
+                            XlsxExportWriter.CellValue.Text(if (log.actorRole.isBlank()) "-" else UserRole.fromCode(log.actorRole).shortLabelFor(lang)),
                             XlsxExportWriter.CellValue.Text(log.action),
                             XlsxExportWriter.CellValue.Text(log.entityType),
                             XlsxExportWriter.CellValue.Text(log.entityId),
@@ -992,7 +995,7 @@ object ExcelExportHelper {
                     reportTitle = SimlabStrings.pick(lang, "PEMINJAMAN LAB & JADWAL", "LAB BOOKINGS & SCHEDULES"),
                     labFilter = "ALL",
                     actorName = actorName,
-                    totalRowsLabel = "${bookings.size} records",
+                    totalRowsLabel = SimlabStrings.pick(lang, "${bookings.size} entri", "${bookings.size} records"),
                     schoolName = generalInfo.schoolName,
                     appTitle = generalInfo.appTitle,
                     timeZoneId = generalInfo.timeZoneId,
@@ -1033,7 +1036,7 @@ object ExcelExportHelper {
                     reportTitle = SimlabStrings.equipmentLoans(lang).uppercase(),
                     labFilter = "ALL",
                     actorName = actorName,
-                    totalRowsLabel = "${loans.size} records",
+                    totalRowsLabel = SimlabStrings.pick(lang, "${loans.size} entri", "${loans.size} records"),
                     schoolName = generalInfo.schoolName,
                     appTitle = generalInfo.appTitle,
                     timeZoneId = generalInfo.timeZoneId,
@@ -1087,7 +1090,7 @@ object ExcelExportHelper {
                     reportTitle = SimlabStrings.pick(lang, "LAPORAN KERUSAKAN", "DAMAGE REPORTS"),
                     labFilter = "ALL",
                     actorName = actorName,
-                    totalRowsLabel = "${reports.size} records",
+                    totalRowsLabel = SimlabStrings.pick(lang, "${reports.size} entri", "${reports.size} records"),
                     schoolName = generalInfo.schoolName,
                     appTitle = generalInfo.appTitle,
                     timeZoneId = generalInfo.timeZoneId,
@@ -1141,7 +1144,7 @@ object ExcelExportHelper {
                     reportTitle = SimlabStrings.maintenance(lang).uppercase(),
                     labFilter = "ALL",
                     actorName = actorName,
-                    totalRowsLabel = "${maintenanceTasks.size} records",
+                    totalRowsLabel = SimlabStrings.pick(lang, "${maintenanceTasks.size} entri", "${maintenanceTasks.size} records"),
                     schoolName = generalInfo.schoolName,
                     appTitle = generalInfo.appTitle,
                     timeZoneId = generalInfo.timeZoneId,
@@ -1193,7 +1196,7 @@ object ExcelExportHelper {
                     reportTitle = SimlabStrings.shiftLogbook(lang).uppercase(),
                     labFilter = "ALL",
                     actorName = actorName,
-                    totalRowsLabel = "${shiftLogs.size} records",
+                    totalRowsLabel = SimlabStrings.pick(lang, "${shiftLogs.size} entri", "${shiftLogs.size} records"),
                     schoolName = generalInfo.schoolName,
                     appTitle = generalInfo.appTitle,
                     timeZoneId = generalInfo.timeZoneId,

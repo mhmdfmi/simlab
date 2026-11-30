@@ -135,7 +135,7 @@ fun CreateOrEditMaintenanceDialog(
     }
     var title by remember(editingTask, initialAsset, lang) {
         val initTitle = editingTask?.title
-            ?: initialAsset?.let { SimlabStrings.pick(lang, "Servis ${it.name}", "Service ${it.name}") }
+            ?: initialAsset?.let { SimlabStrings.pick(lang, "Perawatan ${it.name}", "Maintenance ${it.name}") }
             ?: ""
         mutableStateOf(initTitle)
     }
@@ -244,7 +244,7 @@ fun CreateOrEditMaintenanceDialog(
                                     isSelected = selectedAsset?.id == asset.id,
                                     onClick = {
                                         selectedAsset = asset
-                                        if (title.isBlank()) title = SimlabStrings.pick(lang, "Servis ${asset.name}", "Service ${asset.name}")
+                                        if (title.isBlank()) title = SimlabStrings.pick(lang, "Perawatan ${asset.name}", "Maintenance ${asset.name}")
                                         validationError = null
                                     }
                                 )

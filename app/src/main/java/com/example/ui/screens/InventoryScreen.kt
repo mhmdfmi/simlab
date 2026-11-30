@@ -151,7 +151,7 @@ fun InventoryScreen(
     }
     val loansFallbackFlow = remember(sharedLoans == null, selectedLabId, allowedLabIds, loanRepository) {
         if (sharedLoans != null || loanRepository == null) emptyFlow()
-        else loanRepository.observeActiveLoans(selectedLabId, allowedLabIds)
+        else loanRepository.observeAllLoans(selectedLabId, allowedLabIds)
     }
     val categoriesFallbackFlow = remember(sharedCategories == null, categoryRepository) {
         if (sharedCategories != null) emptyFlow() else categoryRepository.observeCategories()
@@ -168,18 +168,19 @@ fun InventoryScreen(
         } else observedAssets
         MultiMajorScopePolicy.filterScopedAssets(base, userProfile, labs)
     }
-    val activeLoans = remember(sharedLoans, observedLoans, selectedLabId, userProfile, labs) {
+    val allScopedLoans = remember(sharedLoans, observedLoans, selectedLabId, userProfile, labs) {
         val base = if (sharedLoans != null) {
-            sharedLoans.filter { l ->
-                val isActive = l.status == LoanStatus.BORROWED.code ||
-                    l.status == LoanStatus.OVERDUE.code ||
-                    l.status == LoanStatus.PARTIALLY_RETURNED.code
-                val matchesLab = selectedLabId.isBlank() || selectedLabId == "ALL" ||
-                    l.labId.equals(selectedLabId, ignoreCase = true)
-                isActive && matchesLab
-            }
+            if (selectedLabId.isBlank() || selectedLabId == "ALL") sharedLoans
+            else sharedLoans.filter { it.labId.equals(selectedLabId, ignoreCase = true) }
         } else observedLoans
         MultiMajorScopePolicy.filterScopedLoans(base, userProfile, labs)
+    }
+    val activeLoans = remember(allScopedLoans) {
+        allScopedLoans.filter { l ->
+            l.status == LoanStatus.BORROWED.code ||
+                l.status == LoanStatus.OVERDUE.code ||
+                l.status == LoanStatus.PARTIALLY_RETURNED.code
+        }
     }
     val categoryOptions = remember(sharedCategories, observedCategories) {
         val raw = sharedCategories ?: observedCategories
@@ -667,6 +668,7 @@ fun InventoryScreen(
         assets = assets,
         filteredAssets = filteredAssets,
         activeLoans = activeLoans,
+        allLoans = allScopedLoans,
         categoryOptions = categoryOptions,
         inventoryRepository = inventoryRepository,
         auditRepository = auditRepository,

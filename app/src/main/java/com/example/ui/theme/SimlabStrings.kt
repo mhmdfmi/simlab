@@ -111,7 +111,78 @@ object SimlabStrings {
             "Sesi perangkat ini telah diakhiri dari perangkat lain." to "This device session was terminated from another device.",
             "Permintaan akses tidak ditemukan atau telah dibatalkan." to "Access request not found or has been cancelled.",
             "Akses disetujui! Memuat aplikasi..." to "Access approved! Loading application...",
-            "Masih menunggu persetujuan Creator Web." to "Still waiting for Creator Web approval."
+            "Masih menunggu persetujuan Creator Web." to "Still waiting for Creator Web approval.",
+            "Kode aset wajib diisi." to "Asset code is required.",
+            "Nama aset wajib diisi." to "Asset name is required.",
+            "Asset ID tidak boleh kosong" to "Asset ID cannot be empty.",
+            "Data aset tidak ditemukan." to "Asset data not found.",
+            "Ruang Lab wajib dipilih." to "Lab Room must be selected.",
+            "Laboratorium wajib dipilih." to "Lab Room must be selected.",
+            "Asset ID wajib diisi." to "Asset ID is required.",
+            "Asset ID tidak valid." to "Asset ID is invalid.",
+            "Label unit workstation wajib diisi (misal PC-01)." to "Workstation unit label is required (e.g., PC-01).",
+            "Jumlah generate unit harus antara 1 hingga 60 unit." to "Unit generation count must be between 1 and 60.",
+            "ID unit workstation tidak valid." to "Workstation unit ID is invalid.",
+            "Kode bahan wajib diisi." to "Consumable code is required.",
+            "Nama bahan wajib diisi." to "Consumable name is required.",
+            "Stok tidak boleh negatif." to "Stock cannot be negative.",
+            "Batas minimum stok tidak boleh negatif." to "Minimum stock threshold cannot be negative.",
+            "ID bahan tidak valid." to "Consumable ID is invalid.",
+            "Jumlah transaksi harus lebih dari 0." to "Transaction quantity must be greater than 0.",
+            "Keterangan sumber/pemakaian wajib diisi." to "Source or usage purpose is required.",
+            "Bahan habis pakai tidak ditemukan." to "Consumable item not found.",
+            "Tanggal log wajib diisi." to "Log date is required.",
+            "Catatan ringkasan shift wajib diisi." to "Shift summary notes are required.",
+            "ID log shift tidak valid." to "Shift log ID is invalid.",
+            "Judul pengumuman wajib diisi." to "Announcement title is required.",
+            "Isi pesan pengumuman wajib diisi." to "Announcement message is required.",
+            "Judul tugas maintenance wajib diisi." to "Maintenance task title is required.",
+            "Tanggal jadwal maintenance wajib ditentukan." to "Maintenance schedule date must be set.",
+            "Pilih aset target maintenance terlebih dahulu." to "Please select a target asset for maintenance first.",
+            "Pilih minimal 1 label unit / PC untuk maintenance per-unit." to "Select at least 1 unit / PC label for per-unit maintenance.",
+            "ID tugas maintenance tidak valid." to "Maintenance task ID is invalid.",
+            "Judul tugas wajib diisi." to "Task title is required.",
+            "ID tugas tidak valid." to "Task ID is invalid.",
+            "Jadwal maintenance tidak ditemukan." to "Maintenance schedule not found.",
+            "Tugas maintenance tidak ditemukan." to "Maintenance task not found.",
+            "Tugas maintenance ini sudah ditandai selesai." to "This maintenance task is already marked completed.",
+            "Deskripsi kerusakan wajib diisi." to "Damage description is required.",
+            "ID laporan tidak valid." to "Report ID is invalid.",
+            "Laporan kerusakan tidak ditemukan." to "Damage report not found.",
+            "Judul sesi opname wajib diisi." to "Stock opname session title is required.",
+            "Identitas petugas tidak valid." to "Staff identity is invalid.",
+            "ID sesi opname tidak valid." to "Stock opname session ID is invalid.",
+            "ID aset item opname tidak valid." to "Stock opname item asset ID is invalid.",
+            "Jumlah fisik tidak boleh negatif." to "Physical counts cannot be negative.",
+            "Sesi opname tidak ditemukan." to "Stock opname session not found.",
+            "Sesi stock opname tidak ditemukan." to "Stock opname session not found.",
+            "Sesi opname sudah difinalisasi dan bersifat permanen." to "Stock opname session is finalized and locked.",
+            "Sesi opname ini sudah difinalisasi sebelumnya." to "This stock opname session has already been finalized.",
+            "Sesi opname sudah difinalisasi oleh petugas lain." to "Stock opname session was already finalized by another staff member.",
+            "Item aset opname tidak ditemukan." to "Stock opname asset item not found.",
+            "ID sesi tidak valid." to "Session ID is invalid.",
+            "Sesi opname yang sudah difinalisasi tidak dapat dihapus." to "Finalized stock opname sessions cannot be deleted.",
+            "Daftar alat yang dipinjam tidak boleh kosong." to "Borrowed equipment list cannot be empty.",
+            "Nama peminjam wajib diisi." to "Borrower name is required.",
+            "Jumlah alat yang dipinjam harus minimal 1." to "Quantity per borrowed equipment must be at least 1.",
+            "ID peminjaman tidak valid." to "Loan ID is invalid.",
+            "Daftar alat tidak boleh kosong." to "Equipment list cannot be empty.",
+            "Jumlah alat harus minimal 1." to "Equipment quantity must be at least 1.",
+            "Data peminjaman tidak ditemukan." to "Equipment loan record not found.",
+            "Sesi peminjaman aktif tidak dapat dihapus sebelum alat dikembalikan terlebih dahulu." to "Active loan session cannot be deleted before all equipment is returned.",
+            "Peminjaman ini sudah berstatus dikembalikan." to "This loan has already been marked as returned.",
+            "Kode laboratorium tidak valid." to "Lab Room code is invalid.",
+            "Nama laboratorium wajib diisi." to "Lab Room name is required.",
+            "Kapasitas laboratorium harus lebih dari 0." to "Lab Room capacity must be greater than 0.",
+            "Kode laboratorium wajib diisi." to "Lab Room code is required.",
+            "Berkas JSON cadangan tidak dapat dibaca / kosong." to "Backup JSON file is unreadable or empty.",
+            "File JSON bukan berkas cadangan SIMLAB yang valid." to "JSON file is not a valid SIMLAB backup bundle.",
+            "Hanya Creator Web Permanen yang dapat menjalankan restore data global." to "Only Permanent Creator Web can execute global data restore.",
+            "Tidak dapat membuka berkas tujuan." to "Cannot open destination file.",
+            "Tidak dapat membaca berkas JSON." to "Cannot read JSON file.",
+            "Gagal menulis template CSV." to "Failed to write CSV template.",
+            "Gagal menulis template XLSX." to "Failed to write XLSX template.",
+            "Tidak dapat membuka berkas import." to "Cannot open import file."
         )
         exactMap[msg]?.let { return it }
 
@@ -119,6 +190,40 @@ object SimlabStrings {
             .replace("Total rincian kondisi (", "Condition breakdown total (")
             .replace(") harus sama dengan Total Stok (", ") must equal Total Stock (")
             .replace("Stok tersedia harus berada di antara 0 dan ", "Available stock must be between 0 and ")
+            .replace("Versi skema cadangan (", "Backup schema version (")
+            .replace(") tidak didukung.", ") is not supported.")
+            .replace("Stok siap pakai (", "Usable stock (")
+            .replace(" unit) lebih kecil dari yang sedang dipinjam (", " units) is lower than currently borrowed (")
+            .replace(" unit).", " units).")
+            .replace("Total stok tidak boleh kurang dari jumlah yang sedang dipinjam (", "Total stock cannot be lower than currently borrowed (")
+            .replace("Unit workstation tidak dapat dihapus karena ", "Workstation unit cannot be deleted because ")
+            .replace(" unit aset '", " units of asset '")
+            .replace("' sedang dipinjam.", "' are currently borrowed.")
+            .replace(" masih memiliki ", " still has ")
+            .replace(" unit workstation terdaftar di ", " registered workstation units in ")
+            .replace(". Hapus unit workstation terlebih dahulu sebelum memindahkan Ruang Lab.", ". Delete workstation units first before moving the Lab Room.")
+            .replace(" belum memiliki data inventaris untuk dilakukan stock opname.", " has no inventory data for stock opname.")
+            .replace(" sedang dipinjam ", " is currently borrowed for ")
+            .replace(", melebihi stok siap pakai fisik (", ", exceeding physical usable stock (")
+            .replace(" tidak dapat dihapus karena masih memiliki ", " cannot be deleted because it still has ")
+            .replace(" sesi peminjaman aktif (", " active loan sessions (")
+            .replace(" laporan kerusakan aktif.", " open damage reports.")
+            .replace(" aset inventaris terdaftar.", " registered inventory assets.")
+            .replace(" jadwal/peminjaman ruang aktif.", " active lab bookings/schedules.")
+            .replace(" peminjaman alat aktif.", " active equipment loans.")
+            .replace(" laporan kerusakan belum selesai.", " unresolved damage reports.")
+            .replace(" tidak memiliki unit siap pakai (rusak berat/hilang seluruhnya).", " has no usable units (all heavy damage/lost).")
+            .replace(" berstatus Afkir/Nonaktif dan tidak dapat dipinjam.", " is decommissioned and cannot be borrowed.")
+            .replace(" berstatus ", " has status ")
+            .replace(" tidak memiliki unit siap pakai.", " has no usable units.")
+            .replace(" tidak mencukupi (tersedia siap pakai: ", " is insufficient (usable available: ")
+            .replace(", diminta: ", ", requested: ")
+            .replace(" sudah digunakan oleh aset lain di ", " is already used by another asset in ")
+            .replace(" sudah terdaftar di ", " already exists in ")
+            .replace("Aset yang sedang dipinjam (", "Borrowed asset (")
+            .replace(" unit) tidak dapat dipindahkan ke lab lain.", " units) cannot be moved to another lab room.")
+            .replace("Pemakaian (", "Usage (")
+            .replace(") melebihi stok tersedia (", ") exceeds available stock (")
             .replace("Rusak Berat", "Heavy Damage")
             .replace("Rusak Ringan", "Minor Damage")
             .replace("Dipinjam", "Borrowed")

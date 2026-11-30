@@ -41,6 +41,7 @@ class InventoryRepository(private val db: FirebaseFirestore) {
     private val labsCollection = db.collection("labs")
     private val loansCollection = db.collection("equipment_loans")
     private val reportsCollection = db.collection("damage_reports")
+    private val workstationsCollection = db.collection("asset_workstations")
 
     fun observeAssets(labIdFilter: String? = null, allowedLabIds: List<String>? = null): Flow<List<Asset>> {
         if (allowedLabIds != null) {
@@ -200,6 +201,20 @@ class InventoryRepository(private val db: FirebaseFirestore) {
                 }
             }
 
+            val linkedWorkstations = workstationsCollection
+                .whereEqualTo("labId", currentAsset.labId)
+                .whereEqualTo("assetId", asset.id)
+                .get()
+                .await()
+                .documents
+            if (asset.labId != currentAsset.labId && linkedWorkstations.isNotEmpty()) {
+                return Result.failure(
+                    IllegalStateException(
+                        "Aset '${currentAsset.name}' masih memiliki ${linkedWorkstations.size} unit workstation terdaftar di ${currentAsset.labId}. Hapus unit workstation terlebih dahulu sebelum memindahkan Ruang Lab."
+                    )
+                )
+            }
+
             val normalized = AssetStockPolicy.normalizeForSave(asset, loanedQuantity = loanedQty)
 
             val payload = mapOf(
@@ -224,6 +239,24 @@ class InventoryRepository(private val db: FirebaseFirestore) {
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             docRef.set(payload, SetOptions.merge()).await()
+            if (linkedWorkstations.isNotEmpty() &&
+                (normalizedCode != currentAsset.code || normalizedName != currentAsset.name)
+            ) {
+                for (chunk in linkedWorkstations.chunked(400)) {
+                    val wsBatch = db.batch()
+                    chunk.forEach { wsDoc ->
+                        wsBatch.update(
+                            wsDoc.reference,
+                            mapOf(
+                                "assetCode" to normalizedCode,
+                                "assetName" to normalizedName,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        )
+                    }
+                    wsBatch.commit().await()
+                }
+            }
             if (!currentAsset.labId.equals(asset.labId, ignoreCase = true)) {
                 InventoryCodeHelper.reindexLabAssetCodes(db, assetsCollection, currentAsset.labId)
             }
@@ -267,6 +300,18 @@ class InventoryRepository(private val db: FirebaseFirestore) {
                 )
             }
 
+            val linkedWorkstations = workstationsCollection
+                .whereEqualTo("labId", asset.labId)
+                .whereEqualTo("assetId", assetId)
+                .get()
+                .await()
+                .documents
+            for (chunk in linkedWorkstations.chunked(400)) {
+                val wsBatch = db.batch()
+                chunk.forEach { wsBatch.delete(it.reference) }
+                wsBatch.commit().await()
+            }
+
             assetsCollection.document(assetId).delete().await()
             InventoryCodeHelper.reindexLabAssetCodes(db, assetsCollection, asset.labId)
             Result.success(Unit)
@@ -291,25 +336,40 @@ class InventoryRepository(private val db: FirebaseFirestore) {
 
             val activeLoans = getActiveLoansForAsset(assetId, asset.name, asset.labId)
             val loanedQty = countLoanedQuantity(activeLoans, assetId, asset.name)
-            val maxAvail = AssetStockPolicy.maxAvailableStock(asset.copy(status = status), loanedQty)
+            val conditionChanged = !condition.equals(asset.condition, ignoreCase = true)
+            val candidate = if (conditionChanged) {
+                asset.copy(
+                    condition = condition,
+                    status = status,
+                    goodCount = 0,
+                    minorDamageCount = 0,
+                    heavyDamageCount = 0,
+                    lostCount = 0
+                )
+            } else {
+                asset.copy(condition = condition, status = status)
+            }
+            val maxAvail = AssetStockPolicy.maxAvailableStock(candidate, loanedQty)
             val desiredAvail = (availableStockAdjustment ?: asset.availableStock).coerceIn(0, maxAvail)
             if (availableStockAdjustment != null) {
                 require(availableStockAdjustment in 0..maxAvail) {
                     "Stok tersedia harus berada di antara 0 dan $maxAvail unit siap pakai."
                 }
             }
-            val resolvedStatus = AssetStockPolicy.resolveOperationalStatus(
-                requestedStatus = status,
-                totalStock = asset.totalStock,
-                usableUnits = AssetStockPolicy.usableUnits(asset),
-                availableStock = desiredAvail,
-                loanedQuantity = loanedQty
+            val normalized = AssetStockPolicy.normalizeForSave(
+                asset = candidate,
+                loanedQuantity = loanedQty,
+                desiredAvailableStock = desiredAvail
             )
 
             val updates = mutableMapOf<String, Any>(
-                "condition" to condition,
-                "status" to resolvedStatus,
-                "availableStock" to desiredAvail,
+                "condition" to normalized.summaryCondition,
+                "status" to normalized.resolvedStatus,
+                "availableStock" to normalized.availableStock,
+                "goodCount" to normalized.goodCount,
+                "minorDamageCount" to normalized.minorDamageCount,
+                "heavyDamageCount" to normalized.heavyDamageCount,
+                "lostCount" to normalized.lostCount,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             if (!notes.isNullOrBlank()) {

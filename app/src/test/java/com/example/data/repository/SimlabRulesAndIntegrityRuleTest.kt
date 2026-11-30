@@ -493,7 +493,7 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
                     code = "A-$suffix",
                     name = "Switch Lab A",
                     totalStock = 10,
-                    availableStock = 10,
+                    availableStock = 9,
                     goodCount = 7,
                     minorDamageCount = 2,
                     heavyDamageCount = 1,

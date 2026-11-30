@@ -45,6 +45,7 @@ import com.example.data.model.Asset
 import com.example.data.model.AssetCategory
 import com.example.data.model.AssetCondition
 import com.example.data.model.AssetStatus
+import com.example.data.model.EquipmentLoan
 import com.example.data.model.Lab
 import com.example.data.repository.InventoryRepository
 import com.example.domain.AssetStockPolicy
@@ -62,11 +63,15 @@ fun EditAssetDialog(
     labs: List<Lab>,
     categories: List<AssetCategory>,
     inventoryRepository: InventoryRepository,
+    activeLoans: List<EquipmentLoan> = emptyList(),
     onDismiss: () -> Unit,
     onSave: (Asset) -> Unit
 ) {
     val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
+    val loanedQty = remember(asset.id, asset.name, asset.labId, activeLoans) {
+        asset.activeLoanedQuantity(activeLoans)
+    }
     val matchedCategory = remember(asset.categoryId, asset.categoryName, categories) {
         categories.firstOrNull {
             (asset.categoryId.isNotBlank() && it.id == asset.categoryId) ||
@@ -98,7 +103,7 @@ fun EditAssetDialog(
     var validationError by remember { mutableStateOf<String?>(null) }
 
     fun clampAvailableToUsable(g: Int, m: Int) {
-        val maxUsable = (g + m).coerceAtLeast(0)
+        val maxUsable = ((g + m) - loanedQty).coerceAtLeast(0)
         val curAvail = availableStockStr.toIntOrNull() ?: 0
         if (curAvail > maxUsable) {
             availableStockStr = maxUsable.toString()
@@ -128,6 +133,7 @@ fun EditAssetDialog(
     val previewLost = lostCountStr.toIntOrNull() ?: 0
     val previewTotal = totalStockStr.toIntOrNull() ?: 0
     val previewUsable = (previewGood + previewMinor).coerceAtMost(previewTotal.coerceAtLeast(0))
+    val previewMaxAvail = (previewUsable - loanedQty).coerceAtLeast(0)
     val previewNonActive = previewHeavy + previewLost
 
     AlertDialog(
@@ -320,8 +326,8 @@ fun EditAssetDialog(
                             availableStockStr = it.filter { ch -> ch.isDigit() }
                             validationError = null
                         },
-                        enabled = previewUsable > 0 && status != AssetStatus.DISPOSED.code,
-                        label = { Text(localizedText("Tersedia (Maks $previewUsable)", "Available (Max $previewUsable)")) },
+                        enabled = previewMaxAvail > 0 && status != AssetStatus.DISPOSED.code,
+                        label = { Text(localizedText("Tersedia (Maks $previewMaxAvail)", "Available (Max $previewMaxAvail)")) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -386,8 +392,8 @@ fun EditAssetDialog(
                 ) {
                     Text(
                         text = localizedText(
-                            "Siap Pakai: $previewUsable unit • Nonaktif/Hilang: $previewNonActive unit • Maks Tersedia: $previewUsable unit",
-                            "Usable: $previewUsable units • Inactive/Lost: $previewNonActive units • Max Available: $previewUsable units"
+                            "Siap Pakai: $previewUsable unit • Dipinjam: $loanedQty unit • Nonaktif/Hilang: $previewNonActive unit • Maks Tersedia: $previewMaxAvail unit",
+                            "Usable: $previewUsable units • Borrowed: $loanedQty units • Inactive/Lost: $previewNonActive units • Max Available: $previewMaxAvail units"
                         ),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -419,7 +425,8 @@ fun EditAssetDialog(
                     val m = minorCountStr.toIntOrNull() ?: 0
                     val h = heavyCountStr.toIntOrNull() ?: 0
                     val l = lostCountStr.toIntOrNull() ?: 0
-                    val maxAvail = (g + m).coerceAtLeast(0)
+                    val usable = (g + m).coerceAtLeast(0)
+                    val maxAvail = (usable - loanedQty).coerceAtLeast(0)
 
                     when {
                         tot == null || tot < 0 -> {
@@ -438,24 +445,34 @@ fun EditAssetDialog(
                             )
                             return@Button
                         }
-                        avail == null || avail < 0 || (maxAvail > 0 && avail > maxAvail) -> {
+                        usable < loanedQty -> {
                             validationError = SimlabStrings.pick(
                                 lang,
-                                "Stok tersedia maks $maxAvail unit ($tot total - $h rusak berat - $l hilang).",
-                                "Available stock max $maxAvail units ($tot total - $h heavy damage - $l lost)."
+                                "Unit siap pakai ($usable) tidak boleh lebih kecil dari unit sedang dipinjam ($loanedQty).",
+                                "Usable units ($usable) cannot be less than currently borrowed units ($loanedQty)."
+                            )
+                            return@Button
+                        }
+                        avail == null || avail < 0 || avail > maxAvail -> {
+                            validationError = SimlabStrings.pick(
+                                lang,
+                                "Stok tersedia maks $maxAvail unit ($tot total - $h rusak berat - $l hilang" +
+                                    if (loanedQty > 0) " - $loanedQty dipinjam)." else ").",
+                                "Available stock max $maxAvail units ($tot total - $h heavy damage - $l lost" +
+                                    if (loanedQty > 0) " - $loanedQty borrowed)." else ")."
                             )
                             return@Button
                         }
                     }
 
-                    val effectiveAvail = if (maxAvail <= 0 || status == AssetStatus.DISPOSED.code) 0 else avail
+                    val effectiveAvail = if (usable <= 0 || status == AssetStatus.DISPOSED.code) 0 else avail
                     val resolvedCond = AssetStockPolicy.resolveSummaryCondition(g, m, h, l, condition)
                     val resolvedStatus = AssetStockPolicy.resolveOperationalStatus(
                         requestedStatus = status,
                         totalStock = tot,
-                        usableUnits = maxAvail,
+                        usableUnits = usable,
                         availableStock = effectiveAvail,
-                        loanedQuantity = 0
+                        loanedQuantity = loanedQty
                     )
                     val matchedLab = labs.firstOrNull { it.code.equals(selectedLabId, ignoreCase = true) }
                     onSave(

@@ -301,7 +301,7 @@ fun ReportDataTable(
                                         ) {
                                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                                 Icon(Icons.Default.Construction, contentDescription = SimlabStrings.pick(lang, "Perbaiki", "Repair"), tint = Color(0xFFF59E0B), modifier = Modifier.size(13.dp))
-                                                Text(SimlabStrings.pick(lang, "Mulai Servis", "Start Repair"), color = Color(0xFFF59E0B), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                Text(SimlabStrings.pick(lang, "Mulai Perbaikan", "Start Repair"), color = Color(0xFFF59E0B), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                             }
                                         }
                                     }
@@ -499,7 +499,7 @@ fun DamageReportItemCard(
                             ) {
                                 Icon(Icons.Default.Construction, contentDescription = null, modifier = Modifier.size(13.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text(SimlabStrings.pick(lang, "Mulai Servis", "Start Repair"), fontSize = 11.sp)
+                                Text(SimlabStrings.pick(lang, "Mulai Perbaikan", "Start Repair"), fontSize = 11.sp)
                             }
                         }
                         DamageReportStatus.IN_REPAIR -> {

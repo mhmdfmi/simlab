@@ -8,6 +8,7 @@ import com.example.data.model.LoanStatus
 import com.example.data.model.MaintenanceScope
 import com.example.data.model.MaintenanceStatus
 import com.example.data.model.MaintenanceTask
+import com.example.data.model.WorkstationUnit
 import com.example.domain.AssetStockPolicy
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -34,6 +35,7 @@ class MaintenanceRepository(private val db: FirebaseFirestore) {
     private val tasksCollection = db.collection("maintenance_tasks")
     private val assetsCollection = db.collection("assets")
     private val loansCollection = db.collection("equipment_loans")
+    private val workstationsCollection = db.collection("asset_workstations")
 
     fun observeTasks(
         labIdFilter: String? = null,
@@ -80,7 +82,7 @@ class MaintenanceRepository(private val db: FirebaseFirestore) {
 
     suspend fun createTask(task: MaintenanceTask): Result<String> {
         return try {
-            require(task.labId.isNotBlank()) { "Laboratorium wajib dipilih." }
+            require(task.labId.isNotBlank()) { "Ruang Lab wajib dipilih." }
             require(task.title.trim().isNotBlank()) { "Judul tugas maintenance wajib diisi." }
             require(task.scheduledAtMs > 0L) { "Tanggal jadwal maintenance wajib ditentukan." }
             val scope = task.scope
@@ -138,7 +140,7 @@ class MaintenanceRepository(private val db: FirebaseFirestore) {
     suspend fun updateTask(task: MaintenanceTask): Result<Unit> {
         return try {
             require(task.id.isNotBlank()) { "ID tugas maintenance tidak valid." }
-            require(task.labId.isNotBlank()) { "Laboratorium wajib dipilih." }
+            require(task.labId.isNotBlank()) { "Ruang Lab wajib dipilih." }
             require(task.title.trim().isNotBlank()) { "Judul tugas wajib diisi." }
             val scope = task.scope
             val cleanLabels = task.targetUnitLabels.map { it.trim() }.filter { it.isNotBlank() }.distinct()
@@ -201,10 +203,30 @@ class MaintenanceRepository(private val db: FirebaseFirestore) {
                 emptyList()
             }
 
+            val matchingWorkstations = if (preTask.assetId.isNotBlank() &&
+                (preTask.scope == MaintenanceScope.ALL_UNITS || preTask.scope == MaintenanceScope.SPECIFIC_UNITS)
+            ) {
+                val allAssetUnits = workstationsCollection
+                    .whereEqualTo("labId", preTask.labId)
+                    .whereEqualTo("assetId", preTask.assetId)
+                    .get()
+                    .await()
+                    .toObjects(WorkstationUnit::class.java)
+                if (preTask.scope == MaintenanceScope.ALL_UNITS) {
+                    allAssetUnits
+                } else {
+                    val targetLabels = preTask.targetUnitLabels.map { it.trim().uppercase() }.toSet()
+                    allAssetUnits.filter { it.unitLabel.trim().uppercase() in targetLabels }
+                }
+            } else {
+                emptyList()
+            }
+
             var createdNextTaskId: String? = null
             val nowMs = System.currentTimeMillis()
 
             db.runTransaction { tx ->
+                // All reads MUST precede all writes in Firestore transactions
                 val task = tx.get(taskRef).toObject(MaintenanceTask::class.java)
                     ?: throw IllegalStateException("Tugas maintenance tidak ditemukan.")
                 if (task.status == MaintenanceStatus.COMPLETED.code) {
@@ -215,6 +237,12 @@ class MaintenanceRepository(private val db: FirebaseFirestore) {
                     assetsCollection.document(task.assetId)
                 } else null
                 val asset = assetRef?.let { tx.get(it).toObject(Asset::class.java) }
+                val existingWorkstationRefs = matchingWorkstations
+                    .filter { it.id.isNotBlank() }
+                    .mapNotNull { unit ->
+                        val ref = workstationsCollection.document(unit.id)
+                        if (tx.get(ref).exists()) ref else null
+                    }
 
                 if (assetRef != null && asset != null && assetSync != null) {
                     val loanedQty = asset.activeLoanedQuantity(activeLoans)
@@ -250,6 +278,16 @@ class MaintenanceRepository(private val db: FirebaseFirestore) {
                         assetUpdates["notes"] = assetSync.notesUpdate.trim()
                     }
                     tx.update(assetRef, assetUpdates)
+                }
+
+                existingWorkstationRefs.forEach { wsRef ->
+                    tx.update(
+                        wsRef,
+                        mapOf(
+                            "lastMaintenanceAtMs" to nowMs,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
                 }
 
                 tx.update(

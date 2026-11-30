@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.example.data.model.Asset
 import com.example.data.model.AssetCondition
+import com.example.data.model.AssetStatus
 import com.example.data.model.EquipmentLoan
 import com.example.data.model.LoanStatus
 import com.example.data.model.WorkstationUnit
@@ -124,7 +125,11 @@ class WorkstationRepository(private val db: FirebaseFirestore) {
             require(count in 1..60) { "Jumlah generate unit harus antara 1 hingga 60 unit." }
             val cleanPrefix = prefix.trim().uppercase().ifBlank { "PC" }
             val scopeMeta = FirestoreQueryUtils.resolveLabScopeMeta(db, asset.labId)
-            val existing = collection.whereEqualTo("assetId", asset.id).get().await()
+            val existing = collection
+                .whereEqualTo("labId", asset.labId)
+                .whereEqualTo("assetId", asset.id)
+                .get()
+                .await()
                 .toObjects(WorkstationUnit::class.java)
             val existingLabels = existing.map { it.unitLabel.trim().uppercase() }.toSet()
 
@@ -173,9 +178,39 @@ class WorkstationRepository(private val db: FirebaseFirestore) {
     ): Result<Unit> {
         return try {
             require(unitId.isNotBlank()) { "ID unit workstation tidak valid." }
+            if (syncToParentAsset && assetId.isNotBlank()) {
+                val preAsset = assetsCollection.document(assetId).get().await().toObject(Asset::class.java)
+                if (preAsset != null) {
+                    val units = collection
+                        .whereEqualTo("labId", preAsset.labId)
+                        .whereEqualTo("assetId", assetId)
+                        .get()
+                        .await()
+                        .toObjects(WorkstationUnit::class.java)
+                    val activeStatuses = setOf(
+                        LoanStatus.BORROWED.code,
+                        LoanStatus.OVERDUE.code,
+                        LoanStatus.PARTIALLY_RETURNED.code
+                    )
+                    val activeLoans = loansCollection.whereEqualTo("labId", preAsset.labId).get().await()
+                        .toObjects(EquipmentLoan::class.java)
+                        .filter { it.status in activeStatuses }
+                    val loanedQty = preAsset.activeLoanedQuantity(activeLoans)
+                    val remainingUsable = units
+                        .filter { it.id != unitId }
+                        .count { it.unitCondition == AssetCondition.GOOD || it.unitCondition == AssetCondition.MINOR_DAMAGE }
+                    if (loanedQty > 0 && remainingUsable < loanedQty) {
+                        return Result.failure(
+                            IllegalStateException(
+                                "Unit workstation tidak dapat dihapus karena $loanedQty unit aset '${preAsset.name}' sedang dipinjam."
+                            )
+                        )
+                    }
+                }
+            }
             collection.document(unitId).delete().await()
             if (syncToParentAsset && assetId.isNotBlank()) {
-                syncWorkstationsToParentAsset(assetId)
+                syncWorkstationsToParentAsset(assetId, allowZeroReset = true)
             }
             Result.success(Unit)
         } catch (e: Exception) {
@@ -184,16 +219,23 @@ class WorkstationRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun syncWorkstationsToParentAsset(assetId: String): Result<Unit> {
+    suspend fun syncWorkstationsToParentAsset(
+        assetId: String,
+        allowZeroReset: Boolean = false
+    ): Result<Unit> {
         return try {
             if (assetId.isBlank()) return Result.success(Unit)
-            val units = collection.whereEqualTo("assetId", assetId).get().await()
-                .toObjects(WorkstationUnit::class.java)
-            if (units.isEmpty()) return Result.success(Unit)
 
             val assetRef = assetsCollection.document(assetId)
             val preAsset = assetRef.get().await().toObject(Asset::class.java)
                 ?: return Result.success(Unit)
+
+            val units = collection
+                .whereEqualTo("labId", preAsset.labId)
+                .whereEqualTo("assetId", assetId)
+                .get()
+                .await()
+                .toObjects(WorkstationUnit::class.java)
 
             val activeStatuses = setOf(
                 LoanStatus.BORROWED.code,
@@ -203,6 +245,31 @@ class WorkstationRepository(private val db: FirebaseFirestore) {
             val activeLoans = loansCollection.whereEqualTo("labId", preAsset.labId).get().await()
                 .toObjects(EquipmentLoan::class.java)
                 .filter { it.status in activeStatuses }
+
+            if (units.isEmpty()) {
+                if (!allowZeroReset) return Result.success(Unit)
+                db.runTransaction { tx ->
+                    val current = tx.get(assetRef).toObject(Asset::class.java) ?: return@runTransaction null
+                    if (current.activeLoanedQuantity(activeLoans) > 0) {
+                        return@runTransaction null
+                    }
+                    tx.update(
+                        assetRef,
+                        mapOf(
+                            "goodCount" to 0,
+                            "minorDamageCount" to 0,
+                            "heavyDamageCount" to 0,
+                            "lostCount" to 0,
+                            "totalStock" to 0,
+                            "availableStock" to 0,
+                            "status" to AssetStatus.DISPOSED.code,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                    null
+                }.await()
+                return Result.success(Unit)
+            }
 
             val good = units.count { it.unitCondition == AssetCondition.GOOD }
             val minor = units.count { it.unitCondition == AssetCondition.MINOR_DAMAGE }

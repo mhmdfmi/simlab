@@ -205,133 +205,512 @@ class DataGovernanceRepository(private val db: FirebaseFirestore) {
 
     suspend fun restoreFromBackup(
         bundle: SimlabBackupBundle,
-        mode: BackupRestoreMode
+        mode: BackupRestoreMode,
+        actorUid: String = "",
+        actorName: String = ""
     ): Result<RestoreExecutionSummary> {
         return try {
-            val operations = mutableListOf<Pair<com.google.firebase.firestore.DocumentReference, Map<String, Any>>>()
+            data class RestoreOp(
+                val ref: com.google.firebase.firestore.DocumentReference,
+                val payload: Map<String, Any>,
+                val allowOverwrite: Boolean = true,
+                val preserveExistingFields: List<String> = emptyList(),
+                val ensureOwnerField: String? = null
+            )
 
-            fun enqueue(col: String, rawId: String, payload: Map<String, Any>) {
+            val phases = List(5) { mutableListOf<RestoreOp>() }
+            val fallbackActorName = actorName.trim().ifBlank { "Creator Web" }
+
+            fun enqueue(
+                phase: Int,
+                col: String,
+                rawId: String,
+                payload: Map<String, Any>,
+                allowOverwrite: Boolean = true,
+                preserveExistingFields: List<String> = emptyList(),
+                ensureOwnerField: String? = null
+            ) {
                 val docId = rawId.trim().takeIf { it.isNotBlank() && !it.contains("/") } ?: return
-                operations.add(db.collection(col).document(docId) to payload)
+                phases[phase].add(
+                    RestoreOp(
+                        ref = db.collection(col).document(docId),
+                        payload = payload,
+                        allowOverwrite = allowOverwrite,
+                        preserveExistingFields = preserveExistingFields,
+                        ensureOwnerField = ensureOwnerField
+                    )
+                )
             }
 
+            // Phase 0: Master foundations
             bundle.majors.forEach { m ->
-                enqueue("school_majors", m.id, mapOf("code" to m.code, "name" to m.name, "description" to m.description, "updatedAt" to FieldValue.serverTimestamp()))
+                if (m.code.isBlank() || m.name.isBlank()) return@forEach
+                enqueue(
+                    phase = 0,
+                    col = "school_majors",
+                    rawId = m.id,
+                    payload = mapOf(
+                        "code" to m.code,
+                        "name" to m.name,
+                        "description" to m.description,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
             }
             bundle.labs.forEach { l ->
-                enqueue("labs", l.id.ifBlank { l.code }, mapOf(
-                    "code" to l.code, "name" to l.name, "majorId" to l.majorId, "majorCode" to l.majorCode,
-                    "isSharedRoom" to l.isSharedRoom, "capacity" to l.capacity, "location" to l.location,
-                    "isActive" to l.isActive, "picName" to l.picName, "picUserId" to l.picUserId,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                ))
+                if (l.code.isBlank() || l.name.isBlank() || l.capacity <= 0) return@forEach
+                enqueue(
+                    phase = 0,
+                    col = "labs",
+                    rawId = l.id.ifBlank { l.code },
+                    payload = mapOf(
+                        "code" to l.code,
+                        "name" to l.name,
+                        "majorId" to l.majorId,
+                        "majorCode" to l.majorCode,
+                        "isSharedRoom" to l.isSharedRoom,
+                        "capacity" to l.capacity,
+                        "location" to l.location,
+                        "isActive" to l.isActive,
+                        "picName" to l.picName,
+                        "picUserId" to l.picUserId,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
             }
             bundle.categories.forEach { c ->
-                enqueue("asset_categories", c.id, mapOf("name" to c.name, "description" to c.description, "updatedAt" to FieldValue.serverTimestamp()))
+                if (c.name.isBlank()) return@forEach
+                enqueue(
+                    phase = 0,
+                    col = "asset_categories",
+                    rawId = c.id,
+                    payload = mapOf(
+                        "name" to c.name,
+                        "description" to c.description,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
             }
+
+            // Phase 1: Academic structure referencing majors
+            bundle.classes.forEach { cls ->
+                if (cls.name.length < 3 || cls.majorId.isBlank() || cls.majorCode.isBlank()) return@forEach
+                val section = cls.section.trim().uppercase().ifBlank { "A" }
+                val grade = cls.gradeLevel.trim().uppercase().takeIf { it in setOf("X", "XI", "XII") } ?: "X"
+                enqueue(
+                    phase = 1,
+                    col = "school_classes",
+                    rawId = cls.id,
+                    payload = mapOf(
+                        "name" to cls.name,
+                        "gradeLevel" to grade,
+                        "majorId" to cls.majorId,
+                        "majorCode" to cls.majorCode,
+                        "section" to section,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+            bundle.subjects.forEach { sub ->
+                if (sub.name.isBlank()) return@forEach
+                enqueue(
+                    phase = 1,
+                    col = "school_subjects",
+                    rawId = sub.id,
+                    payload = mapOf(
+                        "subjectCodeId" to sub.subjectCodeId,
+                        "code" to sub.code,
+                        "name" to sub.name,
+                        "description" to sub.description,
+                        "isGeneralSubject" to sub.isGeneralSubject,
+                        "targetGradeLevels" to sub.targetGradeLevels,
+                        "targetClassIds" to sub.targetClassIds,
+                        "targetClassNames" to sub.targetClassNames,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+
+            // Phase 2: Personnel referencing classes/subjects
+            bundle.personnel.forEach { p ->
+                if (p.name.isBlank()) return@forEach
+                val isStaff = p.type.equals("STAFF", ignoreCase = true) || p.subjectIds.isEmpty()
+                enqueue(
+                    phase = 2,
+                    col = "school_personnel",
+                    rawId = p.id,
+                    payload = if (isStaff) {
+                        mapOf(
+                            "type" to "STAFF",
+                            "name" to p.name,
+                            "nip" to p.nip,
+                            "subjectIds" to emptyList<String>(),
+                            "subjectNames" to emptyList<String>(),
+                            "homeroomClassId" to "",
+                            "homeroomClassName" to "",
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    } else {
+                        mapOf(
+                            "type" to "GURU",
+                            "name" to p.name,
+                            "nip" to p.nip,
+                            "subjectIds" to p.subjectIds,
+                            "subjectNames" to p.subjectNames.ifEmpty { p.subjectIds },
+                            "homeroomClassId" to p.homeroomClassId,
+                            "homeroomClassName" to p.homeroomClassName,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    }
+                )
+            }
+
+            // Phase 3: Core inventory & consumables
             bundle.assets.forEach { a ->
-                enqueue("assets", a.id, mapOf(
-                    "labId" to a.labId, "majorId" to a.majorId, "majorCode" to a.majorCode,
-                    "categoryId" to a.categoryId, "categoryName" to a.categoryName,
-                    "code" to a.code, "name" to a.name, "brand" to a.brand, "model" to a.model,
-                    "condition" to a.condition, "status" to a.status, "totalStock" to a.totalStock,
-                    "availableStock" to a.availableStock, "goodCount" to a.goodCount,
-                    "minorDamageCount" to a.minorDamageCount, "heavyDamageCount" to a.heavyDamageCount,
-                    "lostCount" to a.lostCount, "notes" to a.notes, "createdBy" to a.createdBy,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                ))
-            }
-            bundle.workstations.forEach { w ->
-                enqueue("asset_workstations", w.id, mapOf(
-                    "assetId" to w.assetId, "assetCode" to w.assetCode, "assetName" to w.assetName,
-                    "labId" to w.labId, "majorId" to w.majorId, "majorCode" to w.majorCode,
-                    "unitLabel" to w.unitLabel, "serialNumber" to w.serialNumber, "specsSummary" to w.specsSummary,
-                    "condition" to w.condition, "notes" to w.notes, "lastMaintenanceAtMs" to w.lastMaintenanceAtMs,
-                    "createdBy" to w.createdBy, "updatedAt" to FieldValue.serverTimestamp()
-                ))
+                if (a.labId.isBlank() || a.labId == "ALL") return@forEach
+                val tot = a.totalStock.coerceAtLeast(0)
+                val avail = a.availableStock.coerceIn(0, tot)
+                enqueue(
+                    phase = 3,
+                    col = "assets",
+                    rawId = a.id,
+                    payload = mapOf(
+                        "labId" to a.labId,
+                        "majorId" to a.majorId,
+                        "majorCode" to a.majorCode,
+                        "categoryId" to a.categoryId,
+                        "categoryName" to a.categoryName,
+                        "code" to a.code,
+                        "name" to a.name,
+                        "brand" to a.brand,
+                        "model" to a.model,
+                        "condition" to a.condition,
+                        "status" to a.status,
+                        "totalStock" to tot,
+                        "availableStock" to avail,
+                        "goodCount" to a.goodCount.coerceAtLeast(0),
+                        "minorDamageCount" to a.minorDamageCount.coerceAtLeast(0),
+                        "heavyDamageCount" to a.heavyDamageCount.coerceAtLeast(0),
+                        "lostCount" to a.lostCount.coerceAtLeast(0),
+                        "notes" to a.notes,
+                        "createdBy" to (actorUid.ifBlank { a.createdBy }),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
             }
             bundle.consumables.forEach { c ->
-                enqueue("consumables", c.id, mapOf(
-                    "labId" to c.labId, "majorId" to c.majorId, "majorCode" to c.majorCode,
-                    "code" to c.code, "name" to c.name, "category" to c.category, "unit" to c.unit,
-                    "currentStock" to c.currentStock, "minStock" to c.minStock, "notes" to c.notes,
-                    "createdBy" to c.createdBy, "updatedAt" to FieldValue.serverTimestamp()
-                ))
+                if (c.labId.isBlank() || c.labId == "ALL" || c.code.isBlank() || c.name.isBlank()) return@forEach
+                enqueue(
+                    phase = 3,
+                    col = "consumables",
+                    rawId = c.id,
+                    payload = mapOf(
+                        "labId" to c.labId,
+                        "majorId" to c.majorId,
+                        "majorCode" to c.majorCode,
+                        "code" to c.code,
+                        "name" to c.name,
+                        "category" to c.category.ifBlank { "Umum" },
+                        "unit" to c.unit.ifBlank { "pcs" },
+                        "currentStock" to c.currentStock.coerceAtLeast(0),
+                        "minStock" to c.minStock.coerceAtLeast(0),
+                        "notes" to c.notes,
+                        "createdBy" to (actorUid.ifBlank { c.createdBy }),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    ),
+                    preserveExistingFields = listOf("labId", "createdBy"),
+                    ensureOwnerField = "createdBy"
+                )
+            }
+
+            // Phase 4: Child workstations, logs, bookings, loans, damage reports, maintenance, shift logs, announcements
+            bundle.workstations.forEach { w ->
+                if (w.assetId.isBlank() || w.labId.isBlank() || w.labId == "ALL" || w.unitLabel.isBlank()) return@forEach
+                enqueue(
+                    phase = 4,
+                    col = "asset_workstations",
+                    rawId = w.id,
+                    payload = mapOf(
+                        "assetId" to w.assetId,
+                        "assetCode" to w.assetCode,
+                        "assetName" to w.assetName.ifBlank { w.assetCode.ifBlank { w.unitLabel } },
+                        "labId" to w.labId,
+                        "majorId" to w.majorId,
+                        "majorCode" to w.majorCode,
+                        "unitLabel" to w.unitLabel,
+                        "serialNumber" to w.serialNumber,
+                        "specsSummary" to w.specsSummary,
+                        "condition" to w.condition,
+                        "notes" to w.notes,
+                        "lastMaintenanceAtMs" to w.lastMaintenanceAtMs.coerceAtLeast(0L),
+                        "createdBy" to (actorUid.ifBlank { w.createdBy }),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    ),
+                    preserveExistingFields = listOf("labId", "assetId", "createdBy"),
+                    ensureOwnerField = "createdBy"
+                )
+            }
+            bundle.consumableLogs.forEach { log ->
+                if (log.consumableId.isBlank() || log.consumableName.isBlank() || log.labId.isBlank() || log.labId == "ALL" || log.quantity <= 0) {
+                    return@forEach
+                }
+                enqueue(
+                    phase = 4,
+                    col = "consumable_logs",
+                    rawId = log.id,
+                    payload = mapOf(
+                        "consumableId" to log.consumableId,
+                        "consumableName" to log.consumableName,
+                        "labId" to log.labId,
+                        "majorId" to log.majorId,
+                        "majorCode" to log.majorCode,
+                        "txType" to (if (log.txType in setOf("IN", "OUT")) log.txType else "OUT"),
+                        "quantity" to log.quantity,
+                        "beforeStock" to log.beforeStock.coerceAtLeast(0),
+                        "afterStock" to log.afterStock.coerceAtLeast(0),
+                        "purposeOrSource" to log.purposeOrSource,
+                        "actorId" to (actorUid.ifBlank { log.actorId }),
+                        "actorName" to log.actorName.ifBlank { fallbackActorName }
+                    ),
+                    allowOverwrite = false, // consumable_logs update rule is always false
+                    ensureOwnerField = "actorId"
+                )
             }
             bundle.bookings.forEach { b ->
+                if (b.labId.isBlank()) return@forEach
                 val map = mutableMapOf<String, Any>(
-                    "labId" to b.labId, "labName" to b.labName, "majorId" to b.majorId, "majorCode" to b.majorCode,
-                    "scopeType" to b.scopeType, "borrowerType" to b.borrowerType, "borrowerName" to b.borrowerName,
-                    "borrowerClass" to b.borrowerClass, "purpose" to b.purpose, "bookingType" to b.bookingType,
-                    "dayOfWeek" to b.dayOfWeek, "dateString" to b.dateString, "lessonHour" to b.lessonHour,
-                    "subjectName" to b.subjectName, "teacherName" to b.teacherName, "isRecurringKBM" to b.isRecurringKBM,
-                    "isFullDay" to b.isFullDay, "status" to b.status, "createdBy" to b.createdBy,
-                    "createdByName" to b.createdByName, "updatedAt" to FieldValue.serverTimestamp()
+                    "labId" to b.labId,
+                    "labName" to b.labName,
+                    "majorId" to b.majorId,
+                    "majorCode" to b.majorCode,
+                    "scopeType" to b.scopeType,
+                    "borrowerType" to b.borrowerType,
+                    "borrowerName" to b.borrowerName,
+                    "borrowerClass" to b.borrowerClass,
+                    "purpose" to b.purpose,
+                    "bookingType" to b.bookingType,
+                    "dayOfWeek" to b.dayOfWeek,
+                    "dateString" to b.dateString,
+                    "lessonHour" to b.lessonHour,
+                    "subjectName" to b.subjectName,
+                    "teacherName" to b.teacherName,
+                    "isRecurringKBM" to b.isRecurringKBM,
+                    "isFullDay" to b.isFullDay,
+                    "status" to b.status,
+                    "createdBy" to (actorUid.ifBlank { b.createdBy }),
+                    "createdByName" to b.createdByName.ifBlank { fallbackActorName },
+                    "updatedAt" to FieldValue.serverTimestamp()
                 )
                 BackupSerializer.millisToTimestamp(b.startTimeMs)?.let { map["startTime"] = it }
                 BackupSerializer.millisToTimestamp(b.endTimeMs)?.let { map["endTime"] = it }
-                enqueue("lab_bookings", b.id, map)
+                enqueue(
+                    phase = 4,
+                    col = "lab_bookings",
+                    rawId = b.id,
+                    payload = map,
+                    preserveExistingFields = listOf("createdBy"),
+                    ensureOwnerField = "createdBy"
+                )
+            }
+            bundle.loans.forEach { l ->
+                if (l.labId.isBlank() || l.labId == "ALL" || l.items.isEmpty()) return@forEach
+                val map = mutableMapOf<String, Any>(
+                    "labId" to l.labId,
+                    "labName" to l.labName,
+                    "majorId" to l.majorId,
+                    "majorCode" to l.majorCode,
+                    "borrowerType" to l.borrowerType,
+                    "borrowerName" to l.borrowerName,
+                    "borrowerClass" to l.borrowerClass,
+                    "status" to l.status,
+                    "items" to l.items.map { item ->
+                        mapOf(
+                            "assetId" to item.assetId,
+                            "assetName" to item.assetName,
+                            "quantity" to item.quantity,
+                            "conditionOut" to item.conditionOut,
+                            "conditionIn" to item.conditionIn
+                        )
+                    },
+                    "notes" to l.notes,
+                    "createdBy" to (actorUid.ifBlank { l.createdBy }),
+                    "createdByName" to l.createdByName.ifBlank { fallbackActorName },
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                BackupSerializer.millisToTimestamp(l.loanDateMs)?.let { map["loanDate"] = it }
+                BackupSerializer.millisToTimestamp(l.dueDateMs)?.let { map["dueDate"] = it }
+                BackupSerializer.millisToTimestamp(l.returnedAtMs)?.let { map["returnedAt"] = it }
+                enqueue(
+                    phase = 4,
+                    col = "equipment_loans",
+                    rawId = l.id,
+                    payload = map,
+                    preserveExistingFields = listOf("createdBy"),
+                    ensureOwnerField = "createdBy"
+                )
+            }
+            bundle.damageReports.forEach { r ->
+                if (r.labId.isBlank() || r.labId == "ALL") return@forEach
+                enqueue(
+                    phase = 4,
+                    col = "damage_reports",
+                    rawId = r.id,
+                    payload = mapOf(
+                        "labId" to r.labId,
+                        "labName" to r.labName,
+                        "majorId" to r.majorId,
+                        "majorCode" to r.majorCode,
+                        "assetId" to r.assetId,
+                        "assetName" to r.assetName,
+                        "reporterName" to r.reporterName,
+                        "description" to r.description,
+                        "severity" to r.severity,
+                        "status" to r.status,
+                        "reportedBy" to (actorUid.ifBlank { r.reportedBy }),
+                        "actionTaken" to r.actionTaken,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    ),
+                    preserveExistingFields = listOf("reportedBy"),
+                    ensureOwnerField = "reportedBy"
+                )
             }
             bundle.maintenanceTasks.forEach { m ->
-                enqueue("maintenance_tasks", m.id, mapOf(
-                    "labId" to m.labId, "labName" to m.labName, "majorId" to m.majorId, "majorCode" to m.majorCode,
-                    "assetId" to m.assetId, "assetCode" to m.assetCode, "assetName" to m.assetName,
-                    "scopeType" to m.scopeType, "targetUnitLabels" to m.targetUnitLabels, "title" to m.title,
-                    "taskType" to m.taskType, "intervalDays" to m.intervalDays, "recurring" to m.recurring,
-                    "scheduledAtMs" to m.scheduledAtMs, "completedAtMs" to m.completedAtMs,
-                    "status" to m.status, "technicianNotes" to m.technicianNotes, "createdBy" to m.createdBy,
-                    "createdByName" to m.createdByName, "updatedAt" to FieldValue.serverTimestamp()
-                ))
+                if (m.labId.isBlank() || m.labId == "ALL" || m.title.isBlank()) return@forEach
+                val safeScope = if (m.scopeType == "SPECIFIC_UNITS" && m.targetUnitLabels.isEmpty()) {
+                    "ALL_UNITS"
+                } else if (m.scopeType in setOf("ALL_UNITS", "SPECIFIC_UNITS", "LAB_WIDE")) {
+                    m.scopeType
+                } else {
+                    "ALL_UNITS"
+                }
+                val safeScheduledMs = if (m.scheduledAtMs > 0L) m.scheduledAtMs else System.currentTimeMillis()
+                enqueue(
+                    phase = 4,
+                    col = "maintenance_tasks",
+                    rawId = m.id,
+                    payload = mapOf(
+                        "labId" to m.labId,
+                        "labName" to m.labName,
+                        "majorId" to m.majorId,
+                        "majorCode" to m.majorCode,
+                        "assetId" to m.assetId,
+                        "assetCode" to m.assetCode,
+                        "assetName" to m.assetName,
+                        "scopeType" to safeScope,
+                        "targetUnitLabels" to m.targetUnitLabels.take(100),
+                        "title" to m.title.take(150),
+                        "taskType" to m.taskType,
+                        "intervalDays" to m.intervalDays.coerceIn(0, 730),
+                        "recurring" to m.recurring,
+                        "scheduledAtMs" to safeScheduledMs,
+                        "completedAtMs" to m.completedAtMs.coerceAtLeast(0L),
+                        "status" to (if (m.status in setOf("SCHEDULED", "OVERDUE", "COMPLETED", "CANCELLED")) m.status else "SCHEDULED"),
+                        "technicianNotes" to m.technicianNotes,
+                        "createdBy" to (actorUid.ifBlank { m.createdBy }),
+                        "createdByName" to m.createdByName.ifBlank { fallbackActorName },
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    ),
+                    preserveExistingFields = listOf("createdBy"),
+                    ensureOwnerField = "createdBy"
+                )
             }
             bundle.shiftLogs.forEach { s ->
-                enqueue("lab_shift_logs", s.id, mapOf(
-                    "labId" to s.labId, "labName" to s.labName, "majorId" to s.majorId, "majorCode" to s.majorCode,
-                    "dateString" to s.dateString, "shiftPeriod" to s.shiftPeriod, "powerOk" to s.powerOk,
-                    "networkOk" to s.networkOk, "acOk" to s.acOk, "cleanlinessOk" to s.cleanlinessOk,
-                    "securityLockOk" to s.securityLockOk, "summaryNotes" to s.summaryNotes,
-                    "handoverNotes" to s.handoverNotes, "createdBy" to s.createdBy, "createdByName" to s.createdByName,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                ))
+                if (s.labId.isBlank() || s.labId == "ALL") return@forEach
+                val safeDate = s.dateString.trim().takeIf { it.length >= 8 } ?: "2026-01-01"
+                val safeSummary = s.summaryNotes.trim().ifBlank { "-" }.take(500)
+                enqueue(
+                    phase = 4,
+                    col = "lab_shift_logs",
+                    rawId = s.id,
+                    payload = mapOf(
+                        "labId" to s.labId,
+                        "labName" to s.labName,
+                        "majorId" to s.majorId,
+                        "majorCode" to s.majorCode,
+                        "dateString" to safeDate,
+                        "shiftPeriod" to (if (s.shiftPeriod in setOf("MORNING", "AFTERNOON", "EVENING")) s.shiftPeriod else "MORNING"),
+                        "powerOk" to s.powerOk,
+                        "networkOk" to s.networkOk,
+                        "acOk" to s.acOk,
+                        "cleanlinessOk" to s.cleanlinessOk,
+                        "securityLockOk" to s.securityLockOk,
+                        "summaryNotes" to safeSummary,
+                        "handoverNotes" to s.handoverNotes.take(500),
+                        "createdBy" to (actorUid.ifBlank { s.createdBy }),
+                        "createdByName" to s.createdByName.ifBlank { fallbackActorName },
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    ),
+                    preserveExistingFields = listOf("labId", "createdBy"),
+                    ensureOwnerField = "createdBy"
+                )
             }
             bundle.announcements.forEach { a ->
-                enqueue("global_announcements", a.id, mapOf(
-                    "title" to a.title, "message" to a.message, "priority" to a.priority,
-                    "targetScope" to a.targetScope, "targetId" to a.targetId, "targetLabel" to a.targetLabel,
-                    "isPinned" to a.isPinned, "isActive" to a.isActive, "expiresAtMs" to a.expiresAtMs,
-                    "createdBy" to a.createdBy, "createdByName" to a.createdByName,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                ))
+                if (a.title.isBlank() || a.message.isBlank()) return@forEach
+                enqueue(
+                    phase = 4,
+                    col = "global_announcements",
+                    rawId = a.id,
+                    payload = mapOf(
+                        "title" to a.title.take(140),
+                        "message" to a.message.take(600),
+                        "priority" to (if (a.priority in setOf("INFO", "WARNING", "URGENT")) a.priority else "INFO"),
+                        "targetScope" to (if (a.targetScope in setOf("ALL", "MAJOR", "LAB")) a.targetScope else "ALL"),
+                        "targetId" to a.targetId,
+                        "targetLabel" to a.targetLabel,
+                        "isPinned" to a.isPinned,
+                        "isActive" to a.isActive,
+                        "expiresAtMs" to a.expiresAtMs.coerceAtLeast(0L),
+                        "createdBy" to (actorUid.ifBlank { a.createdBy }),
+                        "createdByName" to a.createdByName.ifBlank { fallbackActorName },
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    ),
+                    preserveExistingFields = listOf("createdBy"),
+                    ensureOwnerField = "createdBy"
+                )
             }
 
             var restored = 0
             var skipped = 0
-            operations.chunked(250).forEach { chunk ->
-                val batch = db.batch()
-                var hasWrites = false
-                for ((ref, payload) in chunk) {
-                    if (mode == BackupRestoreMode.MERGE_SAFE) {
-                        val existing = ref.get().await()
+            phases.forEach { phaseOps ->
+                phaseOps.chunked(250).forEach { chunk ->
+                    val batch = db.batch()
+                    var hasWrites = false
+                    for (op in chunk) {
+                        val existing = op.ref.get().await()
                         if (existing.exists()) {
-                            skipped++
-                            continue
+                            if (mode == BackupRestoreMode.MERGE_SAFE || !op.allowOverwrite) {
+                                skipped++
+                                continue
+                            }
+                            val updatePayload = op.payload.toMutableMap()
+                            op.preserveExistingFields.forEach { field ->
+                                existing.get(field)?.let { existingVal ->
+                                    if (existingVal !is String || existingVal.isNotBlank()) {
+                                        updatePayload[field] = existingVal
+                                    }
+                                }
+                            }
+                            batch.set(op.ref, updatePayload, SetOptions.merge())
+                            restored++
+                            hasWrites = true
+                        } else {
+                            val createPayload = op.payload.toMutableMap()
+                            if (op.ensureOwnerField != null && actorUid.isNotBlank()) {
+                                createPayload[op.ensureOwnerField] = actorUid
+                            }
+                            if ("createdAt" !in createPayload && op.ref.parent.id != "consumable_logs") {
+                                createPayload["createdAt"] = FieldValue.serverTimestamp()
+                            } else if (op.ref.parent.id == "consumable_logs") {
+                                createPayload["createdAt"] = FieldValue.serverTimestamp()
+                            }
+                            batch.set(op.ref, createPayload)
+                            restored++
+                            hasWrites = true
                         }
-                        val withCreated = payload.toMutableMap().apply {
-                            put("createdAt", FieldValue.serverTimestamp())
-                        }
-                        batch.set(ref, withCreated)
-                        restored++
-                        hasWrites = true
-                    } else {
-                        val withCreated = payload.toMutableMap().apply {
-                            put("createdAt", FieldValue.serverTimestamp())
-                        }
-                        batch.set(ref, withCreated, SetOptions.merge())
-                        restored++
-                        hasWrites = true
                     }
-                }
-                if (hasWrites) {
-                    batch.commit().await()
+                    if (hasWrites) {
+                        batch.commit().await()
+                    }
                 }
             }
             Result.success(RestoreExecutionSummary(restoredCount = restored, skippedCount = skipped))
