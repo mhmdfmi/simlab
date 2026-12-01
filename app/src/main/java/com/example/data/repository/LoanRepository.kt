@@ -23,11 +23,21 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import java.util.Calendar
 
+data class LoanReturnAssetAssessment(
+    val assetId: String,
+    val goodQty: Int,
+    val minorDamageQty: Int = 0,
+    val heavyDamageQty: Int = 0,
+    val lostQty: Int = 0,
+    val damageNotes: String = ""
+)
+
 class LoanRepository(private val db: FirebaseFirestore) {
     constructor(context: Context) : this(FirestoreProvider.getFirestore(context))
 
     private val loansCollection = db.collection("equipment_loans")
     private val assetsCollection = db.collection("assets")
+    private val reportsCollection = db.collection("damage_reports")
     private val labsCollection = db.collection("labs")
 
     private fun scopedLoansFlow(labIdFilter: String?, allowedLabIds: List<String>?): Flow<List<EquipmentLoan>> {
@@ -305,10 +315,31 @@ class LoanRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun returnLoan(loanId: String, items: List<LoanItem>): Result<Unit> {
+    suspend fun returnLoan(
+        loanId: String,
+        items: List<LoanItem> = emptyList(),
+        assessments: List<LoanReturnAssetAssessment> = emptyList(),
+        returnedByUid: String = "",
+        returnedByName: String = ""
+    ): Result<Unit> {
         return try {
             require(loanId.isNotBlank()) { "ID peminjaman tidak valid." }
             val loanRef = loansCollection.document(loanId)
+            val preLoan = loanRef.get().await().toObject(EquipmentLoan::class.java)
+                ?: return Result.failure(IllegalStateException("Data peminjaman tidak ditemukan."))
+
+            val activeStatuses = setOf(
+                LoanStatus.BORROWED.code,
+                LoanStatus.OVERDUE.code,
+                LoanStatus.PARTIALLY_RETURNED.code
+            )
+            val otherActiveLoans = loansCollection.whereEqualTo("labId", preLoan.labId).get().await()
+                .toObjects(EquipmentLoan::class.java)
+                .filter { it.id != loanId && it.status in activeStatuses }
+            val authUid = runCatching {
+                com.google.firebase.auth.FirebaseAuth.getInstance(db.app).currentUser?.uid.orEmpty()
+            }.getOrDefault("")
+            val assessmentByAssetId = assessments.associateBy { it.assetId }
 
             db.runTransaction { tx ->
                 val snap = tx.get(loanRef)
@@ -329,16 +360,114 @@ class LoanRepository(private val db: FirebaseFirestore) {
                     tx.get(assetsCollection.document(assetId)).toObject(Asset::class.java)
                 }
 
-                for ((assetId, returnedQty) in qtyByAssetId) {
+                val conditionInByAssetId = mutableMapOf<String, String>()
+                val effectiveReporterUid = returnedByUid.trim().ifBlank { authUid }.ifBlank { existing.createdBy }
+                val effectiveReporterName = returnedByName.trim().ifBlank { existing.borrowerName }.ifBlank { "Petugas Lab" }
+
+                for ((assetId, borrowedQty) in qtyByAssetId) {
                     val asset = loadedAssets[assetId] ?: continue
-                    val maxAvail = AssetStockPolicy.maxAvailableStock(asset)
-                    val restored = (asset.availableStock.coerceAtLeast(0) + returnedQty).coerceIn(0, maxAvail)
+                    val assessment = assessmentByAssetId[assetId]
+                    val goodQty = assessment?.goodQty ?: borrowedQty
+                    val minorQty = assessment?.minorDamageQty ?: 0
+                    val heavyQty = assessment?.heavyDamageQty ?: 0
+                    val lostQty = assessment?.lostQty ?: 0
+
+                    require(goodQty >= 0 && minorQty >= 0 && heavyQty >= 0 && lostQty >= 0) {
+                        "Jumlah rincian kondisi pengembalian '${asset.name}' tidak boleh negatif."
+                    }
+                    require(goodQty + minorQty + heavyQty + lostQty == borrowedQty) {
+                        "Total rincian kondisi pengembalian '${asset.name}' (${goodQty + minorQty + heavyQty + lostQty}) harus sama dengan jumlah dipinjam ($borrowedQty)."
+                    }
+
+                    val otherLoanedQty = asset.activeLoanedQuantity(otherActiveLoans)
+                    val returnSync = com.example.domain.AssetDamageSyncPolicy.applyLoanReturnBreakdown(
+                        asset = asset,
+                        goodReturned = goodQty,
+                        minorReturned = minorQty,
+                        heavyReturned = heavyQty,
+                        lostReturned = lostQty,
+                        otherLoanedQuantity = otherLoanedQty
+                    )
+                    val normalized = returnSync.normalizedAsset
+
                     tx.update(
                         assetsCollection.document(assetId),
                         mapOf(
-                            "availableStock" to restored,
+                            "condition" to normalized.summaryCondition,
+                            "status" to normalized.resolvedStatus,
+                            "totalStock" to normalized.totalStock,
+                            "availableStock" to normalized.availableStock,
+                            "goodCount" to normalized.goodCount,
+                            "minorDamageCount" to normalized.minorDamageCount,
+                            "heavyDamageCount" to normalized.heavyDamageCount,
+                            "lostCount" to normalized.lostCount,
                             "updatedAt" to FieldValue.serverTimestamp()
                         )
+                    )
+
+                    conditionInByAssetId[assetId] = when {
+                        minorQty == 0 && heavyQty == 0 && lostQty == 0 -> com.example.data.model.AssetCondition.GOOD.code
+                        goodQty == 0 && heavyQty == 0 && lostQty == 0 -> com.example.data.model.AssetCondition.MINOR_DAMAGE.code
+                        goodQty == 0 && minorQty == 0 && lostQty == 0 -> com.example.data.model.AssetCondition.HEAVY_DAMAGE.code
+                        goodQty == 0 && minorQty == 0 && heavyQty == 0 -> com.example.data.model.AssetCondition.LOST.code
+                        else -> "MIXED (G:$goodQty, M:$minorQty, H:$heavyQty, L:$lostQty)"
+                    }
+
+                    val noteSuffix = assessment?.damageNotes?.trim().orEmpty()
+                        .takeIf { it.isNotBlank() }
+                        ?.let { " Catatan: $it" }
+                        .orEmpty()
+
+                    fun enqueueAutoReport(cond: com.example.data.model.AssetCondition, qty: Int, severity: com.example.data.model.DamageSeverity) {
+                        if (qty <= 0) return
+                        val reportRef = reportsCollection.document()
+                        val desc = "Temuan pengembalian peminjaman oleh ${existing.borrowerName}: $qty unit ${cond.displayName}.$noteSuffix"
+                        tx.set(
+                            reportRef,
+                            mapOf(
+                                "labId" to existing.labId,
+                                "labName" to existing.labName,
+                                "majorId" to existing.majorId.ifBlank { asset.majorId },
+                                "majorCode" to existing.majorCode.ifBlank { asset.majorCode },
+                                "assetId" to asset.id,
+                                "assetName" to asset.name,
+                                "reporterName" to effectiveReporterName,
+                                "description" to desc.trim(),
+                                "severity" to severity.code,
+                                "status" to com.example.data.model.DamageReportStatus.PENDING.code,
+                                "reportedBy" to effectiveReporterUid,
+                                "actionTaken" to "",
+                                "reportedCondition" to cond.code,
+                                "affectedQuantity" to qty,
+                                "targetUnitLabels" to emptyList<String>(),
+                                "priorUnitConditions" to emptyMap<String, String>(),
+                                "priorMinorDeducted" to 0,
+                                "stockSyncState" to com.example.data.model.DamageReport.SYNC_APPLIED,
+                                "sourceLoanId" to loanId,
+                                "isDummyData" to existing.isDummyData,
+                                "createdAt" to FieldValue.serverTimestamp(),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        )
+                    }
+
+                    enqueueAutoReport(com.example.data.model.AssetCondition.MINOR_DAMAGE, minorQty, com.example.data.model.DamageSeverity.LOW)
+                    enqueueAutoReport(com.example.data.model.AssetCondition.HEAVY_DAMAGE, heavyQty, com.example.data.model.DamageSeverity.HIGH)
+                    enqueueAutoReport(com.example.data.model.AssetCondition.LOST, lostQty, com.example.data.model.DamageSeverity.CRITICAL)
+                }
+
+                val updatedItems = authoritativeItems.map { item ->
+                    val condIn = if (item.assetId.isNotBlank()) {
+                        conditionInByAssetId[item.assetId] ?: com.example.data.model.AssetCondition.GOOD.code
+                    } else {
+                        com.example.data.model.AssetCondition.GOOD.code
+                    }
+                    mapOf(
+                        "assetId" to item.assetId,
+                        "assetName" to item.assetName,
+                        "quantity" to item.quantity,
+                        "conditionOut" to item.conditionOut,
+                        "conditionIn" to condIn
                     )
                 }
 
@@ -346,6 +475,7 @@ class LoanRepository(private val db: FirebaseFirestore) {
                     loanRef,
                     mapOf(
                         "status" to LoanStatus.RETURNED.code,
+                        "items" to updatedItems,
                         "returnedAt" to FieldValue.serverTimestamp(),
                         "archivedAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()

@@ -133,10 +133,25 @@ class InventoryRepository(private val db: FirebaseFirestore) {
             require(normalizedCode.isNotBlank()) { "Kode aset wajib diisi." }
             require(normalizedName.isNotBlank()) { "Nama aset wajib diisi." }
             val normalized = AssetStockPolicy.normalizeForSave(asset, loanedQuantity = 0)
-            val existingWithCode = assetsCollection.whereEqualTo("labId", asset.labId).get().await()
-                .documents.any { it.getString("code").equals(normalizedCode, ignoreCase = true) }
+            val existingLabDocs = assetsCollection.whereEqualTo("labId", asset.labId).get().await().documents
+            val existingWithCode = existingLabDocs.any {
+                it.getString("code").equals(normalizedCode, ignoreCase = true)
+            }
             if (existingWithCode) {
                 return Result.failure(IllegalStateException("Kode aset '$normalizedCode' sudah terdaftar di ${asset.labId}."))
+            }
+            val candidateIdentity = AssetStockPolicy.assetIdentityKey(normalizedName, asset.brand, asset.model)
+            val existingWithIdentity = existingLabDocs.any {
+                AssetStockPolicy.assetIdentityKey(
+                    it.getString("name").orEmpty(),
+                    it.getString("brand").orEmpty(),
+                    it.getString("model").orEmpty()
+                ) == candidateIdentity
+            }
+            if (existingWithIdentity) {
+                return Result.failure(
+                    IllegalStateException("Aset dengan nama, merek, dan model yang sama ('$normalizedName') sudah terdaftar di ${asset.labId}.")
+                )
             }
 
             val docRef = assetsCollection.document()
@@ -184,10 +199,26 @@ class InventoryRepository(private val db: FirebaseFirestore) {
             val currentAsset = docRef.get().await().toObject(Asset::class.java)
                 ?: return Result.failure(IllegalStateException("Data aset tidak ditemukan."))
 
-            val codeConflicts = assetsCollection.whereEqualTo("labId", asset.labId).get().await()
-                .documents.any { it.id != asset.id && it.getString("code").equals(normalizedCode, ignoreCase = true) }
+            val targetLabDocs = assetsCollection.whereEqualTo("labId", asset.labId).get().await().documents
+            val codeConflicts = targetLabDocs.any {
+                it.id != asset.id && it.getString("code").equals(normalizedCode, ignoreCase = true)
+            }
             if (codeConflicts) {
                 return Result.failure(IllegalStateException("Kode aset '$normalizedCode' sudah digunakan oleh aset lain di ${asset.labId}."))
+            }
+            val candidateIdentity = AssetStockPolicy.assetIdentityKey(normalizedName, asset.brand, asset.model)
+            val identityConflicts = targetLabDocs.any {
+                it.id != asset.id &&
+                    AssetStockPolicy.assetIdentityKey(
+                        it.getString("name").orEmpty(),
+                        it.getString("brand").orEmpty(),
+                        it.getString("model").orEmpty()
+                    ) == candidateIdentity
+            }
+            if (identityConflicts) {
+                return Result.failure(
+                    IllegalStateException("Aset dengan nama, merek, dan model yang sama ('$normalizedName') sudah terdaftar di ${asset.labId}.")
+                )
             }
 
             val activeLoans = getActiveLoansForAsset(asset.id, currentAsset.name, currentAsset.labId)
@@ -215,6 +246,24 @@ class InventoryRepository(private val db: FirebaseFirestore) {
                 )
             }
 
+            if (asset.labId != currentAsset.labId) {
+                val openReportStatuses = setOf(
+                    DamageReportStatus.PENDING.code,
+                    DamageReportStatus.VERIFIED.code,
+                    DamageReportStatus.IN_REPAIR.code
+                )
+                val unresolvedReports = reportsCollection.whereEqualTo("labId", currentAsset.labId).get().await()
+                    .toObjects(DamageReport::class.java)
+                    .filter { it.assetId == asset.id && it.status in openReportStatuses }
+                if (unresolvedReports.isNotEmpty()) {
+                    return Result.failure(
+                        IllegalStateException(
+                            "Aset '${currentAsset.name}' masih memiliki ${unresolvedReports.size} laporan kerusakan aktif di ${currentAsset.labId} sehingga tidak dapat dipindahkan ke Ruang Lab lain."
+                        )
+                    )
+                }
+            }
+
             val normalized = AssetStockPolicy.normalizeForSave(asset, loanedQuantity = loanedQty)
 
             val payload = mapOf(
@@ -239,23 +288,12 @@ class InventoryRepository(private val db: FirebaseFirestore) {
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             docRef.set(payload, SetOptions.merge()).await()
-            if (linkedWorkstations.isNotEmpty() &&
-                (normalizedCode != currentAsset.code || normalizedName != currentAsset.name)
-            ) {
-                for (chunk in linkedWorkstations.chunked(400)) {
-                    val wsBatch = db.batch()
-                    chunk.forEach { wsDoc ->
-                        wsBatch.update(
-                            wsDoc.reference,
-                            mapOf(
-                                "assetCode" to normalizedCode,
-                                "assetName" to normalizedName,
-                                "updatedAt" to FieldValue.serverTimestamp()
-                            )
-                        )
-                    }
-                    wsBatch.commit().await()
-                }
+            if (normalizedCode != currentAsset.code || normalizedName != currentAsset.name) {
+                InventoryCodeHelper.syncAssetReferences(
+                    db = db,
+                    labId = asset.labId,
+                    updatesByAssetId = mapOf(asset.id to (normalizedCode to normalizedName))
+                )
             }
             if (!currentAsset.labId.equals(asset.labId, ignoreCase = true)) {
                 InventoryCodeHelper.reindexLabAssetCodes(db, assetsCollection, currentAsset.labId)

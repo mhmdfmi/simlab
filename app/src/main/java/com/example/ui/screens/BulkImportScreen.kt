@@ -58,6 +58,7 @@ import com.example.data.model.Lab
 import com.example.data.model.UserProfile
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.DataGovernanceRepository
+import com.example.domain.AssetStockPolicy
 import com.example.domain.BulkImportParser
 import com.example.domain.BulkImportPreview
 import com.example.domain.BulkImportType
@@ -103,6 +104,11 @@ fun BulkImportScreen(
 
     val sampleLabCode = remember(labs) { labs.firstOrNull()?.code ?: "LAB-TKJ-1" }
     val existingCodes = remember(existingAssets) { existingAssets.map { it.code.trim().uppercase() }.toSet() }
+    val existingIdentities = remember(existingAssets) {
+        existingAssets.map {
+            "${it.labId.trim().uppercase()}|${AssetStockPolicy.assetIdentityKey(it.name, it.brand, it.model)}"
+        }.toSet()
+    }
 
     val createCsvTemplateLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
@@ -184,7 +190,12 @@ fun BulkImportScreen(
             result.onSuccess { (fileName, matrix, _) ->
                 selectedFileName = fileName
                 if (importType == BulkImportType.ASSETS) {
-                    assetPreview = BulkImportParser.validateAssetsMatrix(matrix, labs, existingCodes)
+                    assetPreview = BulkImportParser.validateAssetsMatrix(
+                        rawMatrix = matrix,
+                        labs = labs,
+                        existingAssetCodes = existingCodes,
+                        existingAssetIdentitiesByLab = existingIdentities
+                    )
                     schedulePreview = null
                 } else {
                     schedulePreview = BulkImportParser.validateScheduleMatrix(matrix, labs)

@@ -213,21 +213,25 @@ fun EquipmentLoanDialogHost(
     loanToReturn?.let { loan ->
         val itemSummary = loan.items.joinToString(", ") { "${it.assetName} (${it.quantity}x)" }
             .ifBlank { localizedText("Aset Lab", "Lab Asset") }
-        SimlabConfirmDialog(
-            title = localizedText("Konfirmasi Pengembalian Alat", "Confirm Equipment Return"),
-            message = localizedText(
-                "Pastikan aset telah diterima kembali dalam kondisi baik. Proses pengembalian untuk ${loan.borrowerName} ($itemSummary)? Stok inventaris akan otomatis dipulihkan.",
-                "Ensure the assets have been returned in good condition. Process return for ${loan.borrowerName} ($itemSummary)? Inventory stock will be restored automatically."
-            ),
-            confirmText = localizedText("Ya, Kembalikan", "Yes, Return"),
-            icon = Icons.AutoMirrored.Filled.AssignmentReturn,
-            accentColor = Color(0xFF10B981),
-            confirmButtonTag = "btn_confirm_return_loan",
-            onConfirm = {
+        ReturnLoanDialog(
+            loan = loan,
+            allSystemAssets = allSystemAssets,
+            onDismiss = onDismissReturn,
+            onConfirm = { assessments ->
                 onDismissReturn()
                 coroutineScope.launch {
-                    val result = loanRepository.returnLoan(loan.id, loan.items)
+                    val result = loanRepository.returnLoan(
+                        loanId = loan.id,
+                        items = loan.items,
+                        assessments = assessments,
+                        returnedByUid = userProfile?.id.orEmpty(),
+                        returnedByName = userProfile?.name.orEmpty()
+                    )
                     if (result.isSuccess) {
+                        val issueSummary = assessments.filter { it.minorDamageQty + it.heavyDamageQty + it.lostQty > 0 }
+                            .joinToString("; ") { a ->
+                                "ID ${a.assetId}: Baik=${a.goodQty}, R.Ringan=${a.minorDamageQty}, R.Berat=${a.heavyDamageQty}, Hilang=${a.lostQty}"
+                            }
                         auditRepository.logActivity(
                             actorId = userProfile?.id.orEmpty(),
                             actorName = userProfile?.name ?: "Pengelola Lab",
@@ -236,11 +240,24 @@ fun EquipmentLoanDialogHost(
                             entityType = "EQUIPMENT_LOAN",
                             entityId = loan.id,
                             labId = loan.labId,
-                            details = "Memproses pengembalian alat oleh ${loan.borrowerName}: $itemSummary"
+                            details = "Memproses pengembalian alat oleh ${loan.borrowerName}: $itemSummary" +
+                                if (issueSummary.isNotBlank()) " [Temuan: $issueSummary]" else ""
                         )
                         Toast.makeText(
                             context,
-                            SimlabStrings.pick(lang, "Pengembalian alat berhasil diproses. Stok dikembalikan.", "Equipment return processed. Stock restored."),
+                            if (issueSummary.isNotBlank()) {
+                                SimlabStrings.pick(
+                                    lang,
+                                    "Pengembalian diproses & laporan kerusakan otomatis dibuat.",
+                                    "Return processed & automatic damage report(s) created."
+                                )
+                            } else {
+                                SimlabStrings.pick(
+                                    lang,
+                                    "Pengembalian alat berhasil diproses. Stok dikembalikan.",
+                                    "Equipment return processed. Stock restored."
+                                )
+                            },
                             Toast.LENGTH_SHORT
                         ).show()
                     } else {
@@ -253,8 +270,7 @@ fun EquipmentLoanDialogHost(
                         Toast.makeText(context, err, Toast.LENGTH_LONG).show()
                     }
                 }
-            },
-            onDismiss = onDismissReturn
+            }
         )
     }
 

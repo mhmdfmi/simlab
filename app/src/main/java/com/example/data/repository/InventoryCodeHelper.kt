@@ -88,6 +88,90 @@ internal object InventoryCodeHelper {
         }
     }
 
+    suspend fun syncAssetReferences(
+        db: FirebaseFirestore,
+        labId: String,
+        updatesByAssetId: Map<String, Pair<String, String>>
+    ) {
+        if (updatesByAssetId.isEmpty()) return
+        val cleanLab = labId.trim()
+        if (cleanLab.isBlank() || cleanLab.equals("ALL", ignoreCase = true)) return
+
+        val pendingUpdates = mutableListOf<Pair<DocumentReference, Map<String, Any>>>()
+
+        // 1. Sync Damage Reports
+        runCatching {
+            val reports = db.collection("damage_reports")
+                .whereEqualTo("labId", cleanLab)
+                .get()
+                .await()
+                .documents
+            reports.forEach { doc ->
+                val assetId = doc.getString("assetId").orEmpty()
+                val (_, newName) = updatesByAssetId[assetId] ?: return@forEach
+                val currentName = doc.getString("assetName").orEmpty()
+                if (newName.isNotBlank() && currentName != newName) {
+                    pendingUpdates.add(
+                        doc.reference to mapOf(
+                            "assetName" to newName,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+            }
+        }
+
+        // 2. Sync Maintenance Tasks
+        runCatching {
+            val tasks = db.collection("maintenance_tasks")
+                .whereEqualTo("labId", cleanLab)
+                .get()
+                .await()
+                .documents
+            tasks.forEach { doc ->
+                val assetId = doc.getString("assetId").orEmpty()
+                val (newCode, newName) = updatesByAssetId[assetId] ?: return@forEach
+                val currentCode = doc.getString("assetCode").orEmpty()
+                val currentName = doc.getString("assetName").orEmpty()
+                if ((newCode.isNotBlank() && currentCode != newCode) || (newName.isNotBlank() && currentName != newName)) {
+                    val map = mutableMapOf<String, Any>("updatedAt" to FieldValue.serverTimestamp())
+                    if (newCode.isNotBlank()) map["assetCode"] = newCode
+                    if (newName.isNotBlank()) map["assetName"] = newName
+                    pendingUpdates.add(doc.reference to map)
+                }
+            }
+        }
+
+        // 3. Sync Workstation Units
+        runCatching {
+            val workstations = db.collection("asset_workstations")
+                .whereEqualTo("labId", cleanLab)
+                .get()
+                .await()
+                .documents
+            workstations.forEach { doc ->
+                val assetId = doc.getString("assetId").orEmpty()
+                val (newCode, newName) = updatesByAssetId[assetId] ?: return@forEach
+                val currentCode = doc.getString("assetCode").orEmpty()
+                val currentName = doc.getString("assetName").orEmpty()
+                if ((newCode.isNotBlank() && currentCode != newCode) || (newName.isNotBlank() && currentName != newName)) {
+                    val map = mutableMapOf<String, Any>("updatedAt" to FieldValue.serverTimestamp())
+                    if (newCode.isNotBlank()) map["assetCode"] = newCode
+                    if (newName.isNotBlank()) map["assetName"] = newName
+                    pendingUpdates.add(doc.reference to map)
+                }
+            }
+        }
+
+        for (chunk in pendingUpdates.chunked(400)) {
+            val batch = db.batch()
+            chunk.forEach { (ref, map) ->
+                batch.update(ref, map)
+            }
+            batch.commit().await()
+        }
+    }
+
     suspend fun reindexLabAssetCodes(
         db: FirebaseFirestore,
         assetsCollection: CollectionReference,
@@ -104,6 +188,9 @@ internal object InventoryCodeHelper {
         val updates = planCompactedCodeUpdates(cleanLab, docs)
         if (updates.isEmpty()) return 0
 
+        val docsById = docs.associateBy { it.id }
+        val refUpdatesByAssetId = mutableMapOf<String, Pair<String, String>>()
+
         for (chunk in updates.chunked(400)) {
             val batch = db.batch()
             chunk.forEach { (ref, newCode) ->
@@ -115,9 +202,13 @@ internal object InventoryCodeHelper {
                     ),
                     SetOptions.merge()
                 )
+                val name = docsById[ref.id]?.getString("name").orEmpty().trim()
+                refUpdatesByAssetId[ref.id] = newCode to name
             }
             batch.commit().await()
         }
+
+        syncAssetReferences(db, cleanLab, refUpdatesByAssetId)
         return updates.size
     }
 }

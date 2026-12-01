@@ -27,6 +27,14 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
     private val loansCollection = db.collection("equipment_loans")
     private val labsCollection = db.collection("labs")
 
+    private val workstationsCollection = db.collection("asset_workstations")
+
+    private val activeLoanStatuses = setOf(
+        LoanStatus.BORROWED.code,
+        LoanStatus.OVERDUE.code,
+        LoanStatus.PARTIALLY_RETURNED.code
+    )
+
     fun observeReports(labIdFilter: String? = null, allowedLabIds: List<String>? = null): Flow<List<DamageReport>> {
         if (allowedLabIds != null) {
             val cleanAllowed = allowedLabIds.filter { it.isNotBlank() && it != "ALL" }.distinct()
@@ -63,28 +71,142 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
     suspend fun createReport(report: DamageReport): Result<String> {
         return try {
             require(report.labId.isNotBlank()) { "Ruang Lab wajib dipilih." }
+            require(report.assetId.isNotBlank()) { "Aset inventaris wajib dipilih." }
             require(report.description.trim().isNotBlank()) { "Deskripsi kerusakan wajib diisi." }
+
+            val targetCondition = if (report.reportedCondition.isNotBlank()) {
+                val parsed = com.example.data.model.AssetCondition.fromCode(report.reportedCondition)
+                require(parsed in com.example.domain.AssetDamageSyncPolicy.reportableConditions) {
+                    "Kondisi laporan kerusakan harus Rusak Ringan, Rusak Berat, atau Hilang."
+                }
+                parsed
+            } else {
+                com.example.domain.AssetDamageSyncPolicy.fallbackConditionForSeverity(report.damageSeverity)
+            }
+
             val scopeMeta = FirestoreQueryUtils.resolveLabScopeMeta(db, report.labId)
+            val activeLoans = loansCollection.whereEqualTo("labId", report.labId).get().await()
+                .toObjects(EquipmentLoan::class.java)
+                .filter { it.status in activeLoanStatuses }
+            val assetWorkstations = workstationsCollection
+                .whereEqualTo("labId", report.labId)
+                .whereEqualTo("assetId", report.assetId)
+                .get()
+                .await()
+                .toObjects(com.example.data.model.WorkstationUnit::class.java)
 
             val docRef = reportsCollection.document()
-            val payload = mapOf(
-                "labId" to report.labId,
-                "labName" to report.labName,
-                "majorId" to report.majorId.ifBlank { scopeMeta.majorId },
-                "majorCode" to report.majorCode.ifBlank { scopeMeta.majorCode },
-                "assetId" to report.assetId,
-                "assetName" to report.assetName,
-                "reporterName" to report.reporterName,
-                "description" to report.description,
-                "severity" to report.severity,
-                "status" to DamageReportStatus.PENDING.code,
-                "reportedBy" to report.reportedBy,
-                "actionTaken" to "",
-                "isDummyData" to report.isDummyData,
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            docRef.set(payload).await()
+            val assetRef = assetsCollection.document(report.assetId)
+            val requestedLabels = report.targetUnitLabels
+                .map { it.trim().uppercase() }
+                .filter { it.isNotBlank() }
+                .distinct()
+
+            db.runTransaction { tx ->
+                // All reads MUST precede all writes in a Firestore transaction
+                val asset = tx.get(assetRef).toObject(Asset::class.java)
+                    ?: throw IllegalStateException("Aset inventaris tidak ditemukan.")
+                if (!asset.labId.equals(report.labId, ignoreCase = true)) {
+                    throw IllegalStateException("Aset '${asset.name}' berada di ${asset.labId}, bukan di ${report.labId}.")
+                }
+
+                val wsPairs = assetWorkstations
+                    .filter { it.id.isNotBlank() }
+                    .mapNotNull { unit ->
+                        val ref = workstationsCollection.document(unit.id)
+                        val loaded = tx.get(ref).toObject(com.example.data.model.WorkstationUnit::class.java)
+                        loaded?.let { ref to it }
+                    }
+
+                val matchedWs = if (wsPairs.isNotEmpty()) {
+                    if (requestedLabels.isEmpty()) {
+                        throw IllegalArgumentException(
+                            "Aset '${asset.name}' memiliki Registri Workstation. Pilih unit / PC yang terdampak."
+                        )
+                    }
+                    val byLabel = wsPairs.associateBy { it.second.unitLabel.trim().uppercase() }
+                    val resolved = requestedLabels.map { label ->
+                        byLabel[label]
+                            ?: throw IllegalStateException("Unit workstation '$label' tidak ditemukan pada aset '${asset.name}'.")
+                    }
+                    resolved.forEach { (_, unit) ->
+                        if (!com.example.domain.AssetDamageSyncPolicy.isWorkstationUnitEligible(unit.unitCondition, targetCondition)) {
+                            throw IllegalStateException(
+                                "Unit ${unit.unitLabel} berstatus ${unit.unitCondition.displayName} dan tidak dapat dilaporkan sebagai ${targetCondition.displayName}."
+                            )
+                        }
+                    }
+                    resolved
+                } else {
+                    emptyList()
+                }
+
+                val effectiveQty = if (wsPairs.isNotEmpty()) matchedWs.size else report.affectedQuantity.coerceAtLeast(1)
+                val priorUnitConditions = matchedWs.associate { (_, unit) ->
+                    unit.unitLabel.trim().uppercase() to unit.unitCondition.code
+                }
+                val loanedQty = asset.activeLoanedQuantity(activeLoans)
+                val applyRes = com.example.domain.AssetDamageSyncPolicy.applyDamage(
+                    asset = asset,
+                    reportedCondition = targetCondition,
+                    affectedQuantity = effectiveQty,
+                    loanedQuantity = loanedQty
+                )
+                val normalized = applyRes.normalizedAsset
+
+                tx.update(
+                    assetRef,
+                    mapOf(
+                        "condition" to normalized.summaryCondition,
+                        "status" to normalized.resolvedStatus,
+                        "totalStock" to normalized.totalStock,
+                        "availableStock" to normalized.availableStock,
+                        "goodCount" to normalized.goodCount,
+                        "minorDamageCount" to normalized.minorDamageCount,
+                        "heavyDamageCount" to normalized.heavyDamageCount,
+                        "lostCount" to normalized.lostCount,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+
+                matchedWs.forEach { (wsRef, _) ->
+                    tx.update(
+                        wsRef,
+                        mapOf(
+                            "condition" to targetCondition.code,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+
+                val payload = mapOf(
+                    "labId" to report.labId,
+                    "labName" to report.labName,
+                    "majorId" to report.majorId.ifBlank { scopeMeta.majorId },
+                    "majorCode" to report.majorCode.ifBlank { scopeMeta.majorCode },
+                    "assetId" to asset.id,
+                    "assetName" to asset.name,
+                    "reporterName" to report.reporterName,
+                    "description" to report.description.trim(),
+                    "severity" to report.severity,
+                    "status" to DamageReportStatus.PENDING.code,
+                    "reportedBy" to report.reportedBy,
+                    "actionTaken" to "",
+                    "reportedCondition" to targetCondition.code,
+                    "affectedQuantity" to effectiveQty,
+                    "targetUnitLabels" to requestedLabels,
+                    "priorUnitConditions" to priorUnitConditions,
+                    "priorMinorDeducted" to applyRes.deductedFromMinor,
+                    "stockSyncState" to DamageReport.SYNC_APPLIED,
+                    "sourceLoanId" to report.sourceLoanId,
+                    "isDummyData" to report.isDummyData,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                tx.set(docRef, payload)
+                null
+            }.await()
+
             Result.success(docRef.id)
         } catch (e: Exception) {
             Log.e("DamageRepo", "Gagal mengirim laporan kerusakan", e)
@@ -92,15 +214,130 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun updateReportStatus(reportId: String, newStatus: DamageReportStatus, actionTaken: String): Result<Unit> {
+    suspend fun updateReportStatus(
+        reportId: String,
+        newStatus: DamageReportStatus,
+        actionTaken: String,
+        repairedSuccess: Boolean = false
+    ): Result<Unit> {
         return try {
-            reportsCollection.document(reportId).update(
-                mapOf(
+            require(reportId.isNotBlank()) { "ID laporan tidak valid." }
+            val reportRef = reportsCollection.document(reportId)
+            val preReport = reportRef.get().await().toObject(DamageReport::class.java)
+                ?: return Result.failure(IllegalStateException("Laporan kerusakan tidak ditemukan."))
+
+            val shouldPotentiallyRestore = preReport.hasAutomaticStockSync &&
+                preReport.stockSyncState == DamageReport.SYNC_APPLIED &&
+                (newStatus == DamageReportStatus.REJECTED || (newStatus == DamageReportStatus.RESOLVED && repairedSuccess))
+
+            val activeLoans = if (shouldPotentiallyRestore) {
+                loansCollection.whereEqualTo("labId", preReport.labId).get().await()
+                    .toObjects(EquipmentLoan::class.java)
+                    .filter { it.status in activeLoanStatuses }
+            } else {
+                emptyList()
+            }
+            val candidateWorkstations = if (shouldPotentiallyRestore && preReport.targetUnitLabels.isNotEmpty()) {
+                val targetLabels = preReport.targetUnitLabels.map { it.trim().uppercase() }.toSet()
+                workstationsCollection
+                    .whereEqualTo("labId", preReport.labId)
+                    .whereEqualTo("assetId", preReport.assetId)
+                    .get()
+                    .await()
+                    .toObjects(com.example.data.model.WorkstationUnit::class.java)
+                    .filter { it.unitLabel.trim().uppercase() in targetLabels }
+            } else {
+                emptyList()
+            }
+
+            db.runTransaction { tx ->
+                // All reads MUST precede writes
+                val report = tx.get(reportRef).toObject(DamageReport::class.java)
+                    ?: throw IllegalStateException("Laporan kerusakan tidak ditemukan.")
+                val reportedCond = report.effectiveReportedCondition
+                val canAutoRestore = report.hasAutomaticStockSync &&
+                    reportedCond != null &&
+                    report.stockSyncState == DamageReport.SYNC_APPLIED &&
+                    (newStatus == DamageReportStatus.REJECTED || (newStatus == DamageReportStatus.RESOLVED && repairedSuccess))
+
+                val assetRef = if (canAutoRestore) assetsCollection.document(report.assetId) else null
+                val asset = assetRef?.let { tx.get(it).toObject(Asset::class.java) }
+                val wsPairs = if (canAutoRestore) {
+                    candidateWorkstations
+                        .filter { it.id.isNotBlank() }
+                        .mapNotNull { unit ->
+                            val ref = workstationsCollection.document(unit.id)
+                            tx.get(ref).toObject(com.example.data.model.WorkstationUnit::class.java)?.let { ref to it }
+                        }
+                } else {
+                    emptyList()
+                }
+
+                var nextSyncState = report.stockSyncState
+                if (canAutoRestore && reportedCond != null) {
+                    if (assetRef != null && asset != null) {
+                        val loanedQty = asset.activeLoanedQuantity(activeLoans)
+                        val restoreRes = com.example.domain.AssetDamageSyncPolicy.restoreDamage(
+                            asset = asset,
+                            reportedCondition = reportedCond,
+                            affectedQuantity = report.affectedQuantity,
+                            loanedQuantity = loanedQty,
+                            restoreToOriginalSplit = (newStatus == DamageReportStatus.REJECTED),
+                            priorMinorDeducted = report.priorMinorDeducted
+                        )
+                        val normalized = restoreRes.normalizedAsset
+                        tx.update(
+                            assetRef,
+                            mapOf(
+                                "condition" to normalized.summaryCondition,
+                                "status" to normalized.resolvedStatus,
+                                "totalStock" to normalized.totalStock,
+                                "availableStock" to normalized.availableStock,
+                                "goodCount" to normalized.goodCount,
+                                "minorDamageCount" to normalized.minorDamageCount,
+                                "heavyDamageCount" to normalized.heavyDamageCount,
+                                "lostCount" to normalized.lostCount,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        )
+                    }
+                    wsPairs.forEach { (wsRef, unit) ->
+                        if (unit.unitCondition == reportedCond) {
+                            val targetCondCode = if (newStatus == DamageReportStatus.REJECTED) {
+                                val prior = report.priorUnitConditions[unit.unitLabel.trim().uppercase()]
+                                com.example.data.model.AssetCondition.fromCode(prior ?: com.example.data.model.AssetCondition.GOOD.code).code
+                            } else {
+                                com.example.data.model.AssetCondition.GOOD.code
+                            }
+                            tx.update(
+                                wsRef,
+                                mapOf(
+                                    "condition" to targetCondCode,
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                )
+                            )
+                        }
+                    }
+                    nextSyncState = DamageReport.SYNC_RESTORED
+                } else if (report.hasAutomaticStockSync &&
+                    report.stockSyncState == DamageReport.SYNC_APPLIED &&
+                    newStatus == DamageReportStatus.RESOLVED &&
+                    !repairedSuccess
+                ) {
+                    nextSyncState = DamageReport.SYNC_KEPT_DAMAGED
+                }
+
+                val reportUpdates = mutableMapOf<String, Any>(
                     "status" to newStatus.code,
-                    "actionTaken" to actionTaken,
+                    "actionTaken" to actionTaken.trim(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+                if (nextSyncState.isNotBlank()) {
+                    reportUpdates["stockSyncState"] = nextSyncState
+                }
+                tx.update(reportRef, reportUpdates)
+                null
+            }.await()
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("DamageRepo", "Gagal memperbarui status laporan", e)
@@ -127,15 +364,10 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
             } else {
                 null
             }
-            val activeStatuses = setOf(
-                LoanStatus.BORROWED.code,
-                LoanStatus.OVERDUE.code,
-                LoanStatus.PARTIALLY_RETURNED.code
-            )
             val activeLoans = if (preReport != null && preReport.assetId.isNotBlank()) {
                 loansCollection.whereEqualTo("labId", preReport.labId).get().await()
                     .toObjects(EquipmentLoan::class.java)
-                    .filter { it.status in activeStatuses }
+                    .filter { it.status in activeLoanStatuses }
             } else {
                 emptyList()
             }
@@ -210,7 +442,106 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
 
     suspend fun deleteReport(reportId: String): Result<Unit> {
         return try {
-            reportsCollection.document(reportId).delete().await()
+            require(reportId.isNotBlank()) { "ID laporan tidak valid." }
+            val reportRef = reportsCollection.document(reportId)
+            val preReport = reportRef.get().await().toObject(DamageReport::class.java)
+                ?: return Result.success(Unit)
+
+            val shouldPotentiallyRestore = preReport.hasAutomaticStockSync &&
+                preReport.stockSyncState == DamageReport.SYNC_APPLIED &&
+                preReport.reportStatus != DamageReportStatus.RESOLVED &&
+                preReport.reportStatus != DamageReportStatus.REJECTED
+
+            val activeLoans = if (shouldPotentiallyRestore) {
+                loansCollection.whereEqualTo("labId", preReport.labId).get().await()
+                    .toObjects(EquipmentLoan::class.java)
+                    .filter { it.status in activeLoanStatuses }
+            } else {
+                emptyList()
+            }
+            val candidateWorkstations = if (shouldPotentiallyRestore && preReport.targetUnitLabels.isNotEmpty()) {
+                val targetLabels = preReport.targetUnitLabels.map { it.trim().uppercase() }.toSet()
+                workstationsCollection
+                    .whereEqualTo("labId", preReport.labId)
+                    .whereEqualTo("assetId", preReport.assetId)
+                    .get()
+                    .await()
+                    .toObjects(com.example.data.model.WorkstationUnit::class.java)
+                    .filter { it.unitLabel.trim().uppercase() in targetLabels }
+            } else {
+                emptyList()
+            }
+
+            db.runTransaction { tx ->
+                val report = tx.get(reportRef).toObject(DamageReport::class.java) ?: return@runTransaction null
+                val reportedCond = report.effectiveReportedCondition
+                val canAutoRestore = report.hasAutomaticStockSync &&
+                    reportedCond != null &&
+                    report.stockSyncState == DamageReport.SYNC_APPLIED &&
+                    report.reportStatus != DamageReportStatus.RESOLVED &&
+                    report.reportStatus != DamageReportStatus.REJECTED
+
+                val assetRef = if (canAutoRestore) assetsCollection.document(report.assetId) else null
+                val asset = assetRef?.let { tx.get(it).toObject(Asset::class.java) }
+                val wsPairs = if (canAutoRestore) {
+                    candidateWorkstations
+                        .filter { it.id.isNotBlank() }
+                        .mapNotNull { unit ->
+                            val ref = workstationsCollection.document(unit.id)
+                            tx.get(ref).toObject(com.example.data.model.WorkstationUnit::class.java)?.let { ref to it }
+                        }
+                } else {
+                    emptyList()
+                }
+
+                if (canAutoRestore && reportedCond != null) {
+                    if (assetRef != null && asset != null) {
+                        val loanedQty = asset.activeLoanedQuantity(activeLoans)
+                        val restoreRes = com.example.domain.AssetDamageSyncPolicy.restoreDamage(
+                            asset = asset,
+                            reportedCondition = reportedCond,
+                            affectedQuantity = report.affectedQuantity,
+                            loanedQuantity = loanedQty,
+                            restoreToOriginalSplit = true,
+                            priorMinorDeducted = report.priorMinorDeducted
+                        )
+                        val normalized = restoreRes.normalizedAsset
+                        tx.update(
+                            assetRef,
+                            mapOf(
+                                "condition" to normalized.summaryCondition,
+                                "status" to normalized.resolvedStatus,
+                                "totalStock" to normalized.totalStock,
+                                "availableStock" to normalized.availableStock,
+                                "goodCount" to normalized.goodCount,
+                                "minorDamageCount" to normalized.minorDamageCount,
+                                "heavyDamageCount" to normalized.heavyDamageCount,
+                                "lostCount" to normalized.lostCount,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        )
+                    }
+                    wsPairs.forEach { (wsRef, unit) ->
+                        if (unit.unitCondition == reportedCond) {
+                            val prior = report.priorUnitConditions[unit.unitLabel.trim().uppercase()]
+                            val targetCondCode = com.example.data.model.AssetCondition
+                                .fromCode(prior ?: com.example.data.model.AssetCondition.GOOD.code)
+                                .code
+                            tx.update(
+                                wsRef,
+                                mapOf(
+                                    "condition" to targetCondCode,
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                )
+                            )
+                        }
+                    }
+                }
+
+                tx.delete(reportRef)
+                null
+            }.await()
+
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("DamageRepo", "Gagal menghapus laporan kerusakan", e)

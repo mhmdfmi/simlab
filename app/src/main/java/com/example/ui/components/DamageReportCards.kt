@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Construction
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Info
@@ -41,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -112,12 +114,12 @@ fun ReportDataTable(
     val wScale = if (isWideMode) 1.25f else 1f
     val colId = 110.dp * wScale
     val colLab = 85.dp * wScale
-    val colAsset = 190.dp * wScale
+    val colAsset = 210.dp * wScale
     val colSeverity = 110.dp * wScale
     val colStatus = 140.dp * wScale
     val colReporter = 180.dp * wScale
     val colAction = 200.dp * wScale
-    val colActions = 180.dp
+    val colActions = 240.dp
 
     Box(
         modifier = modifier
@@ -174,6 +176,10 @@ fun ReportDataTable(
                         DamageReportStatus.REJECTED -> BadgeVariant.DANGER
                     }
                     val dateStr = report.createdAt?.toDate()?.let { dateFormat.format(it) } ?: "-"
+                    val reportedCond = report.effectiveReportedCondition
+                    val canAdvanceOrReject = canAct &&
+                        report.reportStatus != DamageReportStatus.RESOLVED &&
+                        report.reportStatus != DamageReportStatus.REJECTED
 
                     Row(
                         modifier = Modifier
@@ -227,6 +233,21 @@ fun ReportDataTable(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            if (reportedCond != null) {
+                                val unitPart = if (report.targetUnitLabels.isNotEmpty()) {
+                                    " (${report.targetUnitLabels.joinToString(", ")})"
+                                } else {
+                                    ""
+                                }
+                                Text(
+                                    text = "${reportedCond.labelFor(lang)} • ${SimlabStrings.unitCount(report.affectedQuantity.coerceAtLeast(1), lang)}$unitPart",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             Text(
                                 text = report.description,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -263,7 +284,7 @@ fun ReportDataTable(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (canAct && report.reportStatus != DamageReportStatus.RESOLVED) {
+                            if (canAdvanceOrReject) {
                                 when (report.reportStatus) {
                                     DamageReportStatus.PENDING -> {
                                         Box(
@@ -327,6 +348,25 @@ fun ReportDataTable(
                                     }
                                     else -> Unit
                                 }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color(0x20EF4444))
+                                        .clickable {
+                                            onUpdateStatus(
+                                                report,
+                                                DamageReportStatus.REJECTED,
+                                                SimlabStrings.pick(lang, "Laporan ditolak setelah pemeriksaan fisik", "Report rejected after physical inspection")
+                                            )
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                                        .testTag("btn_reject_report_${report.id}")
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Icon(Icons.Default.Close, contentDescription = SimlabStrings.reject(lang), tint = Color(0xFFEF4444), modifier = Modifier.size(13.dp))
+                                        Text(SimlabStrings.reject(lang), color = Color(0xFFEF4444), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
                             }
                             Box(
                                 modifier = Modifier
@@ -361,6 +401,7 @@ fun DamageReportItemCard(
     val dateLocale = if (lang == com.example.data.repository.AppLanguage.ENGLISH) Locale.ENGLISH else Locale.forLanguageTag("id-ID")
     val dateFormat = remember(lang) { SimpleDateFormat("dd MMM yyyy • HH:mm", dateLocale) }
     val dateStr = report.createdAt?.toDate()?.let { dateFormat.format(it) } ?: SimlabStrings.pick(lang, "Waktu lapor", "Report time")
+    val reportedCond = report.effectiveReportedCondition
 
     val statusVariant = when (report.reportStatus) {
         DamageReportStatus.PENDING -> BadgeVariant.WARNING
@@ -369,6 +410,10 @@ fun DamageReportItemCard(
         DamageReportStatus.RESOLVED -> BadgeVariant.SUCCESS
         DamageReportStatus.REJECTED -> BadgeVariant.DANGER
     }
+
+    val canAdvanceOrReject = canAct &&
+        report.reportStatus != DamageReportStatus.RESOLVED &&
+        report.reportStatus != DamageReportStatus.REJECTED
 
     Box(
         modifier = Modifier
@@ -403,6 +448,12 @@ fun DamageReportItemCard(
                         )
                     }
                     SimlabStatusBadge(text = report.reportStatus.labelFor(lang), variant = statusVariant)
+                    if (reportedCond != null) {
+                        SimlabStatusBadge(
+                            text = "${reportedCond.labelFor(lang)} • ${SimlabStrings.unitCount(report.affectedQuantity.coerceAtLeast(1), lang)}",
+                            variant = BadgeVariant.INFO
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -415,6 +466,22 @@ fun DamageReportItemCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+
+                if (report.targetUnitLabels.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = SimlabStrings.pick(
+                            lang,
+                            "Unit PC: ${report.targetUnitLabels.joinToString(", ")}",
+                            "PC Units: ${report.targetUnitLabels.joinToString(", ")}"
+                        ),
+                        color = MaterialTheme.colorScheme.primary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(4.dp))
 
@@ -450,12 +517,12 @@ fun DamageReportItemCard(
                 }
             }
 
-            Row(
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 10.dp),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 OutlinedButton(
                     onClick = onViewDetail,
@@ -465,8 +532,23 @@ fun DamageReportItemCard(
                     Text(SimlabStrings.pick(lang, "Detail", "Details"), fontSize = 11.sp)
                 }
 
-                if (canAct && report.reportStatus != DamageReportStatus.RESOLVED) {
-                    Spacer(modifier = Modifier.width(6.dp))
+                if (canAdvanceOrReject) {
+                    OutlinedButton(
+                        onClick = {
+                            onUpdateStatus(
+                                DamageReportStatus.REJECTED,
+                                SimlabStrings.pick(lang, "Laporan ditolak setelah pemeriksaan fisik", "Report rejected after physical inspection")
+                            )
+                        },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFEF4444)),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.height(36.dp).testTag("btn_card_reject_report_${report.id}")
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(13.dp))
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text(SimlabStrings.reject(lang), fontSize = 11.sp)
+                    }
+
                     when (report.reportStatus) {
                         DamageReportStatus.PENDING -> {
                             Button(

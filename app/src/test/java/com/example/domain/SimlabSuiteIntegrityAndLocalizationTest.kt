@@ -15,6 +15,7 @@ import com.example.data.model.UserRole
 import com.example.data.model.WorkstationUnit
 import com.example.data.repository.AppLanguage
 import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.localizeConditionString
 import com.google.firebase.Timestamp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -210,5 +211,51 @@ class SimlabSuiteIntegrityAndLocalizationTest {
         )
         assertTrue(report.issues.any { it.type == DataHealthIssueType.WORKSTATION_COUNT_MISMATCH })
         assertTrue(report.issues.any { it.type == DataHealthIssueType.OVERDUE_MAINTENANCE_TASK })
+    }
+
+    @Test
+    fun bulkImportParser_rejectsDuplicateNameBrandModelWithinSameLab() {
+        val labs = listOf(Lab(code = "TKJ1", name = "Lab TKJ 1", majorId = "m_tkj", majorCode = "TKJ"))
+        val existingIdentities = setOf(
+            "TKJ1|${AssetStockPolicy.assetIdentityKey("MikroTik Router", "MikroTik", "RB750")}"
+        )
+        val matrix = listOf(
+            listOf("code", "name", "labId", "brand", "model", "goodCount", "minorDamageCount", "heavyDamageCount", "lostCount"),
+            listOf("AST-NEW-1", "  mikrotik   router ", "TKJ1", "MIKROTIK", "rb750", "5", "0", "0", "0"),
+            listOf("AST-NEW-2", "Switch Manageable", "TKJ1", "TP-Link", "SG108", "3", "0", "0", "0"),
+            listOf("AST-NEW-3", "Switch Manageable", "TKJ1", "TP-Link", "SG108", "2", "0", "0", "0")
+        )
+        val preview = BulkImportParser.validateAssetsMatrix(
+            rawMatrix = matrix,
+            labs = labs,
+            existingAssetCodes = emptySet(),
+            existingAssetIdentitiesByLab = existingIdentities
+        )
+        assertEquals(1, preview.validRows.size)
+        assertEquals("AST-NEW-2", preview.validRows.first().code)
+        assertEquals(2, preview.errors.size)
+        assertTrue(preview.errors.all { it.columnHint == "name" && it.messageEn.contains("identical name, brand, and model") })
+    }
+
+    @Test
+    fun localizeConditionString_and_localizeMessage_handleMixedReturnAndAuditMessages() {
+        assertEquals(
+            "Mixed (Good:1, Minor:1, Heavy:0, Lost:1)",
+            localizeConditionString("MIXED (G:1, M:1, H:0, L:1)", AppLanguage.ENGLISH)
+        )
+        assertEquals(
+            "Campuran (Baik:1, R.Ringan:1, R.Berat:0, Hilang:1)",
+            localizeConditionString("MIXED (G:1, M:1, H:0, L:1)", AppLanguage.INDONESIAN)
+        )
+        assertEquals(
+            "Inventory asset must be selected.",
+            SimlabStrings.localizeMessage("Aset inventaris wajib dipilih.", AppLanguage.ENGLISH)
+        )
+        assertTrue(
+            SimlabStrings.localizeMessage(
+                "Kode bahan 'CBL-1' sudah digunakan oleh bahan lain di TKJ1.",
+                AppLanguage.ENGLISH
+            ).contains("already used by another consumable")
+        )
     }
 }

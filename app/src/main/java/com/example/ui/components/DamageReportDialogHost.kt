@@ -15,8 +15,10 @@ import com.example.data.model.Asset
 import com.example.data.model.DamageReport
 import com.example.data.model.DamageReportStatus
 import com.example.data.model.DamageSeverity
+import com.example.data.model.EquipmentLoan
 import com.example.data.model.Lab
 import com.example.data.model.UserProfile
+import com.example.data.model.WorkstationUnit
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.DamageReportRepository
 import com.example.domain.MultiMajorScopePolicy
@@ -45,6 +47,8 @@ fun DamageReportDialogHost(
     showExportCategoryDialog: Boolean,
     initialAsset: Asset? = null,
     labAssets: List<Asset> = emptyList(),
+    sharedWorkstations: List<WorkstationUnit> = emptyList(),
+    activeLoans: List<EquipmentLoan> = emptyList(),
     onDismissCreate: () -> Unit,
     onDismissDetail: () -> Unit,
     onRequestDelete: (DamageReport) -> Unit,
@@ -65,6 +69,8 @@ fun DamageReportDialogHost(
             userProfile = userProfile,
             initialAsset = initialAsset,
             labAssets = labAssets,
+            sharedWorkstations = sharedWorkstations,
+            activeLoans = activeLoans,
             onDismiss = onDismissCreate,
             onSubmit = { newReport ->
                 coroutineScope.launch {
@@ -78,11 +84,11 @@ fun DamageReportDialogHost(
                             entityType = "DAMAGE_REPORT",
                             entityId = result.getOrNull().orEmpty(),
                             labId = newReport.labId,
-                            details = "Melaporkan kerusakan '${newReport.assetName}' (Urgensi: ${newReport.damageSeverity.displayName})"
+                            details = "Melaporkan kerusakan '${newReport.assetName}' (${newReport.affectedQuantity} unit, Kondisi: ${newReport.reportedCondition}, Urgensi: ${newReport.damageSeverity.displayName})"
                         )
                         Toast.makeText(
                             context,
-                            SimlabStrings.pick(lang, "Laporan kerusakan berhasil dicatat!", "Damage report recorded successfully!"),
+                            SimlabStrings.pick(lang, "Laporan kerusakan berhasil dicatat & stok disinkronkan!", "Damage report recorded & stock synced!"),
                             Toast.LENGTH_SHORT
                         ).show()
                         onDismissCreate()
@@ -123,7 +129,7 @@ fun DamageReportDialogHost(
             defaultActionNote = actionNote,
             linkedAsset = linkedAsset,
             onDismiss = onDismissStatusUpdate,
-            onConfirm = { finalNote, syncCounts ->
+            onConfirm = { finalNote, repairedSuccess, syncCounts ->
                 onDismissStatusUpdate()
                 coroutineScope.launch {
                     val res = if (syncCounts != null && syncCounts.size == 4) {
@@ -137,7 +143,12 @@ fun DamageReportDialogHost(
                             updatedLost = syncCounts[3]
                         )
                     } else {
-                        damageReportRepository.updateReportStatus(report.id, nextStatus, finalNote)
+                        damageReportRepository.updateReportStatus(
+                            reportId = report.id,
+                            newStatus = nextStatus,
+                            actionTaken = finalNote,
+                            repairedSuccess = repairedSuccess
+                        )
                     }
                     if (res.isSuccess) {
                         auditRepository.logActivity(
@@ -149,7 +160,11 @@ fun DamageReportDialogHost(
                             entityId = report.id,
                             labId = report.labId,
                             details = "Mengubah status laporan '${report.assetName}' menjadi ${nextStatus.displayName}" +
-                                if (syncCounts != null) " & menyinkronkan kondisi unit aset" else ""
+                                when {
+                                    syncCounts != null -> " & menyinkronkan kondisi unit aset"
+                                    report.hasAutomaticStockSync && (nextStatus == DamageReportStatus.REJECTED || (nextStatus == DamageReportStatus.RESOLVED && repairedSuccess)) -> " & memulihkan stok aset"
+                                    else -> ""
+                                }
                         )
                         Toast.makeText(
                             context,
@@ -174,13 +189,26 @@ fun DamageReportDialogHost(
     }
 
     reportToDelete?.let { report ->
-        SimlabConfirmDialog(
-            title = SimlabStrings.pick(lang, "Hapus Laporan Kerusakan?", "Delete Damage Report?"),
-            message = SimlabStrings.pick(
+        val willAutoRestore = report.hasAutomaticStockSync &&
+            report.stockSyncState == DamageReport.SYNC_APPLIED &&
+            report.reportStatus != DamageReportStatus.RESOLVED &&
+            report.reportStatus != DamageReportStatus.REJECTED
+        val deleteMsg = if (willAutoRestore) {
+            SimlabStrings.pick(
+                lang,
+                "Hapus permanen laporan '${report.assetName.ifBlank { "Sarana Lab" }}' (${report.labName.ifBlank { report.labId }})? Karena laporan masih aktif, ${report.affectedQuantity} unit terdampak akan otomatis dipulihkan ke stok.",
+                "Permanently delete report '${report.assetName.ifBlank { "Lab Facility" }}' (${report.labName.ifBlank { report.labId }})? Because this report is still active, ${report.affectedQuantity} affected unit(s) will be automatically restored to stock."
+            )
+        } else {
+            SimlabStrings.pick(
                 lang,
                 "Apakah Anda yakin ingin menghapus permanen laporan kerusakan '${report.assetName.ifBlank { "Sarana Lab" }}' (${report.labName.ifBlank { report.labId }})?",
                 "Are you sure you want to permanently delete the damage report for '${report.assetName.ifBlank { "Lab Facility" }}' (${report.labName.ifBlank { report.labId }})?"
-            ),
+            )
+        }
+        SimlabConfirmDialog(
+            title = SimlabStrings.pick(lang, "Hapus Laporan Kerusakan?", "Delete Damage Report?"),
+            message = deleteMsg,
             confirmText = SimlabStrings.pick(lang, "Ya, Hapus", "Yes, Delete"),
             icon = Icons.Default.Delete,
             accentColor = Color(0xFFDC2626),

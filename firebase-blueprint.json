@@ -248,6 +248,13 @@
         "status": { "type": "string", "enum": ["PENDING", "VERIFIED", "IN_REPAIR", "RESOLVED", "REJECTED"] },
         "reportedBy": { "type": "string" },
         "actionTaken": { "type": "string" },
+        "reportedCondition": { "type": "string", "enum": ["", "MINOR_DAMAGE", "HEAVY_DAMAGE", "LOST"] },
+        "affectedQuantity": { "type": "integer" },
+        "targetUnitLabels": { "type": "array" },
+        "priorUnitConditions": { "type": "object" },
+        "priorMinorDeducted": { "type": "integer" },
+        "stockSyncState": { "type": "string", "enum": ["", "NONE", "APPLIED", "RESTORED", "KEPT_DAMAGED"] },
+        "sourceLoanId": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

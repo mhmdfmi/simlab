@@ -2782,6 +2782,362 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
         assertTrue(permUid.isNotBlank())
     }
 
+    @Test
+    fun damageReport_loanReturn_duplicateGuards_and_referenceSync_relationalAuditLifecycle() = runBlocking {
+        val permUid = signInTestUser(PERM_CREATOR_EMAIL)
+        val authRepo = AuthRepository(firestore)
+        val permProfile = withTimeout(DEFAULT_TIMEOUT_MS) { authRepo.syncUserProfile() }!!
+        val labRepo = LabRepository(firestore)
+        val invRepo = InventoryRepository(firestore)
+        val damageRepo = DamageReportRepository(firestore)
+        val loanRepo = LoanRepository(firestore)
+        val wsRepo = WorkstationRepository(firestore)
+        val maintRepo = MaintenanceRepository(firestore)
+        val consRepo = ConsumableRepository(firestore)
+
+        val suffix = UUID.randomUUID().toString().take(6).uppercase()
+        val labA = "RL1$suffix"
+        val labB = "RL2$suffix"
+
+        withTimeout(DEFAULT_TIMEOUT_MS) {
+            labRepo.addLab(Lab(code = labA, name = "Lab Audit A $suffix", capacity = 30, isActive = true)).getOrThrow()
+            labRepo.addLab(Lab(code = labB, name = "Lab Audit B $suffix", capacity = 30, isActive = true)).getOrThrow()
+        }
+
+        // #6: Duplicate asset (name + brand + model) in same lab must be rejected
+        val routerId = withTimeout(DEFAULT_TIMEOUT_MS) {
+            invRepo.addAsset(
+                Asset(
+                    labId = labA,
+                    code = "RTR-$suffix-01",
+                    name = "MikroTik Audit",
+                    brand = "MikroTik",
+                    model = "RB750Gr3",
+                    totalStock = 10,
+                    availableStock = 9,
+                    goodCount = 8,
+                    minorDamageCount = 1,
+                    heavyDamageCount = 1,
+                    lostCount = 0
+                ),
+                actorName = permProfile.name
+            ).getOrThrow()
+        }
+        val dupIdentityRes = withTimeout(DEFAULT_TIMEOUT_MS) {
+            invRepo.addAsset(
+                Asset(
+                    labId = labA,
+                    code = "RTR-$suffix-02",
+                    name = "  mikrotik   audit ",
+                    brand = "MIKROTIK",
+                    model = "rb750gr3",
+                    totalStock = 2,
+                    availableStock = 2,
+                    goodCount = 2
+                ),
+                actorName = permProfile.name
+            )
+        }
+        assertTrue("Duplicate name+brand+model in same lab should fail", dupIdentityRes.isFailure)
+
+        // #7: Duplicate consumable code or name in same lab must be rejected
+        withTimeout(DEFAULT_TIMEOUT_MS) {
+            consRepo.saveConsumable(
+                com.example.data.model.ConsumableItem(
+                    labId = labA,
+                    code = "CBL-$suffix",
+                    name = "Kabel UTP Cat6",
+                    currentStock = 50,
+                    minStock = 10,
+                    createdBy = permUid
+                ),
+                actorName = permProfile.name
+            ).getOrThrow()
+        }
+        assertTrue(
+            withTimeout(DEFAULT_TIMEOUT_MS) {
+                consRepo.saveConsumable(
+                    com.example.data.model.ConsumableItem(
+                        labId = labA,
+                        code = "cbl-$suffix",
+                        name = "Kabel Lain",
+                        currentStock = 10,
+                        minStock = 2,
+                        createdBy = permUid
+                    )
+                )
+            }.isFailure
+        )
+        assertTrue(
+            withTimeout(DEFAULT_TIMEOUT_MS) {
+                consRepo.saveConsumable(
+                    com.example.data.model.ConsumableItem(
+                        labId = labA,
+                        code = "NEW-$suffix",
+                        name = "  kabel   utp cat6 ",
+                        currentStock = 10,
+                        minStock = 2,
+                        createdBy = permUid
+                    )
+                )
+            }.isFailure
+        )
+
+        // Create Workstation-linked asset (PC-01 & PC-02)
+        val pcAssetId = withTimeout(DEFAULT_TIMEOUT_MS) {
+            invRepo.addAsset(
+                Asset(
+                    labId = labA,
+                    code = "PC-$suffix-01",
+                    name = "PC Praktikum Audit",
+                    brand = "Lenovo",
+                    model = "ThinkCentre",
+                    totalStock = 2,
+                    availableStock = 2,
+                    goodCount = 2
+                ),
+                actorName = permProfile.name
+            ).getOrThrow()
+        }
+        val pc1Id = withTimeout(DEFAULT_TIMEOUT_MS) {
+            wsRepo.upsertWorkstation(
+                com.example.data.model.WorkstationUnit(
+                    assetId = pcAssetId,
+                    assetCode = "PC-$suffix-01",
+                    assetName = "PC Praktikum Audit",
+                    labId = labA,
+                    unitLabel = "PC-01",
+                    condition = AssetCondition.GOOD.code,
+                    createdBy = permUid
+                )
+            ).getOrThrow()
+        }
+        val pc2Id = withTimeout(DEFAULT_TIMEOUT_MS) {
+            wsRepo.upsertWorkstation(
+                com.example.data.model.WorkstationUnit(
+                    assetId = pcAssetId,
+                    assetCode = "PC-$suffix-01",
+                    assetName = "PC Praktikum Audit",
+                    labId = labA,
+                    unitLabel = "PC-02",
+                    condition = AssetCondition.GOOD.code,
+                    createdBy = permUid
+                )
+            ).getOrThrow()
+        }
+
+        // Workstation asset report without targetUnitLabels must fail
+        assertTrue(
+            withTimeout(DEFAULT_TIMEOUT_MS) {
+                damageRepo.createReport(
+                    com.example.data.model.DamageReport(
+                        labId = labA,
+                        labName = "Lab Audit A $suffix",
+                        assetId = pcAssetId,
+                        assetName = "PC Praktikum Audit",
+                        reporterName = permProfile.name,
+                        description = "Tanpa label PC",
+                        reportedCondition = AssetCondition.HEAVY_DAMAGE.code,
+                        affectedQuantity = 1,
+                        reportedBy = permUid
+                    )
+                )
+            }.isFailure
+        )
+
+        // Report PC-01 & PC-02 as HEAVY_DAMAGE -> asset becomes DISPOSED/available=0, workstations HEAVY_DAMAGE
+        val pcReportId = withTimeout(DEFAULT_TIMEOUT_MS) {
+            damageRepo.createReport(
+                com.example.data.model.DamageReport(
+                    labId = labA,
+                    labName = "Lab Audit A $suffix",
+                    assetId = pcAssetId,
+                    assetName = "PC Praktikum Audit",
+                    reporterName = permProfile.name,
+                    description = "PSU mati total pada PC-01 dan PC-02",
+                    severity = com.example.data.model.DamageSeverity.HIGH.code,
+                    reportedCondition = AssetCondition.HEAVY_DAMAGE.code,
+                    affectedQuantity = 2,
+                    targetUnitLabels = listOf("PC-01", "PC-02"),
+                    reportedBy = permUid
+                )
+            ).getOrThrow()
+        }
+        val pcAssetAfterReport = withTimeout(FLOW_TIMEOUT_MS) {
+            invRepo.observeAssets(labA).first { list -> list.any { it.id == pcAssetId && it.heavyDamageCount == 2 } }
+        }.first { it.id == pcAssetId }
+        assertEquals(0, pcAssetAfterReport.goodCount)
+        assertEquals(0, pcAssetAfterReport.availableStock)
+        assertEquals(AssetStatus.DISPOSED.code, pcAssetAfterReport.status)
+
+        val wsAfterReport = withTimeout(FLOW_TIMEOUT_MS) {
+            wsRepo.observeWorkstations(labA).first { list ->
+                list.count { it.assetId == pcAssetId && it.condition == AssetCondition.HEAVY_DAMAGE.code } == 2
+            }
+        }
+        assertEquals(2, wsAfterReport.count { it.assetId == pcAssetId && it.condition == AssetCondition.HEAVY_DAMAGE.code })
+
+        // #9: Moving asset to another lab while active damage report exists must be blocked
+        assertTrue(
+            withTimeout(DEFAULT_TIMEOUT_MS) {
+                invRepo.updateAsset(pcAssetAfterReport.copy(labId = labB))
+            }.isFailure
+        )
+
+        // #8: Editing asset name propagates to damage_reports, maintenance_tasks, and asset_workstations
+        val maintTaskId = withTimeout(DEFAULT_TIMEOUT_MS) {
+            maintRepo.createTask(
+                com.example.data.model.MaintenanceTask(
+                    labId = labA,
+                    labName = "Lab Audit A $suffix",
+                    assetId = pcAssetId,
+                    assetCode = "PC-$suffix-01",
+                    assetName = "PC Praktikum Audit",
+                    title = "Cek PSU",
+                    scheduledAtMs = System.currentTimeMillis() + 3_600_000L,
+                    createdBy = permUid,
+                    createdByName = permProfile.name
+                )
+            ).getOrThrow()
+        }
+        withTimeout(DEFAULT_TIMEOUT_MS) {
+            invRepo.updateAsset(
+                pcAssetAfterReport.copy(name = "PC Lab Terpadu")
+            ).getOrThrow()
+        }
+        val syncedReportSnap = withTimeout(DEFAULT_TIMEOUT_MS) {
+            firestore.collection("damage_reports").document(pcReportId).get().await()
+        }
+        val syncedMaintSnap = withTimeout(DEFAULT_TIMEOUT_MS) {
+            firestore.collection("maintenance_tasks").document(maintTaskId).get().await()
+        }
+        val syncedWsSnap = withTimeout(DEFAULT_TIMEOUT_MS) {
+            firestore.collection("asset_workstations").document(pc1Id).get().await()
+        }
+        assertEquals("PC Lab Terpadu", syncedReportSnap.getString("assetName"))
+        assertEquals("PC Lab Terpadu", syncedMaintSnap.getString("assetName"))
+        assertEquals("PC Lab Terpadu", syncedWsSnap.getString("assetName"))
+
+        // #3 & #5: Rejecting report restores Afkir asset back to AVAILABLE & stock 2, and restores PC-01/PC-02 to GOOD
+        withTimeout(DEFAULT_TIMEOUT_MS) {
+            damageRepo.updateReportStatus(
+                reportId = pcReportId,
+                newStatus = com.example.data.model.DamageReportStatus.REJECTED,
+                actionTaken = "Ternyata hanya kabel power lepas"
+            ).getOrThrow()
+        }
+        val pcAssetAfterReject = withTimeout(FLOW_TIMEOUT_MS) {
+            invRepo.observeAssets(labA).first { list -> list.any { it.id == pcAssetId && it.availableStock == 2 } }
+        }.first { it.id == pcAssetId }
+        assertEquals(2, pcAssetAfterReject.goodCount)
+        assertEquals(0, pcAssetAfterReject.heavyDamageCount)
+        assertEquals(AssetStatus.AVAILABLE.code, pcAssetAfterReject.status)
+        val rejectedReportSnap = withTimeout(DEFAULT_TIMEOUT_MS) {
+            firestore.collection("damage_reports").document(pcReportId).get().await()
+        }
+        assertEquals(com.example.data.model.DamageReport.SYNC_RESTORED, rejectedReportSnap.getString("stockSyncState"))
+
+        val wsAfterReject = withTimeout(FLOW_TIMEOUT_MS) {
+            wsRepo.observeWorkstations(labA).first { list ->
+                list.count { it.assetId == pcAssetId && it.condition == AssetCondition.GOOD.code } == 2
+            }
+        }
+        assertEquals(2, wsAfterReject.count { it.assetId == pcAssetId && it.condition == AssetCondition.GOOD.code })
+
+        // Test active report deletion auto-restores stock
+        val activeRouterReportId = withTimeout(DEFAULT_TIMEOUT_MS) {
+            damageRepo.createReport(
+                com.example.data.model.DamageReport(
+                    labId = labA,
+                    labName = "Lab Audit A $suffix",
+                    assetId = routerId,
+                    assetName = "MikroTik Audit",
+                    reporterName = permProfile.name,
+                    description = "Port rusak 2 unit",
+                    reportedCondition = AssetCondition.HEAVY_DAMAGE.code,
+                    affectedQuantity = 2,
+                    reportedBy = permUid
+                )
+            ).getOrThrow()
+        }
+        val routerAfterCreate = withTimeout(FLOW_TIMEOUT_MS) {
+            invRepo.observeAssets(labA).first { list -> list.any { it.id == routerId && it.heavyDamageCount == 3 } }
+        }.first { it.id == routerId }
+        assertEquals(6, routerAfterCreate.goodCount)
+        assertEquals(7, routerAfterCreate.availableStock)
+
+        withTimeout(DEFAULT_TIMEOUT_MS) {
+            damageRepo.deleteReport(activeRouterReportId).getOrThrow()
+        }
+        val routerAfterDelete = withTimeout(FLOW_TIMEOUT_MS) {
+            invRepo.observeAssets(labA).first { list -> list.any { it.id == routerId && it.heavyDamageCount == 1 } }
+        }.first { it.id == routerId }
+        assertEquals(8, routerAfterDelete.goodCount)
+        assertEquals(9, routerAfterDelete.availableStock)
+
+        // #4: Loan return with breakdown (3 borrowed: 1 GOOD, 1 MINOR_DAMAGE, 1 LOST)
+        // Updates conditionIn, adjusts stock (9 -> borrow 3 -> avail 6; return 2 usable -> avail 8), and auto-creates 2 DamageReports
+        val loanId = withTimeout(DEFAULT_TIMEOUT_MS) {
+            loanRepo.createLoan(
+                EquipmentLoan(
+                    labId = labA,
+                    labName = "Lab Audit A $suffix",
+                    borrowerType = BorrowerType.STUDENT.code,
+                    borrowerName = "Dimas",
+                    borrowerClass = "XII TKJ 1",
+                    dueDate = Timestamp(Date(System.currentTimeMillis() + 86_400_000L)),
+                    items = listOf(
+                        LoanItem(assetId = routerId, assetName = "MikroTik Audit", quantity = 3)
+                    ),
+                    createdBy = permUid,
+                    createdByName = permProfile.name
+                )
+            ).getOrThrow()
+        }
+
+        withTimeout(DEFAULT_TIMEOUT_MS) {
+            loanRepo.returnLoan(
+                loanId = loanId,
+                items = listOf(LoanItem(assetId = routerId, assetName = "MikroTik Audit", quantity = 3)),
+                assessments = listOf(
+                    LoanReturnAssetAssessment(
+                        assetId = routerId,
+                        goodQty = 1,
+                        minorDamageQty = 1,
+                        heavyDamageQty = 0,
+                        lostQty = 1,
+                        damageNotes = "1 port longgar, 1 adaptor hilang"
+                    )
+                ),
+                returnedByUid = permUid,
+                returnedByName = permProfile.name
+            ).getOrThrow()
+        }
+
+        val routerAfterReturn = withTimeout(FLOW_TIMEOUT_MS) {
+            invRepo.observeAssets(labA).first { list -> list.any { it.id == routerId && it.lostCount == 1 } }
+        }.first { it.id == routerId }
+        // Start: good=8, minor=1, heavy=1, lost=0, avail=9 (borrow 3 -> avail=6; return 1G+1M+1L -> good=6, minor=2, heavy=1, lost=1, avail=8)
+        assertEquals(6, routerAfterReturn.goodCount)
+        assertEquals(2, routerAfterReturn.minorDamageCount)
+        assertEquals(1, routerAfterReturn.heavyDamageCount)
+        assertEquals(1, routerAfterReturn.lostCount)
+        assertEquals(8, routerAfterReturn.availableStock)
+
+        val returnedLoanSnap = withTimeout(FLOW_TIMEOUT_MS) {
+            loanRepo.observeAllLoans(labA).first { list -> list.any { it.id == loanId && it.status == com.example.data.model.LoanStatus.RETURNED.code } }
+        }.first { it.id == loanId }
+        assertEquals("MIXED (G:1, M:1, H:0, L:1)", returnedLoanSnap.items.first().conditionIn)
+
+        val autoReports = withTimeout(FLOW_TIMEOUT_MS) {
+            damageRepo.observeReports(labA).first { list -> list.count { it.sourceLoanId == loanId } == 2 }
+        }.filter { it.sourceLoanId == loanId }
+        assertEquals(2, autoReports.size)
+        assertTrue(autoReports.any { it.reportedCondition == AssetCondition.MINOR_DAMAGE.code && it.affectedQuantity == 1 })
+        assertTrue(autoReports.any { it.reportedCondition == AssetCondition.LOST.code && it.affectedQuantity == 1 })
+        assertTrue(autoReports.all { it.stockSyncState == com.example.data.model.DamageReport.SYNC_APPLIED })
+    }
+
     private companion object {
         const val PERM_CREATOR_EMAIL = "muhamadfahmi3240@gmail.com"
         const val DEFAULT_TIMEOUT_MS = 10000L

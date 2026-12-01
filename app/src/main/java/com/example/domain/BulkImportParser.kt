@@ -259,7 +259,8 @@ object BulkImportParser {
     fun validateAssetsMatrix(
         rawMatrix: List<List<String>>,
         labs: List<Lab>,
-        existingAssetCodes: Set<String>
+        existingAssetCodes: Set<String>,
+        existingAssetIdentitiesByLab: Set<String> = emptySet()
     ): BulkImportPreview<ParsedImportAssetRow> {
         val headerIdx = rawMatrix.indexOfFirst { row ->
             val joined = row.joinToString("|").lowercase()
@@ -283,6 +284,7 @@ object BulkImportParser {
         val headers = rawMatrix[headerIdx].map { normalizeHeader(it) }
         val labsByCode = labs.associateBy { it.code.trim().uppercase() }
         val seenCodes = existingAssetCodes.map { it.trim().uppercase() }.toMutableSet()
+        val seenIdentities = existingAssetIdentitiesByLab.toMutableSet()
         val valid = mutableListOf<ParsedImportAssetRow>()
         val errors = mutableListOf<ImportRowError>()
         val dataRows = rawMatrix.drop(headerIdx + 1)
@@ -321,6 +323,7 @@ object BulkImportParser {
             val heavy = heavyParsed ?: 0
             val lost = lostParsed ?: 0
             val fallbackTotal = totalParsed ?: 0
+            val rowIdentityKey = "$labId|${AssetStockPolicy.assetIdentityKey(name, brand, model)}"
 
             when {
                 code.isBlank() -> errors.add(
@@ -334,6 +337,14 @@ object BulkImportParser {
                 )
                 labId.isBlank() || labId !in labsByCode -> errors.add(
                     ImportRowError(rowNum, "labId", "Kode Ruang Lab '$labId' tidak terdaftar.", "Lab Room '$labId' does not exist.")
+                )
+                rowIdentityKey in seenIdentities -> errors.add(
+                    ImportRowError(
+                        rowNum,
+                        "name",
+                        "Aset dengan nama, merek, dan model yang sama ('$name') duplikat atau sudah terdaftar di $labId.",
+                        "Asset with identical name, brand, and model ('$name') is duplicated or already exists in $labId."
+                    )
                 )
                 hasInvalidNumericCell -> errors.add(
                     ImportRowError(rowNum, "stock", "Jumlah stok/kondisi harus berupa bilangan bulat valid.", "Stock/condition quantities must be valid whole integers.")
@@ -355,6 +366,7 @@ object BulkImportParser {
                         val cond = AssetStockPolicy.resolveSummaryCondition(effGood, minor, heavy, lost)
                         val status = if (usable > 0) AssetStatus.AVAILABLE.code else AssetStatus.DISPOSED.code
                         seenCodes.add(code)
+                        seenIdentities.add(rowIdentityKey)
                         valid.add(
                             ParsedImportAssetRow(
                                 rowNumber = rowNum,

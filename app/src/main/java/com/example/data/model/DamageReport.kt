@@ -46,6 +46,13 @@ data class DamageReport(
     val status: String = DamageReportStatus.PENDING.code,
     val reportedBy: String = "",
     val actionTaken: String = "",
+    val reportedCondition: String = "",
+    val affectedQuantity: Int = 1,
+    val targetUnitLabels: List<String> = emptyList(),
+    val priorUnitConditions: Map<String, String> = emptyMap(),
+    val priorMinorDeducted: Int = 0,
+    val stockSyncState: String = "",
+    val sourceLoanId: String = "",
     @get:PropertyName("isDummyData") @field:PropertyName("isDummyData")
     val isDummyData: Boolean = false,
     @ServerTimestamp val createdAt: Timestamp? = null,
@@ -56,6 +63,19 @@ data class DamageReport(
 
     val reportStatus: DamageReportStatus
         get() = DamageReportStatus.fromCode(status)
+
+    val effectiveReportedCondition: AssetCondition?
+        get() = reportedCondition.trim().takeIf { it.isNotBlank() }?.let { AssetCondition.fromCode(it) }
+
+    val hasAutomaticStockSync: Boolean
+        get() = reportedCondition.isNotBlank() && assetId.isNotBlank()
+
+    companion object {
+        const val SYNC_NONE = "NONE"
+        const val SYNC_APPLIED = "APPLIED"
+        const val SYNC_RESTORED = "RESTORED"
+        const val SYNC_KEPT_DAMAGED = "KEPT_DAMAGED"
+    }
 }
 
 @IgnoreExtraProperties

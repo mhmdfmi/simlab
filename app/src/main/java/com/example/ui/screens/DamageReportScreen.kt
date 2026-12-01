@@ -60,8 +60,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.Asset
 import com.example.data.model.DamageReport
 import com.example.data.model.DamageReportStatus
+import com.example.data.model.EquipmentLoan
 import com.example.data.model.Lab
+import com.example.data.model.LoanStatus
 import com.example.data.model.UserProfile
+import com.example.data.model.WorkstationUnit
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.DamageReportRepository
 import com.example.domain.MultiMajorScopePolicy
@@ -102,6 +105,8 @@ fun DamageReportScreen(
     auditRepository: AuditRepository,
     sharedReports: List<DamageReport>? = null,
     sharedAssets: List<Asset>? = null,
+    sharedWorkstations: List<WorkstationUnit> = emptyList(),
+    sharedLoans: List<EquipmentLoan> = emptyList(),
     prefilledAsset: Asset? = null,
     onConsumePrefilledAsset: () -> Unit = {}
 ) {
@@ -152,6 +157,13 @@ fun DamageReportScreen(
     val scopedAssets = remember(sharedAssets, userProfile, labs) {
         sharedAssets?.let { MultiMajorScopePolicy.filterScopedAssets(it, userProfile, labs) } ?: emptyList()
     }
+    val activeLoans = remember(sharedLoans) {
+        sharedLoans.filter {
+            it.status == LoanStatus.BORROWED.code ||
+                it.status == LoanStatus.OVERDUE.code ||
+                it.status == LoanStatus.PARTIALLY_RETURNED.code
+        }
+    }
 
     val filteredReports = remember(reports, searchQuery, selectedStatusFilter, sortOption) {
         val base = reports.filter { report ->
@@ -159,7 +171,8 @@ fun DamageReportScreen(
                 report.assetName.contains(searchQuery, ignoreCase = true) ||
                 report.description.contains(searchQuery, ignoreCase = true) ||
                 report.reporterName.contains(searchQuery, ignoreCase = true) ||
-                report.id.contains(searchQuery, ignoreCase = true)
+                report.id.contains(searchQuery, ignoreCase = true) ||
+                report.targetUnitLabels.any { it.contains(searchQuery, ignoreCase = true) }
             val matchesStatus = selectedStatusFilter == null || report.status == selectedStatusFilter
             matchesQuery && matchesStatus
         }
@@ -170,6 +183,7 @@ fun DamageReportScreen(
     val pendingCount = remember(reports) { reports.count { it.status == DamageReportStatus.PENDING.code } }
     val inRepairCount = remember(reports) { reports.count { it.status == DamageReportStatus.IN_REPAIR.code || it.status == DamageReportStatus.VERIFIED.code } }
     val resolvedCount = remember(reports) { reports.count { it.status == DamageReportStatus.RESOLVED.code } }
+    val rejectedCount = remember(reports) { reports.count { it.status == DamageReportStatus.REJECTED.code } }
 
     val statItems = remember(totalCount, pendingCount, inRepairCount, resolvedCount, lang) {
         listOf(
@@ -250,6 +264,11 @@ fun DamageReportScreen(
                     "${DamageReportStatus.RESOLVED.labelFor(lang)} ($resolvedCount)",
                     isSelected = selectedStatusFilter == DamageReportStatus.RESOLVED.code,
                     onClick = { selectedStatusFilter = if (selectedStatusFilter == DamageReportStatus.RESOLVED.code) null else DamageReportStatus.RESOLVED.code }
+                )
+                ConditionFilterChip(
+                    "${DamageReportStatus.REJECTED.labelFor(lang)} ($rejectedCount)",
+                    isSelected = selectedStatusFilter == DamageReportStatus.REJECTED.code,
+                    onClick = { selectedStatusFilter = if (selectedStatusFilter == DamageReportStatus.REJECTED.code) null else DamageReportStatus.REJECTED.code }
                 )
             }
 
@@ -408,6 +427,8 @@ fun DamageReportScreen(
         showExportCategoryDialog = showExportCategoryDialog,
         initialAsset = pendingCreateAsset,
         labAssets = scopedAssets,
+        sharedWorkstations = sharedWorkstations,
+        activeLoans = activeLoans,
         onDismissCreate = {
             showCreateDialog = false
             pendingCreateAsset = null

@@ -111,14 +111,32 @@ class ConsumableRepository(private val db: FirebaseFirestore) {
             require(item.minStock >= 0) { "Batas minimum stok tidak boleh negatif." }
 
             val scopeMeta = FirestoreQueryUtils.resolveLabScopeMeta(db, item.labId)
+            val normalizedName = item.name.trim().replace(Regex("\\s+"), " ")
             val normalized = item.copy(
                 code = item.code.trim().uppercase(),
-                name = item.name.trim(),
+                name = normalizedName,
                 category = item.category.trim().ifBlank { "Kabel & Konektor" },
                 unit = item.unit.trim().ifBlank { "pcs" },
                 majorId = item.majorId.ifBlank { scopeMeta.majorId },
                 majorCode = item.majorCode.ifBlank { scopeMeta.majorCode }
             )
+
+            val existingLabDocs = consumablesCol.whereEqualTo("labId", normalized.labId).get().await().documents
+                .filter { it.id != normalized.id }
+            if (existingLabDocs.any { it.getString("code").orEmpty().trim().equals(normalized.code, ignoreCase = true) }) {
+                return Result.failure(
+                    IllegalStateException("Kode bahan '${normalized.code}' sudah terdaftar di ${normalized.labId}.")
+                )
+            }
+            if (existingLabDocs.any {
+                    it.getString("name").orEmpty().trim().replace(Regex("\\s+"), " ")
+                        .equals(normalized.name, ignoreCase = true)
+                }
+            ) {
+                return Result.failure(
+                    IllegalStateException("Nama bahan '${normalized.name}' sudah terdaftar di ${normalized.labId}.")
+                )
+            }
 
             if (normalized.id.isBlank()) {
                 val docRef = consumablesCol.document()

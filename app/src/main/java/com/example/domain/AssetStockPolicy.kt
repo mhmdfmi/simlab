@@ -191,15 +191,19 @@ object AssetStockPolicy {
         val usable = (good + minor).coerceAtLeast(0)
         val nonActive = (heavy + lost).coerceAtLeast(0)
         val summaryCondition = resolveSummaryCondition(good, minor, heavy, lost, asset.condition)
-        val requestedStatus = if (usable <= 0 && total > 0) AssetStatus.DISPOSED.code else asset.status
-        val maxAvail = if (AssetStatus.fromCode(requestedStatus) == AssetStatus.DISPOSED || usable <= 0) {
+        val requestedStatus = when {
+            usable <= 0 && total > 0 -> AssetStatus.DISPOSED.code
+            AssetStatus.fromCode(asset.status) == AssetStatus.DISPOSED && usable > 0 -> AssetStatus.AVAILABLE.code
+            else -> asset.status
+        }
+        val maxAvail = if (usable <= 0) {
             0
         } else {
             (usable - loanedQuantity.coerceAtLeast(0)).coerceAtLeast(0)
         }
 
         val targetAvail = desiredAvailableStock ?: asset.availableStock
-        val clampedAvail = if (usable <= 0 || AssetStatus.fromCode(requestedStatus) == AssetStatus.DISPOSED) {
+        val clampedAvail = if (usable <= 0) {
             0
         } else {
             require(targetAvail in 0..maxAvail) {
@@ -235,4 +239,9 @@ object AssetStockPolicy {
             resolvedStatus = resolvedStatus
         )
     }
+
+    fun assetIdentityKey(name: String, brand: String, model: String): String =
+        listOf(name, brand, model).joinToString("|") { part ->
+            part.trim().lowercase().replace(Regex("\\s+"), " ")
+        }
 }

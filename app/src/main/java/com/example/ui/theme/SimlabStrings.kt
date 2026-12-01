@@ -182,7 +182,12 @@ object SimlabStrings {
             "Tidak dapat membaca berkas JSON." to "Cannot read JSON file.",
             "Gagal menulis template CSV." to "Failed to write CSV template.",
             "Gagal menulis template XLSX." to "Failed to write XLSX template.",
-            "Tidak dapat membuka berkas import." to "Cannot open import file."
+            "Tidak dapat membuka berkas import." to "Cannot open import file.",
+            "Aset inventaris wajib dipilih." to "Inventory asset must be selected.",
+            "Aset inventaris tidak ditemukan." to "Inventory asset not found.",
+            "Kondisi laporan kerusakan harus Rusak Ringan, Rusak Berat, atau Hilang." to "Reported damage condition must be Minor Damage, Heavy Damage, or Lost.",
+            "Jumlah unit terdampak harus minimal 1." to "Affected unit quantity must be at least 1.",
+            "Jumlah kondisi pengembalian tidak boleh negatif." to "Return condition quantities cannot be negative."
         )
         exactMap[msg]?.let { return it }
 
@@ -202,6 +207,8 @@ object SimlabStrings {
             .replace(" masih memiliki ", " still has ")
             .replace(" unit workstation terdaftar di ", " registered workstation units in ")
             .replace(". Hapus unit workstation terlebih dahulu sebelum memindahkan Ruang Lab.", ". Delete workstation units first before moving the Lab Room.")
+            .replace(" laporan kerusakan aktif di ", " open damage report(s) in ")
+            .replace(". Selesaikan atau tolak laporan terlebih dahulu sebelum memindahkan Ruang Lab.", ". Resolve or reject open reports first before moving the Lab Room.")
             .replace(" belum memiliki data inventaris untuk dilakukan stock opname.", " has no inventory data for stock opname.")
             .replace(" sedang dipinjam ", " is currently borrowed for ")
             .replace(", melebihi stok siap pakai fisik (", ", exceeding physical usable stock (")
@@ -220,6 +227,22 @@ object SimlabStrings {
             .replace(", diminta: ", ", requested: ")
             .replace(" sudah digunakan oleh aset lain di ", " is already used by another asset in ")
             .replace(" sudah terdaftar di ", " already exists in ")
+            .replace(". Gunakan aset yang sudah ada atau tambahkan stoknya.", ". Use the existing asset or increase its stock instead.")
+            .replace("Aset dengan nama, merek, dan model yang sama (", "An asset with the same name, brand, and model (")
+            .replace("Kode bahan '", "Consumable code '")
+            .replace("Nama bahan '", "Consumable name '")
+            .replace("' sudah digunakan oleh bahan lain di ", "' is already used by another consumable in ")
+            .replace(" memiliki Registri Workstation. Pilih unit / PC yang terdampak.", " has a Workstation Registry. Select the affected unit(s) / PC(s).")
+            .replace("Unit workstation '", "Workstation unit '")
+            .replace("' tidak ditemukan pada aset '", "' was not found on asset '")
+            .replace(" dan tidak dapat dilaporkan sebagai ", " and cannot be reported as ")
+            .replace("Jumlah unit (", "Unit quantity (")
+            .replace(") melebihi batas yang dapat dilaporkan (", ") exceeds the reportable limit (")
+            .replace(" unit) untuk kondisi ", " units) for condition ")
+            .replace("Jumlah rincian kondisi pengembalian '", "Return condition breakdown counts for '")
+            .replace("' tidak boleh negatif.", "' cannot be negative.")
+            .replace("Total rincian kondisi pengembalian '", "Total return condition counts for '")
+            .replace(") harus sama dengan jumlah dipinjam (", ") must equal the borrowed quantity (")
             .replace("Aset yang sedang dipinjam (", "Borrowed asset (")
             .replace(" unit) tidak dapat dipindahkan ke lab lain.", " units) cannot be moved to another lab room.")
             .replace("Pemakaian (", "Usage (")
@@ -476,8 +499,27 @@ fun com.example.domain.AnalyticsPeriod.labelFor(lang: AppLanguage): String = whe
 }
 
 fun localizeConditionString(raw: String, lang: AppLanguage): String {
+    val trimmed = raw.trim()
+    if (trimmed.uppercase().startsWith("MIXED (")) {
+        val inner = trimmed.removePrefix("MIXED (").removePrefix("mixed (").removeSuffix(")")
+        return if (lang == AppLanguage.ENGLISH) {
+            val formatted = inner
+                .replace("G:", "Good:")
+                .replace("M:", "Minor:")
+                .replace("H:", "Heavy:")
+                .replace("L:", "Lost:")
+            "Mixed ($formatted)"
+        } else {
+            val formatted = inner
+                .replace("G:", "Baik:")
+                .replace("M:", "R.Ringan:")
+                .replace("H:", "R.Berat:")
+                .replace("L:", "Hilang:")
+            "Campuran ($formatted)"
+        }
+    }
     if (lang == AppLanguage.INDONESIAN) return raw
-    return when (raw.trim().uppercase()) {
+    return when (trimmed.uppercase()) {
         "GOOD", "BAIK" -> "Good"
         "MINOR_DAMAGE", "RUSAK RINGAN" -> "Minor Damage"
         "HEAVY_DAMAGE", "RUSAK BERAT" -> "Heavy Damage"

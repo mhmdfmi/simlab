@@ -240,6 +240,8 @@ fun SimlabNavRouter(
                 auditRepository = repositories.auditRepository,
                 sharedReports = uiState.sharedReports,
                 sharedAssets = uiState.sharedAssets,
+                sharedWorkstations = uiState.sharedWorkstations,
+                sharedLoans = uiState.sharedLoans,
                 prefilledAsset = prefilledReportAsset,
                 onConsumePrefilledAsset = onConsumePrefilledReportAsset
             )
