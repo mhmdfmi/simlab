@@ -171,7 +171,7 @@ fun ConsumablesScreen(
     val lowCount = remember(scopedItems) { scopedItems.count { it.isLowStock && !it.isOutOfStock } }
     val outCount = remember(scopedItems) { scopedItems.count { it.isOutOfStock } }
     val dateFmt = remember(lang) {
-        SimpleDateFormat("dd MMM, HH:mm", if (lang == AppLanguage.ENGLISH) Locale.US else Locale("id", "ID"))
+        SimpleDateFormat("dd MMM, HH:mm", if (lang == AppLanguage.ENGLISH) Locale.US else Locale.forLanguageTag("id-ID"))
     }
 
     Scaffold(

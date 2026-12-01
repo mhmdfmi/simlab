@@ -115,10 +115,16 @@ class AppUpdaterTest {
     }
 
     @Test
-    fun placeholderOwnerRepo_isNotConfigured() = runTest {
-        val updater = AppUpdater()
-        assertFalse(updater.isConfigured)
-        assertEquals(UpdateCheckResult.NotConfigured, updater.checkForUpdate())
+    fun defaultConfig_pointsToMhmdfmiSimlabAndGuardRejectsBlankOrPlaceholder() = runTest {
+        val defaultUpdater = AppUpdater()
+        assertTrue(defaultUpdater.isConfigured)
+        assertEquals("https://github.com/mhmdfmi/simlab", defaultUpdater.repositoryUrl)
+        assertEquals("https://api.github.com/repos/mhmdfmi/simlab/releases/latest", defaultUpdater.latestReleaseEndpoint())
+        assertEquals("mhmdfmi" to "simlab", AppUpdater.parseGitHubOwnerAndRepo("https://github.com/mhmdfmi/simlab"))
+
+        val unconfiguredUpdater = AppUpdater(owner = "YOUR_GITHUB_OWNER", repo = "YOUR_GITHUB_REPO")
+        assertFalse(unconfiguredUpdater.isConfigured)
+        assertEquals(UpdateCheckResult.NotConfigured, unconfiguredUpdater.checkForUpdate())
     }
 
     @Test

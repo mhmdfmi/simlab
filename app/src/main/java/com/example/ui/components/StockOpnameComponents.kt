@@ -24,10 +24,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.AlertDialog
@@ -102,7 +102,7 @@ fun CreateOpnameSessionDialog(
         onDismissRequest = { if (!isSubmitting) onDismiss() },
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Default.FactCheck, contentDescription = null, tint = TealDark)
+                Icon(Icons.AutoMirrored.Filled.FactCheck, contentDescription = null, tint = TealDark)
                 Text(SimlabStrings.pick(lang, "Mulai Sesi Stock Opname", "Start Stock Opname Session"), fontWeight = FontWeight.Bold)
             }
         },

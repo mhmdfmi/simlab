@@ -111,7 +111,7 @@ fun GlobalAnnouncementsScreen(
     var isBusy by remember { mutableStateOf(false) }
 
     val dateFormatter = remember(lang) {
-        val locale = if (lang == com.example.data.repository.AppLanguage.ENGLISH) Locale.US else Locale("id", "ID")
+        val locale = if (lang == com.example.data.repository.AppLanguage.ENGLISH) Locale.US else Locale.forLanguageTag("id-ID")
         SimpleDateFormat("dd MMM yyyy", locale)
     }
 

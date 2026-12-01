@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccountCircle
@@ -38,7 +39,6 @@ import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Domain
 import androidx.compose.material.icons.filled.EditNote
-import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderShared
 import androidx.compose.material.icons.filled.Group
@@ -100,7 +100,7 @@ enum class SimlabNavDestination(
     SHIFT_LOGBOOK("shift_logbook", "Buku Log & Shift Lab", "Lab Shift Logbook", "Log Shift", "Shift Log", Icons.Default.EditNote, false, false, true),
     DOCUMENTS("documents", "Dokumen", "Documents", "Dokumen", "Docs", Icons.Default.Folder, false, false, true),
     REPORTS("reports", "Laporan Kerusakan", "Damage Reports", "Laporan", "Reports", Icons.Default.ReportProblem, false, true, true),
-    STOCK_OPNAME("stock_opname", "Opname Stok", "Stock Opname", "Opname Stok", "Opname", Icons.Default.FactCheck, false, false, true),
+    STOCK_OPNAME("stock_opname", "Opname Stok", "Stock Opname", "Opname Stok", "Opname", Icons.AutoMirrored.Filled.FactCheck, false, false, true),
     MAINTENANCE("maintenance", "Perawatan", "Maintenance", "Perawatan", "Maintenance", Icons.Default.Build, false, false, true),
     AUDIT("audit", "Riwayat Aktivitas", "Activity Audit", "Riwayat", "Audit", Icons.Default.History, false, false, true),
     USERS("users", "Manajemen Pengguna", "User Management", "Pengguna", "Users", Icons.Default.AdminPanelSettings, true, false, true),

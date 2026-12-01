@@ -255,14 +255,15 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
                 val report = tx.get(reportRef).toObject(DamageReport::class.java)
                     ?: throw IllegalStateException("Laporan kerusakan tidak ditemukan.")
                 val reportedCond = report.effectiveReportedCondition
-                val canAutoRestore = report.hasAutomaticStockSync &&
-                    reportedCond != null &&
-                    report.stockSyncState == DamageReport.SYNC_APPLIED &&
-                    (newStatus == DamageReportStatus.REJECTED || (newStatus == DamageReportStatus.RESOLVED && repairedSuccess))
+                val restoreCondition = reportedCond?.takeIf {
+                    report.hasAutomaticStockSync &&
+                        report.stockSyncState == DamageReport.SYNC_APPLIED &&
+                        (newStatus == DamageReportStatus.REJECTED || (newStatus == DamageReportStatus.RESOLVED && repairedSuccess))
+                }
 
-                val assetRef = if (canAutoRestore) assetsCollection.document(report.assetId) else null
+                val assetRef = if (restoreCondition != null) assetsCollection.document(report.assetId) else null
                 val asset = assetRef?.let { tx.get(it).toObject(Asset::class.java) }
-                val wsPairs = if (canAutoRestore) {
+                val wsPairs = if (restoreCondition != null) {
                     candidateWorkstations
                         .filter { it.id.isNotBlank() }
                         .mapNotNull { unit ->
@@ -274,12 +275,12 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
                 }
 
                 var nextSyncState = report.stockSyncState
-                if (canAutoRestore && reportedCond != null) {
+                if (restoreCondition != null) {
                     if (assetRef != null && asset != null) {
                         val loanedQty = asset.activeLoanedQuantity(activeLoans)
                         val restoreRes = com.example.domain.AssetDamageSyncPolicy.restoreDamage(
                             asset = asset,
-                            reportedCondition = reportedCond,
+                            reportedCondition = restoreCondition,
                             affectedQuantity = report.affectedQuantity,
                             loanedQuantity = loanedQty,
                             restoreToOriginalSplit = (newStatus == DamageReportStatus.REJECTED),
@@ -302,7 +303,7 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
                         )
                     }
                     wsPairs.forEach { (wsRef, unit) ->
-                        if (unit.unitCondition == reportedCond) {
+                        if (unit.unitCondition == restoreCondition) {
                             val targetCondCode = if (newStatus == DamageReportStatus.REJECTED) {
                                 val prior = report.priorUnitConditions[unit.unitLabel.trim().uppercase()]
                                 com.example.data.model.AssetCondition.fromCode(prior ?: com.example.data.model.AssetCondition.GOOD.code).code
@@ -475,15 +476,16 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
             db.runTransaction { tx ->
                 val report = tx.get(reportRef).toObject(DamageReport::class.java) ?: return@runTransaction null
                 val reportedCond = report.effectiveReportedCondition
-                val canAutoRestore = report.hasAutomaticStockSync &&
-                    reportedCond != null &&
-                    report.stockSyncState == DamageReport.SYNC_APPLIED &&
-                    report.reportStatus != DamageReportStatus.RESOLVED &&
-                    report.reportStatus != DamageReportStatus.REJECTED
+                val restoreCondition = reportedCond?.takeIf {
+                    report.hasAutomaticStockSync &&
+                        report.stockSyncState == DamageReport.SYNC_APPLIED &&
+                        report.reportStatus != DamageReportStatus.RESOLVED &&
+                        report.reportStatus != DamageReportStatus.REJECTED
+                }
 
-                val assetRef = if (canAutoRestore) assetsCollection.document(report.assetId) else null
+                val assetRef = if (restoreCondition != null) assetsCollection.document(report.assetId) else null
                 val asset = assetRef?.let { tx.get(it).toObject(Asset::class.java) }
-                val wsPairs = if (canAutoRestore) {
+                val wsPairs = if (restoreCondition != null) {
                     candidateWorkstations
                         .filter { it.id.isNotBlank() }
                         .mapNotNull { unit ->
@@ -494,12 +496,12 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
                     emptyList()
                 }
 
-                if (canAutoRestore && reportedCond != null) {
+                if (restoreCondition != null) {
                     if (assetRef != null && asset != null) {
                         val loanedQty = asset.activeLoanedQuantity(activeLoans)
                         val restoreRes = com.example.domain.AssetDamageSyncPolicy.restoreDamage(
                             asset = asset,
-                            reportedCondition = reportedCond,
+                            reportedCondition = restoreCondition,
                             affectedQuantity = report.affectedQuantity,
                             loanedQuantity = loanedQty,
                             restoreToOriginalSplit = true,
@@ -522,7 +524,7 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
                         )
                     }
                     wsPairs.forEach { (wsRef, unit) ->
-                        if (unit.unitCondition == reportedCond) {
+                        if (unit.unitCondition == restoreCondition) {
                             val prior = report.priorUnitConditions[unit.unitLabel.trim().uppercase()]
                             val targetCondCode = com.example.data.model.AssetCondition
                                 .fromCode(prior ?: com.example.data.model.AssetCondition.GOOD.code)

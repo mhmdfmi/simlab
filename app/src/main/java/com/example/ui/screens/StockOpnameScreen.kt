@@ -26,9 +26,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Share
@@ -270,14 +270,14 @@ fun StockOpnameScreen(
                     SimlabPageHeader(
                         title = SimlabStrings.pick(lang, "Stock Opname Lab", "Lab Stock Opname"),
                         subtitle = SimlabStrings.pick(lang, "Audit fisik berkala per Ruang Lab & sinkronisasi stok", "Periodic physical audit per Lab Room & stock sync"),
-                        leadingIcon = Icons.Default.FactCheck
+                        leadingIcon = Icons.AutoMirrored.Filled.FactCheck
                     )
                 }
 
                 item(key = "stats") {
                     SimlabUniformStatGrid(
                         stats = listOf(
-                            SimlabMiniStatItem(SimlabStrings.pick(lang, "Total Sesi", "Total Sessions"), "${sessions.size}", SimlabStrings.pick(lang, "Semua periode", "All periods"), Icons.Default.FactCheck, TealDark),
+                            SimlabMiniStatItem(SimlabStrings.pick(lang, "Total Sesi", "Total Sessions"), "${sessions.size}", SimlabStrings.pick(lang, "Semua periode", "All periods"), Icons.AutoMirrored.Filled.FactCheck, TealDark),
                             SimlabMiniStatItem(SimlabStrings.pick(lang, "Draft Aktif", "Active Drafts"), "$draftCount", SimlabStrings.pick(lang, "Sedang dicek", "In inspection"), Icons.Default.Inventory2, Color(0xFFD97706)),
                             SimlabMiniStatItem(SimlabStrings.pick(lang, "Selesai", "Finalized"), "$finalCount", SimlabStrings.pick(lang, "Sudah sinkron", "Synced"), Icons.Default.CheckCircle, Color(0xFF10B981)),
                             SimlabMiniStatItem(SimlabStrings.pick(lang, "Penyesuaian", "Adjustments"), "$totalDiscrepancy", SimlabStrings.pick(lang, "Item selisih", "Variance items"), Icons.Default.Warning, Color(0xFFEF4444))
@@ -316,7 +316,7 @@ fun StockOpnameScreen(
                 if (filteredSessions.isEmpty()) {
                     item(key = "empty") {
                         SimlabEmptyState(
-                            icon = Icons.Default.FactCheck,
+                            icon = Icons.AutoMirrored.Filled.FactCheck,
                             title = if (sessions.isEmpty()) {
                                 SimlabStrings.pick(lang, "Belum Ada Sesi Stock Opname", "No Stock Opname Sessions Yet")
                             } else {
@@ -396,7 +396,7 @@ fun StockOpnameScreen(
                         SimlabPageHeader(
                             title = selectedSession.title,
                             subtitle = "${selectedSession.labName.ifBlank { selectedSession.labId }} • ${selectedSession.periodLabel}",
-                            leadingIcon = Icons.Default.FactCheck,
+                            leadingIcon = Icons.AutoMirrored.Filled.FactCheck,
                             trailingContent = {
                                 SimlabStatusBadge(
                                     text = selectedSession.sessionStatus.labelFor(lang),

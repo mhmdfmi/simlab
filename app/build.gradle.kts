@@ -35,6 +35,67 @@ android {
       .replace("\\", "\\\\")
       .replace("\"", "\\\"")
     buildConfigField("String", "RELEASE_CERT_SHA256", "\"$envReleaseCertSha256\"")
+
+    val dotenvValues = mutableMapOf<String, String>()
+    val dotenvFile = rootProject.file(".env")
+    if (dotenvFile.exists()) {
+      dotenvFile.readLines().forEach { rawLine ->
+        val line = rawLine.trim()
+        if (line.isNotEmpty() && !line.startsWith("#") && line.contains("=")) {
+          val eqIndex = line.indexOf('=')
+          val key = line.substring(0, eqIndex).trim()
+          val value = line.substring(eqIndex + 1).trim().trim('"', '\'')
+          if (key.isNotEmpty() && value.isNotEmpty()) {
+            dotenvValues[key] = value
+          }
+        }
+      }
+    }
+
+    fun resolvePublicConfig(vararg keys: String): String {
+      for (key in keys) {
+        val fromEnv = System.getenv(key)?.trim().orEmpty()
+        if (fromEnv.isNotEmpty()) return fromEnv
+        val fromDotEnv = dotenvValues[key]?.trim().orEmpty()
+        if (fromDotEnv.isNotEmpty()) return fromDotEnv
+      }
+      return ""
+    }
+
+    fun escapeBuildConfigString(value: String): String =
+      value.replace("\\", "\\\\").replace("\"", "\\\"")
+
+    val rawRepoUrl = resolvePublicConfig(
+      "GITHUB_REPO_URL",
+      "GITHUB_REPOSITORY_URL",
+      "REPOSITORY_URL",
+      "GITHUB_REPOSITORY"
+    ).ifBlank { "https://github.com/mhmdfmi/simlab" }
+    val normalizedSlug = rawRepoUrl
+      .removePrefix("https://github.com/")
+      .removePrefix("http://github.com/")
+      .removePrefix("github.com/")
+      .trim('/')
+      .removeSuffix(".git")
+    val slugParts = normalizedSlug.split("/").filter { it.isNotBlank() }
+    val parsedOwner = slugParts.getOrNull(0).orEmpty()
+    val parsedRepo = slugParts.getOrNull(1).orEmpty()
+
+    val resolvedGithubOwner = resolvePublicConfig("GITHUB_OWNER", "REPOSITORY_OWNER")
+      .ifBlank { parsedOwner }
+      .ifBlank { "mhmdfmi" }
+    val resolvedGithubRepo = resolvePublicConfig("GITHUB_REPO", "REPOSITORY_NAME")
+      .ifBlank { parsedRepo }
+      .ifBlank { "simlab" }
+    val resolvedGithubRepoUrl = if (rawRepoUrl.startsWith("http://") || rawRepoUrl.startsWith("https://")) {
+      rawRepoUrl.trimEnd('/')
+    } else {
+      "https://github.com/$resolvedGithubOwner/$resolvedGithubRepo"
+    }
+
+    buildConfigField("String", "GITHUB_OWNER", "\"${escapeBuildConfigString(resolvedGithubOwner)}\"")
+    buildConfigField("String", "GITHUB_REPO", "\"${escapeBuildConfigString(resolvedGithubRepo)}\"")
+    buildConfigField("String", "GITHUB_REPO_URL", "\"${escapeBuildConfigString(resolvedGithubRepoUrl)}\"")
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -111,7 +172,15 @@ secrets {
       "DEBUG_KEYSTORE_BASE64",
       "RELEASE_CERT_SHA256",
       "FIREBASE_WEB_API_KEY",
-      "CRON_SECRET"
+      "CRON_SECRET",
+      "GITHUB_OWNER",
+      "GITHUB_REPO",
+      "GITHUB_REPO_URL",
+      "GITHUB_REPOSITORY",
+      "GITHUB_REPOSITORY_URL",
+      "REPOSITORY_OWNER",
+      "REPOSITORY_NAME",
+      "REPOSITORY_URL"
     )
   )
 }

@@ -393,7 +393,7 @@ fun BackupRestoreScreen(
 
     pendingRestoreBundle?.let { bundle ->
         val dateText = remember(bundle.exportedAtMs, lang) {
-            val locale = if (lang == com.example.data.repository.AppLanguage.ENGLISH) Locale.US else Locale("id", "ID")
+            val locale = if (lang == com.example.data.repository.AppLanguage.ENGLISH) Locale.US else Locale.forLanguageTag("id-ID")
             SimpleDateFormat("dd MMM yyyy, HH:mm", locale).format(Date(bundle.exportedAtMs))
         }
         AlertDialog(

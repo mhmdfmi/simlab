@@ -72,19 +72,22 @@ sealed interface UpdateCheckResult {
 /**
  * Helper class for checking, downloading, and installing SIMLAB updates from a public GitHub Repository's Releases API.
  *
- * Replace [DEFAULT_GITHUB_OWNER] and [DEFAULT_GITHUB_REPO] with your GitHub repository owner and name.
+ * Defaults to [BuildConfig.GITHUB_OWNER] / [BuildConfig.GITHUB_REPO] (configured from secrets/.env or fallback `mhmdfmi/simlab`).
  */
 class AppUpdater(
-    private val owner: String = DEFAULT_GITHUB_OWNER,
-    private val repo: String = DEFAULT_GITHUB_REPO,
+    private val owner: String = resolveDefaultOwner(),
+    private val repo: String = resolveDefaultRepo(),
     private val githubApiBaseUrl: String = DEFAULT_GITHUB_API_BASE_URL,
     private val client: OkHttpClient = defaultHttpClient()
 ) {
+    val repositoryUrl: String
+        get() = "https://github.com/${owner.trim()}/${repo.trim()}"
+
     val isConfigured: Boolean
         get() = owner.isNotBlank() &&
             repo.isNotBlank() &&
-            !owner.equals(DEFAULT_GITHUB_OWNER, ignoreCase = true) &&
-            !repo.equals(DEFAULT_GITHUB_REPO, ignoreCase = true)
+            !owner.equals("YOUR_GITHUB_OWNER", ignoreCase = true) &&
+            !repo.equals("YOUR_GITHUB_REPO", ignoreCase = true)
 
     fun latestReleaseEndpoint(): String {
         val base = githubApiBaseUrl.trimEnd('/')
@@ -369,10 +372,35 @@ class AppUpdater(
         private const val DOWNLOAD_BUFFER_SIZE = 8 * 1024
         private const val PROGRESS_THROTTLE_MS = 120L
 
-        const val DEFAULT_GITHUB_OWNER = "YOUR_GITHUB_OWNER"
-        const val DEFAULT_GITHUB_REPO = "YOUR_GITHUB_REPO"
+        const val DEFAULT_GITHUB_OWNER = "mhmdfmi"
+        const val DEFAULT_GITHUB_REPO = "simlab"
+        const val DEFAULT_GITHUB_REPO_URL = "https://github.com/mhmdfmi/simlab"
         const val UPDATE_APK_FILE_NAME = "simlab-update.apk"
         const val APK_MIME_TYPE = "application/vnd.android.package-archive"
+
+        fun parseGitHubOwnerAndRepo(urlOrSlug: String): Pair<String, String>? {
+            val cleaned = urlOrSlug.trim()
+                .removePrefix("https://github.com/")
+                .removePrefix("http://github.com/")
+                .removePrefix("github.com/")
+                .trim('/')
+                .removeSuffix(".git")
+            val parts = cleaned.split('/').filter { it.isNotBlank() }
+            if (parts.size < 2) return null
+            return parts[0] to parts[1]
+        }
+
+        internal fun resolveDefaultOwner(): String {
+            return BuildConfig.GITHUB_OWNER.trim().takeIf { it.isNotEmpty() }
+                ?: parseGitHubOwnerAndRepo(BuildConfig.GITHUB_REPO_URL)?.first
+                ?: DEFAULT_GITHUB_OWNER
+        }
+
+        internal fun resolveDefaultRepo(): String {
+            return BuildConfig.GITHUB_REPO.trim().takeIf { it.isNotEmpty() }
+                ?: parseGitHubOwnerAndRepo(BuildConfig.GITHUB_REPO_URL)?.second
+                ?: DEFAULT_GITHUB_REPO
+        }
 
         private fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
