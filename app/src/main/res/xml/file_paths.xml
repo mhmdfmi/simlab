@@ -5,4 +5,5 @@
     <cache-path name="documents" path="documents/" />
     <cache-path name="qr_labels" path="qr_labels/" />
     <files-path name="reports_files" path="reports/" />
+    <external-files-path name="apk_updates" path="Download/" />
 </paths>

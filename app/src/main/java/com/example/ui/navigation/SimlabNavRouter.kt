@@ -79,6 +79,7 @@ fun SimlabNavRouter(
     onConsumePrefilledReportAsset: () -> Unit = {},
     prefilledMaintenanceAsset: Asset? = null,
     onConsumePrefilledMaintenanceAsset: () -> Unit = {},
+    onCheckAppUpdates: () -> Unit = {},
     onSignOutComplete: () -> Unit
 ) {
     AnimatedContent(
@@ -287,6 +288,7 @@ fun SimlabNavRouter(
                     onOpenPreferencesSettings = { onNavigate(SimlabNavDestination.PREFERENCES_SETTINGS) },
                     onOpenSystemSettings = { onNavigate(SimlabNavDestination.SYSTEM_SETTINGS) },
                     onSignOutComplete = onSignOutComplete,
+                    onCheckAppUpdates = onCheckAppUpdates,
                     reminderPreferences = uiState.reminderPreferences,
                     appPreferences = appPreferences
                 )

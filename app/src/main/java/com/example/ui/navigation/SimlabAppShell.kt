@@ -61,6 +61,7 @@ fun SimlabAppShell(
     onLoginLogged: () -> Unit,
     repositories: SimlabRepositories,
     appPreferences: AppPreferences = AppPreferences(),
+    onCheckAppUpdates: () -> Unit = {},
     onSignOutComplete: () -> Unit
 ) {
     val context = LocalContext.current
@@ -434,6 +435,7 @@ fun SimlabAppShell(
                                 onConsumePrefilledReportAsset = { prefilledReportAsset = null },
                                 prefilledMaintenanceAsset = prefilledMaintenanceAsset,
                                 onConsumePrefilledMaintenanceAsset = { prefilledMaintenanceAsset = null },
+                                onCheckAppUpdates = onCheckAppUpdates,
                                 onSignOutComplete = onSignOutComplete
                             )
                         }

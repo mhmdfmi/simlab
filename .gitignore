@@ -28,5 +28,8 @@ debug.keystore
 vercel-push-backend/.vercel
 vercel-push-backend/node_modules
 dist-release/
+/release/
+release/
+*.apk
 *-debug.log
 .aistudio/

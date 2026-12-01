@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -79,6 +80,7 @@ fun SettingsScreen(
     onOpenPreferencesSettings: () -> Unit = {},
     onOpenSystemSettings: () -> Unit,
     onSignOutComplete: () -> Unit,
+    onCheckAppUpdates: () -> Unit = {},
     reminderPreferences: ReminderPreferences = ReminderPreferences(),
     appPreferences: AppPreferences = AppPreferences()
 ) {
@@ -203,6 +205,19 @@ fun SettingsScreen(
                 accentColor = Color(0xFF059669),
                 testTag = "btn_settings_preferences",
                 onClick = onOpenPreferencesSettings
+            )
+
+            SettingsMenuCard(
+                title = localizedText("Pembaruan Aplikasi", "App Updates"),
+                subtitle = localizedText(
+                    "Cek rilis terbaru SIMLAB dari GitHub Releases",
+                    "Check for the latest SIMLAB release from GitHub Releases"
+                ),
+                badgeText = "v${BuildConfig.VERSION_NAME}",
+                icon = Icons.Default.SystemUpdate,
+                accentColor = Color(0xFF2563EB),
+                testTag = "btn_settings_check_updates",
+                onClick = onCheckAppUpdates
             )
         }
 

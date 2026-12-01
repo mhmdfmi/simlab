@@ -16,6 +16,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -35,6 +36,7 @@ import com.example.data.model.UserProfile
 import com.example.data.repository.AccessBackendClient
 import com.example.data.repository.AppPreferences
 import com.example.data.repository.SimlabRepositories
+import com.example.ui.components.AppAutoUpdateHost
 import com.example.ui.components.AppPinLockScreen
 import com.example.ui.navigation.BannedAccountScreen
 import com.example.ui.navigation.SimlabAppShell
@@ -47,6 +49,7 @@ import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.SimlabTheme
 import com.example.util.AppIntegrityGuard
+import com.example.util.AppUpdater
 import com.example.util.configureAppCheck
 import com.example.worker.LabReminderNotificationDispatcher
 import com.google.firebase.Firebase
@@ -150,6 +153,8 @@ fun SimlabApp(
     val coroutineScope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
     val integrityStatus = remember { AppIntegrityGuard.verifyAppSigningIntegrity(context) }
+    val appUpdater = remember { AppUpdater() }
+    var manualUpdateCheckTrigger by remember { mutableIntStateOf(0) }
 
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     var justSignedIn by remember { mutableStateOf(false) }
@@ -391,6 +396,7 @@ fun SimlabApp(
                             onLoginLogged = { justSignedIn = false },
                             repositories = repositories,
                             appPreferences = appPreferences,
+                            onCheckAppUpdates = { manualUpdateCheckTrigger++ },
                             onSignOutComplete = {
                                 justSignedIn = false
                                 currentUser = null
@@ -412,4 +418,10 @@ fun SimlabApp(
             }
         }
     }
+
+    AppAutoUpdateHost(
+        appUpdater = appUpdater,
+        autoCheckEnabled = integrityStatus.isTrusted,
+        manualCheckTrigger = manualUpdateCheckTrigger
+    )
 }
