@@ -49,6 +49,8 @@ fun LabBookingDialogHost(
     schoolClasses: List<SchoolClass>,
     schoolMajors: List<SchoolMajor>,
     showCreateDialog: Boolean,
+    prefilledLabCode: String? = null,
+    prefilledPurpose: String? = null,
     bookingToViewDetail: LabBooking?,
     bookingToApprove: LabBooking?,
     bookingToReject: LabBooking?,
@@ -67,7 +69,12 @@ fun LabBookingDialogHost(
 ) {
     val lang = LocalAppLanguage.current
     if (showCreateDialog) {
-        val defaultScopedLab = if (selectedLabId != "ALL" && scopedLabs.any { it.code == selectedLabId }) selectedLabId else scopedLabs.firstOrNull()?.code.orEmpty()
+        val defaultScopedLab = when {
+            !prefilledLabCode.isNullOrBlank() && scopedLabs.any { it.code.equals(prefilledLabCode, ignoreCase = true) } ->
+                scopedLabs.first { it.code.equals(prefilledLabCode, ignoreCase = true) }.code
+            selectedLabId != "ALL" && scopedLabs.any { it.code == selectedLabId } -> selectedLabId
+            else -> scopedLabs.firstOrNull()?.code.orEmpty()
+        }
         CreateBookingDialog(
             labs = scopedLabs,
             defaultLabId = defaultScopedLab,
@@ -76,6 +83,7 @@ fun LabBookingDialogHost(
             schoolPersonnel = schoolPersonnel,
             schoolClasses = schoolClasses,
             schoolMajors = schoolMajors,
+            defaultPurpose = prefilledPurpose.orEmpty(),
             onDismiss = onDismissCreate,
             onSubmit = { newBooking ->
                 coroutineScope.launch {

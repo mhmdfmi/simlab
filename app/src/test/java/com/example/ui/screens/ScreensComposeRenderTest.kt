@@ -66,6 +66,7 @@ import com.example.ui.components.SubjectCodeItemCard
 import com.example.ui.components.SubjectItemCard
 import android.app.NotificationManager
 import android.content.Context
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
@@ -79,6 +80,7 @@ import com.example.data.model.OpnameSessionStatus
 import com.example.data.model.StockOpnameSession
 import com.example.data.repository.AppPreferences
 import com.example.data.repository.AuthRepository
+import com.example.data.repository.BookingRepository
 import com.example.data.repository.CategoryRepository
 import com.example.data.repository.InventoryRepository
 import com.example.data.repository.LoanRepository
@@ -86,8 +88,10 @@ import com.example.data.repository.MaintenanceRepository
 import com.example.data.repository.PushDispatcherConfig
 import com.example.data.repository.ReminderPreferences
 import com.example.data.repository.StockOpnameRepository
+import com.example.data.repository.SystemConfigRepository
 import com.example.ui.components.AssetQuickActionSheet
 import com.example.ui.components.QrScannerDialog
+import com.example.util.QrCodeUtils
 import com.example.worker.LabReminderNotificationDispatcher
 import com.example.ui.theme.SimlabTheme
 import kotlinx.coroutines.CoroutineScope
@@ -1195,6 +1199,162 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
         assertEquals(1, borrowClicks)
         assertEquals(1, reportClicks)
         assertEquals(1, maintClicks)
+    }
+
+    @Test
+    fun inventoryScreen_printLabelsButton_opensBatchAndFilteredPrintDialog() {
+        val profile = creatorProfile()
+        val invRepo = InventoryRepository(firestore)
+        val catRepo = CategoryRepository(firestore)
+        val loanRepo = LoanRepository(firestore)
+        val auditRepo = AuditRepository(firestore)
+
+        val assets = listOf(
+            Asset(
+                id = "ast-p1",
+                labId = "TKJ1",
+                categoryName = "KOMPUTER",
+                code = "AST-TKJ1-001",
+                name = "PC Workstation A",
+                condition = AssetCondition.GOOD.code,
+                status = AssetStatus.AVAILABLE.code,
+                totalStock = 5,
+                availableStock = 5,
+                goodCount = 5
+            ),
+            Asset(
+                id = "ast-p2",
+                labId = "TKJ2",
+                categoryName = "JARINGAN",
+                code = "AST-TKJ2-001",
+                name = "Switch Cisco 24P",
+                condition = AssetCondition.MINOR_DAMAGE.code,
+                status = AssetStatus.AVAILABLE.code,
+                totalStock = 2,
+                availableStock = 2,
+                minorDamageCount = 2
+            )
+        )
+
+        composeRule.setContent {
+            SimlabTheme {
+                Box(modifier = Modifier.width(420.dp).height(860.dp)) {
+                    InventoryScreen(
+                        userProfile = profile,
+                        labs = defaultLabs,
+                        selectedLabId = "ALL",
+                        inventoryRepository = invRepo,
+                        categoryRepository = catRepo,
+                        auditRepository = auditRepo,
+                        loanRepository = loanRepo,
+                        sharedAssets = assets,
+                        sharedLoans = emptyList()
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("chip_filter_minor_damage").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("btn_print_inventory_labels").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Cetak Label QR Inventaris").assertIsDisplayed()
+        composeRule.onNodeWithTag("opt_print_all_assets").assertIsDisplayed()
+        composeRule.onNodeWithTag("opt_print_filtered_assets").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_confirm_print_inventory_labels").assertIsDisplayed()
+    }
+
+    @Test
+    fun labBookingScreen_scanQrLabel_autoOpensBookingDialogWithMatchedLabSelected() {
+        val profile = creatorProfile()
+        val bookingRepo = BookingRepository(firestore)
+        val sysRepo = SystemConfigRepository(firestore)
+        val auditRepo = AuditRepository(firestore)
+
+        composeRule.setContent {
+            SimlabTheme {
+                Box(modifier = Modifier.width(420.dp).height(860.dp)) {
+                    LabBookingScreen(
+                        userProfile = profile,
+                        labs = defaultLabs,
+                        selectedLabId = "ALL",
+                        bookingRepository = bookingRepo,
+                        systemConfigRepository = sysRepo,
+                        auditRepository = auditRepo,
+                        sharedBookings = emptyList()
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_scan_qr_booking").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        val qrPayload = QrCodeUtils.encodeLabQrPayload(defaultLabs[1])
+        composeRule.onNodeWithTag("input_lab_qr_manual_code").performTextInput(qrPayload)
+        composeRule.onNodeWithTag("btn_lab_qr_manual_lookup").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("dialog_create_booking_title").assertIsDisplayed()
+        composeRule.onNodeWithTag("chip_booking_lab_TKJ2").assertIsDisplayed().assertIsSelected()
+    }
+
+    @Test
+    fun maintenanceScreen_placesSortDropdownRightAndFocusAndViewModeBelow() {
+        val profile = creatorProfile()
+        val invRepo = InventoryRepository(firestore)
+        val maintRepo = MaintenanceRepository(firestore)
+        val auditRepo = AuditRepository(firestore)
+        val task = MaintenanceTask(
+            id = "maint-layout-1",
+            labId = "TKJ1",
+            labName = "Lab TKJ 1",
+            assetId = "ast-1",
+            assetName = "PC Client 01",
+            scopeType = MaintenanceScope.ALL_UNITS.code,
+            title = "Pembersihan Rutin",
+            scheduledAtMs = System.currentTimeMillis() + 86_400_000L,
+            status = MaintenanceStatus.SCHEDULED.code
+        )
+
+        composeRule.setContent {
+            SimlabTheme {
+                Box(modifier = Modifier.width(420.dp).height(860.dp)) {
+                    MaintenanceScreen(
+                        userProfile = profile,
+                        labs = defaultLabs,
+                        selectedLabId = "ALL",
+                        maintenanceRepository = maintRepo,
+                        inventoryRepository = invRepo,
+                        auditRepository = auditRepo,
+                        sharedMaintenanceTasks = listOf(task),
+                        sharedAssets = emptyList()
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val sortBounds = composeRule.onNodeWithTag("btn_sort_maintenance").assertIsDisplayed().getBoundsInRoot()
+        val focusBounds = composeRule.onNodeWithTag("btn_focus_maintenance_table").assertIsDisplayed().getBoundsInRoot()
+        val tableToggleBounds = composeRule.onNodeWithTag("btn_maint_view_table").assertIsDisplayed().getBoundsInRoot()
+
+        assertTrue(
+            "Sort dropdown should be on the right side (left=${sortBounds.left.value})",
+            sortBounds.left.value > 180f
+        )
+        assertTrue(
+            "Focus table button (top=${focusBounds.top.value}) should appear below sort dropdown (bottom=${sortBounds.bottom.value})",
+            focusBounds.top.value >= sortBounds.bottom.value - 2f
+        )
+        assertTrue(
+            "View mode toggle (top=${tableToggleBounds.top.value}) should appear below sort dropdown (bottom=${sortBounds.bottom.value})",
+            tableToggleBounds.top.value >= sortBounds.bottom.value - 2f
+        )
     }
 
     private fun <T> runWithMainLooperPumped(

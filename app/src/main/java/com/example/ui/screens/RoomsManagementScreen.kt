@@ -1,8 +1,10 @@
 package com.example.ui.screens
 
 import android.widget.Toast
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,6 +34,9 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MeetingRoom
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -38,6 +44,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,8 +59,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -77,6 +86,10 @@ import com.example.ui.components.computeAdaptiveColumns
 import com.example.ui.components.simlabAdaptiveGridRows
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.TealDark
+import com.example.ui.theme.localizedText
+import com.example.util.LabelPrintHelper
+import com.example.util.QrCodeUtils
 import kotlinx.coroutines.launch
 
 @Composable
@@ -85,7 +98,8 @@ fun RoomsManagementScreen(
     labs: List<Lab>,
     labRepository: LabRepository,
     auditRepository: AuditRepository,
-    majors: List<SchoolMajor> = emptyList()
+    majors: List<SchoolMajor> = emptyList(),
+    schoolName: String = "SIMLAB"
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
@@ -93,6 +107,7 @@ fun RoomsManagementScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var labToEdit by remember { mutableStateOf<Lab?>(null) }
     var labToDelete by remember { mutableStateOf<Lab?>(null) }
+    var labToViewQr by remember { mutableStateOf<Lab?>(null) }
     var selectedMajorFilter by remember { mutableStateOf("ALL") }
 
     val primary = MaterialTheme.colorScheme.primary
@@ -203,31 +218,78 @@ fun RoomsManagementScreen(
                         }
 
                         item(key = "rooms_filters") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                ConditionFilterChip(
-                                    label = SimlabStrings.all(lang),
-                                    count = allLabs.size,
-                                    isSelected = selectedMajorFilter == "ALL",
-                                    onClick = { selectedMajorFilter = "ALL" }
-                                )
-                                ConditionFilterChip(
-                                    label = SimlabStrings.pick(lang, "Ruang Bersama", "Shared Rooms"),
-                                    count = sharedLabCount,
-                                    isSelected = selectedMajorFilter == Lab.SHARED_MAJOR_ID,
-                                    onClick = { selectedMajorFilter = Lab.SHARED_MAJOR_ID }
-                                )
-                                majors.forEach { major ->
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
                                     ConditionFilterChip(
-                                        label = major.code,
-                                        count = majorLabCounts[major.id] ?: 0,
-                                        isSelected = selectedMajorFilter == major.id,
-                                        onClick = { selectedMajorFilter = major.id }
+                                        label = SimlabStrings.all(lang),
+                                        count = allLabs.size,
+                                        isSelected = selectedMajorFilter == "ALL",
+                                        onClick = { selectedMajorFilter = "ALL" }
                                     )
+                                    ConditionFilterChip(
+                                        label = SimlabStrings.pick(lang, "Ruang Bersama", "Shared Rooms"),
+                                        count = sharedLabCount,
+                                        isSelected = selectedMajorFilter == Lab.SHARED_MAJOR_ID,
+                                        onClick = { selectedMajorFilter = Lab.SHARED_MAJOR_ID }
+                                    )
+                                    majors.forEach { major ->
+                                        ConditionFilterChip(
+                                            label = major.code,
+                                            count = majorLabCounts[major.id] ?: 0,
+                                            isSelected = selectedMajorFilter == major.id,
+                                            onClick = { selectedMajorFilter = major.id }
+                                        )
+                                    }
+                                }
+                                if (filteredLabs.isNotEmpty()) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(Color(0x180284C7))
+                                                .border(1.dp, Color(0xFF0284C7).copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                                                .clickable {
+                                                    val res = LabelPrintHelper.printLabLabels(
+                                                        context = context,
+                                                        labs = filteredLabs,
+                                                        schoolName = schoolName,
+                                                        language = lang
+                                                    )
+                                                    if (res.isFailure) {
+                                                        Toast.makeText(
+                                                            context,
+                                                            SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal mencetak label QR Ruang Lab", "Failed to print Lab Room QR labels"),
+                                                            Toast.LENGTH_LONG
+                                                        ).show()
+                                                    }
+                                                }
+                                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                                .testTag("btn_print_all_room_qrs"),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Icon(Icons.Default.Print, contentDescription = localizedText("Cetak QR Semua Ruang Lab", "Print All Lab Room QRs"), tint = Color(0xFF0284C7), modifier = Modifier.size(16.dp))
+                                                Text(
+                                                    localizedText("Cetak Label QR Ruang Lab (${filteredLabs.size})", "Print Lab Room QR Labels (${filteredLabs.size})"),
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFF0284C7)
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -261,6 +323,7 @@ fun RoomsManagementScreen(
                                     lab = lab,
                                     canEdit = isCreator,
                                     isCompact = cardCompact,
+                                    onShowQr = { labToViewQr = lab },
                                     onEdit = { labToEdit = lab },
                                     onDelete = { labToDelete = lab }
                                 )
@@ -435,6 +498,131 @@ fun RoomsManagementScreen(
             }
         )
     }
+    labToViewQr?.let { currentLab ->
+        LabRoomQrDialog(
+            lab = currentLab,
+            schoolName = schoolName,
+            onDismiss = { labToViewQr = null }
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LabRoomQrDialog(
+    lab: Lab,
+    schoolName: String,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val lang = LocalAppLanguage.current
+    val qrPayload = remember(lab.code, lab.name, lab.majorCode, lab.isSharedRoom) {
+        QrCodeUtils.encodeLabQrPayload(lab)
+    }
+    val qrBitmap = remember(qrPayload) {
+        QrCodeUtils.generateQrBitmap(qrPayload, 420)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.QrCode2, contentDescription = null, tint = Color(0xFF0284C7))
+                Text(localizedText("Label QR Ruang Lab", "Lab Room QR Label"), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (qrBitmap != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White)
+                            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                            .padding(10.dp)
+                    ) {
+                        Image(
+                            bitmap = qrBitmap.asImageBitmap(),
+                            contentDescription = localizedText("Kode QR Ruang Lab ${lab.code}", "Lab Room QR Code ${lab.code}"),
+                            modifier = Modifier.size(148.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = lab.code,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    color = Color(0xFF0284C7)
+                )
+                Text(
+                    text = "${lab.name} • ${lab.location}",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = localizedText(
+                        "Tempel di pintu ruang lab agar peminjam dapat memindai dari menu Peminjaman Lab.",
+                        "Attach to the lab door so borrowers can scan it from the Lab Bookings menu."
+                    ),
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            val res = QrCodeUtils.shareLabQrLabelBitmap(context, lab, schoolName)
+                            if (res.isFailure) {
+                                Toast.makeText(
+                                    context,
+                                    SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal membagikan label QR", "Failed to share QR label"),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("btn_share_room_qr_label"),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(localizedText("Bagikan QR", "Share QR"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Button(
+                        onClick = {
+                            val res = LabelPrintHelper.printLabLabels(context, listOf(lab), schoolName, lang)
+                            if (res.isFailure) {
+                                Toast.makeText(
+                                    context,
+                                    SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal mencetak label QR", "Failed to print QR label"),
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = TealDark),
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("btn_print_room_qr_label"),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(localizedText("Cetak Label", "Print Label"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(SimlabStrings.close(lang))
+            }
+        }
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -443,6 +631,7 @@ fun LabRoomCard(
     lab: Lab,
     canEdit: Boolean,
     isCompact: Boolean = false,
+    onShowQr: () -> Unit = {},
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -477,8 +666,19 @@ fun LabRoomCard(
                     )
                 }
 
-                if (canEdit) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onShowQr,
+                        modifier = Modifier.size(48.dp).testTag("btn_room_qr_${lab.code}")
+                    ) {
+                        Icon(
+                            Icons.Default.QrCode2,
+                            contentDescription = SimlabStrings.pick(lang, "Label QR Ruang Lab", "Lab Room QR Label"),
+                            tint = Color(0xFF0284C7),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    if (canEdit) {
                         IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
                             Icon(
                                 Icons.Default.Edit,

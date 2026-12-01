@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Timeline
@@ -55,6 +56,7 @@ import com.example.ui.theme.TealDark
 import com.example.ui.theme.TealLight
 import com.example.ui.theme.labelFor
 import com.example.ui.theme.localizedText
+import com.example.util.LabelPrintHelper
 import com.example.util.QrCodeUtils
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -135,23 +137,51 @@ fun AssetDetailDialog(
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        OutlinedButton(
-                            onClick = {
-                                val res = QrCodeUtils.shareQrLabelBitmap(context, asset, schoolName)
-                                if (res.isFailure) {
-                                    Toast.makeText(
-                                        context,
-                                        SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal membuat label QR", "Failed to generate QR label"),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                            },
-                            modifier = Modifier.testTag("btn_share_qr_label"),
-                            shape = RoundedCornerShape(10.dp)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Default.Share, contentDescription = localizedText("Bagikan Label QR", "Share QR Label"), modifier = Modifier.size(15.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(localizedText("Bagikan Label QR", "Share QR Label"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            OutlinedButton(
+                                onClick = {
+                                    val res = QrCodeUtils.shareQrLabelBitmap(context, asset, schoolName)
+                                    if (res.isFailure) {
+                                        Toast.makeText(
+                                            context,
+                                            SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal membuat label QR", "Failed to generate QR label"),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("btn_share_qr_label"),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(Icons.Default.Share, contentDescription = localizedText("Bagikan Label QR", "Share QR Label"), modifier = Modifier.size(15.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(localizedText("Bagikan Label QR", "Share QR Label"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    val res = LabelPrintHelper.printAssetLabels(
+                                        context = context,
+                                        assets = listOf(asset),
+                                        schoolName = schoolName,
+                                        language = lang
+                                    )
+                                    if (res.isFailure) {
+                                        Toast.makeText(
+                                            context,
+                                            SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal mencetak label QR", "Failed to print QR label"),
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("btn_print_single_qr_label"),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(Icons.Default.Print, contentDescription = localizedText("Cetak Label QR", "Print QR Label"), modifier = Modifier.size(15.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(localizedText("Cetak Label", "Print Label"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                 }

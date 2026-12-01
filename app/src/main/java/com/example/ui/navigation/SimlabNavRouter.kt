@@ -190,7 +190,8 @@ fun SimlabNavRouter(
                 schoolClasses = uiState.classes,
                 schoolMajors = uiState.majors,
                 sharedBookings = uiState.sharedBookings,
-                sharedOperationalHours = uiState.operationalHours
+                sharedOperationalHours = uiState.operationalHours,
+                sharedAssets = uiState.sharedAssets
             )
             SimlabNavDestination.SCHEDULE -> ScheduleScreen(
                 userProfile = userProfile,
@@ -461,7 +462,8 @@ fun SimlabNavRouter(
                         labs = uiState.allLabs,
                         labRepository = repositories.labRepository,
                         auditRepository = repositories.auditRepository,
-                        majors = uiState.majors
+                        majors = uiState.majors,
+                        schoolName = uiState.generalInfo.schoolName
                     )
                 } else {
                     LaunchedEffect(Unit) { onNavigate(SimlabNavDestination.DASHBOARD) }

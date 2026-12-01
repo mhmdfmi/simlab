@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,6 +59,7 @@ fun CreateBookingDialog(
     schoolPersonnel: List<SchoolPersonnel> = emptyList(),
     schoolClasses: List<SchoolClass> = emptyList(),
     schoolMajors: List<SchoolMajor> = emptyList(),
+    defaultPurpose: String = "",
     onDismiss: () -> Unit,
     onSubmit: (LabBooking) -> Unit
 ) {
@@ -84,13 +86,13 @@ fun CreateBookingDialog(
             else -> labs.firstOrNull()?.code.orEmpty()
         }
     }
-    var selectedLabCode by remember { mutableStateOf(initialLab) }
+    var selectedLabCode by remember(initialLab) { mutableStateOf(initialLab) }
     var borrowerType by remember { mutableStateOf(BorrowerType.TEACHER) }
     var borrowerName by remember { mutableStateOf("") }
     var isOtherBorrowerName by remember { mutableStateOf(false) }
     var borrowerClass by remember { mutableStateOf("") }
     var isOtherBorrowerClass by remember { mutableStateOf(false) }
-    var purpose by remember { mutableStateOf("") }
+    var purpose by remember(defaultPurpose) { mutableStateOf(defaultPurpose) }
     var dateString by remember { mutableStateOf(todayIso) }
     var startTimeText by remember { mutableStateOf(operationalHours.startTime) }
     var endTimeText by remember { mutableStateOf("10:00") }
@@ -106,7 +108,13 @@ fun CreateBookingDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(localizedText("Catat Peminjaman Lab", "Record Lab Booking"), fontWeight = FontWeight.Bold) },
+        title = {
+            Text(
+                localizedText("Catat Peminjaman Lab", "Record Lab Booking"),
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.testTag("dialog_create_booking_title")
+            )
+        },
         text = {
             Column(
                 modifier = Modifier
@@ -134,7 +142,12 @@ fun CreateBookingDialog(
                         ConditionFilterChip(label = allLabel, isSelected = selectedLabCode == "ALL", onClick = { selectedLabCode = "ALL" })
                     }
                     labCodes.forEach { lCode ->
-                        ConditionFilterChip(label = lCode, isSelected = selectedLabCode == lCode, onClick = { selectedLabCode = lCode })
+                        ConditionFilterChip(
+                            label = lCode,
+                            isSelected = selectedLabCode == lCode,
+                            onClick = { selectedLabCode = lCode },
+                            modifier = Modifier.testTag("chip_booking_lab_$lCode")
+                        )
                     }
                 }
 

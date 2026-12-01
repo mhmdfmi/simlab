@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
@@ -198,6 +199,7 @@ fun InventoryScreen(
     var assetToViewDetail by remember { mutableStateOf<Asset?>(null) }
     var assetToDelete by remember { mutableStateOf<Asset?>(null) }
     var showExportCategoryDialog by remember { mutableStateOf(false) }
+    var showPrintLabelsDialog by remember { mutableStateOf(false) }
     var showFocusTableDialog by remember { mutableStateOf(false) }
     var isFocusWideMode by remember { mutableStateOf(true) }
 
@@ -532,13 +534,13 @@ fun InventoryScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                FlowRow(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .heightIn(min = 40.dp)
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(Color(0x1810B981))
                             .border(1.dp, Color(0xFF10B981).copy(alpha = 0.45f), RoundedCornerShape(12.dp))
@@ -554,7 +556,7 @@ fun InventoryScreen(
 
                     Box(
                         modifier = Modifier
-                            .heightIn(min = 40.dp)
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
                             .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
@@ -566,6 +568,25 @@ fun InventoryScreen(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Icon(Icons.Default.QrCodeScanner, contentDescription = localizedText("Pindai QR Aset", "Scan Asset QR"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
                             Text(SimlabStrings.scanQr(lang), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+
+                    if (assets.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0x180284C7))
+                                .border(1.dp, Color(0xFF0284C7).copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                                .clickable { showPrintLabelsDialog = true }
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .testTag("btn_print_inventory_labels"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Default.Print, contentDescription = localizedText("Cetak Label Semua Aset", "Print All Asset Labels"), tint = Color(0xFF0284C7), modifier = Modifier.size(15.dp))
+                                Text(localizedText("Cetak Label", "Print Labels"), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
+                            }
                         }
                     }
                 }
@@ -682,6 +703,7 @@ fun InventoryScreen(
         assetToViewDetail = assetToViewDetail,
         assetToDelete = assetToDelete,
         showExportCategoryDialog = showExportCategoryDialog,
+        showPrintLabelsDialog = showPrintLabelsDialog,
         schoolName = schoolName,
         onDismissAdd = { showAddDialog = false },
         onDismissEdit = { assetToEdit = null },
@@ -691,7 +713,8 @@ fun InventoryScreen(
             assetToEdit = target
         },
         onDismissDelete = { assetToDelete = null },
-        onDismissExport = { showExportCategoryDialog = false }
+        onDismissExport = { showExportCategoryDialog = false },
+        onDismissPrintLabels = { showPrintLabelsDialog = false }
     )
 
     if (showFocusTableDialog) {

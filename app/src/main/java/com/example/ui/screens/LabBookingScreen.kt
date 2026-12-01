@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.MeetingRoom
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -57,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.model.Asset
 import com.example.data.model.BookingStatus
 import com.example.data.model.Lab
 import com.example.data.model.LabBooking
@@ -75,6 +78,7 @@ import com.example.ui.components.BookingDataTable
 import com.example.ui.components.BookingItemCard
 import com.example.ui.components.ConditionFilterChip
 import com.example.ui.components.LabBookingDialogHost
+import com.example.ui.components.LabRoomQrScannerDialog
 import com.example.ui.components.SimlabEmptyState
 import com.example.ui.components.SimlabFocusTableButton
 import com.example.ui.components.SimlabFocusTableDialog
@@ -113,7 +117,8 @@ fun LabBookingScreen(
     schoolClasses: List<SchoolClass> = emptyList(),
     schoolMajors: List<SchoolMajor> = emptyList(),
     sharedBookings: List<LabBooking>? = null,
-    sharedOperationalHours: SchoolOperationalHours? = null
+    sharedOperationalHours: SchoolOperationalHours? = null,
+    sharedAssets: List<Asset> = emptyList()
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
@@ -137,6 +142,9 @@ fun LabBookingScreen(
     var viewMode by remember { mutableStateOf(BookingViewMode.TABLE) }
 
     var showCreateDialog by remember { mutableStateOf(false) }
+    var showLabQrScanner by remember { mutableStateOf(false) }
+    var pendingScannedLabCode by remember { mutableStateOf<String?>(null) }
+    var pendingScannedPurpose by remember { mutableStateOf<String?>(null) }
     var bookingToViewDetail by remember { mutableStateOf<LabBooking?>(null) }
     var bookingToApprove by remember { mutableStateOf<LabBooking?>(null) }
     var bookingToReject by remember { mutableStateOf<LabBooking?>(null) }
@@ -340,19 +348,43 @@ fun LabBookingScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0x1810B981))
-                        .border(1.dp, Color(0xFF10B981).copy(alpha = 0.45f), RoundedCornerShape(12.dp))
-                        .clickable { showExportCategoryDialog = true }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center
+                FlowRow(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Default.Share, contentDescription = SimlabStrings.exportExcel(lang), tint = Color(0xFF10B981), modifier = Modifier.size(15.dp))
-                        Text(SimlabStrings.exportExcel(lang), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF10B981))
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0x1810B981))
+                            .border(1.dp, Color(0xFF10B981).copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                            .clickable { showExportCategoryDialog = true }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Default.Share, contentDescription = SimlabStrings.exportExcel(lang), tint = Color(0xFF10B981), modifier = Modifier.size(15.dp))
+                            Text(SimlabStrings.exportExcel(lang), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF10B981))
+                        }
+                    }
+
+                    if (scopedLabs.isNotEmpty() && userProfile?.banned != true) {
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                                .clickable { showLabQrScanner = true }
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .testTag("btn_scan_qr_booking"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Default.QrCodeScanner, contentDescription = localizedText("Pindai QR Lab", "Scan Lab QR"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
+                                Text(localizedText("Pindai QR Lab", "Scan Lab QR"), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
                     }
                 }
 
@@ -454,6 +486,8 @@ fun LabBookingScreen(
         schoolClasses = schoolClasses,
         schoolMajors = schoolMajors,
         showCreateDialog = showCreateDialog,
+        prefilledLabCode = pendingScannedLabCode,
+        prefilledPurpose = pendingScannedPurpose,
         bookingToViewDetail = bookingToViewDetail,
         bookingToApprove = bookingToApprove,
         bookingToReject = bookingToReject,
@@ -461,7 +495,11 @@ fun LabBookingScreen(
         bookingToEdit = bookingToEdit,
         bookingToDelete = bookingToDelete,
         showExportCategoryDialog = showExportCategoryDialog,
-        onDismissCreate = { showCreateDialog = false },
+        onDismissCreate = {
+            showCreateDialog = false
+            pendingScannedLabCode = null
+            pendingScannedPurpose = null
+        },
         onDismissDetail = { bookingToViewDetail = null },
         onDismissApprove = { bookingToApprove = null },
         onDismissReject = { bookingToReject = null },
@@ -470,6 +508,50 @@ fun LabBookingScreen(
         onDismissDelete = { bookingToDelete = null },
         onDismissExport = { showExportCategoryDialog = false }
     )
+
+    if (showLabQrScanner) {
+        val scopedAssets = remember(sharedAssets, userProfile, labs) {
+            MultiMajorScopePolicy.filterScopedAssets(sharedAssets, userProfile, labs)
+        }
+        LabRoomQrScannerDialog(
+            labs = scopedLabs,
+            assets = scopedAssets,
+            onDismiss = { showLabQrScanner = false },
+            onLabFound = { matchedLab, matchedAsset, _ ->
+                if (!matchedLab.isActive) {
+                    Toast.makeText(
+                        context,
+                        SimlabStrings.pick(
+                            lang,
+                            "Ruang Lab ${matchedLab.code} (${matchedLab.name}) sedang nonaktif.",
+                            "Lab Room ${matchedLab.code} (${matchedLab.name}) is currently inactive."
+                        ),
+                        Toast.LENGTH_LONG
+                    ).show()
+                } else {
+                    showLabQrScanner = false
+                    pendingScannedLabCode = matchedLab.code
+                    pendingScannedPurpose = matchedAsset?.let {
+                        SimlabStrings.pick(
+                            lang,
+                            "Penggunaan ${it.name} (${it.code})",
+                            "Using ${it.name} (${it.code})"
+                        )
+                    }
+                    showCreateDialog = true
+                    Toast.makeText(
+                        context,
+                        SimlabStrings.pick(
+                            lang,
+                            "QR Ruang Lab ${matchedLab.code} terpindai — membuka peminjaman lab",
+                            "Lab Room ${matchedLab.code} QR scanned — opening lab booking"
+                        ),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        )
+    }
 
     if (showFocusTableDialog) {
         SimlabFocusTableDialog(
