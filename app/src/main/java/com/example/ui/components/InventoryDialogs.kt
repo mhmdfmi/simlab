@@ -64,6 +64,7 @@ fun EditAssetDialog(
     categories: List<AssetCategory>,
     inventoryRepository: InventoryRepository,
     activeLoans: List<EquipmentLoan> = emptyList(),
+    assetCodePrefix: String = "AST",
     onDismiss: () -> Unit,
     onSave: (Asset) -> Unit
 ) {
@@ -174,7 +175,7 @@ fun EditAssetDialog(
                     label = { Text(localizedText("Kode Aset", "Asset Code")) },
                     trailingIcon = {
                         IconButton(onClick = {
-                            coroutineScope.launch { code = inventoryRepository.getNextAssetCode(selectedLabId) }
+                            coroutineScope.launch { code = inventoryRepository.getNextAssetCode(selectedLabId, prefix = assetCodePrefix) }
                         }) {
                             Icon(Icons.Default.Autorenew, contentDescription = localizedText("Buat Kode Aset Otomatis", "Auto-generate Asset Code"), tint = TealLight)
                         }

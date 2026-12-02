@@ -35,15 +35,19 @@ import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Class
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.Domain
+import androidx.compose.material.icons.filled.Engineering
+import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.FolderShared
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -102,7 +106,12 @@ fun SystemSettingsScreen(
     pushConfig: PushDispatcherConfig = PushDispatcherConfig(),
     reminderPreferences: ReminderPreferences = ReminderPreferences(),
     generalInfo: SystemGeneralInfo = SystemGeneralInfo(),
+    maintenanceModeEnabled: Boolean = false,
     onNavigateToGeneralInfo: () -> Unit = {},
+    onNavigateToOperationalPolicy: () -> Unit = {},
+    onNavigateToNumberingQr: () -> Unit = {},
+    onNavigateToMaintenanceMode: () -> Unit = {},
+    onNavigateToReportSignatory: () -> Unit = {},
     onNavigateToRooms: () -> Unit,
     onNavigateToCategories: () -> Unit,
     onNavigateToDocumentManagement: () -> Unit,
@@ -580,6 +589,43 @@ fun SystemSettingsScreen(
                 accentColor = primary,
                 testTag = "btn_sys_general_info",
                 onClick = onNavigateToGeneralInfo
+            )
+
+            SettingsMenuCard(
+                title = localizedText("Kebijakan Pinjam & Libur Lab", "Loan Policy & Lab Holidays"),
+                subtitle = localizedText("Batas durasi pinjam, wajib ACC, stok minimal BHP & kalender libur", "Max loan days, approval rules, default min stock & holiday dates"),
+                icon = Icons.Default.EventBusy,
+                accentColor = Color(0xFF0E7490),
+                testTag = "btn_sys_operational_policy",
+                onClick = onNavigateToOperationalPolicy
+            )
+
+            SettingsMenuCard(
+                title = localizedText("Format Kode & Label QR", "Asset Code & QR Preset"),
+                subtitle = localizedText("Awalan kode aset otomatis & ukuran cetak stiker QR A4 default", "Automatic asset code prefixes & default A4 QR print layout"),
+                icon = Icons.Default.QrCode2,
+                accentColor = Color(0xFF2563EB),
+                testTag = "btn_sys_numbering_qr",
+                onClick = onNavigateToNumberingQr
+            )
+
+            SettingsMenuCard(
+                title = localizedText("Mode Pemeliharaan Sistem", "System Maintenance Mode"),
+                subtitle = localizedText("Banner pemberitahuan global & kunci baca-saja sementara", "Global maintenance banner & temporary read-only lock"),
+                badgeText = if (maintenanceModeEnabled) localizedText("Aktif", "Active") else localizedText("Normal", "Normal"),
+                icon = Icons.Default.Engineering,
+                accentColor = Color(0xFFD97706),
+                testTag = "btn_sys_maintenance_mode",
+                onClick = onNavigateToMaintenanceMode
+            )
+
+            SettingsMenuCard(
+                title = localizedText("Kepala Lab & Stempel PDF", "Head of Lab & PDF Stamp"),
+                subtitle = localizedText("Identitas penandatangan & stempel resmi pada laporan PDF/QR", "Official signatory block & digital stamp on printed PDFs"),
+                icon = Icons.Default.Verified,
+                accentColor = Color(0xFF059669),
+                testTag = "btn_sys_report_signatory",
+                onClick = onNavigateToReportSignatory
             )
 
             SettingsMenuCard(

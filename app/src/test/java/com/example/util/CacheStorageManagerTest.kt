@@ -1,0 +1,73 @@
+package com.example.util
+
+import android.content.Context
+import android.os.Environment
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class CacheStorageManagerTest {
+
+    @Test
+    fun `scan and selective clearing removes disposable caches while preserving protected offline stores`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        val reportsFile = File(File(context.cacheDir, "reports").apply { mkdirs() }, "laporan.pdf")
+        reportsFile.writeBytes(ByteArray(120) { 1 })
+
+        val qrFile = File(File(context.cacheDir, "qr_labels").apply { mkdirs() }, "label.png")
+        qrFile.writeBytes(ByteArray(80) { 2 })
+
+        val camFile = File(File(context.cacheDir, "camera").apply { mkdirs() }, "photo.jpg")
+        camFile.writeBytes(ByteArray(60) { 3 })
+
+        val downloadsDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.apply { mkdirs() }
+        val apkFile = downloadsDir?.let { File(it, AppUpdater.UPDATE_APK_FILE_NAME) }
+        apkFile?.writeBytes(ByteArray(200) { 4 })
+
+        val datastoreFile = File(File(context.filesDir, "datastore").apply { mkdirs() }, "simlab_app_prefs.preferences_pb")
+        datastoreFile.writeBytes(ByteArray(64) { 9 })
+
+        val firestoreDbFile = context.getDatabasePath("firestore").apply { parentFile?.mkdirs() }
+        firestoreDbFile.writeBytes(ByteArray(128) { 8 })
+
+        val summary = CacheStorageManager.scan(context)
+        val qrBucket = summary.buckets.first { it.id == CacheStorageManager.BUCKET_QR_LABELS }
+        val reportsBucket = summary.buckets.first { it.id == CacheStorageManager.BUCKET_REPORTS }
+        assertEquals(80L, qrBucket.sizeBytes)
+        assertEquals(120L, reportsBucket.sizeBytes)
+        assertTrue(summary.protectedOfflineDataBytes >= 192L)
+
+        val expectedClearable = 120L + 80L + 60L + (if (apkFile != null) 200L else 0L)
+        assertEquals(expectedClearable, summary.totalClearableBytes)
+
+        // Clear only QR bucket
+        val freedQr = CacheStorageManager.clearBucket(context, CacheStorageManager.BUCKET_QR_LABELS)
+        assertEquals(80L, freedQr)
+        assertFalse(qrFile.exists())
+        assertTrue(reportsFile.exists())
+
+        // Clear remaining disposable caches
+        CacheStorageManager.clearAllDisposableCaches(context)
+        assertFalse(reportsFile.exists())
+        assertFalse(camFile.exists())
+        if (apkFile != null) {
+            assertFalse(apkFile.exists())
+        }
+
+        // Protected DataStore and Firestore SQLite stores must remain intact
+        assertTrue(datastoreFile.exists())
+        assertTrue(firestoreDbFile.exists())
+
+        val afterScan = CacheStorageManager.scan(context)
+        assertEquals(0L, afterScan.totalClearableBytes)
+    }
+}

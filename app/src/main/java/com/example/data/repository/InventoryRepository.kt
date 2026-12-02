@@ -33,8 +33,11 @@ class InventoryRepository(private val db: FirebaseFirestore) {
             "AST-TIK-001", "AST-SRV-001"
         )
 
-        fun computeNextAssetCode(labId: String, existingCodes: Iterable<String>): String =
-            InventoryCodeHelper.computeNextAssetCode(labId, existingCodes)
+        fun computeNextAssetCode(
+            labId: String,
+            existingCodes: Iterable<String>,
+            prefix: String = "AST"
+        ): String = InventoryCodeHelper.computeNextAssetCode(labId, existingCodes, prefix)
     }
 
     private val assetsCollection = db.collection("assets")
@@ -74,8 +77,9 @@ class InventoryRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun getNextAssetCode(labId: String): String {
+    suspend fun getNextAssetCode(labId: String, prefix: String = "AST"): String {
         val cleanLab = labId.trim().uppercase().ifBlank { "LAB" }
+        val cleanPfx = InventoryCodeHelper.cleanPrefix(prefix)
         return try {
             val snapshot = try {
                 assetsCollection.whereEqualTo("labId", cleanLab).get(Source.SERVER).await()
@@ -83,10 +87,10 @@ class InventoryRepository(private val db: FirebaseFirestore) {
                 assetsCollection.whereEqualTo("labId", cleanLab).get().await()
             }
             val codes = snapshot.documents.mapNotNull { it.getString("code") }
-            computeNextAssetCode(cleanLab, codes)
+            InventoryCodeHelper.computeNextAssetCode(cleanLab, codes, cleanPfx)
         } catch (e: Exception) {
             Log.w("InventoryRepo", "Gagal membaca kode aset lab $cleanLab: ${e.message}")
-            "AST-$cleanLab-001"
+            "$cleanPfx-$cleanLab-001"
         }
     }
 

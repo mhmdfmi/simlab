@@ -445,6 +445,63 @@ service cloud.firestore {
           request.resource.data.get('semester', '').size() <= 20 &&
           request.resource.data.get('timeZoneId', 'Asia/Jakarta') in ['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura']
         )
+      ) && (
+        configId != 'operational_policy' || (
+          request.resource.data.maxLoanDurationDays is int &&
+          request.resource.data.maxLoanDurationDays >= 1 &&
+          request.resource.data.maxLoanDurationDays <= 30 &&
+          request.resource.data.requireApprovalForLoans is bool &&
+          request.resource.data.autoApproveSameDayLoans is bool &&
+          request.resource.data.defaultConsumableMinStock is int &&
+          request.resource.data.defaultConsumableMinStock >= 0 &&
+          request.resource.data.defaultConsumableMinStock <= 500 &&
+          request.resource.data.get('holidays', []) is list &&
+          request.resource.data.get('holidays', []).size() <= 60
+        )
+      ) && (
+        configId != 'numbering_qr_policy' || (
+          request.resource.data.assetCodePrefix is string &&
+          request.resource.data.assetCodePrefix.size() >= 1 &&
+          request.resource.data.assetCodePrefix.size() <= 6 &&
+          request.resource.data.loanCodePrefix is string &&
+          request.resource.data.loanCodePrefix.size() >= 1 &&
+          request.resource.data.loanCodePrefix.size() <= 6 &&
+          request.resource.data.bookingCodePrefix is string &&
+          request.resource.data.bookingCodePrefix.size() >= 1 &&
+          request.resource.data.bookingCodePrefix.size() <= 6 &&
+          request.resource.data.defaultQrPreset in ['A4_2X5', 'A4_3X8', 'A4_2X3'] &&
+          request.resource.data.showSchoolLogoOnQr is bool &&
+          request.resource.data.showConditionBadgeOnQr is bool
+        )
+      ) && (
+        configId != 'maintenance_mode' || (
+          request.resource.data.enabled is bool &&
+          request.resource.data.readOnlyForNonCreator is bool &&
+          request.resource.data.title is string &&
+          request.resource.data.title.size() >= 1 &&
+          request.resource.data.title.size() <= 100 &&
+          request.resource.data.message is string &&
+          request.resource.data.message.size() >= 1 &&
+          request.resource.data.message.size() <= 300 &&
+          request.resource.data.get('estimatedEndLabel', '') is string &&
+          request.resource.data.get('estimatedEndLabel', '').size() <= 60
+        )
+      ) && (
+        configId != 'report_signatory' || (
+          request.resource.data.get('headOfLabName', '') is string &&
+          request.resource.data.get('headOfLabName', '').size() <= 120 &&
+          request.resource.data.get('headOfLabNip', '') is string &&
+          request.resource.data.get('headOfLabNip', '').size() <= 50 &&
+          request.resource.data.get('headOfLabTitle', 'Kepala Laboratorium') is string &&
+          request.resource.data.get('headOfLabTitle', 'Kepala Laboratorium').size() >= 1 &&
+          request.resource.data.get('headOfLabTitle', 'Kepala Laboratorium').size() <= 80 &&
+          request.resource.data.get('signLocationCity', 'Cileungsi, Kab. Bogor') is string &&
+          request.resource.data.get('signLocationCity', 'Cileungsi, Kab. Bogor').size() >= 1 &&
+          request.resource.data.get('signLocationCity', 'Cileungsi, Kab. Bogor').size() <= 80 &&
+          request.resource.data.get('stampImageBase64', '') is string &&
+          request.resource.data.get('stampImageBase64', '').size() <= 750000 &&
+          request.resource.data.includeSignatoryInPdf is bool
+        )
       );
       allow delete: if isPermanentCreatorEmail();
     }

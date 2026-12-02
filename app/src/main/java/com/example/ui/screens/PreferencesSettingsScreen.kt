@@ -22,50 +22,76 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.FormatSize
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.TableRows
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.Lab
+import com.example.data.model.UserProfile
 import com.example.data.repository.AppColorPalette
 import com.example.data.repository.AppLanguage
 import com.example.data.repository.AppPreferences
 import com.example.data.repository.AppPreferencesRepository
 import com.example.data.repository.AppThemeMode
+import com.example.data.repository.DefaultListViewMode
 import com.example.data.repository.UiDisplayStyle
 import com.example.ui.components.BadgeVariant
 import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabStatusBadge
+import com.example.ui.navigation.SimlabNavDestination
+import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.localizedText
+import com.example.ui.theme.rememberAppHaptic
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PreferencesSettingsScreen(
     appPreferences: AppPreferences,
-    appPreferencesRepository: AppPreferencesRepository
+    appPreferencesRepository: AppPreferencesRepository,
+    userProfile: UserProfile? = null,
+    scopedLabs: List<Lab> = emptyList()
 ) {
     val coroutineScope = rememberCoroutineScope()
+    val lang = LocalAppLanguage.current
+    val haptic = rememberAppHaptic()
     val primary = MaterialTheme.colorScheme.primary
     val onPrimary = MaterialTheme.colorScheme.onPrimary
+
+    val allowedStartDestinations = remember(userProfile?.isPermanentCreatorWeb) {
+        SimlabNavDestination.entries.filter { dest ->
+            dest.inDrawer &&
+                dest != SimlabNavDestination.SETTINGS &&
+                (!dest.requiresCreatorWeb || userProfile?.isPermanentCreatorWeb == true)
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -347,6 +373,220 @@ fun PreferencesSettingsScreen(
                             .testTag("pref_lang_${lang.code}")
                     )
                 }
+            }
+        }
+
+        // Section 5: Start Page, Default Lab & Default List View Mode
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.Home, contentDescription = null, tint = primary, modifier = Modifier.size(20.dp))
+                Text(
+                    text = localizedText("Halaman Awal & Lab Default", "Startup Screen & Default Lab"),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            Text(
+                text = localizedText("Menu Pembuka Saat Aplikasi Dibuka:", "Initial Screen on App Launch:"),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                allowedStartDestinations.forEach { dest ->
+                    val selected = appPreferences.defaultStartDestination.equals(dest.name, ignoreCase = true)
+                    FilterChip(
+                        selected = selected,
+                        onClick = {
+                            haptic(HapticFeedbackType.TextHandleMove)
+                            coroutineScope.launch { appPreferencesRepository.setDefaultStartDestination(dest.name) }
+                        },
+                        label = { Text(dest.localizedShortTitle(lang), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = primary,
+                            selectedLabelColor = onPrimary
+                        ),
+                        modifier = Modifier
+                            .heightIn(min = 40.dp)
+                            .testTag("pref_start_dest_${dest.route}")
+                    )
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+
+            Text(
+                text = localizedText("Filter Ruang Lab Default:", "Default Lab Room Filter:"),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (userProfile?.hasGlobalLabAccess == true || scopedLabs.isEmpty()) {
+                    val isAllSelected = appPreferences.defaultLabId.equals("ALL", ignoreCase = true)
+                    FilterChip(
+                        selected = isAllSelected,
+                        onClick = {
+                            haptic(HapticFeedbackType.TextHandleMove)
+                            coroutineScope.launch { appPreferencesRepository.setDefaultLabId("ALL") }
+                        },
+                        label = { Text(localizedText("Semua Lab", "All Labs"), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = primary,
+                            selectedLabelColor = onPrimary
+                        ),
+                        modifier = Modifier
+                            .heightIn(min = 40.dp)
+                            .testTag("pref_default_lab_all")
+                    )
+                }
+                scopedLabs.forEach { lab ->
+                    val selected = appPreferences.defaultLabId.equals(lab.code, ignoreCase = true)
+                    FilterChip(
+                        selected = selected,
+                        onClick = {
+                            haptic(HapticFeedbackType.TextHandleMove)
+                            coroutineScope.launch { appPreferencesRepository.setDefaultLabId(lab.code) }
+                        },
+                        label = { Text(lab.name.ifBlank { lab.code }, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = primary,
+                            selectedLabelColor = onPrimary
+                        ),
+                        modifier = Modifier
+                            .heightIn(min = 40.dp)
+                            .testTag("pref_default_lab_${lab.code}")
+                    )
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.TableRows, contentDescription = null, tint = primary, modifier = Modifier.size(18.dp))
+                Text(
+                    text = localizedText("Mode Tampilan Daftar Default:", "Default List View Mode:"),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                DefaultListViewMode.entries.forEach { viewMode ->
+                    val selected = appPreferences.defaultViewMode == viewMode
+                    val label = if (appPreferences.language == AppLanguage.ENGLISH) viewMode.labelEn else viewMode.labelId
+                    FilterChip(
+                        selected = selected,
+                        onClick = {
+                            haptic(HapticFeedbackType.TextHandleMove)
+                            coroutineScope.launch { appPreferencesRepository.setDefaultViewMode(viewMode) }
+                        },
+                        label = { Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = primary,
+                            selectedLabelColor = onPrimary
+                        ),
+                        modifier = Modifier
+                            .heightIn(min = 40.dp)
+                            .testTag("pref_view_mode_${viewMode.code.lowercase()}")
+                    )
+                }
+            }
+        }
+
+        // Section 6: Accessibility & Tactile Feedback
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.AccessibilityNew, contentDescription = null, tint = primary, modifier = Modifier.size(20.dp))
+                Text(
+                    text = localizedText("Aksesibilitas & Umpan Balik", "Accessibility & Feedback"),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(
+                        text = localizedText("Kurangi Animasi (Reduce Motion)", "Reduce Motion"),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = localizedText(
+                            "Meminimalisir efek transisi layar dan animasi bilah navigasi untuk kenyamanan mata & respons lebih instan",
+                            "Minimizes screen transition motion and navigation animations for visual comfort and instant switching"
+                        ),
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = appPreferences.reduceMotionEnabled,
+                    onCheckedChange = { enabled ->
+                        haptic(HapticFeedbackType.TextHandleMove)
+                        coroutineScope.launch { appPreferencesRepository.setReduceMotionEnabled(enabled) }
+                    },
+                    colors = SwitchDefaults.colors(checkedThumbColor = onPrimary, checkedTrackColor = primary),
+                    modifier = Modifier.testTag("switch_pref_reduce_motion")
+                )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(
+                        text = localizedText("Getar Umpan Balik (Haptic Feedback)", "Haptic Feedback"),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = localizedText(
+                            "Berikan getaran sentuh halus saat menekan tombol penting, pemindai QR, atau konfirmasi PIN",
+                            "Provides subtle tactile vibration on key actions, QR scans, and PIN feedback"
+                        ),
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = appPreferences.hapticFeedbackEnabled,
+                    onCheckedChange = { enabled ->
+                        coroutineScope.launch { appPreferencesRepository.setHapticFeedbackEnabled(enabled) }
+                    },
+                    colors = SwitchDefaults.colors(checkedThumbColor = onPrimary, checkedTrackColor = primary),
+                    modifier = Modifier.testTag("switch_pref_haptic_feedback")
+                )
             }
         }
 

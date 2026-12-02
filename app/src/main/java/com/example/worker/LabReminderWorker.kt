@@ -14,9 +14,11 @@ import com.example.data.model.UserProfile
 import com.example.data.repository.FirestoreProvider
 import com.example.data.repository.ReminderPreferencesRepository
 import com.example.data.repository.SystemConfigRepository
+import com.example.data.repository.SystemPoliciesRepository
 import com.example.domain.HistoryDeduplicator
 import com.example.domain.LabReminderEvaluator
 import com.example.domain.MultiMajorScopePolicy
+import com.example.domain.QuietHoursPolicy
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -56,6 +58,10 @@ class LabReminderWorker(
             val db = FirestoreProvider.getFirestore(applicationContext)
             val source = if (fromFcmSync) Source.SERVER else Source.DEFAULT
             val sysConfigRepo = SystemConfigRepository(db)
+            val sysPoliciesRepo = SystemPoliciesRepository(db)
+            val cachedGeneralInfo = SystemConfigRepository.getCachedGeneralInfoStatic(applicationContext)
+            val opPolicy = runCatching { sysPoliciesRepo.getOperationalPolicyOnce(applicationContext) }
+                .getOrElse { SystemPoliciesRepository.getCachedOperationalPolicyStatic(applicationContext) }
 
             val (userSnap, labsSnap, schoolHours) = coroutineScope {
                 val userDeferred = async {
@@ -127,13 +133,26 @@ class LabReminderWorker(
             @Suppress("UNCHECKED_CAST")
             val typedTeamNotifs = downloadedNotifications as List<LabNotification>
 
+            val suppressStandardNotifications = QuietHoursPolicy.shouldSuppressNotification(
+                preferences = prefs,
+                holidays = opPolicy.holidays,
+                isCriticalSecurityAlert = false,
+                timeZoneId = cachedGeneralInfo.timeZoneId
+            )
+
             if (fromFcmSync && typedTeamNotifs.isNotEmpty() && prefs.remindersEnabled && prefs.teamActivityEnabled) {
                 val nowMs = System.currentTimeMillis()
                 val cutoffMs = maxOf(nowMs - TEAM_NOTIF_MAX_AGE_MS, prefs.markAllReadBeforeMs)
                 val pendingNotifs = typedTeamNotifs
                     .filter { notif ->
                         val createdMs = notif.createdAt?.toDate()?.time ?: nowMs
-                        notif.id.isNotBlank() &&
+                        val categoryAllowed = when (notif.entityType.uppercase()) {
+                            "DAMAGE_REPORT" -> prefs.damageReportReminderEnabled
+                            "CONSUMABLE", "CONSUMABLE_TX" -> prefs.consumableStockReminderEnabled
+                            else -> true
+                        }
+                        categoryAllowed &&
+                            notif.id.isNotBlank() &&
                             notif.actorId != uid &&
                             createdMs > cutoffMs &&
                             notif.id !in prefs.dispatchedNotificationKeys &&
@@ -143,13 +162,19 @@ class LabReminderWorker(
                     .take(5)
 
                 pendingNotifs.forEach { notif ->
-                    val posted = LabReminderNotificationDispatcher.dispatchTeamActivityNotification(
-                        context = applicationContext,
-                        notification = notif,
-                        preferences = prefs
-                    )
-                    if (posted) {
-                        prefsRepo.markNotificationDispatched(notif.id)
+                    val isSecurityCritical = notif.entityType.uppercase().contains("SECURITY") ||
+                        notif.action.uppercase() in setOf("BAN", "REVOKE", "SECURITY_ALERT")
+                    val blockedByQuiet = suppressStandardNotifications &&
+                        !(isSecurityCritical && prefs.bypassQuietForSecurityAlerts)
+                    if (!blockedByQuiet) {
+                        val posted = LabReminderNotificationDispatcher.dispatchTeamActivityNotification(
+                            context = applicationContext,
+                            notification = notif,
+                            preferences = prefs
+                        )
+                        if (posted) {
+                            prefsRepo.markNotificationDispatched(notif.id)
+                        }
                     }
                 }
             }
@@ -188,7 +213,7 @@ class LabReminderWorker(
                 delayMillis = nextDelayMs
             )
 
-            if (summary.hasAnyAlert) {
+            if (summary.hasAnyAlert && !suppressStandardNotifications) {
                 val newlySent = LabReminderNotificationDispatcher.dispatchSummaryNotifications(
                     context = applicationContext,
                     summary = summary,

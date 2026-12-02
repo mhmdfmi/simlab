@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.domain.QuietHoursPolicy
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
@@ -23,7 +24,14 @@ data class ReminderPreferences(
     val loanReminderEnabled: Boolean = true,
     val kbmReminderEnabled: Boolean = true,
     val maintenanceReminderEnabled: Boolean = true,
+    val damageReportReminderEnabled: Boolean = true,
+    val consumableStockReminderEnabled: Boolean = true,
     val kbmLeadMinutes: Int = 30,
+    val quietHoursEnabled: Boolean = false,
+    val quietStartMinutes: Int = 21 * 60,
+    val quietEndMinutes: Int = 6 * 60,
+    val quietOnWeekendsAndHolidays: Boolean = true,
+    val bypassQuietForSecurityAlerts: Boolean = true,
     val soundEnabled: Boolean = true,
     val vibrationEnabled: Boolean = true,
     val soundUri: String = "",
@@ -87,10 +95,47 @@ class ReminderPreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun setDamageReportReminderEnabled(enabled: Boolean) {
+        context.reminderDataStore.edit { prefs ->
+            prefs[KEY_DAMAGE_REPORT_REMINDER_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setConsumableStockReminderEnabled(enabled: Boolean) {
+        context.reminderDataStore.edit { prefs ->
+            prefs[KEY_CONSUMABLE_STOCK_REMINDER_ENABLED] = enabled
+        }
+    }
+
     suspend fun setKbmLeadMinutes(minutes: Int) {
         val clamped = minutes.coerceIn(5, 120)
         context.reminderDataStore.edit { prefs ->
             prefs[KEY_KBM_LEAD_MINUTES] = clamped
+        }
+    }
+
+    suspend fun setQuietHoursEnabled(enabled: Boolean) {
+        context.reminderDataStore.edit { prefs ->
+            prefs[KEY_QUIET_HOURS_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setQuietHoursSchedule(startMinutes: Int, endMinutes: Int) {
+        context.reminderDataStore.edit { prefs ->
+            prefs[KEY_QUIET_START_MINUTES] = QuietHoursPolicy.clampMinutes(startMinutes)
+            prefs[KEY_QUIET_END_MINUTES] = QuietHoursPolicy.clampMinutes(endMinutes)
+        }
+    }
+
+    suspend fun setQuietOnWeekendsAndHolidays(enabled: Boolean) {
+        context.reminderDataStore.edit { prefs ->
+            prefs[KEY_QUIET_ON_WEEKENDS_HOLIDAYS] = enabled
+        }
+    }
+
+    suspend fun setBypassQuietForSecurityAlerts(enabled: Boolean) {
+        context.reminderDataStore.edit { prefs ->
+            prefs[KEY_BYPASS_QUIET_SECURITY] = enabled
         }
     }
 
@@ -248,7 +293,14 @@ class ReminderPreferencesRepository(private val context: Context) {
             loanReminderEnabled = this[KEY_LOAN_REMINDER_ENABLED] ?: true,
             kbmReminderEnabled = this[KEY_KBM_REMINDER_ENABLED] ?: true,
             maintenanceReminderEnabled = this[KEY_MAINTENANCE_REMINDER_ENABLED] ?: true,
+            damageReportReminderEnabled = this[KEY_DAMAGE_REPORT_REMINDER_ENABLED] ?: true,
+            consumableStockReminderEnabled = this[KEY_CONSUMABLE_STOCK_REMINDER_ENABLED] ?: true,
             kbmLeadMinutes = (this[KEY_KBM_LEAD_MINUTES] ?: 30).coerceIn(5, 120),
+            quietHoursEnabled = this[KEY_QUIET_HOURS_ENABLED] ?: false,
+            quietStartMinutes = QuietHoursPolicy.clampMinutes(this[KEY_QUIET_START_MINUTES] ?: (21 * 60)),
+            quietEndMinutes = QuietHoursPolicy.clampMinutes(this[KEY_QUIET_END_MINUTES] ?: (6 * 60)),
+            quietOnWeekendsAndHolidays = this[KEY_QUIET_ON_WEEKENDS_HOLIDAYS] ?: true,
+            bypassQuietForSecurityAlerts = this[KEY_BYPASS_QUIET_SECURITY] ?: true,
             soundEnabled = this[KEY_SOUND_ENABLED] ?: true,
             vibrationEnabled = this[KEY_VIBRATION_ENABLED] ?: true,
             soundUri = this[KEY_SOUND_URI].orEmpty(),
@@ -278,7 +330,14 @@ class ReminderPreferencesRepository(private val context: Context) {
         private val KEY_LOAN_REMINDER_ENABLED = booleanPreferencesKey("loan_reminder_enabled")
         private val KEY_KBM_REMINDER_ENABLED = booleanPreferencesKey("kbm_reminder_enabled")
         private val KEY_MAINTENANCE_REMINDER_ENABLED = booleanPreferencesKey("maintenance_reminder_enabled")
+        private val KEY_DAMAGE_REPORT_REMINDER_ENABLED = booleanPreferencesKey("damage_report_reminder_enabled")
+        private val KEY_CONSUMABLE_STOCK_REMINDER_ENABLED = booleanPreferencesKey("consumable_stock_reminder_enabled")
         private val KEY_KBM_LEAD_MINUTES = intPreferencesKey("kbm_lead_minutes")
+        private val KEY_QUIET_HOURS_ENABLED = booleanPreferencesKey("quiet_hours_enabled")
+        private val KEY_QUIET_START_MINUTES = intPreferencesKey("quiet_start_minutes")
+        private val KEY_QUIET_END_MINUTES = intPreferencesKey("quiet_end_minutes")
+        private val KEY_QUIET_ON_WEEKENDS_HOLIDAYS = booleanPreferencesKey("quiet_on_weekends_holidays")
+        private val KEY_BYPASS_QUIET_SECURITY = booleanPreferencesKey("bypass_quiet_security")
         private val KEY_SOUND_ENABLED = booleanPreferencesKey("sound_enabled")
         private val KEY_VIBRATION_ENABLED = booleanPreferencesKey("vibration_enabled")
         private val KEY_SOUND_URI = stringPreferencesKey("sound_uri")

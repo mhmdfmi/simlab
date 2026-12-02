@@ -879,5 +879,105 @@ test("Global Announcements: writable only by Permanent Creator, active announcem
   );
 });
 
+test("System Policies (Creator Web): operational_policy, numbering_qr_policy, maintenance_mode, report_signatory enforce schema and Creator-only writes", async () => {
+  await seedLabAndUsers();
+  const creatorDb = testEnv
+    .authenticatedContext(CREATOR_UID, {
+      email: CREATOR_EMAIL,
+      email_verified: true,
+    })
+    .firestore();
+  const stafDb = testEnv
+    .authenticatedContext(STAF_UID, {
+      email: STAF_EMAIL,
+      email_verified: true,
+    })
+    .firestore();
+
+  // Valid operational_policy write by Creator succeeds
+  await assertSucceeds(
+    creatorDb.collection("system_config").doc("operational_policy").set({
+      maxLoanDurationDays: 14,
+      requireApprovalForLoans: true,
+      autoApproveSameDayLoans: true,
+      defaultConsumableMinStock: 10,
+      holidays: [{ dateIso: "2026-12-25", label: "Hari Raya Natal" }],
+      updatedBy: CREATOR_UID,
+      updatedByName: "Creator Web",
+    })
+  );
+  // Invalid operational_policy (duration > 30) fails
+  await assertFails(
+    creatorDb.collection("system_config").doc("operational_policy").set({
+      maxLoanDurationDays: 99,
+      requireApprovalForLoans: false,
+      autoApproveSameDayLoans: false,
+      defaultConsumableMinStock: 5,
+      holidays: [],
+    })
+  );
+
+  // Valid numbering_qr_policy succeeds; invalid preset fails
+  await assertSucceeds(
+    creatorDb.collection("system_config").doc("numbering_qr_policy").set({
+      assetCodePrefix: "LAB",
+      loanCodePrefix: "PNJ",
+      bookingCodePrefix: "BKG",
+      defaultQrPreset: "A4_3X8",
+      showSchoolLogoOnQr: true,
+      showConditionBadgeOnQr: true,
+    })
+  );
+  await assertFails(
+    creatorDb.collection("system_config").doc("numbering_qr_policy").set({
+      assetCodePrefix: "TOOLONGPREFIX",
+      loanCodePrefix: "PNJ",
+      bookingCodePrefix: "BKG",
+      defaultQrPreset: "INVALID",
+      showSchoolLogoOnQr: false,
+      showConditionBadgeOnQr: true,
+    })
+  );
+
+  // Valid maintenance_mode succeeds; non-creator cannot modify
+  await assertSucceeds(
+    creatorDb.collection("system_config").doc("maintenance_mode").set({
+      enabled: true,
+      readOnlyForNonCreator: true,
+      title: "Sinkronisasi Semester",
+      message: "Sedang pemeliharaan sebentar.",
+      estimatedEndLabel: "15:30 WIB",
+    })
+  );
+  await assertFails(
+    stafDb.collection("system_config").doc("maintenance_mode").set({
+      enabled: false,
+      readOnlyForNonCreator: false,
+      title: "Bypass",
+      message: "Unauthorized",
+    })
+  );
+
+  // Valid report_signatory succeeds; staff can read but cannot write
+  await assertSucceeds(
+    creatorDb.collection("system_config").doc("report_signatory").set({
+      headOfLabName: "Budi Santoso, S.Kom",
+      headOfLabNip: "198501012010011001",
+      headOfLabTitle: "Kepala Lab TIK",
+      signLocationCity: "Cileungsi, Kab. Bogor",
+      stampImageBase64: "data:image/png;base64,iVBORw0KGgo=",
+      includeSignatoryInPdf: true,
+    })
+  );
+  await assertSucceeds(stafDb.collection("system_config").doc("report_signatory").get());
+  await assertFails(
+    stafDb.collection("system_config").doc("report_signatory").set({
+      headOfLabName: "Palsu",
+      includeSignatoryInPdf: true,
+    })
+  );
+});
+
+
 
 

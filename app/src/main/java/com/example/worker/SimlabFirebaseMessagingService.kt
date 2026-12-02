@@ -7,6 +7,9 @@ import com.example.data.model.UserRole
 import com.example.data.repository.FirestoreProvider
 import com.example.data.repository.LabNotificationRepository
 import com.example.data.repository.ReminderPreferencesRepository
+import com.example.data.repository.SystemConfigRepository
+import com.example.data.repository.SystemPoliciesRepository
+import com.example.domain.QuietHoursPolicy
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.Source
@@ -143,11 +146,32 @@ class SimlabFirebaseMessagingService : FirebaseMessagingService() {
                     "fcm_${actorId}_${data["labId"].orEmpty()}_${effectiveAction}_${summary.hashCode()}"
                 }
 
+                val categoryAllowed = when (entityType.uppercase()) {
+                    "DAMAGE_REPORT" -> prefs.damageReportReminderEnabled
+                    "CONSUMABLE", "CONSUMABLE_TX" -> prefs.consumableStockReminderEnabled
+                    "EQUIPMENT_LOAN" -> prefs.loanReminderEnabled
+                    "LAB_BOOKING" -> prefs.kbmReminderEnabled
+                    "MAINTENANCE_TASK" -> prefs.maintenanceReminderEnabled
+                    else -> true
+                }
+                val isCriticalSecurityAlert = entityType.uppercase().contains("SECURITY") ||
+                    effectiveAction.uppercase() in setOf("BAN", "REVOKE", "SECURITY_ALERT")
+                val cachedOpPolicy = SystemPoliciesRepository.getCachedOperationalPolicyStatic(applicationContext)
+                val cachedInfo = SystemConfigRepository.getCachedGeneralInfoStatic(applicationContext)
+                val blockedByQuiet = QuietHoursPolicy.shouldSuppressNotification(
+                    preferences = prefs,
+                    holidays = cachedOpPolicy.holidays,
+                    isCriticalSecurityAlert = isCriticalSecurityAlert,
+                    timeZoneId = cachedInfo.timeZoneId
+                )
+
                 val shouldDispatch = if (isTestPush) {
                     true
                 } else {
                     prefs.remindersEnabled &&
                         prefs.teamActivityEnabled &&
+                        categoryAllowed &&
+                        !blockedByQuiet &&
                         dedupeKey !in prefs.dispatchedNotificationKeys &&
                         (notifId.isBlank() || notifId !in prefs.readNotificationIds)
                 }

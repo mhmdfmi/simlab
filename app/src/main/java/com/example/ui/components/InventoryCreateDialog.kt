@@ -120,11 +120,15 @@ fun AddAssetDialog(
     existingAssets: List<Asset>,
     categories: List<AssetCategory>,
     inventoryRepository: InventoryRepository,
+    assetCodePrefix: String = "AST",
     onDismiss: () -> Unit,
     onSave: (Asset) -> Unit
 ) {
     val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
+    val cleanPrefix = remember(assetCodePrefix) {
+        assetCodePrefix.trim().uppercase().replace(Regex("[^A-Z0-9]"), "").take(8).ifBlank { "AST" }
+    }
     val fallbackLab = defaultLabId.ifBlank { labs.firstOrNull()?.code.orEmpty() }
     var labId by remember { mutableStateOf(fallbackLab) }
     var isAutoCode by remember { mutableStateOf(true) }
@@ -133,7 +137,8 @@ fun AddAssetDialog(
             if (fallbackLab.isNotBlank()) {
                 InventoryRepository.computeNextAssetCode(
                     fallbackLab,
-                    existingAssets.filter { it.labId.equals(fallbackLab, ignoreCase = true) }.map { it.code }
+                    existingAssets.filter { it.labId.equals(fallbackLab, ignoreCase = true) }.map { it.code },
+                    prefix = cleanPrefix
                 )
             } else {
                 ""
@@ -153,11 +158,11 @@ fun AddAssetDialog(
     var notes by remember { mutableStateOf("") }
     var validationError by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(labId, isAutoCode) {
+    LaunchedEffect(labId, isAutoCode, cleanPrefix) {
         if (isAutoCode && labId.isNotBlank()) {
             val localCodes = existingAssets.filter { it.labId.equals(labId, ignoreCase = true) }.map { it.code }
-            code = InventoryRepository.computeNextAssetCode(labId, localCodes)
-            val serverSuggestion = inventoryRepository.getNextAssetCode(labId)
+            code = InventoryRepository.computeNextAssetCode(labId, localCodes, prefix = cleanPrefix)
+            val serverSuggestion = inventoryRepository.getNextAssetCode(labId, prefix = cleanPrefix)
             if (isAutoCode) {
                 code = serverSuggestion
             }
@@ -211,7 +216,7 @@ fun AddAssetDialog(
                         code = it
                         isAutoCode = false
                     },
-                    label = { Text(localizedText("Kode Aset (Otomatis: AST-${labId.uppercase()}-NNN)", "Asset Code (Auto: AST-${labId.uppercase()}-NNN)")) },
+                    label = { Text(localizedText("Kode Aset (Otomatis: $cleanPrefix-${labId.uppercase()}-NNN)", "Asset Code (Auto: $cleanPrefix-${labId.uppercase()}-NNN)")) },
                     supportingText = {
                         Text(
                             text = if (isAutoCode) {
@@ -227,7 +232,7 @@ fun AddAssetDialog(
                             onClick = {
                                 isAutoCode = true
                                 coroutineScope.launch {
-                                    if (labId.isNotBlank()) code = inventoryRepository.getNextAssetCode(labId)
+                                    if (labId.isNotBlank()) code = inventoryRepository.getNextAssetCode(labId, prefix = cleanPrefix)
                                 }
                             },
                             modifier = Modifier.testTag("btn_refresh_auto_code")
@@ -393,7 +398,8 @@ fun AddAssetDialog(
                     )
                     val fallbackNextCode = InventoryRepository.computeNextAssetCode(
                         labId,
-                        existingAssets.filter { it.labId.equals(labId, ignoreCase = true) }.map { it.code }
+                        existingAssets.filter { it.labId.equals(labId, ignoreCase = true) }.map { it.code },
+                        prefix = cleanPrefix
                     )
                     val matchedLab = labs.firstOrNull { it.code.equals(labId, ignoreCase = true) }
                     onSave(

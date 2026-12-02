@@ -83,14 +83,18 @@ class LabShiftLogRepository(private val db: FirebaseFirestore) {
 
             if (normalized.id.isBlank()) {
                 val ref = collection.document()
-                ref.set(
-                    normalized.toCreateMap(FieldValue.serverTimestamp(), FieldValue.serverTimestamp())
-                ).await()
+                FirestoreProvider.awaitOnlineOrQueued(
+                    ref.set(
+                        normalized.toCreateMap(FieldValue.serverTimestamp(), FieldValue.serverTimestamp())
+                    )
+                )
                 Result.success(ref.id)
             } else {
                 val updates = normalized.toCreateMap(FieldValue.serverTimestamp(), FieldValue.serverTimestamp()).toMutableMap()
                 updates.remove("createdAt")
-                collection.document(normalized.id).set(updates, SetOptions.merge()).await()
+                FirestoreProvider.awaitOnlineOrQueued(
+                    collection.document(normalized.id).set(updates, SetOptions.merge())
+                )
                 Result.success(normalized.id)
             }
         } catch (e: Exception) {
@@ -102,7 +106,7 @@ class LabShiftLogRepository(private val db: FirebaseFirestore) {
     suspend fun deleteShiftLog(logId: String): Result<Unit> {
         return try {
             require(logId.isNotBlank()) { "ID log shift tidak valid." }
-            collection.document(logId).delete().await()
+            FirestoreProvider.awaitOnlineOrQueued(collection.document(logId).delete())
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("ShiftLogRepo", "Failed deleting shift log", e)

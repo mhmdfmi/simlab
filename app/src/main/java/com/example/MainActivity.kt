@@ -2,7 +2,6 @@ package com.example
 
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
@@ -17,10 +16,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.ui.platform.LocalContext
 import androidx.credentials.CredentialManager
 import android.widget.Toast
@@ -75,7 +76,7 @@ private sealed interface AppGateStage {
     data class Active(val uid: String) : AppGateStage
 }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private var notificationTapRoute by mutableStateOf(NotificationTapRoute())
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -97,7 +98,9 @@ class MainActivity : ComponentActivity() {
                 themeMode = appPrefs.themeMode,
                 colorPalette = appPrefs.colorPalette,
                 uiDisplayStyle = appPrefs.uiDisplayStyle,
-                language = appPrefs.language
+                language = appPrefs.language,
+                reduceMotionEnabled = appPrefs.reduceMotionEnabled,
+                hapticFeedbackEnabled = appPrefs.hapticFeedbackEnabled
             ) {
                 SimlabApp(
                     repositories = repositories,
@@ -222,23 +225,45 @@ fun SimlabApp(
 
     var initialPinResolved by remember(activeUid) { mutableStateOf(false) }
     var isPinUnlocked by remember(activeUid) { mutableStateOf(false) }
+    var lastBackgroundAtMs by remember(activeUid) { mutableLongStateOf(appPreferences.lastBackgroundAtMs) }
 
     LaunchedEffect(activeUid, appPreferencesLoaded) {
         if (activeUid != null && appPreferencesLoaded && !initialPinResolved) {
             isPinUnlocked = !appPreferences.hasConfiguredPin
+            lastBackgroundAtMs = appPreferences.lastBackgroundAtMs
             initialPinResolved = true
         }
     }
 
-    DisposableEffect(lifecycleOwner, activeUid, appPreferences.hasConfiguredPin, appPreferences.lockOnBackground) {
+    DisposableEffect(
+        lifecycleOwner,
+        activeUid,
+        appPreferences.hasConfiguredPin,
+        appPreferences.lockOnBackground,
+        appPreferences.pinTimeoutSeconds
+    ) {
         val observer = LifecycleEventObserver { _, event ->
-            if (
-                event == Lifecycle.Event.ON_STOP &&
-                activeUid != null &&
-                appPreferences.hasConfiguredPin &&
-                appPreferences.lockOnBackground
-            ) {
-                isPinUnlocked = false
+            val canLock = activeUid != null && appPreferences.hasConfiguredPin && appPreferences.lockOnBackground
+            if (!canLock) return@LifecycleEventObserver
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    val now = System.currentTimeMillis()
+                    lastBackgroundAtMs = now
+                    if (appPreferences.pinTimeoutSeconds <= 0) {
+                        isPinUnlocked = false
+                    }
+                    coroutineScope.launch {
+                        repositories.appPreferencesRepository.setLastBackgroundAtMs(now)
+                    }
+                }
+                Lifecycle.Event.ON_START -> {
+                    val timeoutMs = appPreferences.pinTimeoutSeconds.coerceAtLeast(0) * 1000L
+                    val bgAt = if (lastBackgroundAtMs > 0L) lastBackgroundAtMs else appPreferences.lastBackgroundAtMs
+                    if (timeoutMs == 0L || (bgAt > 0L && (System.currentTimeMillis() - bgAt) >= timeoutMs)) {
+                        isPinUnlocked = false
+                    }
+                }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -286,8 +311,12 @@ fun SimlabApp(
     AnimatedContent(
         targetState = gateStage,
         transitionSpec = {
-            (fadeIn(tween(260)) + scaleIn(initialScale = 0.98f, animationSpec = tween(260))) togetherWith
-                fadeOut(tween(180))
+            if (appPreferences.reduceMotionEnabled) {
+                fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+            } else {
+                (fadeIn(tween(260)) + scaleIn(initialScale = 0.98f, animationSpec = tween(260))) togetherWith
+                    fadeOut(tween(180))
+            }
         },
         label = "auth_shell_transition"
     ) { stage ->
@@ -405,8 +434,15 @@ fun SimlabApp(
                         if (showPinLock) {
                             AppPinLockScreen(
                                 userEmail = resolvedProfile?.email?.ifBlank { null } ?: currentUser?.email.orEmpty(),
+                                biometricUnlockEnabled = appPreferences.biometricUnlockEnabled,
                                 onVerifyPin = { pin -> repositories.appPreferencesRepository.verifyPin(pin) },
-                                onUnlocked = { isPinUnlocked = true },
+                                onUnlocked = {
+                                    lastBackgroundAtMs = 0L
+                                    isPinUnlocked = true
+                                    coroutineScope.launch {
+                                        repositories.appPreferencesRepository.setLastBackgroundAtMs(0L)
+                                    }
+                                },
                                 onSignOutRequested = {
                                     isPinUnlocked = true
                                     performSignOut()

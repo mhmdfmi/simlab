@@ -5,6 +5,8 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -98,6 +100,19 @@ enum class AppLanguage(val code: String, val label: String) {
     }
 }
 
+enum class DefaultListViewMode(val code: String, val labelId: String, val labelEn: String) {
+    TABLE("TABLE", "Tabel", "Table"),
+    CARDS("CARDS", "Kartu", "Cards");
+
+    val isTableMode: Boolean
+        get() = this == TABLE
+
+    companion object {
+        fun fromCode(code: String?): DefaultListViewMode =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: TABLE
+    }
+}
+
 data class AppPreferences(
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val colorPalette: AppColorPalette = AppColorPalette.TEAL,
@@ -107,6 +122,14 @@ data class AppPreferences(
     val appPinHash: String = "",
     val appPinSalt: String = "",
     val lockOnBackground: Boolean = true,
+    val pinTimeoutSeconds: Int = 0,
+    val lastBackgroundAtMs: Long = 0L,
+    val biometricUnlockEnabled: Boolean = false,
+    val defaultStartDestination: String = "DASHBOARD",
+    val defaultLabId: String = "ALL",
+    val defaultViewMode: DefaultListViewMode = DefaultListViewMode.TABLE,
+    val reduceMotionEnabled: Boolean = false,
+    val hapticFeedbackEnabled: Boolean = true,
     val deviceSessionId: String = ""
 ) {
     val hasConfiguredPin: Boolean
@@ -203,9 +226,65 @@ class AppPreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun setDefaultStartDestination(destinationName: String) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[KEY_DEFAULT_START_DEST] = destinationName.trim().ifBlank { "DASHBOARD" }
+        }
+    }
+
+    suspend fun setDefaultLabId(labId: String) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[KEY_DEFAULT_LAB_ID] = labId.trim().ifBlank { "ALL" }
+        }
+    }
+
+    suspend fun setDefaultViewMode(mode: DefaultListViewMode) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[KEY_DEFAULT_VIEW_MODE] = mode.code
+        }
+    }
+
+    suspend fun setReduceMotionEnabled(enabled: Boolean) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[KEY_REDUCE_MOTION_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setHapticFeedbackEnabled(enabled: Boolean) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[KEY_HAPTIC_FEEDBACK_ENABLED] = enabled
+        }
+    }
+
     suspend fun setLockOnBackground(enabled: Boolean) {
         context.appPreferencesDataStore.edit { prefs ->
             prefs[KEY_LOCK_ON_BACKGROUND] = enabled
+        }
+    }
+
+    suspend fun setPinTimeoutSeconds(seconds: Int) {
+        val valid = when {
+            seconds >= 300 -> 300
+            seconds >= 60 -> 60
+            else -> 0
+        }
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[KEY_PIN_TIMEOUT_SECONDS] = valid
+        }
+    }
+
+    suspend fun setLastBackgroundAtMs(timestampMs: Long) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[KEY_LAST_BACKGROUND_AT_MS] = timestampMs.coerceAtLeast(0L)
+        }
+    }
+
+    suspend fun setBiometricUnlockEnabled(enabled: Boolean) {
+        context.appPreferencesDataStore.edit { prefs ->
+            val hasPin = prefs[KEY_PIN_ENABLED] == true &&
+                !prefs[KEY_PIN_HASH].isNullOrBlank() &&
+                !prefs[KEY_PIN_SALT].isNullOrBlank()
+            prefs[KEY_BIOMETRIC_UNLOCK_ENABLED] = enabled && hasPin
         }
     }
 
@@ -235,6 +314,8 @@ class AppPreferencesRepository(private val context: Context) {
             prefs[KEY_PIN_ENABLED] = false
             prefs[KEY_PIN_SALT] = ""
             prefs[KEY_PIN_HASH] = ""
+            prefs[KEY_BIOMETRIC_UNLOCK_ENABLED] = false
+            prefs[KEY_LAST_BACKGROUND_AT_MS] = 0L
         }
         return Result.success(Unit)
     }
@@ -246,15 +327,28 @@ class AppPreferencesRepository(private val context: Context) {
     }
 
     private fun Preferences.toAppPreferences(): AppPreferences {
+        val pinEnabled = this[KEY_PIN_ENABLED] ?: false
+        val timeoutSec = when (val raw = this[KEY_PIN_TIMEOUT_SECONDS] ?: 0) {
+            60, 300 -> raw
+            else -> 0
+        }
         return AppPreferences(
             themeMode = AppThemeMode.fromCode(this[KEY_THEME_MODE]),
             colorPalette = AppColorPalette.fromCode(this[KEY_COLOR_PALETTE]),
             uiDisplayStyle = UiDisplayStyle.fromCode(this[KEY_UI_DISPLAY_STYLE]),
             language = AppLanguage.fromCode(this[KEY_LANGUAGE]),
-            appPinEnabled = this[KEY_PIN_ENABLED] ?: false,
+            appPinEnabled = pinEnabled,
             appPinHash = this[KEY_PIN_HASH].orEmpty(),
             appPinSalt = this[KEY_PIN_SALT].orEmpty(),
             lockOnBackground = this[KEY_LOCK_ON_BACKGROUND] ?: true,
+            pinTimeoutSeconds = timeoutSec,
+            lastBackgroundAtMs = this[KEY_LAST_BACKGROUND_AT_MS] ?: 0L,
+            biometricUnlockEnabled = (this[KEY_BIOMETRIC_UNLOCK_ENABLED] ?: false) && pinEnabled,
+            defaultStartDestination = this[KEY_DEFAULT_START_DEST]?.ifBlank { "DASHBOARD" } ?: "DASHBOARD",
+            defaultLabId = this[KEY_DEFAULT_LAB_ID]?.ifBlank { "ALL" } ?: "ALL",
+            defaultViewMode = DefaultListViewMode.fromCode(this[KEY_DEFAULT_VIEW_MODE]),
+            reduceMotionEnabled = this[KEY_REDUCE_MOTION_ENABLED] ?: false,
+            hapticFeedbackEnabled = this[KEY_HAPTIC_FEEDBACK_ENABLED] ?: true,
             deviceSessionId = this[KEY_DEVICE_SESSION_ID].orEmpty()
         )
     }
@@ -270,6 +364,14 @@ class AppPreferencesRepository(private val context: Context) {
         private val KEY_PIN_HASH = stringPreferencesKey("app_pin_hash")
         private val KEY_PIN_SALT = stringPreferencesKey("app_pin_salt")
         private val KEY_LOCK_ON_BACKGROUND = booleanPreferencesKey("lock_on_background")
+        private val KEY_PIN_TIMEOUT_SECONDS = intPreferencesKey("pin_timeout_seconds")
+        private val KEY_LAST_BACKGROUND_AT_MS = longPreferencesKey("last_background_at_ms")
+        private val KEY_BIOMETRIC_UNLOCK_ENABLED = booleanPreferencesKey("biometric_unlock_enabled")
+        private val KEY_DEFAULT_START_DEST = stringPreferencesKey("default_start_destination")
+        private val KEY_DEFAULT_LAB_ID = stringPreferencesKey("default_lab_id")
+        private val KEY_DEFAULT_VIEW_MODE = stringPreferencesKey("default_view_mode")
+        private val KEY_REDUCE_MOTION_ENABLED = booleanPreferencesKey("reduce_motion_enabled")
+        private val KEY_HAPTIC_FEEDBACK_ENABLED = booleanPreferencesKey("haptic_feedback_enabled")
         private val KEY_DEVICE_SESSION_ID = stringPreferencesKey("device_session_id")
 
         fun cacheLanguageStatic(context: Context, language: AppLanguage) {

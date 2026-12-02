@@ -52,6 +52,7 @@ fun ConsumableFormDialog(
     defaultLabId: String,
     initial: ConsumableItem?,
     isSubmitting: Boolean,
+    defaultMinStock: Int = 5,
     onDismiss: () -> Unit,
     onSave: (ConsumableItem) -> Unit
 ) {
@@ -69,7 +70,9 @@ fun ConsumableFormDialog(
     var category by remember(initial) { mutableStateOf(initial?.category ?: "Kabel & Konektor") }
     var unit by remember(initial) { mutableStateOf(initial?.unit ?: "pcs") }
     var currentStockStr by remember(initial) { mutableStateOf((initial?.currentStock ?: 10).toString()) }
-    var minStockStr by remember(initial) { mutableStateOf((initial?.minStock ?: 5).toString()) }
+    var minStockStr by remember(initial, defaultMinStock) {
+        mutableStateOf((initial?.minStock ?: defaultMinStock.coerceAtLeast(0)).toString())
+    }
     var notes by remember(initial) { mutableStateOf(initial?.notes.orEmpty()) }
 
     val unitSuggestions = remember { listOf("pcs", "meter", "box", "roll", "pack") }

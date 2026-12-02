@@ -63,6 +63,7 @@ import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
 import com.example.data.repository.AppLanguage
 import com.example.data.repository.AuditRepository
+import com.example.data.repository.DefaultListViewMode
 import com.example.ui.components.BadgeVariant
 import com.example.ui.components.ConditionFilterChip
 import com.example.ui.components.DetailRow
@@ -98,13 +99,18 @@ enum class AuditViewMode {
 fun AuditTrailScreen(
     selectedLabId: String,
     auditRepository: AuditRepository,
-    userProfile: UserProfile?
+    userProfile: UserProfile?,
+    defaultViewMode: DefaultListViewMode = DefaultListViewMode.TABLE
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
     var selectedActionFilter by remember { mutableStateOf<String?>(null) }
     var sortOption by remember { mutableStateOf(OperationalSortOption.NEWEST) }
-    var viewMode by remember { mutableStateOf(AuditViewMode.TABLE) }
+    var viewMode by remember(defaultViewMode) {
+        mutableStateOf(
+            if (defaultViewMode == DefaultListViewMode.CARDS) AuditViewMode.CARD else AuditViewMode.TABLE
+        )
+    }
     var selectedLogForDetail by remember { mutableStateOf<AuditLog?>(null) }
     var showExportCategoryDialog by remember { mutableStateOf(false) }
     var showFocusTableDialog by remember { mutableStateOf(false) }

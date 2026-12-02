@@ -49,6 +49,7 @@ import com.example.data.model.UserProfile
 import com.example.domain.AssetStockPolicy
 import com.example.domain.MultiMajorScopePolicy
 import com.example.data.repository.AppLanguage
+import com.example.data.repository.SystemOperationalPolicy
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
@@ -167,6 +168,7 @@ fun CreateLoanDialog(
     schoolClasses: List<SchoolClass> = emptyList(),
     schoolMajors: List<SchoolMajor> = emptyList(),
     initialAsset: Asset? = null,
+    operationalPolicy: SystemOperationalPolicy = SystemOperationalPolicy(),
     onDismiss: () -> Unit,
     onSubmit: (EquipmentLoan) -> Unit
 ) {
@@ -208,10 +210,13 @@ fun CreateLoanDialog(
     var quantityStr by remember { mutableStateOf("1") }
     var notes by remember { mutableStateOf("") }
     val initialBorrowMillis = remember { System.currentTimeMillis() }
-    val initialReturnMillis = remember {
+    val defaultDays = remember(operationalPolicy.maxLoanDurationDays) {
+        operationalPolicy.maxLoanDurationDays.coerceIn(1, 3)
+    }
+    val initialReturnMillis = remember(defaultDays, initialBorrowMillis) {
         Calendar.getInstance().apply {
             timeInMillis = initialBorrowMillis
-            add(Calendar.DAY_OF_YEAR, 3)
+            add(Calendar.DAY_OF_YEAR, defaultDays)
         }.timeInMillis
     }
     var borrowTimeMillis by remember { mutableLongStateOf(initialBorrowMillis) }
@@ -477,6 +482,31 @@ fun CreateLoanDialog(
                             lang,
                             "Waktu rencana pengembalian harus lebih akhir dari waktu mulai dipinjam.",
                             "Planned return time must be later than loan start time."
+                        )
+                        return@Button
+                    }
+                    val maxDays = operationalPolicy.maxLoanDurationDays.coerceIn(1, 30)
+                    val durationMs = returnTimeMillis - borrowTimeMillis
+                    if (durationMs > maxDays.toLong() * 86_400_000L) {
+                        validationError = SimlabStrings.pick(
+                            lang,
+                            "Durasi peminjaman melebihi batas kebijakan sistem ($maxDays hari).",
+                            "Loan duration exceeds system policy limit ($maxDays days)."
+                        )
+                        return@Button
+                    }
+                    val isoFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                    val borrowIso = isoFmt.format(Date(borrowTimeMillis))
+                    val returnIso = isoFmt.format(Date(returnTimeMillis))
+                    val matchedHoliday = operationalPolicy.holidays.firstOrNull {
+                        it.dateIso == borrowIso || it.dateIso == returnIso
+                    }
+                    if (matchedHoliday != null) {
+                        val holidayName = matchedHoliday.label.ifBlank { matchedHoliday.dateIso }
+                        validationError = SimlabStrings.pick(
+                            lang,
+                            "Tanggal peminjaman atau kembali jatuh pada Hari Libur Lab ($holidayName • ${matchedHoliday.dateIso}).",
+                            "Loan or return date falls on a Lab Holiday ($holidayName • ${matchedHoliday.dateIso})."
                         )
                         return@Button
                     }

@@ -69,6 +69,7 @@ import com.example.data.model.StockOpnameSession
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
 import com.example.data.repository.AuditRepository
+import com.example.data.repository.DefaultListViewMode
 import com.example.data.repository.InventoryRepository
 import com.example.data.repository.StockOpnameRepository
 import com.example.domain.MultiMajorScopePolicy
@@ -110,13 +111,15 @@ fun StockOpnameScreen(
     inventoryRepository: InventoryRepository,
     auditRepository: AuditRepository,
     sharedOpnameSessions: List<StockOpnameSession>? = null,
-    sharedAssets: List<Asset>? = null
+    sharedAssets: List<Asset>? = null,
+    defaultViewMode: DefaultListViewMode = DefaultListViewMode.TABLE,
+    isReadOnlyMaintenance: Boolean = false
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
-    val canOperate = userProfile?.isActiveApproved == true
-    val canAdminOpname = userProfile?.isActiveApproved == true && (
+    val canOperate = userProfile?.isActiveApproved == true && !isReadOnlyMaintenance
+    val canAdminOpname = !isReadOnlyMaintenance && userProfile?.isActiveApproved == true && (
         userProfile.isCreatorWeb ||
             userProfile.userRole == UserRole.KAPROG ||
             userProfile.userRole == UserRole.KEPALA_LAB_TIK
@@ -160,7 +163,9 @@ fun StockOpnameScreen(
     var sessionStatusFilter by remember { mutableStateOf<String?>(null) }
     var itemStatusFilter by remember { mutableStateOf<String?>(null) }
     var sortOption by remember { mutableStateOf(OperationalSortOption.NEWEST) }
-    var isTableMode by remember { mutableStateOf(true) }
+    var isTableMode by remember(defaultViewMode) {
+        mutableStateOf(defaultViewMode != DefaultListViewMode.CARDS)
+    }
     var showFocusTableDialog by remember { mutableStateOf(false) }
     var isFocusWideMode by remember { mutableStateOf(true) }
 
@@ -345,7 +350,7 @@ fun StockOpnameScreen(
                         ) { session, _ ->
                             OpnameSessionCard(
                                 session = session,
-                                canDeleteDraft = canAdminOpname || userProfile?.canAdminLab(session.labId) == true,
+                                canDeleteDraft = !isReadOnlyMaintenance && (canAdminOpname || userProfile?.canAdminLab(session.labId) == true),
                                 onOpenSession = {
                                     selectedSessionId = it.id
                                     searchQuery = ""
@@ -543,9 +548,21 @@ fun StockOpnameScreen(
                         OpnameSessionItemsDataTable(
                             items = filteredItems,
                             isWideMode = false,
-                            onItemClick = {
-                                editingItem = it
-                                editingViaQr = it.scannedViaQr
+                            onItemClick = { item ->
+                                if (!isDraft || !canOperate) {
+                                    Toast.makeText(
+                                        context,
+                                        if (isReadOnlyMaintenance) {
+                                            SimlabStrings.pick(lang, "Mode pemeliharaan aktif: pemeriksaan opname dinonaktifkan.", "Maintenance mode active: opname edits are disabled.")
+                                        } else {
+                                            SimlabStrings.pick(lang, "Sesi sudah selesai atau hanya baca.", "Session is finalized or read-only.")
+                                        },
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                } else {
+                                    editingItem = item
+                                    editingViaQr = item.scannedViaQr
+                                }
                             },
                             modifier = Modifier.height(420.dp)
                         )
@@ -779,9 +796,11 @@ fun StockOpnameScreen(
             OpnameSessionItemsDataTable(
                 items = filteredItems,
                 isWideMode = isFocusWideMode,
-                onItemClick = {
-                    editingItem = it
-                    editingViaQr = it.scannedViaQr
+                onItemClick = { item ->
+                    if (selectedSession.sessionStatus == OpnameSessionStatus.DRAFT && canOperate) {
+                        editingItem = item
+                        editingViaQr = item.scannedViaQr
+                    }
                 },
                 modifier = Modifier.fillMaxSize()
             )

@@ -102,13 +102,15 @@ fun ConsumablesScreen(
     consumables: List<ConsumableItem>,
     consumableLogs: List<ConsumableTransaction>,
     consumableRepository: ConsumableRepository,
-    auditRepository: AuditRepository
+    auditRepository: AuditRepository,
+    defaultMinStock: Int = 5,
+    isReadOnlyMaintenance: Boolean = false
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
     val scope = rememberCoroutineScope()
 
-    val canOperate = userProfile?.isActiveApproved == true
+    val canOperate = userProfile?.isActiveApproved == true && !isReadOnlyMaintenance
     val scopedLabs = remember(labs, userProfile) {
         MultiMajorScopePolicy.scopedLabsForUser(userProfile, labs)
     }
@@ -436,6 +438,7 @@ fun ConsumablesScreen(
             labs = scopedLabs,
             defaultLabId = selectedLabId,
             initial = editingItem,
+            defaultMinStock = defaultMinStock,
             isSubmitting = isBusy,
             onDismiss = {
                 showCreateDialog = false

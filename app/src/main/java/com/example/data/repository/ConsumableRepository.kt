@@ -189,6 +189,7 @@ class ConsumableRepository(private val db: FirebaseFirestore) {
             require(consumableId.isNotBlank()) { "ID bahan tidak valid." }
             require(quantity > 0) { "Jumlah transaksi harus lebih dari 0." }
             require(purposeOrSource.trim().isNotBlank()) { "Keterangan sumber/pemakaian wajib diisi." }
+            FirestoreProvider.requireOnlineForAtomicTransaction("Transaksi stok bahan habis pakai")
 
             val itemRef = consumablesCol.document(consumableId)
             val logRef = logsCol.document()

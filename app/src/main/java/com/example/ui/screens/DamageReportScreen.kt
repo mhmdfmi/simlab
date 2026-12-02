@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -67,6 +68,7 @@ import com.example.data.model.UserProfile
 import com.example.data.model.WorkstationUnit
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.DamageReportRepository
+import com.example.data.repository.DefaultListViewMode
 import com.example.domain.MultiMajorScopePolicy
 import com.example.ui.components.ConditionFilterChip
 import com.example.ui.components.DamageReportDialogHost
@@ -108,7 +110,9 @@ fun DamageReportScreen(
     sharedWorkstations: List<WorkstationUnit> = emptyList(),
     sharedLoans: List<EquipmentLoan> = emptyList(),
     prefilledAsset: Asset? = null,
-    onConsumePrefilledAsset: () -> Unit = {}
+    onConsumePrefilledAsset: () -> Unit = {},
+    defaultViewMode: DefaultListViewMode = DefaultListViewMode.TABLE,
+    isReadOnlyMaintenance: Boolean = false
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
@@ -124,7 +128,11 @@ fun DamageReportScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedStatusFilter by remember { mutableStateOf<String?>(null) }
     var sortOption by remember { mutableStateOf(OperationalSortOption.NEWEST) }
-    var viewMode by remember { mutableStateOf(ReportViewMode.TABLE) }
+    var viewMode by remember(defaultViewMode) {
+        mutableStateOf(
+            if (defaultViewMode == DefaultListViewMode.CARDS) ReportViewMode.CARD else ReportViewMode.TABLE
+        )
+    }
 
     var showCreateDialog by remember { mutableStateOf(false) }
     var pendingCreateAsset by remember { mutableStateOf<Asset?>(null) }
@@ -135,10 +143,12 @@ fun DamageReportScreen(
     var showFocusTableDialog by remember { mutableStateOf(false) }
     var isFocusWideMode by remember { mutableStateOf(true) }
 
-    LaunchedEffect(prefilledAsset) {
+    LaunchedEffect(prefilledAsset, isReadOnlyMaintenance) {
         if (prefilledAsset != null) {
-            pendingCreateAsset = prefilledAsset
-            showCreateDialog = true
+            if (!isReadOnlyMaintenance) {
+                pendingCreateAsset = prefilledAsset
+                showCreateDialog = true
+            }
             onConsumePrefilledAsset()
         }
     }
@@ -197,7 +207,7 @@ fun DamageReportScreen(
     Scaffold(
         contentWindowInsets = WindowInsets(0.dp),
         floatingActionButton = {
-            if (scopedLabs.isNotEmpty() && userProfile?.banned != true) {
+            if (scopedLabs.isNotEmpty() && userProfile?.banned != true && !isReadOnlyMaintenance) {
                 FloatingActionButton(
                     onClick = { showCreateDialog = true },
                     containerColor = Color(0xFFDC2626),
@@ -373,7 +383,15 @@ fun DamageReportScreen(
                         modifier = Modifier.fillMaxSize(),
                         onViewDetail = { reportToViewDetail = it },
                         onUpdateStatus = { report, nextStatus, defaultAction ->
-                            pendingStatusUpdate = Triple(report, nextStatus, defaultAction)
+                            if (isReadOnlyMaintenance) {
+                                Toast.makeText(
+                                    context,
+                                    SimlabStrings.pick(lang, "Mode pemeliharaan aktif: perubahan status dinonaktifkan.", "Maintenance mode active: status updates are disabled."),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
+                                pendingStatusUpdate = Triple(report, nextStatus, defaultAction)
+                            }
                         }
                     )
                     else -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -391,14 +409,16 @@ fun DamageReportScreen(
                                 keySelector = { it.id }
                             ) { report, compact ->
                                 val matchedLab = labs.firstOrNull { it.code.equals(report.labId, ignoreCase = true) }
-                                val canAct = if (matchedLab != null) userProfile?.hasLabScope(matchedLab) == true else userProfile?.hasLabScope(report.labId) == true
+                                val canAct = !isReadOnlyMaintenance && (if (matchedLab != null) userProfile?.hasLabScope(matchedLab) == true else userProfile?.hasLabScope(report.labId) == true)
                                 DamageReportItemCard(
                                     report = report,
                                     canAct = canAct,
                                     isCompact = compact,
                                     onViewDetail = { reportToViewDetail = report },
                                     onUpdateStatus = { nextStatus, action ->
-                                        pendingStatusUpdate = Triple(report, nextStatus, action)
+                                        if (!isReadOnlyMaintenance) {
+                                            pendingStatusUpdate = Triple(report, nextStatus, action)
+                                        }
                                     }
                                 )
                             }
@@ -434,7 +454,17 @@ fun DamageReportScreen(
             pendingCreateAsset = null
         },
         onDismissDetail = { reportToViewDetail = null },
-        onRequestDelete = { reportToDelete = it },
+        onRequestDelete = { target ->
+            if (isReadOnlyMaintenance) {
+                Toast.makeText(
+                    context,
+                    SimlabStrings.pick(lang, "Mode pemeliharaan aktif: penghapusan dinonaktifkan.", "Maintenance mode active: deletion is disabled."),
+                    Toast.LENGTH_SHORT
+                ).show()
+            } else {
+                reportToDelete = target
+            }
+        },
         onDismissStatusUpdate = { pendingStatusUpdate = null },
         onDismissDelete = { reportToDelete = null },
         onDismissExport = { showExportCategoryDialog = false }
@@ -457,7 +487,9 @@ fun DamageReportScreen(
                 modifier = Modifier.fillMaxSize(),
                 onViewDetail = { reportToViewDetail = it },
                 onUpdateStatus = { report, nextStatus, defaultAction ->
-                    pendingStatusUpdate = Triple(report, nextStatus, defaultAction)
+                    if (!isReadOnlyMaintenance) {
+                        pendingStatusUpdate = Triple(report, nextStatus, defaultAction)
+                    }
                 }
             )
         }

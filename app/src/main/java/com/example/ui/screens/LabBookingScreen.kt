@@ -69,9 +69,11 @@ import com.example.data.model.SchoolPersonnel
 import com.example.data.model.UserProfile
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.BookingRepository
+import com.example.data.repository.DefaultListViewMode
 import com.example.data.repository.SchoolOperationalHours
 import com.example.data.repository.SystemAppState
 import com.example.data.repository.SystemConfigRepository
+import com.example.data.repository.SystemOperationalPolicy
 import com.example.domain.HistoryDeduplicator
 import com.example.domain.MultiMajorScopePolicy
 import com.example.ui.components.BookingDataTable
@@ -118,7 +120,10 @@ fun LabBookingScreen(
     schoolMajors: List<SchoolMajor> = emptyList(),
     sharedBookings: List<LabBooking>? = null,
     sharedOperationalHours: SchoolOperationalHours? = null,
-    sharedAssets: List<Asset> = emptyList()
+    sharedAssets: List<Asset> = emptyList(),
+    defaultViewMode: DefaultListViewMode = DefaultListViewMode.TABLE,
+    isReadOnlyMaintenance: Boolean = false,
+    operationalPolicy: SystemOperationalPolicy = SystemOperationalPolicy()
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
@@ -139,7 +144,11 @@ fun LabBookingScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedStatusFilter by remember { mutableStateOf<String?>(null) }
     var sortOption by remember { mutableStateOf(OperationalSortOption.NEWEST) }
-    var viewMode by remember { mutableStateOf(BookingViewMode.TABLE) }
+    var viewMode by remember(defaultViewMode) {
+        mutableStateOf(
+            if (defaultViewMode == DefaultListViewMode.CARDS) BookingViewMode.CARD else BookingViewMode.TABLE
+        )
+    }
 
     var showCreateDialog by remember { mutableStateOf(false) }
     var showLabQrScanner by remember { mutableStateOf(false) }
@@ -239,7 +248,7 @@ fun LabBookingScreen(
     Scaffold(
         contentWindowInsets = WindowInsets(0.dp),
         floatingActionButton = {
-            if (scopedLabs.isNotEmpty() && userProfile?.banned != true) {
+            if (scopedLabs.isNotEmpty() && userProfile?.banned != true && !isReadOnlyMaintenance) {
                 FloatingActionButton(
                     onClick = { showCreateDialog = true },
                     containerColor = MaterialTheme.colorScheme.primary,
@@ -368,7 +377,7 @@ fun LabBookingScreen(
                         }
                     }
 
-                    if (scopedLabs.isNotEmpty() && userProfile?.banned != true) {
+                    if (scopedLabs.isNotEmpty() && userProfile?.banned != true && !isReadOnlyMaintenance) {
                         Box(
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
@@ -433,11 +442,41 @@ fun LabBookingScreen(
                         userProfile = userProfile,
                         modifier = Modifier.fillMaxSize(),
                         onViewDetail = { bookingToViewDetail = it },
-                        onEdit = { bookingToEdit = it },
-                        onDelete = { bookingToDelete = it },
-                        onApprove = { bookingToApprove = it },
-                        onRejectPrompt = { bookingToReject = it },
-                        onComplete = { bookingToComplete = it }
+                        onEdit = { target ->
+                            if (isReadOnlyMaintenance) {
+                                Toast.makeText(context, SimlabStrings.pick(lang, "Mode pemeliharaan aktif: perubahan data dinonaktifkan.", "Maintenance mode active: data changes are disabled."), Toast.LENGTH_SHORT).show()
+                            } else {
+                                bookingToEdit = target
+                            }
+                        },
+                        onDelete = { target ->
+                            if (isReadOnlyMaintenance) {
+                                Toast.makeText(context, SimlabStrings.pick(lang, "Mode pemeliharaan aktif: penghapusan dinonaktifkan.", "Maintenance mode active: deletion is disabled."), Toast.LENGTH_SHORT).show()
+                            } else {
+                                bookingToDelete = target
+                            }
+                        },
+                        onApprove = { target ->
+                            if (isReadOnlyMaintenance) {
+                                Toast.makeText(context, SimlabStrings.pick(lang, "Mode pemeliharaan aktif: persetujuan dinonaktifkan.", "Maintenance mode active: approvals are disabled."), Toast.LENGTH_SHORT).show()
+                            } else {
+                                bookingToApprove = target
+                            }
+                        },
+                        onRejectPrompt = { target ->
+                            if (isReadOnlyMaintenance) {
+                                Toast.makeText(context, SimlabStrings.pick(lang, "Mode pemeliharaan aktif: penolakan dinonaktifkan.", "Maintenance mode active: rejections are disabled."), Toast.LENGTH_SHORT).show()
+                            } else {
+                                bookingToReject = target
+                            }
+                        },
+                        onComplete = { target ->
+                            if (isReadOnlyMaintenance) {
+                                Toast.makeText(context, SimlabStrings.pick(lang, "Mode pemeliharaan aktif: penyelesaian dinonaktifkan.", "Maintenance mode active: completion is disabled."), Toast.LENGTH_SHORT).show()
+                            } else {
+                                bookingToComplete = target
+                            }
+                        }
                     )
                     else -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                         val isCompact = maxWidth < 380.dp
@@ -455,12 +494,12 @@ fun LabBookingScreen(
                                     labs = labs,
                                     userProfile = userProfile,
                                     isCompact = compact,
-                                    onApprove = { bookingToApprove = booking },
-                                    onReject = { bookingToReject = booking },
-                                    onComplete = { bookingToComplete = booking },
+                                    onApprove = { if (!isReadOnlyMaintenance) bookingToApprove = booking },
+                                    onReject = { if (!isReadOnlyMaintenance) bookingToReject = booking },
+                                    onComplete = { if (!isReadOnlyMaintenance) bookingToComplete = booking },
                                     onViewDetail = { bookingToViewDetail = booking },
-                                    onEdit = { bookingToEdit = booking },
-                                    onDelete = { bookingToDelete = booking }
+                                    onEdit = { if (!isReadOnlyMaintenance) bookingToEdit = booking },
+                                    onDelete = { if (!isReadOnlyMaintenance) bookingToDelete = booking }
                                 )
                             }
                             item(key = "book_bottom_spacer") { Spacer(modifier = Modifier.height(84.dp)) }
@@ -495,6 +534,7 @@ fun LabBookingScreen(
         bookingToEdit = bookingToEdit,
         bookingToDelete = bookingToDelete,
         showExportCategoryDialog = showExportCategoryDialog,
+        operationalPolicy = operationalPolicy,
         onDismissCreate = {
             showCreateDialog = false
             pendingScannedLabCode = null
@@ -572,11 +612,11 @@ fun LabBookingScreen(
                 isFocusMode = true,
                 modifier = Modifier.fillMaxSize(),
                 onViewDetail = { bookingToViewDetail = it },
-                onEdit = { bookingToEdit = it },
-                onDelete = { bookingToDelete = it },
-                onApprove = { bookingToApprove = it },
-                onRejectPrompt = { bookingToReject = it },
-                onComplete = { bookingToComplete = it }
+                onEdit = { if (!isReadOnlyMaintenance) bookingToEdit = it },
+                onDelete = { if (!isReadOnlyMaintenance) bookingToDelete = it },
+                onApprove = { if (!isReadOnlyMaintenance) bookingToApprove = it },
+                onRejectPrompt = { if (!isReadOnlyMaintenance) bookingToReject = it },
+                onComplete = { if (!isReadOnlyMaintenance) bookingToComplete = it }
             )
         }
     }

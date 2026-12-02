@@ -129,7 +129,7 @@ class MaintenanceRepository(private val db: FirebaseFirestore) {
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            docRef.set(payload).await()
+            FirestoreProvider.awaitOnlineOrQueued(docRef.set(payload))
             Result.success(docRef.id)
         } catch (e: Exception) {
             Log.e("MaintenanceRepo", "Gagal membuat jadwal maintenance", e)
@@ -168,7 +168,7 @@ class MaintenanceRepository(private val db: FirebaseFirestore) {
                 "technicianNotes" to task.technicianNotes.trim(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            tasksCollection.document(task.id).set(updates, SetOptions.merge()).await()
+            FirestoreProvider.awaitOnlineOrQueued(tasksCollection.document(task.id).set(updates, SetOptions.merge()))
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("MaintenanceRepo", "Gagal memperbarui jadwal maintenance", e)
@@ -186,6 +186,7 @@ class MaintenanceRepository(private val db: FirebaseFirestore) {
     ): Result<String?> {
         return try {
             require(taskId.isNotBlank()) { "ID tugas tidak valid." }
+            FirestoreProvider.requireOnlineForAtomicTransaction("Penyelesaian tugas perawatan")
             val taskRef = tasksCollection.document(taskId)
             val preTask = taskRef.get().await().toObject(MaintenanceTask::class.java)
                 ?: return Result.failure(IllegalStateException("Jadwal maintenance tidak ditemukan."))
@@ -351,7 +352,7 @@ class MaintenanceRepository(private val db: FirebaseFirestore) {
     suspend fun deleteTask(taskId: String): Result<Unit> {
         return try {
             require(taskId.isNotBlank()) { "ID tugas tidak valid." }
-            tasksCollection.document(taskId).delete().await()
+            FirestoreProvider.awaitOnlineOrQueued(tasksCollection.document(taskId).delete())
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("MaintenanceRepo", "Gagal menghapus jadwal maintenance", e)

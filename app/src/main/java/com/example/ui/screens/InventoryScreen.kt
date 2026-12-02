@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -76,8 +77,11 @@ import com.example.data.model.UserProfile
 import com.example.data.model.WorkstationUnit
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.CategoryRepository
+import com.example.data.repository.DefaultListViewMode
 import com.example.data.repository.InventoryRepository
 import com.example.data.repository.LoanRepository
+import com.example.data.repository.SystemNumberingQrPolicy
+import com.example.data.repository.SystemReportSignatory
 import com.example.data.repository.WorkstationRepository
 import com.example.domain.AssetStockPolicy
 import com.example.domain.MultiMajorScopePolicy
@@ -133,7 +137,11 @@ fun InventoryScreen(
     workstationRepository: WorkstationRepository? = null,
     sharedReports: List<DamageReport> = emptyList(),
     sharedMaintenanceTasks: List<MaintenanceTask> = emptyList(),
-    sharedOpnameSessions: List<StockOpnameSession> = emptyList()
+    sharedOpnameSessions: List<StockOpnameSession> = emptyList(),
+    defaultViewMode: DefaultListViewMode = DefaultListViewMode.TABLE,
+    isReadOnlyMaintenance: Boolean = false,
+    numberingQrPolicy: SystemNumberingQrPolicy = SystemNumberingQrPolicy(),
+    reportSignatory: SystemReportSignatory = SystemReportSignatory()
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
@@ -192,7 +200,11 @@ fun InventoryScreen(
     var selectedConditionFilter by remember { mutableStateOf<String?>(null) }
     var selectedStatusFilter by remember { mutableStateOf<String?>(null) }
     var sortOption by remember { mutableStateOf(AssetSortOption.NEWEST) }
-    var viewMode by remember { mutableStateOf(InventoryViewMode.TABLE) }
+    var viewMode by remember(defaultViewMode) {
+        mutableStateOf(
+            if (defaultViewMode == DefaultListViewMode.CARDS) InventoryViewMode.CARD else InventoryViewMode.TABLE
+        )
+    }
 
     var showAddDialog by remember { mutableStateOf(false) }
     var assetToEdit by remember { mutableStateOf<Asset?>(null) }
@@ -339,7 +351,7 @@ fun InventoryScreen(
         contentWindowInsets = WindowInsets(0.dp),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            if (scopedLabs.isNotEmpty() && userProfile?.banned != true) {
+            if (scopedLabs.isNotEmpty() && userProfile?.banned != true && !isReadOnlyMaintenance) {
                 FloatingActionButton(
                     onClick = { showAddDialog = true },
                     containerColor = MaterialTheme.colorScheme.primary,
@@ -639,9 +651,29 @@ fun InventoryScreen(
                         labs = labs,
                         userProfile = userProfile,
                         modifier = Modifier.fillMaxSize(),
-                        onEditAsset = { assetToEdit = it },
+                        onEditAsset = { target ->
+                            if (isReadOnlyMaintenance) {
+                                Toast.makeText(
+                                    context,
+                                    SimlabStrings.pick(lang, "Mode pemeliharaan aktif: perubahan data dinonaktifkan.", "Maintenance mode active: data changes are disabled."),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
+                                assetToEdit = target
+                            }
+                        },
                         onViewDetail = { assetToViewDetail = it },
-                        onDeleteAsset = { assetToDelete = it }
+                        onDeleteAsset = { target ->
+                            if (isReadOnlyMaintenance) {
+                                Toast.makeText(
+                                    context,
+                                    SimlabStrings.pick(lang, "Mode pemeliharaan aktif: penghapusan dinonaktifkan.", "Maintenance mode active: deletion is disabled."),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
+                                assetToDelete = target
+                            }
+                        }
                     )
                     else -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                         val isCompact = maxWidth < 380.dp
@@ -658,8 +690,8 @@ fun InventoryScreen(
                                 keySelector = { it.id.ifBlank { it.code } }
                             ) { asset, compact ->
                                 val matchedLab = labs.firstOrNull { it.code.equals(asset.labId, ignoreCase = true) }
-                                val canEdit = if (matchedLab != null) userProfile?.hasLabScope(matchedLab) == true else userProfile?.hasLabScope(asset.labId) == true
-                                val canDelete = if (matchedLab != null) MultiMajorScopePolicy.canUserApproveInLab(userProfile, matchedLab) else userProfile?.canAdminLab(asset.labId) == true
+                                val canEdit = !isReadOnlyMaintenance && (if (matchedLab != null) userProfile?.hasLabScope(matchedLab) == true else userProfile?.hasLabScope(asset.labId) == true)
+                                val canDelete = !isReadOnlyMaintenance && (if (matchedLab != null) MultiMajorScopePolicy.canUserApproveInLab(userProfile, matchedLab) else userProfile?.canAdminLab(asset.labId) == true)
                                 AssetItemCardWithActions(
                                     asset = asset,
                                     activeLoans = activeLoans,
@@ -705,12 +737,22 @@ fun InventoryScreen(
         showExportCategoryDialog = showExportCategoryDialog,
         showPrintLabelsDialog = showPrintLabelsDialog,
         schoolName = schoolName,
+        numberingQrPolicy = numberingQrPolicy,
+        reportSignatory = reportSignatory,
         onDismissAdd = { showAddDialog = false },
         onDismissEdit = { assetToEdit = null },
         onDismissDetail = { assetToViewDetail = null },
         onSwitchDetailToEdit = { target ->
             assetToViewDetail = null
-            assetToEdit = target
+            if (isReadOnlyMaintenance) {
+                Toast.makeText(
+                    context,
+                    SimlabStrings.pick(lang, "Mode pemeliharaan aktif: perubahan data dinonaktifkan.", "Maintenance mode active: data changes are disabled."),
+                    Toast.LENGTH_SHORT
+                ).show()
+            } else {
+                assetToEdit = target
+            }
         },
         onDismissDelete = { assetToDelete = null },
         onDismissExport = { showExportCategoryDialog = false },
@@ -733,9 +775,13 @@ fun InventoryScreen(
                 isWideMode = isFocusWideMode,
                 isFocusMode = true,
                 modifier = Modifier.fillMaxSize(),
-                onEditAsset = { assetToEdit = it },
+                onEditAsset = { target ->
+                    if (!isReadOnlyMaintenance) assetToEdit = target
+                },
                 onViewDetail = { assetToViewDetail = it },
-                onDeleteAsset = { assetToDelete = it }
+                onDeleteAsset = { target ->
+                    if (!isReadOnlyMaintenance) assetToDelete = target
+                }
             )
         }
     }

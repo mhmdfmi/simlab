@@ -192,7 +192,7 @@ class BookingRepository(private val db: FirebaseFirestore) {
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            docRef.set(payload).await()
+            FirestoreProvider.awaitOnlineOrQueued(docRef.set(payload))
             Result.success(docRef.id)
         } catch (e: Exception) {
             Log.e("BookingRepo", "Gagal membuat peminjaman lab", e)
@@ -257,7 +257,7 @@ class BookingRepository(private val db: FirebaseFirestore) {
                     updates["proofPhotoCapturedAt"] = normalizedBooking.proofPhotoCapturedAt
                 }
             }
-            bookingsCollection.document(normalizedBooking.id).update(updates).await()
+            FirestoreProvider.awaitOnlineOrQueued(bookingsCollection.document(normalizedBooking.id).update(updates))
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("BookingRepo", "Gagal memperbarui peminjaman lab", e)
@@ -270,9 +270,11 @@ class BookingRepository(private val db: FirebaseFirestore) {
             require(bookingId.isNotBlank()) { "ID jadwal tidak valid." }
             val trimmed = newClass.trim()
             require(trimmed.isNotBlank()) { "Nama kelas pengganti wajib diisi." }
-            bookingsCollection.document(bookingId).update(
-                mapOf("borrowerClass" to trimmed, "updatedAt" to FieldValue.serverTimestamp())
-            ).await()
+            FirestoreProvider.awaitOnlineOrQueued(
+                bookingsCollection.document(bookingId).update(
+                    mapOf("borrowerClass" to trimmed, "updatedAt" to FieldValue.serverTimestamp())
+                )
+            )
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("BookingRepo", "Gagal mengganti kelas jadwal", e)
@@ -282,7 +284,7 @@ class BookingRepository(private val db: FirebaseFirestore) {
 
     suspend fun deleteBooking(bookingId: String): Result<Unit> {
         return try {
-            bookingsCollection.document(bookingId).delete().await()
+            FirestoreProvider.awaitOnlineOrQueued(bookingsCollection.document(bookingId).delete())
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("BookingRepo", "Gagal menghapus peminjaman lab", e)
@@ -292,6 +294,7 @@ class BookingRepository(private val db: FirebaseFirestore) {
 
     suspend fun approveBooking(bookingId: String, actorId: String, actorName: String): Result<Unit> {
         return try {
+            FirestoreProvider.requireOnlineForAtomicTransaction("Persetujuan peminjaman lab")
             val docRef = bookingsCollection.document(bookingId)
             val booking = docRef.get().await().toObject(LabBooking::class.java)
                 ?: return Result.failure(IllegalStateException("Data peminjaman tidak ditemukan."))
@@ -332,6 +335,7 @@ class BookingRepository(private val db: FirebaseFirestore) {
 
     suspend fun rejectBooking(bookingId: String, actorId: String, actorName: String, reason: String): Result<Unit> {
         return try {
+            FirestoreProvider.requireOnlineForAtomicTransaction("Penolakan peminjaman lab")
             val docRef = bookingsCollection.document(bookingId)
             db.runTransaction { tx ->
                 val fresh = tx.get(docRef).toObject(LabBooking::class.java)
@@ -361,6 +365,7 @@ class BookingRepository(private val db: FirebaseFirestore) {
 
     suspend fun completeBooking(bookingId: String): Result<Unit> {
         return try {
+            FirestoreProvider.requireOnlineForAtomicTransaction("Penyelesaian peminjaman lab")
             val docRef = bookingsCollection.document(bookingId)
             db.runTransaction { tx ->
                 val fresh = tx.get(docRef).toObject(LabBooking::class.java)

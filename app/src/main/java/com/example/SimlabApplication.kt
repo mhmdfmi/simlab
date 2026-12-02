@@ -1,6 +1,7 @@
 package com.example
 
 import android.app.Application
+import com.example.data.repository.CloudSyncMonitor
 import com.example.data.repository.ReminderPreferencesRepository
 import com.example.worker.LabReminderNotificationDispatcher
 import com.example.worker.NetworkConnectivityMonitor
@@ -20,6 +21,7 @@ class SimlabApplication : Application() {
         runCatching { Firebase.initialize(this) }
 
         NetworkConnectivityMonitor.register(this)
+        CloudSyncMonitor.start(this)
 
         appScope.launch {
             val prefs = ReminderPreferencesRepository(applicationContext).getPreferencesOnce()

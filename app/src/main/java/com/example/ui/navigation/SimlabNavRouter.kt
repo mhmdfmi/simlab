@@ -11,6 +11,9 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import com.example.application.ReminderSyncCoordinator
 import com.example.application.SimlabAppUiState
@@ -19,6 +22,7 @@ import com.example.data.model.Asset
 import com.example.data.model.UserProfile
 import com.example.data.repository.AppPreferences
 import com.example.data.repository.SimlabRepositories
+import com.example.ui.screens.AboutAndGuidesScreen
 import com.example.ui.screens.AnalyticsScreen
 import com.example.ui.screens.AuditTrailScreen
 import com.example.ui.screens.BackupRestoreScreen
@@ -38,6 +42,7 @@ import com.example.ui.screens.LabShiftLogScreen
 import com.example.ui.screens.MaintenanceScreen
 import com.example.ui.screens.NotificationCenterScreen
 import com.example.ui.screens.NotificationDiagnosticsSubScreen
+import com.example.ui.screens.NotificationQuietHoursScreen
 import com.example.ui.screens.NotificationScheduleSubScreen
 import com.example.ui.screens.NotificationSettingsHubScreen
 import com.example.ui.screens.NotificationSoundSubScreen
@@ -52,9 +57,15 @@ import com.example.ui.screens.SecurityAuditRadarScreen
 import com.example.ui.screens.SecuritySettingsScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.StockOpnameScreen
+import com.example.ui.screens.StorageAndOfflineSyncScreen
 import com.example.ui.screens.SystemGeneralInfoScreen
+import com.example.ui.screens.SystemMaintenanceModeScreen
+import com.example.ui.screens.SystemNumberingQrPolicyScreen
+import com.example.ui.screens.SystemOperationalPolicyScreen
+import com.example.ui.screens.SystemReportSignatoryScreen
 import com.example.ui.screens.SystemSettingsScreen
 import com.example.ui.screens.UserManagementScreen
+import com.example.ui.theme.LocalReduceMotion
 import com.example.worker.LabReminderNotificationDispatcher
 
 @Composable
@@ -65,6 +76,7 @@ fun SimlabNavRouter(
     userProfile: UserProfile?,
     uiState: SimlabAppUiState,
     appPreferences: AppPreferences = AppPreferences(),
+    isReadOnlyMaintenance: Boolean = false,
     appViewModel: SimlabAppViewModel,
     repositories: SimlabRepositories,
     onSelectLab: (String) -> Unit,
@@ -82,23 +94,28 @@ fun SimlabNavRouter(
     onCheckAppUpdates: () -> Unit = {},
     onSignOutComplete: () -> Unit
 ) {
+    val reduceMotion = LocalReduceMotion.current
     AnimatedContent(
         targetState = currentDestination,
         transitionSpec = {
-            val isDrillingDown = initialState.inDrawer && !targetState.inDrawer
-            val isPoppingBack = !initialState.inDrawer && targetState.inDrawer
-            when {
-                isDrillingDown -> {
-                    (slideInHorizontally(tween(230, easing = FastOutSlowInEasing)) { it / 6 } + fadeIn(tween(210))) togetherWith
-                        (slideOutHorizontally(tween(200)) { -it / 10 } + fadeOut(tween(150)))
-                }
-                isPoppingBack -> {
-                    (slideInHorizontally(tween(230, easing = FastOutSlowInEasing)) { -it / 8 } + fadeIn(tween(210))) togetherWith
-                        (slideOutHorizontally(tween(200)) { it / 6 } + fadeOut(tween(150)))
-                }
-                else -> {
-                    (fadeIn(tween(190)) + slideInVertically(tween(200, easing = FastOutSlowInEasing)) { it / 32 }) togetherWith
-                        fadeOut(tween(130))
+            if (reduceMotion) {
+                fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+            } else {
+                val isDrillingDown = initialState.inDrawer && !targetState.inDrawer
+                val isPoppingBack = !initialState.inDrawer && targetState.inDrawer
+                when {
+                    isDrillingDown -> {
+                        (slideInHorizontally(tween(230, easing = FastOutSlowInEasing)) { it / 6 } + fadeIn(tween(210))) togetherWith
+                            (slideOutHorizontally(tween(200)) { -it / 10 } + fadeOut(tween(150)))
+                    }
+                    isPoppingBack -> {
+                        (slideInHorizontally(tween(230, easing = FastOutSlowInEasing)) { -it / 8 } + fadeIn(tween(210))) togetherWith
+                            (slideOutHorizontally(tween(200)) { it / 6 } + fadeOut(tween(150)))
+                    }
+                    else -> {
+                        (fadeIn(tween(190)) + slideInVertically(tween(200, easing = FastOutSlowInEasing)) { it / 32 }) togetherWith
+                            fadeOut(tween(130))
+                    }
                 }
             }
         },
@@ -128,7 +145,9 @@ fun SimlabNavRouter(
                 sharedOperationalHours = uiState.operationalHours,
                 sharedGeneralInfo = uiState.generalInfo,
                 sharedConsumables = uiState.sharedConsumables,
-                sharedAnnouncements = uiState.sharedAnnouncements
+                sharedAnnouncements = uiState.sharedAnnouncements,
+                sharedCloudSyncStatus = uiState.cloudSyncStatus,
+                sharedPushConfig = uiState.pushConfig
             )
             SimlabNavDestination.ANALYTICS -> AnalyticsScreen(
                 userProfile = userProfile,
@@ -161,7 +180,11 @@ fun SimlabNavRouter(
                 workstationRepository = repositories.workstationRepository,
                 sharedReports = uiState.sharedReports,
                 sharedMaintenanceTasks = uiState.sharedMaintenanceTasks,
-                sharedOpnameSessions = uiState.sharedOpnameSessions
+                sharedOpnameSessions = uiState.sharedOpnameSessions,
+                defaultViewMode = appPreferences.defaultViewMode,
+                isReadOnlyMaintenance = isReadOnlyMaintenance,
+                numberingQrPolicy = uiState.numberingQrPolicy,
+                reportSignatory = uiState.reportSignatory
             )
             SimlabNavDestination.CONSUMABLES -> ConsumablesScreen(
                 userProfile = userProfile,
@@ -170,7 +193,9 @@ fun SimlabNavRouter(
                 consumables = uiState.sharedConsumables,
                 consumableLogs = uiState.sharedConsumableLogs,
                 consumableRepository = repositories.consumableRepository,
-                auditRepository = repositories.auditRepository
+                auditRepository = repositories.auditRepository,
+                defaultMinStock = uiState.operationalPolicy.defaultConsumableMinStock,
+                isReadOnlyMaintenance = isReadOnlyMaintenance
             )
             SimlabNavDestination.SHIFT_LOGBOOK -> LabShiftLogScreen(
                 userProfile = userProfile,
@@ -178,7 +203,8 @@ fun SimlabNavRouter(
                 selectedLabId = selectedLabId,
                 shiftLogs = uiState.sharedShiftLogs,
                 shiftLogRepository = repositories.labShiftLogRepository,
-                auditRepository = repositories.auditRepository
+                auditRepository = repositories.auditRepository,
+                isReadOnlyMaintenance = isReadOnlyMaintenance
             )
             SimlabNavDestination.BOOKING -> LabBookingScreen(
                 userProfile = userProfile,
@@ -192,7 +218,10 @@ fun SimlabNavRouter(
                 schoolMajors = uiState.majors,
                 sharedBookings = uiState.sharedBookings,
                 sharedOperationalHours = uiState.operationalHours,
-                sharedAssets = uiState.sharedAssets
+                sharedAssets = uiState.sharedAssets,
+                defaultViewMode = appPreferences.defaultViewMode,
+                isReadOnlyMaintenance = isReadOnlyMaintenance,
+                operationalPolicy = uiState.operationalPolicy
             )
             SimlabNavDestination.SCHEDULE -> ScheduleScreen(
                 userProfile = userProfile,
@@ -205,7 +234,8 @@ fun SimlabNavRouter(
                 schoolClasses = uiState.classes,
                 schoolSubjects = uiState.subjects,
                 sharedBookings = uiState.sharedBookings,
-                sharedOperationalHours = uiState.operationalHours
+                sharedOperationalHours = uiState.operationalHours,
+                isReadOnlyMaintenance = isReadOnlyMaintenance
             )
             SimlabNavDestination.LOAN -> EquipmentLoanScreen(
                 userProfile = userProfile,
@@ -220,7 +250,10 @@ fun SimlabNavRouter(
                 sharedLoans = uiState.sharedLoans,
                 sharedAssets = uiState.sharedAssets,
                 prefilledAsset = prefilledLoanAsset,
-                onConsumePrefilledAsset = onConsumePrefilledLoanAsset
+                onConsumePrefilledAsset = onConsumePrefilledLoanAsset,
+                defaultViewMode = appPreferences.defaultViewMode,
+                isReadOnlyMaintenance = isReadOnlyMaintenance,
+                operationalPolicy = uiState.operationalPolicy
             )
             SimlabNavDestination.DOCUMENTS -> DocumentsScreen(
                 userProfile = userProfile,
@@ -232,7 +265,8 @@ fun SimlabNavRouter(
                 onNavigateToDocumentManagement = {
                     onNavigateWithReturn(SimlabNavDestination.DOCUMENT_MANAGEMENT, SimlabNavDestination.DOCUMENTS)
                 },
-                majors = uiState.majors
+                majors = uiState.majors,
+                isReadOnlyMaintenance = isReadOnlyMaintenance
             )
             SimlabNavDestination.REPORTS -> DamageReportScreen(
                 userProfile = userProfile,
@@ -245,7 +279,9 @@ fun SimlabNavRouter(
                 sharedWorkstations = uiState.sharedWorkstations,
                 sharedLoans = uiState.sharedLoans,
                 prefilledAsset = prefilledReportAsset,
-                onConsumePrefilledAsset = onConsumePrefilledReportAsset
+                onConsumePrefilledAsset = onConsumePrefilledReportAsset,
+                defaultViewMode = appPreferences.defaultViewMode,
+                isReadOnlyMaintenance = isReadOnlyMaintenance
             )
             SimlabNavDestination.STOCK_OPNAME -> StockOpnameScreen(
                 userProfile = userProfile,
@@ -255,7 +291,9 @@ fun SimlabNavRouter(
                 inventoryRepository = repositories.inventoryRepository,
                 auditRepository = repositories.auditRepository,
                 sharedOpnameSessions = uiState.sharedOpnameSessions,
-                sharedAssets = uiState.sharedAssets
+                sharedAssets = uiState.sharedAssets,
+                defaultViewMode = appPreferences.defaultViewMode,
+                isReadOnlyMaintenance = isReadOnlyMaintenance
             )
             SimlabNavDestination.MAINTENANCE -> MaintenanceScreen(
                 userProfile = userProfile,
@@ -268,12 +306,15 @@ fun SimlabNavRouter(
                 sharedAssets = uiState.sharedAssets,
                 sharedWorkstations = uiState.sharedWorkstations,
                 prefilledAsset = prefilledMaintenanceAsset,
-                onConsumePrefilledAsset = onConsumePrefilledMaintenanceAsset
+                onConsumePrefilledAsset = onConsumePrefilledMaintenanceAsset,
+                defaultViewMode = appPreferences.defaultViewMode,
+                isReadOnlyMaintenance = isReadOnlyMaintenance
             )
             SimlabNavDestination.AUDIT -> AuditTrailScreen(
                 selectedLabId = selectedLabId,
                 auditRepository = repositories.auditRepository,
-                userProfile = userProfile
+                userProfile = userProfile,
+                defaultViewMode = appPreferences.defaultViewMode
             )
             SimlabNavDestination.SETTINGS -> {
                 SettingsScreen(
@@ -286,11 +327,37 @@ fun SimlabNavRouter(
                     },
                     onOpenSecuritySettings = { onNavigate(SimlabNavDestination.SECURITY_SETTINGS) },
                     onOpenPreferencesSettings = { onNavigate(SimlabNavDestination.PREFERENCES_SETTINGS) },
+                    onOpenStorageSync = {
+                        onNavigateWithReturn(SimlabNavDestination.STORAGE_SYNC, SimlabNavDestination.SETTINGS)
+                    },
+                    onOpenAboutGuides = {
+                        onNavigateWithReturn(SimlabNavDestination.ABOUT_GUIDES, SimlabNavDestination.SETTINGS)
+                    },
                     onOpenSystemSettings = { onNavigate(SimlabNavDestination.SYSTEM_SETTINGS) },
                     onSignOutComplete = onSignOutComplete,
                     onCheckAppUpdates = onCheckAppUpdates,
                     reminderPreferences = uiState.reminderPreferences,
-                    appPreferences = appPreferences
+                    appPreferences = appPreferences,
+                    cloudSyncStatus = uiState.cloudSyncStatus
+                )
+            }
+            SimlabNavDestination.STORAGE_SYNC -> StorageAndOfflineSyncScreen(
+                cloudSyncStatus = uiState.cloudSyncStatus,
+                generalInfo = uiState.generalInfo
+            )
+            SimlabNavDestination.ABOUT_GUIDES -> {
+                val ctx = LocalContext.current
+                val logoFlow = remember(repositories.systemConfigRepository, ctx) {
+                    repositories.systemConfigRepository.observeSchoolLogoBase64(ctx)
+                }
+                val schoolLogoBase64 by logoFlow.collectAsState(
+                    initial = repositories.systemConfigRepository.getCachedSchoolLogoBase64(ctx)
+                )
+                AboutAndGuidesScreen(
+                    userProfile = userProfile,
+                    schoolName = uiState.generalInfo.schoolName,
+                    schoolLogoBase64 = schoolLogoBase64,
+                    onCheckAppUpdates = onCheckAppUpdates
                 )
             }
             SimlabNavDestination.NOTIFICATION_SETTINGS -> NotificationSettingsHubScreen(
@@ -300,6 +367,7 @@ fun SimlabNavRouter(
                 onToggleMaster = { appViewModel.updateReminderEnabled(it) },
                 onOpenSoundSubMenu = { onNavigate(SimlabNavDestination.NOTIFICATION_SOUND) },
                 onOpenRemindersSubMenu = { onNavigate(SimlabNavDestination.NOTIFICATION_REMINDERS) },
+                onOpenQuietHoursSubMenu = { onNavigate(SimlabNavDestination.NOTIFICATION_QUIET_HOURS) },
                 onOpenDiagnosticsSubMenu = {
                     if (userProfile?.isPermanentCreatorWeb == true) {
                         onNavigate(SimlabNavDestination.NOTIFICATION_DIAGNOSTICS)
@@ -333,7 +401,20 @@ fun SimlabNavRouter(
                 onToggleLoan = { appViewModel.updateLoanReminderEnabled(it) },
                 onToggleKbm = { appViewModel.updateKbmReminderEnabled(it) },
                 onSelectLeadMinutes = { appViewModel.updateKbmLeadMinutes(it) },
-                onToggleMaintenance = { appViewModel.updateMaintenanceReminderEnabled(it) }
+                onToggleMaintenance = { appViewModel.updateMaintenanceReminderEnabled(it) },
+                onToggleDamageReport = { appViewModel.updateDamageReportReminderEnabled(it) },
+                onToggleConsumableStock = { appViewModel.updateConsumableStockReminderEnabled(it) }
+            )
+            SimlabNavDestination.NOTIFICATION_QUIET_HOURS -> NotificationQuietHoursScreen(
+                preferences = uiState.reminderPreferences,
+                operationalPolicy = uiState.operationalPolicy,
+                timeZoneId = uiState.generalInfo.timeZoneId,
+                onToggleQuietHours = { appViewModel.updateQuietHoursEnabled(it) },
+                onUpdateSchedule = { startMin, endMin ->
+                    appViewModel.updateQuietHoursSchedule(startMin, endMin)
+                },
+                onToggleWeekendsAndHolidays = { appViewModel.updateQuietOnWeekendsAndHolidays(it) },
+                onToggleBypassSecurityAlerts = { appViewModel.updateBypassQuietForSecurityAlerts(it) }
             )
             SimlabNavDestination.NOTIFICATION_DIAGNOSTICS -> {
                 if (userProfile?.isPermanentCreatorWeb == true) {
@@ -361,7 +442,9 @@ fun SimlabNavRouter(
             )
             SimlabNavDestination.PREFERENCES_SETTINGS -> PreferencesSettingsScreen(
                 appPreferences = appPreferences,
-                appPreferencesRepository = repositories.appPreferencesRepository
+                appPreferencesRepository = repositories.appPreferencesRepository,
+                userProfile = userProfile,
+                scopedLabs = uiState.scopedLabs
             )
             SimlabNavDestination.SYSTEM_SETTINGS -> {
                 if (userProfile?.canManageSystemSettings == true) {
@@ -372,8 +455,21 @@ fun SimlabNavRouter(
                         pushConfig = uiState.pushConfig,
                         reminderPreferences = uiState.reminderPreferences,
                         generalInfo = uiState.generalInfo,
+                        maintenanceModeEnabled = uiState.maintenanceMode.enabled,
                         onNavigateToGeneralInfo = {
                             onNavigateWithReturn(SimlabNavDestination.SYSTEM_GENERAL_INFO, SimlabNavDestination.SYSTEM_SETTINGS)
+                        },
+                        onNavigateToOperationalPolicy = {
+                            onNavigateWithReturn(SimlabNavDestination.SYSTEM_OPERATIONAL_POLICY, SimlabNavDestination.SYSTEM_SETTINGS)
+                        },
+                        onNavigateToNumberingQr = {
+                            onNavigateWithReturn(SimlabNavDestination.SYSTEM_NUMBERING_QR, SimlabNavDestination.SYSTEM_SETTINGS)
+                        },
+                        onNavigateToMaintenanceMode = {
+                            onNavigateWithReturn(SimlabNavDestination.SYSTEM_MAINTENANCE_MODE, SimlabNavDestination.SYSTEM_SETTINGS)
+                        },
+                        onNavigateToReportSignatory = {
+                            onNavigateWithReturn(SimlabNavDestination.SYSTEM_REPORT_SIGNATORY, SimlabNavDestination.SYSTEM_SETTINGS)
                         },
                         onNavigateToRooms = {
                             onNavigateWithReturn(SimlabNavDestination.ROOMS, SimlabNavDestination.SYSTEM_SETTINGS)
@@ -451,6 +547,54 @@ fun SimlabNavRouter(
                         currentUserProfile = userProfile,
                         generalInfo = uiState.generalInfo,
                         systemConfigRepository = repositories.systemConfigRepository,
+                        auditRepository = repositories.auditRepository
+                    )
+                } else {
+                    LaunchedEffect(Unit) { onNavigate(SimlabNavDestination.DASHBOARD) }
+                }
+            }
+            SimlabNavDestination.SYSTEM_OPERATIONAL_POLICY -> {
+                if (userProfile?.isPermanentCreatorWeb == true) {
+                    SystemOperationalPolicyScreen(
+                        currentUserProfile = userProfile,
+                        operationalPolicy = uiState.operationalPolicy,
+                        systemPoliciesRepository = repositories.systemPoliciesRepository,
+                        auditRepository = repositories.auditRepository
+                    )
+                } else {
+                    LaunchedEffect(Unit) { onNavigate(SimlabNavDestination.DASHBOARD) }
+                }
+            }
+            SimlabNavDestination.SYSTEM_NUMBERING_QR -> {
+                if (userProfile?.isPermanentCreatorWeb == true) {
+                    SystemNumberingQrPolicyScreen(
+                        currentUserProfile = userProfile,
+                        numberingQrPolicy = uiState.numberingQrPolicy,
+                        systemPoliciesRepository = repositories.systemPoliciesRepository,
+                        auditRepository = repositories.auditRepository
+                    )
+                } else {
+                    LaunchedEffect(Unit) { onNavigate(SimlabNavDestination.DASHBOARD) }
+                }
+            }
+            SimlabNavDestination.SYSTEM_MAINTENANCE_MODE -> {
+                if (userProfile?.isPermanentCreatorWeb == true) {
+                    SystemMaintenanceModeScreen(
+                        currentUserProfile = userProfile,
+                        maintenanceMode = uiState.maintenanceMode,
+                        systemPoliciesRepository = repositories.systemPoliciesRepository,
+                        auditRepository = repositories.auditRepository
+                    )
+                } else {
+                    LaunchedEffect(Unit) { onNavigate(SimlabNavDestination.DASHBOARD) }
+                }
+            }
+            SimlabNavDestination.SYSTEM_REPORT_SIGNATORY -> {
+                if (userProfile?.isPermanentCreatorWeb == true) {
+                    SystemReportSignatoryScreen(
+                        currentUserProfile = userProfile,
+                        reportSignatory = uiState.reportSignatory,
+                        systemPoliciesRepository = repositories.systemPoliciesRepository,
                         auditRepository = repositories.auditRepository
                     )
                 } else {

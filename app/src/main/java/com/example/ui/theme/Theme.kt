@@ -133,6 +133,8 @@ fun SimlabTheme(
     colorPalette: AppColorPalette = AppColorPalette.TEAL,
     uiDisplayStyle: UiDisplayStyle = UiDisplayStyle.COMFORTABLE,
     language: AppLanguage = AppLanguage.INDONESIAN,
+    reduceMotionEnabled: Boolean = false,
+    hapticFeedbackEnabled: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -169,7 +171,9 @@ fun SimlabTheme(
 
     CompositionLocalProvider(
         LocalAppLanguage provides language,
-        LocalUiDisplayStyle provides uiDisplayStyle
+        LocalUiDisplayStyle provides uiDisplayStyle,
+        LocalReduceMotion provides reduceMotionEnabled,
+        LocalAppHapticsEnabled provides hapticFeedbackEnabled
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

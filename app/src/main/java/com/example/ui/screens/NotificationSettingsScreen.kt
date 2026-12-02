@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsPaused
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Vibration
@@ -85,6 +86,7 @@ import com.example.application.ReminderSyncCoordinator
 import com.example.data.model.UserProfile
 import com.example.data.repository.PushDispatcherConfig
 import com.example.data.repository.ReminderPreferences
+import com.example.domain.QuietHoursPolicy
 import com.example.domain.ReminderSummary
 import com.example.ui.components.BadgeVariant
 import com.example.ui.components.SimlabEqualHeightRow
@@ -131,6 +133,7 @@ fun NotificationSettingsHubScreen(
     onToggleMaster: (Boolean) -> Unit,
     onOpenSoundSubMenu: () -> Unit,
     onOpenRemindersSubMenu: () -> Unit,
+    onOpenQuietHoursSubMenu: () -> Unit = {},
     onOpenDiagnosticsSubMenu: () -> Unit
 ) {
     val context = LocalContext.current
@@ -345,13 +348,13 @@ fun NotificationSettingsHubScreen(
         )
 
         SettingsMenuCard(
-            title = localizedText("Jadwal Pengingat", "Reminder Schedules"),
+            title = localizedText("Jadwal & Filter Kategori", "Reminder & Category Filters"),
             subtitle = buildString {
                 append(
                     if (preferences.loanReminderEnabled) {
-                        SimlabStrings.pick(lang, "Peminjaman alat aktif", "Equipment loans on")
+                        SimlabStrings.pick(lang, "Peminjaman aktif", "Loans on")
                     } else {
-                        SimlabStrings.pick(lang, "Peminjaman alat nonaktif", "Equipment loans off")
+                        SimlabStrings.pick(lang, "Peminjaman nonaktif", "Loans off")
                     }
                 )
                 append(" • ")
@@ -359,23 +362,29 @@ fun NotificationSettingsHubScreen(
                     if (preferences.kbmReminderEnabled) {
                         SimlabStrings.pick(
                             lang,
-                            "KBM ${preferences.kbmLeadMinutes} mnt sebelum mulai",
-                            "Class ${preferences.kbmLeadMinutes}m before start"
+                            "KBM ${preferences.kbmLeadMinutes}m",
+                            "Class ${preferences.kbmLeadMinutes}m"
                         )
                     } else {
-                        SimlabStrings.pick(lang, "KBM nonaktif", "Class off")
+                        SimlabStrings.pick(lang, "KBM off", "Class off")
                     }
                 )
                 append(" • ")
                 append(
-                    if (preferences.maintenanceReminderEnabled) {
-                        SimlabStrings.pick(lang, "Perawatan aktif", "Maintenance on")
-                    } else {
-                        SimlabStrings.pick(lang, "Perawatan nonaktif", "Maintenance off")
-                    }
+                    SimlabStrings.pick(
+                        lang,
+                        "Kerusakan & BHP",
+                        "Damage & Stock"
+                    )
                 )
             },
-            badgeText = if (preferences.loanReminderEnabled || preferences.kbmReminderEnabled || preferences.maintenanceReminderEnabled) {
+            badgeText = if (
+                preferences.loanReminderEnabled ||
+                preferences.kbmReminderEnabled ||
+                preferences.maintenanceReminderEnabled ||
+                preferences.damageReportReminderEnabled ||
+                preferences.consumableStockReminderEnabled
+            ) {
                 SimlabStrings.pick(lang, "Aktif", "Active")
             } else {
                 SimlabStrings.pick(lang, "Nonaktif", "Off")
@@ -384,6 +393,33 @@ fun NotificationSettingsHubScreen(
             accentColor = Color(0xFF0284C7),
             testTag = "btn_notif_sub_reminders",
             onClick = onOpenRemindersSubMenu
+        )
+
+        val quietRangeLabel = "${QuietHoursPolicy.formatMinutes(preferences.quietStartMinutes)}–${QuietHoursPolicy.formatMinutes(preferences.quietEndMinutes)}"
+        SettingsMenuCard(
+            title = localizedText("Jam Tenang & Hari Libur", "Quiet Hours & Holidays"),
+            subtitle = if (preferences.quietHoursEnabled) {
+                SimlabStrings.pick(
+                    lang,
+                    "Jadwal malam $quietRangeLabel • Libur lab disenyapkan",
+                    "Nightly $quietRangeLabel • Lab holidays silenced"
+                )
+            } else {
+                SimlabStrings.pick(
+                    lang,
+                    "Atur rentang jam hening malam & hari libur lab",
+                    "Configure nightly quiet schedule & lab holidays"
+                )
+            },
+            badgeText = if (preferences.quietHoursEnabled) {
+                SimlabStrings.pick(lang, "Aktif", "Active")
+            } else {
+                SimlabStrings.pick(lang, "Nonaktif", "Off")
+            },
+            icon = Icons.Default.NotificationsPaused,
+            accentColor = Color(0xFF6D28D9),
+            testTag = "btn_notif_sub_quiet_hours",
+            onClick = onOpenQuietHoursSubMenu
         )
 
         // Diagnostics & Push Server strictly visible ONLY for Permanent Creator Web
@@ -787,7 +823,9 @@ fun NotificationScheduleSubScreen(
     onToggleLoan: (Boolean) -> Unit,
     onToggleKbm: (Boolean) -> Unit,
     onSelectLeadMinutes: (Int) -> Unit,
-    onToggleMaintenance: (Boolean) -> Unit = {}
+    onToggleMaintenance: (Boolean) -> Unit = {},
+    onToggleDamageReport: (Boolean) -> Unit = {},
+    onToggleConsumableStock: (Boolean) -> Unit = {}
 ) {
     val lang = LocalAppLanguage.current
     val primary = MaterialTheme.colorScheme.primary
@@ -941,6 +979,70 @@ fun NotificationScheduleSubScreen(
                     onCheckedChange = onToggleMaintenance,
                     colors = SwitchDefaults.colors(checkedThumbColor = onPrimary, checkedTrackColor = primary),
                     modifier = Modifier.testTag("switch_reminders_maintenance")
+                )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                    Text(
+                        text = SimlabStrings.pick(lang, "Laporan Kerusakan Baru", "New Damage Reports"),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = SimlabStrings.pick(
+                            lang,
+                            "Pemberitahuan ketika ada laporan kerusakan aset lab yang masuk atau diperbarui",
+                            "Alerts when new lab asset damage reports are submitted or updated"
+                        ),
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = preferences.damageReportReminderEnabled,
+                    onCheckedChange = onToggleDamageReport,
+                    colors = SwitchDefaults.colors(checkedThumbColor = onPrimary, checkedTrackColor = primary),
+                    modifier = Modifier.testTag("switch_reminders_damage")
+                )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                    Text(
+                        text = SimlabStrings.pick(lang, "Peringatan Stok Minimum BHP", "Low Consumable Stock Alerts"),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = SimlabStrings.pick(
+                            lang,
+                            "Notifikasi saat bahan habis pakai mendekati atau berada di bawah batas minimum",
+                            "Notifications when lab consumables reach or fall below minimum threshold"
+                        ),
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = preferences.consumableStockReminderEnabled,
+                    onCheckedChange = onToggleConsumableStock,
+                    colors = SwitchDefaults.colors(checkedThumbColor = onPrimary, checkedTrackColor = primary),
+                    modifier = Modifier.testTag("switch_reminders_consumable")
                 )
             }
         }

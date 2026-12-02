@@ -24,6 +24,7 @@ import com.example.data.model.SchoolPersonnel
 import com.example.data.model.UserProfile
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.LoanRepository
+import com.example.data.repository.SystemOperationalPolicy
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.labelFor
@@ -54,6 +55,7 @@ fun EquipmentLoanDialogHost(
     loanToReturn: EquipmentLoan?,
     showExportCategoryDialog: Boolean,
     initialAsset: Asset? = null,
+    operationalPolicy: SystemOperationalPolicy = SystemOperationalPolicy(),
     onDismissCreate: () -> Unit,
     onDismissDetail: () -> Unit,
     onDismissEdit: () -> Unit,
@@ -77,6 +79,7 @@ fun EquipmentLoanDialogHost(
             schoolClasses = schoolClasses,
             schoolMajors = schoolMajors,
             initialAsset = initialAsset,
+            operationalPolicy = operationalPolicy,
             onDismiss = onDismissCreate,
             onSubmit = { newLoan ->
                 coroutineScope.launch {

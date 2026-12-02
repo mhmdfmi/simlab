@@ -57,6 +57,7 @@ import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
 import com.example.data.model.WorkstationUnit
 import com.example.data.repository.AuditRepository
+import com.example.data.repository.DefaultListViewMode
 import com.example.data.repository.InventoryRepository
 import com.example.data.repository.MaintenanceRepository
 import com.example.domain.MultiMajorScopePolicy
@@ -100,13 +101,15 @@ fun MaintenanceScreen(
     sharedAssets: List<Asset>? = null,
     sharedWorkstations: List<WorkstationUnit> = emptyList(),
     prefilledAsset: Asset? = null,
-    onConsumePrefilledAsset: () -> Unit = {}
+    onConsumePrefilledAsset: () -> Unit = {},
+    defaultViewMode: DefaultListViewMode = DefaultListViewMode.TABLE,
+    isReadOnlyMaintenance: Boolean = false
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
-    val canOperate = userProfile?.isActiveApproved == true
-    val canDelete = userProfile?.isActiveApproved == true && (
+    val canOperate = userProfile?.isActiveApproved == true && !isReadOnlyMaintenance
+    val canDelete = !isReadOnlyMaintenance && userProfile?.isActiveApproved == true && (
         userProfile.isCreatorWeb ||
             userProfile.userRole == UserRole.KAPROG ||
             userProfile.userRole == UserRole.KEPALA_LAB_TIK
@@ -144,7 +147,9 @@ fun MaintenanceScreen(
     var searchQuery by remember { mutableStateOf("") }
     var activeFilter by remember { mutableStateOf<String?>(null) }
     var sortOption by remember { mutableStateOf(OperationalSortOption.URGENT_FIRST) }
-    var isTableMode by remember { mutableStateOf(true) }
+    var isTableMode by remember(defaultViewMode) {
+        mutableStateOf(defaultViewMode != DefaultListViewMode.CARDS)
+    }
     var showFocusTable by remember { mutableStateOf(false) }
     var isFocusWideMode by remember { mutableStateOf(true) }
 
@@ -155,11 +160,13 @@ fun MaintenanceScreen(
     var deletingTask by remember { mutableStateOf<MaintenanceTask?>(null) }
     var isSubmitting by remember { mutableStateOf(false) }
 
-    LaunchedEffect(prefilledAsset) {
+    LaunchedEffect(prefilledAsset, isReadOnlyMaintenance) {
         if (prefilledAsset != null) {
-            prefillTargetAsset = prefilledAsset
-            editingTask = null
-            showCreateDialog = true
+            if (!isReadOnlyMaintenance) {
+                prefillTargetAsset = prefilledAsset
+                editingTask = null
+                showCreateDialog = true
+            }
             onConsumePrefilledAsset()
         }
     }
@@ -394,7 +401,7 @@ fun MaintenanceScreen(
                         MaintenanceTaskCard(
                             task = task,
                             canOperate = canOperate,
-                            canDelete = canDelete || userProfile?.canAdminLab(task.labId) == true,
+                            canDelete = !isReadOnlyMaintenance && (canDelete || userProfile?.canAdminLab(task.labId) == true),
                             onComplete = { completingTask = it },
                             onEdit = { editingTask = it; prefillTargetAsset = null; showCreateDialog = true },
                             onDelete = { deletingTask = it }

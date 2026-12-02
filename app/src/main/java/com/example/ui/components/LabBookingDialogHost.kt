@@ -24,6 +24,7 @@ import com.example.data.model.UserProfile
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.BookingRepository
 import com.example.data.repository.SchoolOperationalHours
+import com.example.data.repository.SystemOperationalPolicy
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
@@ -58,6 +59,7 @@ fun LabBookingDialogHost(
     bookingToEdit: LabBooking?,
     bookingToDelete: LabBooking?,
     showExportCategoryDialog: Boolean,
+    operationalPolicy: SystemOperationalPolicy = SystemOperationalPolicy(),
     onDismissCreate: () -> Unit,
     onDismissDetail: () -> Unit,
     onDismissApprove: () -> Unit,
@@ -84,6 +86,7 @@ fun LabBookingDialogHost(
             schoolClasses = schoolClasses,
             schoolMajors = schoolMajors,
             defaultPurpose = prefilledPurpose.orEmpty(),
+            operationalPolicy = operationalPolicy,
             onDismiss = onDismissCreate,
             onSubmit = { newBooking ->
                 coroutineScope.launch {

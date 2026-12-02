@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -22,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,27 +40,71 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.fragment.app.FragmentActivity
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.localizedText
+import com.example.ui.theme.rememberAppHaptic
+import com.example.util.BiometricLockHelper
+
+private tailrec fun Context.findFragmentActivity(): FragmentActivity? = when (this) {
+    is FragmentActivity -> this
+    is ContextWrapper -> baseContext.findFragmentActivity()
+    else -> null
+}
 
 @Composable
 fun AppPinLockScreen(
     userEmail: String,
     appTitle: String = "SIMLAB",
+    biometricUnlockEnabled: Boolean = false,
     onVerifyPin: suspend (String) -> Boolean,
     onUnlocked: () -> Unit,
     onSignOutRequested: () -> Unit
 ) {
+    val context = LocalContext.current
     val lang = LocalAppLanguage.current
+    val performHaptic = rememberAppHaptic()
+    val fragmentActivity = remember(context) { context.findFragmentActivity() }
+    val biometricReady = remember(context, biometricUnlockEnabled, fragmentActivity) {
+        biometricUnlockEnabled && fragmentActivity != null && BiometricLockHelper.canUseBiometric(context)
+    }
+
     var enteredPin by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isVerifying by remember { mutableStateOf(false) }
+    var autoBiometricLaunched by remember { mutableStateOf(false) }
+
+    val launchBiometricPrompt = {
+        val activity = fragmentActivity
+        if (activity != null && biometricReady) {
+            BiometricLockHelper.showPrompt(
+                activity = activity,
+                language = lang,
+                onSuccess = {
+                    performHaptic(HapticFeedbackType.LongPress)
+                    errorMessage = null
+                    onUnlocked()
+                },
+                onUsePinFallback = { /* User stays on PIN keypad */ },
+                onError = { msg -> errorMessage = msg }
+            )
+        }
+    }
+
+    LaunchedEffect(biometricReady) {
+        if (biometricReady && !autoBiometricLaunched) {
+            autoBiometricLaunched = true
+            launchBiometricPrompt()
+        }
+    }
 
     BackHandler(enabled = true) { /* Consume back press while app is locked */ }
 
@@ -68,8 +115,10 @@ fun AppPinLockScreen(
             isVerifying = false
             if (valid) {
                 errorMessage = null
+                performHaptic(HapticFeedbackType.LongPress)
                 onUnlocked()
             } else {
+                performHaptic(HapticFeedbackType.LongPress)
                 errorMessage = SimlabStrings.pick(lang, "PIN salah. Silakan coba lagi.", "Incorrect PIN. Please try again.")
                 enteredPin = ""
             }
@@ -181,6 +230,7 @@ fun AppPinLockScreen(
                                 digit = digit,
                                 enabled = !isVerifying && enteredPin.length < 6,
                                 onClick = {
+                                    performHaptic(HapticFeedbackType.TextHandleMove)
                                     errorMessage = null
                                     enteredPin += digit
                                 }
@@ -193,11 +243,35 @@ fun AppPinLockScreen(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Spacer(modifier = Modifier.size(64.dp))
+                    if (biometricReady) {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(CircleShape)
+                                .background(primary.copy(alpha = 0.12f))
+                                .border(1.dp, primary.copy(alpha = 0.45f), CircleShape)
+                                .clickable(enabled = !isVerifying) {
+                                    performHaptic(HapticFeedbackType.TextHandleMove)
+                                    launchBiometricPrompt()
+                                }
+                                .testTag("pin_key_biometric"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Fingerprint,
+                                contentDescription = localizedText("Buka dengan Biometrik", "Unlock with Biometrics"),
+                                tint = primary,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.size(64.dp))
+                    }
                     PinDigitButton(
                         digit = "0",
                         enabled = !isVerifying && enteredPin.length < 6,
                         onClick = {
+                            performHaptic(HapticFeedbackType.TextHandleMove)
                             errorMessage = null
                             enteredPin += "0"
                         }
@@ -207,6 +281,7 @@ fun AppPinLockScreen(
                             .size(64.dp)
                             .clip(CircleShape)
                             .clickable(enabled = !isVerifying && enteredPin.isNotEmpty()) {
+                                performHaptic(HapticFeedbackType.TextHandleMove)
                                 enteredPin = enteredPin.dropLast(1)
                             }
                             .testTag("pin_key_backspace"),

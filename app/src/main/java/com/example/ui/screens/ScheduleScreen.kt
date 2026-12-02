@@ -108,7 +108,8 @@ fun ScheduleScreen(
     schoolClasses: List<SchoolClass> = emptyList(),
     schoolSubjects: List<SchoolSubject> = emptyList(),
     sharedBookings: List<LabBooking>? = null,
-    sharedOperationalHours: SchoolOperationalHours? = null
+    sharedOperationalHours: SchoolOperationalHours? = null,
+    isReadOnlyMaintenance: Boolean = false
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
@@ -240,7 +241,7 @@ fun ScheduleScreen(
             leadingIcon = Icons.Default.CalendarMonth,
             trailingContent = {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (scopedLabs.isNotEmpty() && userProfile?.banned != true) {
+                    if (scopedLabs.isNotEmpty() && userProfile?.banned != true && !isReadOnlyMaintenance) {
                         Button(
                             onClick = { showAddScheduleDialog = true },
                             colors = ButtonDefaults.buttonColors(containerColor = primary),
@@ -281,7 +282,7 @@ fun ScheduleScreen(
                         Text(operationalHours.workDays.joinToString(", ") { localizeDayName(it, lang) }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                if (isPermanentCreator) {
+                if (isPermanentCreator && !isReadOnlyMaintenance) {
                     OutlinedButton(onClick = { showOperationalDialog = true }, shape = RoundedCornerShape(8.dp), modifier = Modifier.heightIn(min = 38.dp).testTag("btn_edit_school_hours")) {
                         Icon(Icons.Default.Tune, contentDescription = null, tint = primary, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
@@ -361,12 +362,12 @@ fun ScheduleScreen(
                                 if (visibleSpecial.isNotEmpty()) {
                                     item(key = "daily_sp_hdr") { Text("${localizedText("Kegiatan & Peminjaman Lab", "Activities & Lab Bookings")} (${visibleSpecial.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706)) }
                                     renderAdaptiveSpecialActivityRows("daily", visibleSpecial, columns, isCompact, dailySelectedIso, operationalHours, labs, userProfile,
-                                        { selectedBookingForDetail = it }, { bookingToEdit = it }, { bookingToSwapClass = it }, { bookingToDelete = it })
+                                        { selectedBookingForDetail = it }, { if (!isReadOnlyMaintenance) bookingToEdit = it }, { if (!isReadOnlyMaintenance) bookingToSwapClass = it }, { if (!isReadOnlyMaintenance) bookingToDelete = it })
                                 }
                                 if (visibleKbm.isNotEmpty()) {
                                     item(key = "daily_kbm_hdr") { Text("${localizedText("KBM Mingguan", "Weekly Classes")} (${visibleKbm.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = primary) }
                                     renderAdaptiveKbmRows("daily", visibleKbm, columns, isCompact, labs, userProfile,
-                                        { selectedBookingForDetail = it }, { bookingToEdit = it }, { bookingToSwapClass = it }, { bookingToDelete = it })
+                                        { selectedBookingForDetail = it }, { if (!isReadOnlyMaintenance) bookingToEdit = it }, { if (!isReadOnlyMaintenance) bookingToSwapClass = it }, { if (!isReadOnlyMaintenance) bookingToDelete = it })
                                 }
                                 if (visibleSpecial.isEmpty() && visibleKbm.isEmpty()) {
                                     item(key = "daily_empty") { EmptyScheduleBox(localizedText("Tidak ada jadwal pada $dailySelectedDateDisplay.", "No schedule on $dailySelectedDateDisplay.")) }
@@ -394,9 +395,9 @@ fun ScheduleScreen(
                                             item(key = "wk_empty_${dayMeta.isoDate}") { EmptyScheduleBox(localizedText("Tidak ada jadwal.", "No schedule.")) }
                                         } else {
                                             renderAdaptiveSpecialActivityRows("wk_${dayMeta.isoDate}", visibleSpecial, columns, isCompact, dayMeta.isoDate, operationalHours, labs, userProfile,
-                                                { selectedBookingForDetail = it }, { bookingToEdit = it }, { bookingToSwapClass = it }, { bookingToDelete = it })
+                                                { selectedBookingForDetail = it }, { if (!isReadOnlyMaintenance) bookingToEdit = it }, { if (!isReadOnlyMaintenance) bookingToSwapClass = it }, { if (!isReadOnlyMaintenance) bookingToDelete = it })
                                             renderAdaptiveKbmRows("wk_${dayMeta.isoDate}", visibleKbm, columns, isCompact, labs, userProfile,
-                                                { selectedBookingForDetail = it }, { bookingToEdit = it }, { bookingToSwapClass = it }, { bookingToDelete = it })
+                                                { selectedBookingForDetail = it }, { if (!isReadOnlyMaintenance) bookingToEdit = it }, { if (!isReadOnlyMaintenance) bookingToSwapClass = it }, { if (!isReadOnlyMaintenance) bookingToDelete = it })
                                         }
                                     }
                                 }
@@ -432,9 +433,9 @@ fun ScheduleScreen(
                                     }
                                 }
                                 renderAdaptiveSpecialActivityRows("mo", visibleSpecial, columns, isCompact, monthlySelectedIso, operationalHours, labs, userProfile,
-                                    { selectedBookingForDetail = it }, { bookingToEdit = it }, { bookingToSwapClass = it }, { bookingToDelete = it })
+                                    { selectedBookingForDetail = it }, { if (!isReadOnlyMaintenance) bookingToEdit = it }, { if (!isReadOnlyMaintenance) bookingToSwapClass = it }, { if (!isReadOnlyMaintenance) bookingToDelete = it })
                                 renderAdaptiveKbmRows("mo", visibleKbm, columns, isCompact, labs, userProfile,
-                                    { selectedBookingForDetail = it }, { bookingToEdit = it }, { bookingToSwapClass = it }, { bookingToDelete = it })
+                                    { selectedBookingForDetail = it }, { if (!isReadOnlyMaintenance) bookingToEdit = it }, { if (!isReadOnlyMaintenance) bookingToSwapClass = it }, { if (!isReadOnlyMaintenance) bookingToDelete = it })
                                 if (visibleSpecial.isEmpty() && visibleKbm.isEmpty()) {
                                     item(key = "monthly_empty") { EmptyScheduleBox(localizedText("Tidak ada jadwal pada tanggal ini.", "No schedule on this date.")) }
                                 }

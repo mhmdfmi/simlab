@@ -92,6 +92,7 @@ class LoanRepository(private val db: FirebaseFirestore) {
             require(loan.items.isNotEmpty()) { "Daftar alat yang dipinjam tidak boleh kosong." }
             require(loan.borrowerName.isNotBlank()) { "Nama peminjam wajib diisi." }
             require(loan.items.all { it.quantity > 0 }) { "Jumlah alat yang dipinjam harus minimal 1." }
+            FirestoreProvider.requireOnlineForAtomicTransaction("Peminjaman alat")
             val scopeMeta = FirestoreQueryUtils.resolveLabScopeMeta(db, loan.labId)
 
             val docRef = loansCollection.document()
@@ -187,6 +188,7 @@ class LoanRepository(private val db: FirebaseFirestore) {
             require(loan.id.isNotBlank()) { "ID peminjaman tidak valid." }
             require(loan.items.isNotEmpty()) { "Daftar alat tidak boleh kosong." }
             require(loan.items.all { it.quantity > 0 }) { "Jumlah alat harus minimal 1." }
+            FirestoreProvider.requireOnlineForAtomicTransaction("Perubahan peminjaman alat")
             val scopeMeta = FirestoreQueryUtils.resolveLabScopeMeta(db, loan.labId)
 
             val loanRef = loansCollection.document(loan.id)
@@ -293,6 +295,7 @@ class LoanRepository(private val db: FirebaseFirestore) {
     suspend fun deleteLoan(loanId: String, itemsToRestore: List<LoanItem> = emptyList(), restoreStock: Boolean = false): Result<Unit> {
         return try {
             require(loanId.isNotBlank()) { "ID peminjaman tidak valid." }
+            FirestoreProvider.requireOnlineForAtomicTransaction("Penghapusan peminjaman alat")
             val loanRef = loansCollection.document(loanId)
 
             db.runTransaction { tx ->
@@ -324,6 +327,7 @@ class LoanRepository(private val db: FirebaseFirestore) {
     ): Result<Unit> {
         return try {
             require(loanId.isNotBlank()) { "ID peminjaman tidak valid." }
+            FirestoreProvider.requireOnlineForAtomicTransaction("Pengembalian alat")
             val loanRef = loansCollection.document(loanId)
             val preLoan = loanRef.get().await().toObject(EquipmentLoan::class.java)
                 ?: return Result.failure(IllegalStateException("Data peminjaman tidak ditemukan."))

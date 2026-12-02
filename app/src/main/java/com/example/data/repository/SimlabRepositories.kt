@@ -32,6 +32,7 @@ class SimlabRepositories(context: Context) {
     val labShiftLogRepository = LabShiftLogRepository(db)
     val globalAnnouncementRepository = GlobalAnnouncementRepository(db)
     val dataGovernanceRepository = DataGovernanceRepository(db)
+    val systemPoliciesRepository = SystemPoliciesRepository(db)
 
     val bootstrapCoordinator = SystemBootstrapCoordinator(
         db = db,

@@ -25,6 +25,8 @@ import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Security
@@ -58,6 +60,8 @@ import com.example.data.repository.AppLanguage
 import com.example.data.repository.AppPreferences
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.AuthRepository
+import com.example.data.repository.CloudSyncState
+import com.example.data.repository.CloudSyncStatus
 import com.example.data.repository.ReminderPreferences
 import com.example.ui.components.BadgeVariant
 import com.example.ui.components.LogoutConfirmDialog
@@ -78,11 +82,14 @@ fun SettingsScreen(
     onOpenNotificationSettings: () -> Unit = {},
     onOpenSecuritySettings: () -> Unit = {},
     onOpenPreferencesSettings: () -> Unit = {},
+    onOpenStorageSync: () -> Unit = {},
+    onOpenAboutGuides: () -> Unit = {},
     onOpenSystemSettings: () -> Unit,
     onSignOutComplete: () -> Unit,
     onCheckAppUpdates: () -> Unit = {},
     reminderPreferences: ReminderPreferences = ReminderPreferences(),
-    appPreferences: AppPreferences = AppPreferences()
+    appPreferences: AppPreferences = AppPreferences(),
+    cloudSyncStatus: CloudSyncStatus = CloudSyncStatus()
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
@@ -167,8 +174,8 @@ fun SettingsScreen(
             SettingsMenuCard(
                 title = localizedText("Notifikasi", "Notifications"),
                 subtitle = localizedText(
-                    "Suara, getar, nada dering, jadwal pengingat & pengaturan OS",
-                    "Sound, vibration, ringtone, reminder schedule & OS settings"
+                    "Suara, getar, jam tenang, filter kategori & pengaturan OS",
+                    "Sound, vibration, quiet hours, category filters & OS settings"
                 ),
                 badgeText = if (reminderPreferences.remindersEnabled) {
                     localizedText("Aktif", "Active")
@@ -184,8 +191,8 @@ fun SettingsScreen(
             SettingsMenuCard(
                 title = localizedText("Keamanan", "Security"),
                 subtitle = localizedText(
-                    "PIN aplikasi 6 digit, 5 riwayat login & manajemen sesi",
-                    "6-digit app PIN, 5 recent logins & session management"
+                    "PIN 6 digit, biometrik, timeout kunci & manajemen sesi",
+                    "6-digit PIN, biometrics, lock timeout & session management"
                 ),
                 badgeText = if (appPreferences.hasConfiguredPin) localizedText("PIN Aktif", "PIN Active") else null,
                 icon = Icons.Default.Security,
@@ -197,14 +204,46 @@ fun SettingsScreen(
             SettingsMenuCard(
                 title = localizedText("Preferensi", "Preferences"),
                 subtitle = localizedText(
-                    "Tema aplikasi, tema warna UI, gaya tampilan & bahasa",
-                    "App theme, UI color palette, display density & language"
+                    "Tema, warna UI, halaman awal, lab default & aksesibilitas",
+                    "Theme, color palette, startup screen, default lab & accessibility"
                 ),
                 badgeText = paletteLabel,
                 icon = Icons.Default.Palette,
                 accentColor = Color(0xFF059669),
                 testTag = "btn_settings_preferences",
                 onClick = onOpenPreferencesSettings
+            )
+
+            val syncBadgeText = when (cloudSyncStatus.state) {
+                CloudSyncState.ONLINE_SYNCED -> localizedText("Tersinkron", "Synced")
+                CloudSyncState.SYNCING_PENDING_WRITES -> localizedText("Antrean", "Queued")
+                CloudSyncState.OFFLINE_CACHE -> localizedText("Offline", "Offline")
+                CloudSyncState.SERVER_ERROR -> localizedText("Gangguan", "Error")
+            }
+            SettingsMenuCard(
+                title = localizedText("Penyimpanan & Sinkronisasi Offline", "Storage & Offline Sync"),
+                subtitle = localizedText(
+                    "Antrean sync Firebase Cloud, cache lokal & alat diagnostik",
+                    "Firebase Cloud sync queue, local caches & diagnostics"
+                ),
+                badgeText = syncBadgeText,
+                icon = Icons.Default.CloudSync,
+                accentColor = Color(0xFF0E7490),
+                testTag = "btn_settings_storage_sync",
+                onClick = onOpenStorageSync
+            )
+
+            SettingsMenuCard(
+                title = localizedText("Tentang, Changelog & Panduan Peran", "About, Changelog & Role Guides"),
+                subtitle = localizedText(
+                    "Info versi aplikasi, riwayat rilis GitHub & matriks hak akses",
+                    "App version details, GitHub changelog & role access matrix"
+                ),
+                badgeText = "v${BuildConfig.VERSION_NAME}",
+                icon = Icons.Default.Info,
+                accentColor = Color(0xFF4F46E5),
+                testTag = "btn_settings_about_guides",
+                onClick = onOpenAboutGuides
             )
 
             SettingsMenuCard(

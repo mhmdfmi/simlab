@@ -75,7 +75,8 @@ fun DocumentsScreen(
     documentPolicyRepository: DocumentPolicyRepository,
     auditRepository: AuditRepository,
     onNavigateToDocumentManagement: () -> Unit = {},
-    majors: List<SchoolMajor> = emptyList()
+    majors: List<SchoolMajor> = emptyList(),
+    isReadOnlyMaintenance: Boolean = false
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
@@ -85,7 +86,7 @@ fun DocumentsScreen(
 
     val scopedLabs = remember(labs, userProfile) { MultiMajorScopePolicy.scopedLabsForUser(userProfile, labs) }
     val allowedLabIds = remember(labs, userProfile) { MultiMajorScopePolicy.scopedLabCodesForUser(userProfile, labs) }
-    val canCreateContent = userProfile != null && !userProfile.banned && scopedLabs.isNotEmpty()
+    val canCreateContent = userProfile != null && !userProfile.banned && scopedLabs.isNotEmpty() && !isReadOnlyMaintenance
     val canChooseAllLabs = isPermanentCreator
 
     var activeLabFilter by remember(selectedLabId) { mutableStateOf(selectedLabId) }
@@ -342,7 +343,7 @@ fun DocumentsScreen(
                                         folder = folder,
                                         childFolderCount = childFolderCounts[folder.id] ?: 0,
                                         docCount = folderDocCounts[folder.id] ?: 0,
-                                        canModify = folder.canUserModify(userProfile, labs),
+                                        canModify = folder.canUserModify(userProfile, labs) && !isReadOnlyMaintenance,
                                         isCreatorWeb = isPermanentCreator,
                                         onOpen = { selectedFolderFilter = folder.id },
                                         onEdit = { folderToEdit = folder },
@@ -392,7 +393,7 @@ fun DocumentsScreen(
                                         ?: doc.folderName
                                     DocumentItemCard(
                                         doc = doc.copy(folderName = resolvedFolderLabel),
-                                        canManage = doc.canUserModify(userProfile, labs),
+                                        canManage = doc.canUserModify(userProfile, labs) && !isReadOnlyMaintenance,
                                         isDownloading = isDownloadingId == doc.id,
                                         isCompact = compact,
                                         onClick = { docDetailToShow = doc },

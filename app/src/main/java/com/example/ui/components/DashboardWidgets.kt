@@ -25,6 +25,8 @@ import androidx.compose.material.icons.filled.Cable
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -52,6 +54,9 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.AnnouncementPriority
 import com.example.data.model.ConsumableItem
 import com.example.data.model.GlobalAnnouncement
+import com.example.data.repository.CloudSyncState
+import com.example.data.repository.CloudSyncStatus
+import com.example.data.repository.PushDispatcherConfig
 import com.example.domain.ReminderSummary
 import com.example.ui.navigation.SimlabNavDestination
 import com.example.ui.theme.LocalAppLanguage
@@ -60,6 +65,9 @@ import com.example.ui.theme.TealLight
 import com.example.ui.theme.labelFor
 import com.example.ui.theme.localizedText
 import com.example.ui.theme.scopeSummaryFor
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun DashboardAnnouncementsSection(
@@ -365,8 +373,64 @@ fun DashboardInfrastructureMonitorSection(
     deviceModel: String,
     androidVersion: String,
     memoryInfo: String,
-    storageInfo: String
+    storageInfo: String,
+    cloudSyncStatus: CloudSyncStatus = CloudSyncStatus(),
+    pushConfig: PushDispatcherConfig = PushDispatcherConfig(),
+    timeZoneTag: String = "WIB",
+    onOpenStorageSync: () -> Unit = {}
 ) {
+    val lang = LocalAppLanguage.current
+    val statusColor = when (cloudSyncStatus.state) {
+        CloudSyncState.ONLINE_SYNCED -> Color(0xFF10B981)
+        CloudSyncState.SYNCING_PENDING_WRITES -> Color(0xFFF59E0B)
+        CloudSyncState.OFFLINE_CACHE -> Color(0xFFF97316)
+        CloudSyncState.SERVER_ERROR -> Color(0xFFEF4444)
+    }
+    val statusHeaderLabel = when (cloudSyncStatus.state) {
+        CloudSyncState.ONLINE_SYNCED -> SimlabStrings.pick(lang, "Online", "Online")
+        CloudSyncState.SYNCING_PENDING_WRITES -> SimlabStrings.pick(
+            lang,
+            "Sinkronisasi (${cloudSyncStatus.pendingWriteCountEstimate.coerceAtLeast(1)})",
+            "Syncing (${cloudSyncStatus.pendingWriteCountEstimate.coerceAtLeast(1)})"
+        )
+        CloudSyncState.OFFLINE_CACHE -> SimlabStrings.pick(lang, "Offline (Cache)", "Offline (Cache)")
+        CloudSyncState.SERVER_ERROR -> SimlabStrings.pick(lang, "Gangguan Server", "Sync Issue")
+    }
+    val cloudCardHeadline = when (cloudSyncStatus.state) {
+        CloudSyncState.ONLINE_SYNCED -> SimlabStrings.pick(lang, "Realtime Tersinkron", "Realtime Synced")
+        CloudSyncState.SYNCING_PENDING_WRITES -> SimlabStrings.pick(
+            lang,
+            "Mengunggah ${cloudSyncStatus.pendingWriteCountEstimate.coerceAtLeast(1)} perubahan",
+            "Uploading ${cloudSyncStatus.pendingWriteCountEstimate.coerceAtLeast(1)} changes"
+        )
+        CloudSyncState.OFFLINE_CACHE -> if (cloudSyncStatus.pendingWriteCountEstimate > 0) {
+            SimlabStrings.pick(
+                lang,
+                "Offline • ${cloudSyncStatus.pendingWriteCountEstimate} antrean",
+                "Offline • ${cloudSyncStatus.pendingWriteCountEstimate} queued"
+            )
+        } else {
+            SimlabStrings.pick(lang, "Mode Cache Lokal", "Local Cache Mode")
+        }
+        CloudSyncState.SERVER_ERROR -> SimlabStrings.pick(lang, "Menunggu Koneksi", "Waiting for Cloud")
+    }
+    val cloudIcon = when (cloudSyncStatus.state) {
+        CloudSyncState.ONLINE_SYNCED -> Icons.Default.CloudDone
+        CloudSyncState.SYNCING_PENDING_WRITES -> Icons.Default.CloudSync
+        CloudSyncState.OFFLINE_CACHE, CloudSyncState.SERVER_ERROR -> Icons.Default.CloudOff
+    }
+    val lastSyncLabel = if (cloudSyncStatus.lastServerSyncAtMs > 0L) {
+        val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
+        "${fmt.format(Date(cloudSyncStatus.lastServerSyncAtMs))} $timeZoneTag"
+    } else {
+        SimlabStrings.pick(lang, "Cache Lokal", "Local Cache")
+    }
+    val pushLabel = if (pushConfig.isConfigured) {
+        SimlabStrings.pick(lang, "Push Aktif", "Push Ready")
+    } else {
+        SimlabStrings.pick(lang, "Push Lokal", "Local Push")
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -377,7 +441,7 @@ fun DashboardInfrastructureMonitorSection(
                 Box(
                     modifier = Modifier
                         .size(8.dp)
-                        .background(Color(0xFF10B981), CircleShape)
+                        .background(statusColor, CircleShape)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
@@ -388,10 +452,11 @@ fun DashboardInfrastructureMonitorSection(
                 )
             }
             Text(
-                text = "Online",
+                text = statusHeaderLabel,
                 fontSize = 10.sp,
-                color = Color(0xFF10B981),
-                fontWeight = FontWeight.SemiBold
+                color = statusColor,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.testTag("text_dashboard_system_status")
             )
         }
 
@@ -443,18 +508,52 @@ fun DashboardInfrastructureMonitorSection(
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(14.dp))
                     .background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                    .border(1.dp, statusColor.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                    .clickable(onClick = onOpenStorageSync)
                     .padding(12.dp)
+                    .testTag("card_dashboard_cloud_sync")
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.CloudDone, contentDescription = null, tint = Color(0xFF0284C7), modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Cloud Sync", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(cloudIcon, contentDescription = null, tint = statusColor, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Cloud Sync", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = localizedText("Kelola Sinkronisasi", "Manage Sync"),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp)
+                        )
                     }
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text(localizedText("Realtime Aktif", "Realtime Active"), fontSize = 10.5.sp, color = Color(0xFF10B981), fontWeight = FontWeight.SemiBold)
-                    Text("Firestore", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        text = cloudCardHeadline,
+                        fontSize = 10.5.sp,
+                        color = statusColor,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Firestore • $lastSyncLabel",
+                        fontSize = 9.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = pushLabel,
+                        fontSize = 9.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }

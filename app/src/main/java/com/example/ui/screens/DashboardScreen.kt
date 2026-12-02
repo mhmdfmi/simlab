@@ -80,10 +80,12 @@ import com.example.data.model.LoanStatus
 import com.example.data.model.UserProfile
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.BookingRepository
+import com.example.data.repository.CloudSyncStatus
 import com.example.data.repository.DamageReportRepository
 import com.example.data.repository.DocumentRepository
 import com.example.data.repository.InventoryRepository
 import com.example.data.repository.LoanRepository
+import com.example.data.repository.PushDispatcherConfig
 import com.example.data.repository.SchoolOperationalHours
 import com.example.data.repository.SystemAppState
 import com.example.data.repository.SystemConfigRepository
@@ -139,7 +141,9 @@ fun DashboardScreen(
     sharedOperationalHours: SchoolOperationalHours? = null,
     sharedGeneralInfo: SystemGeneralInfo? = null,
     sharedConsumables: List<ConsumableItem> = emptyList(),
-    sharedAnnouncements: List<GlobalAnnouncement> = emptyList()
+    sharedAnnouncements: List<GlobalAnnouncement> = emptyList(),
+    sharedCloudSyncStatus: CloudSyncStatus = CloudSyncStatus(),
+    sharedPushConfig: PushDispatcherConfig = PushDispatcherConfig()
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
@@ -346,13 +350,17 @@ fun DashboardScreen(
             }
         }
 
-        if (isServerAdmin) {
+        if (isServerAdmin || sharedCloudSyncStatus.state != com.example.data.repository.CloudSyncState.ONLINE_SYNCED) {
             item(key = "infra_monitor") {
                 DashboardInfrastructureMonitorSection(
                     deviceModel = deviceModel,
                     androidVersion = androidVersion,
                     memoryInfo = memoryInfo,
-                    storageInfo = storageInfo
+                    storageInfo = storageInfo,
+                    cloudSyncStatus = sharedCloudSyncStatus,
+                    pushConfig = sharedPushConfig,
+                    timeZoneTag = effectiveGeneralInfo.shortZoneTag,
+                    onOpenStorageSync = { onNavigate(SimlabNavDestination.STORAGE_SYNC) }
                 )
             }
         }

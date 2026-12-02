@@ -6,22 +6,35 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Engineering
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,9 +42,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
+import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -41,12 +58,15 @@ import com.example.application.SimlabAppViewModel
 import com.example.application.SimlabAppViewModelFactory
 import com.example.data.model.Asset
 import com.example.data.model.UserProfile
+import com.example.ui.components.MaintenanceModeGlobalBanner
 import com.example.data.repository.AppPreferences
 import com.example.data.repository.SimlabRepositories
+import com.example.data.repository.SystemMaintenanceMode
 import com.example.domain.MultiMajorScopePolicy
 import com.example.ui.components.AssetQuickActionSheet
 import com.example.ui.components.AssetTimelineSheet
 import com.example.ui.components.QrScannerDialog
+import com.example.ui.theme.localizedText
 import com.example.worker.FcmTopicSyncManager
 import com.example.worker.LabReminderNotificationDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -95,7 +115,8 @@ fun SimlabAppShell(
             workstationRepository = repositories.workstationRepository,
             consumableRepository = repositories.consumableRepository,
             labShiftLogRepository = repositories.labShiftLogRepository,
-            globalAnnouncementRepository = repositories.globalAnnouncementRepository
+            globalAnnouncementRepository = repositories.globalAnnouncementRepository,
+            systemPoliciesRepository = repositories.systemPoliciesRepository
         )
     )
     val uiState by appViewModel.uiState.collectAsStateWithLifecycle()
@@ -107,6 +128,8 @@ fun SimlabAppShell(
     }
     var subScreenReturnTarget by remember { mutableStateOf(SimlabNavDestination.SETTINGS) }
     var selectedLabId by remember { mutableStateOf("ALL") }
+    var startupStartPageApplied by remember(userId) { mutableStateOf(false) }
+    var startupDefaultLabApplied by remember(userId) { mutableStateOf(false) }
     var showBannedLogoutConfirm by remember { mutableStateOf(false) }
     var requestedNotificationPerm by remember { mutableStateOf(false) }
     var notificationsPermitted by remember(context) {
@@ -259,15 +282,64 @@ fun SimlabAppShell(
             }
     }
 
-    LaunchedEffect(userProfile, uiState.scopedLabs) {
+    LaunchedEffect(userProfile, appPreferences.defaultStartDestination, initialNotificationRoute.openNotifications) {
+        val profile = userProfile ?: return@LaunchedEffect
+        if (!startupStartPageApplied && !initialNotificationRoute.openNotifications) {
+            startupStartPageApplied = true
+            val preferred = SimlabNavDestination.entries.firstOrNull {
+                it.name.equals(appPreferences.defaultStartDestination, ignoreCase = true)
+            }
+            val allowedStartSet = setOf(
+                SimlabNavDestination.DASHBOARD,
+                SimlabNavDestination.ANALYTICS,
+                SimlabNavDestination.INVENTORY,
+                SimlabNavDestination.CONSUMABLES,
+                SimlabNavDestination.BOOKING,
+                SimlabNavDestination.LOAN,
+                SimlabNavDestination.SCHEDULE,
+                SimlabNavDestination.SHIFT_LOGBOOK,
+                SimlabNavDestination.DOCUMENTS,
+                SimlabNavDestination.REPORTS,
+                SimlabNavDestination.STOCK_OPNAME,
+                SimlabNavDestination.MAINTENANCE,
+                SimlabNavDestination.AUDIT
+            )
+            if (
+                preferred != null &&
+                preferred in allowedStartSet &&
+                (!preferred.requiresCreatorWeb || profile.isPermanentCreatorWeb)
+            ) {
+                currentDestination = preferred
+            }
+        }
+    }
+
+    LaunchedEffect(userProfile, uiState.scopedLabs, uiState.allLabs, appPreferences.defaultLabId) {
         val profile = userProfile ?: return@LaunchedEffect
         if (!profile.hasGlobalLabAccess) {
             val allowedCodes = uiState.scopedLabs.map { it.code }.ifEmpty {
                 profile.assignedLabIds.filter { it.isNotBlank() && it != "ALL" }.distinct()
             }
+            if (!startupDefaultLabApplied && allowedCodes.isNotEmpty()) {
+                startupDefaultLabApplied = true
+                val prefLab = appPreferences.defaultLabId
+                val matched = allowedCodes.firstOrNull { it.equals(prefLab, ignoreCase = true) }
+                if (matched != null) {
+                    selectedLabId = matched
+                    return@LaunchedEffect
+                }
+            }
             val fallback = allowedCodes.firstOrNull() ?: "__NO_LAB__"
             if (selectedLabId == "ALL" || selectedLabId.isBlank() || selectedLabId !in allowedCodes) {
                 selectedLabId = fallback
+            }
+        } else if (!startupDefaultLabApplied && uiState.allLabs.isNotEmpty()) {
+            startupDefaultLabApplied = true
+            val prefLab = appPreferences.defaultLabId
+            selectedLabId = if (prefLab.equals("ALL", ignoreCase = true)) {
+                "ALL"
+            } else {
+                uiState.allLabs.firstOrNull { it.code.equals(prefLab, ignoreCase = true) }?.code ?: "ALL"
             }
         }
     }
@@ -302,10 +374,15 @@ fun SimlabAppShell(
         return
     }
 
+    val isReadOnlyMaintenance = uiState.maintenanceMode.enabled &&
+        uiState.maintenanceMode.readOnlyForNonCreator &&
+        userProfile?.isPermanentCreatorWeb != true
+
     val navigateBack: () -> Unit = {
         currentDestination = when (currentDestination) {
             SimlabNavDestination.NOTIFICATION_SOUND,
             SimlabNavDestination.NOTIFICATION_REMINDERS,
+            SimlabNavDestination.NOTIFICATION_QUIET_HOURS,
             SimlabNavDestination.NOTIFICATION_DIAGNOSTICS -> SimlabNavDestination.NOTIFICATION_SETTINGS
             SimlabNavDestination.NOTIFICATION_SETTINGS ->
                 if (subScreenReturnTarget == SimlabNavDestination.NOTIFICATIONS) {
@@ -314,11 +391,23 @@ fun SimlabAppShell(
                 } else {
                     SimlabNavDestination.SETTINGS
                 }
+            SimlabNavDestination.STORAGE_SYNC ->
+                if (subScreenReturnTarget == SimlabNavDestination.DASHBOARD) {
+                    subScreenReturnTarget = SimlabNavDestination.SETTINGS
+                    SimlabNavDestination.DASHBOARD
+                } else {
+                    SimlabNavDestination.SETTINGS
+                }
+            SimlabNavDestination.ABOUT_GUIDES,
             SimlabNavDestination.PROFILE,
             SimlabNavDestination.SECURITY_SETTINGS,
             SimlabNavDestination.PREFERENCES_SETTINGS,
             SimlabNavDestination.SYSTEM_SETTINGS -> SimlabNavDestination.SETTINGS
             SimlabNavDestination.SYSTEM_GENERAL_INFO,
+            SimlabNavDestination.SYSTEM_OPERATIONAL_POLICY,
+            SimlabNavDestination.SYSTEM_NUMBERING_QR,
+            SimlabNavDestination.SYSTEM_MAINTENANCE_MODE,
+            SimlabNavDestination.SYSTEM_REPORT_SIGNATORY,
             SimlabNavDestination.BACKUP_RESTORE,
             SimlabNavDestination.DATA_HEALTH,
             SimlabNavDestination.BULK_IMPORT,
@@ -400,15 +489,26 @@ fun SimlabAppShell(
                             modifier = Modifier.fillMaxHeight()
                         )
                     }
-                    Box(
+                    Column(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight(),
-                        contentAlignment = Alignment.TopCenter
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        if (uiState.maintenanceMode.enabled) {
+                            MaintenanceModeGlobalBanner(
+                                maintenanceMode = uiState.maintenanceMode,
+                                isReadOnly = isReadOnlyMaintenance,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = 1040.dp)
+                                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                            )
+                        }
                         Box(
                             modifier = Modifier
-                                .fillMaxSize()
+                                .weight(1f)
+                                .fillMaxWidth()
                                 .widthIn(max = 1040.dp)
                         ) {
                             SimlabNavRouter(
@@ -418,10 +518,16 @@ fun SimlabAppShell(
                                 userProfile = userProfile,
                                 uiState = uiState,
                                 appPreferences = appPreferences,
+                                isReadOnlyMaintenance = isReadOnlyMaintenance,
                                 appViewModel = appViewModel,
                                 repositories = repositories,
                                 onSelectLab = { selectedLabId = it },
-                                onNavigate = { currentDestination = it },
+                                onNavigate = { nextDest ->
+                                    if (nextDest == SimlabNavDestination.STORAGE_SYNC && currentDestination == SimlabNavDestination.DASHBOARD) {
+                                        subScreenReturnTarget = SimlabNavDestination.DASHBOARD
+                                    }
+                                    currentDestination = nextDest
+                                },
                                 onNavigateWithReturn = { dest, returnTarget ->
                                     subScreenReturnTarget = returnTarget
                                     currentDestination = dest
@@ -464,7 +570,7 @@ fun SimlabAppShell(
         AssetQuickActionSheet(
             asset = quickAsset,
             activeLoans = uiState.sharedLoans,
-            canOperate = userProfile?.isActiveApproved == true,
+            canOperate = userProfile?.isActiveApproved == true && !isReadOnlyMaintenance,
             inOpnameMode = false,
             onDismiss = { scannedAssetForQuickAction = null },
             onBorrowAsset = { target ->

@@ -36,26 +36,33 @@ import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Class
 import androidx.compose.material.icons.filled.CloudQueue
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Domain
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Engineering
+import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderShared
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Inventory
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.MeetingRoom
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsPaused
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -78,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.repository.AppLanguage
 import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.LocalReduceMotion
 
 enum class SimlabNavDestination(
     val route: String,
@@ -105,14 +113,21 @@ enum class SimlabNavDestination(
     AUDIT("audit", "Riwayat Aktivitas", "Activity Audit", "Riwayat", "Audit", Icons.Default.History, false, false, true),
     USERS("users", "Manajemen Pengguna", "User Management", "Pengguna", "Users", Icons.Default.AdminPanelSettings, true, false, true),
     SETTINGS("settings", "Pengaturan", "Settings", "Pengaturan", "Settings", Icons.Default.Settings, false, false, true),
+    STORAGE_SYNC("storage_sync", "Penyimpanan & Sinkronisasi", "Storage & Offline Sync", "Penyimpanan", "Storage", Icons.Default.CloudSync, false, false, false),
+    ABOUT_GUIDES("about_guides", "Tentang, Changelog & Panduan", "About, Changelog & Guides", "Tentang", "About", Icons.Default.Info, false, false, false),
     NOTIFICATION_SETTINGS("notification_settings", "Pengaturan Notifikasi", "Notification Settings", "Notifikasi", "Notifications", Icons.Default.Notifications, false, false, false),
     NOTIFICATION_SOUND("notification_sound", "Suara, Getar & Nada", "Sound, Vibration & Tone", "Suara", "Sound", Icons.AutoMirrored.Filled.VolumeUp, false, false, false),
-    NOTIFICATION_REMINDERS("notification_reminders", "Jadwal Pengingat", "Reminder Schedule", "Pengingat", "Reminders", Icons.Default.Schedule, false, false, false),
+    NOTIFICATION_REMINDERS("notification_reminders", "Jadwal & Filter Kategori", "Schedule & Category Filters", "Pengingat", "Reminders", Icons.Default.Schedule, false, false, false),
+    NOTIFICATION_QUIET_HOURS("notification_quiet_hours", "Jam Tenang & Hari Libur", "Quiet Hours & Holidays", "Jam Tenang", "Quiet Hours", Icons.Default.NotificationsPaused, false, false, false),
     NOTIFICATION_DIAGNOSTICS("notification_diagnostics", "Diagnosa & Push Server", "Push Server Diagnostics", "Diagnosa", "Diagnostics", Icons.Default.CloudQueue, true, false, false),
     SECURITY_SETTINGS("security_settings", "Keamanan Akun", "Account Security", "Keamanan", "Security", Icons.Default.Security, false, false, false),
     PREFERENCES_SETTINGS("preferences_settings", "Preferensi Tampilan", "Display Preferences", "Preferensi", "Preferences", Icons.Default.Palette, false, false, false),
     SYSTEM_SETTINGS("system_settings", "Pengaturan Sistem", "System Settings", "Sistem", "System", Icons.Default.AdminPanelSettings, true, false, false),
     SYSTEM_GENERAL_INFO("system_general_info", "Informasi Umum", "General Information", "Info Umum", "General", Icons.Default.Domain, true, false, false),
+    SYSTEM_OPERATIONAL_POLICY("system_operational_policy", "Kebijakan Pinjam & Libur Lab", "Loan Policy & Lab Holidays", "Kebijakan", "Policies", Icons.Default.EventBusy, true, false, false),
+    SYSTEM_NUMBERING_QR("system_numbering_qr", "Format Kode & Label QR", "Asset Code & QR Preset", "Kode & QR", "Code & QR", Icons.Default.QrCode2, true, false, false),
+    SYSTEM_MAINTENANCE_MODE("system_maintenance_mode", "Mode Pemeliharaan Sistem", "System Maintenance Mode", "Pemeliharaan", "Maintenance", Icons.Default.Engineering, true, false, false),
+    SYSTEM_REPORT_SIGNATORY("system_report_signatory", "Identitas Kepala Lab & Stempel", "Head of Lab & PDF Stamp", "Stempel PDF", "PDF Stamp", Icons.Default.Verified, true, false, false),
     ROOMS("rooms", "Ruang Lab", "Lab Rooms", "Ruang Lab", "Lab Rooms", Icons.Default.Domain, true, false, false),
     CATEGORIES("categories", "Kategori Aset", "Asset Categories", "Kategori", "Categories", Icons.Default.Category, true, false, false),
     DOCUMENT_MANAGEMENT("document_management", "File & Folder Dokumen", "Files & Doc Folders", "Dokumen", "Doc Admin", Icons.Default.FolderShared, true, false, false),
@@ -194,6 +209,7 @@ fun SimlabBottomNavBar(
     modifier: Modifier = Modifier
 ) {
     val lang = LocalAppLanguage.current
+    val reduceMotion = LocalReduceMotion.current
     val bottomItems = remember { SimlabNavDestination.entries.filter { it.inBottomNav } }
     val activeColor = MaterialTheme.colorScheme.primary
 
@@ -219,22 +235,22 @@ fun SimlabBottomNavBar(
                 val shortLabel = destination.localizedShortTitle(lang)
                 val pillWidth by animateDpAsState(
                     targetValue = if (isSelected) 52.dp else 36.dp,
-                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    animationSpec = if (reduceMotion) tween(0) else spring(stiffness = Spring.StiffnessMediumLow),
                     label = "nav_pill_w"
                 )
                 val pillBg by animateColorAsState(
                     targetValue = if (isSelected) activeColor.copy(alpha = 0.16f) else Color.Transparent,
-                    animationSpec = tween(durationMillis = 180),
+                    animationSpec = tween(durationMillis = if (reduceMotion) 0 else 180),
                     label = "nav_pill_bg"
                 )
                 val itemColor by animateColorAsState(
                     targetValue = if (isSelected) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                    animationSpec = tween(durationMillis = 180),
+                    animationSpec = tween(durationMillis = if (reduceMotion) 0 else 180),
                     label = "nav_item_color"
                 )
                 val iconScale by animateFloatAsState(
                     targetValue = if (isSelected) 1.08f else 0.96f,
-                    animationSpec = spring(stiffness = Spring.StiffnessMedium),
+                    animationSpec = if (reduceMotion) tween(0) else spring(stiffness = Spring.StiffnessMedium),
                     label = "nav_icon_scale"
                 )
 

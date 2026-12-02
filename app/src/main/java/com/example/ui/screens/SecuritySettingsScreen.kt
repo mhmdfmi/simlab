@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PhoneAndroid
@@ -33,6 +34,8 @@ import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -80,6 +83,8 @@ import com.example.ui.theme.effectiveRoleShortLabelFor
 import com.example.ui.theme.localizedText
 import com.example.ui.theme.shortLabelFor
 import com.example.util.AppIntegrityGuard
+import com.example.util.BiometricAvailability
+import com.example.util.BiometricLockHelper
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -100,6 +105,7 @@ fun SecuritySettingsScreen(
     val primary = MaterialTheme.colorScheme.primary
     val onPrimary = MaterialTheme.colorScheme.onPrimary
     val integrityStatus = remember { AppIntegrityGuard.verifyAppSigningIntegrity(context) }
+    val biometricAvailability = remember(context) { BiometricLockHelper.checkAvailability(context) }
 
     var showPinSetupDialog by remember { mutableStateOf(false) }
     var showDisablePinDialog by remember { mutableStateOf(false) }
@@ -256,6 +262,94 @@ fun SecuritySettingsScreen(
                         },
                         colors = SwitchDefaults.colors(checkedThumbColor = onPrimary, checkedTrackColor = primary),
                         modifier = Modifier.testTag("switch_lock_on_background")
+                    )
+                }
+
+                if (appPreferences.lockOnBackground) {
+                    Text(
+                        text = SimlabStrings.pick(lang, "Batas Waktu Kunci PIN Otomatis:", "Auto-Lock PIN Timeout:"),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            0 to SimlabStrings.pick(lang, "Segera", "Immediate"),
+                            60 to SimlabStrings.pick(lang, "1 Menit", "1 Min"),
+                            300 to SimlabStrings.pick(lang, "5 Menit", "5 Mins")
+                        ).forEach { (sec, label) ->
+                            FilterChip(
+                                selected = appPreferences.pinTimeoutSeconds == sec,
+                                onClick = {
+                                    coroutineScope.launch { appPreferencesRepository.setPinTimeoutSeconds(sec) }
+                                },
+                                label = { Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = primary,
+                                    selectedLabelColor = onPrimary
+                                ),
+                                modifier = Modifier
+                                    .heightIn(min = 40.dp)
+                                    .testTag("chip_pin_timeout_$sec")
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                    ) {
+                        Icon(Icons.Default.Fingerprint, contentDescription = null, tint = primary, modifier = Modifier.size(20.dp))
+                        Column {
+                            Text(
+                                text = SimlabStrings.pick(lang, "Buka Kunci Biometrik", "Biometric Unlock"),
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = when (biometricAvailability) {
+                                    BiometricAvailability.AVAILABLE -> SimlabStrings.pick(
+                                        lang,
+                                        "Gunakan sidik jari/wajah dengan PIN sebagai cadangan",
+                                        "Use fingerprint or face unlock with 6-digit PIN as fallback"
+                                    )
+                                    BiometricAvailability.NONE_ENROLLED -> SimlabStrings.pick(
+                                        lang,
+                                        "Belum ada sidik jari/biometrik yang didaftarkan di Pengaturan Android",
+                                        "No fingerprint or biometrics enrolled in Android device settings"
+                                    )
+                                    BiometricAvailability.UNAVAILABLE -> SimlabStrings.pick(
+                                        lang,
+                                        "Sensor biometrik tidak tersedia pada perangkat ini",
+                                        "Biometric hardware is unavailable on this device"
+                                    )
+                                },
+                                fontSize = 10.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = appPreferences.biometricUnlockEnabled && biometricAvailability == BiometricAvailability.AVAILABLE,
+                        onCheckedChange = { enabled ->
+                            coroutineScope.launch { appPreferencesRepository.setBiometricUnlockEnabled(enabled) }
+                        },
+                        enabled = biometricAvailability == BiometricAvailability.AVAILABLE,
+                        colors = SwitchDefaults.colors(checkedThumbColor = onPrimary, checkedTrackColor = primary),
+                        modifier = Modifier.testTag("switch_biometric_unlock")
                     )
                 }
             }

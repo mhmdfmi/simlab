@@ -40,6 +40,7 @@ import com.example.data.model.SchoolMajor
 import com.example.data.model.SchoolPersonnel
 import com.example.data.model.UserProfile
 import com.example.data.repository.SchoolOperationalHours
+import com.example.data.repository.SystemOperationalPolicy
 import com.example.domain.MultiMajorScopePolicy
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
@@ -60,6 +61,7 @@ fun CreateBookingDialog(
     schoolClasses: List<SchoolClass> = emptyList(),
     schoolMajors: List<SchoolMajor> = emptyList(),
     defaultPurpose: String = "",
+    operationalPolicy: SystemOperationalPolicy = SystemOperationalPolicy(),
     onDismiss: () -> Unit,
     onSubmit: (LabBooking) -> Unit
 ) {
@@ -380,6 +382,17 @@ fun CreateBookingDialog(
                         )
                         return@Button
                     }
+                    val cleanDate = dateString.trim()
+                    val matchedHoliday = operationalPolicy.holidays.firstOrNull { it.dateIso == cleanDate }
+                    if (matchedHoliday != null) {
+                        val holidayName = matchedHoliday.label.ifBlank { matchedHoliday.dateIso }
+                        validationError = SimlabStrings.pick(
+                            lang,
+                            "Lab libur pada $cleanDate ($holidayName). Peminjaman lab tidak tersedia.",
+                            "Lab is closed on $cleanDate ($holidayName). Lab bookings are unavailable."
+                        )
+                        return@Button
+                    }
                     val sStr = if (isFullDay) operationalHours.startTime else startTimeText
                     val eStr = if (isFullDay) operationalHours.endTime else endTimeText
                     val timestamps = ScheduleTimeUtils.buildTimestampsForDate(dateString, sStr, eStr)
@@ -416,6 +429,12 @@ fun CreateBookingDialog(
                         labs.firstOrNull { it.code == selectedLabCode }?.name ?: selectedLabCode
                     }
 
+                    val autoApprove = !operationalPolicy.requireApprovalForLoans ||
+                        (operationalPolicy.autoApproveSameDayLoans && cleanDate == todayIso) ||
+                        userProfile?.canAdminLab(selectedLabCode) == true ||
+                        userProfile?.isPermanentCreatorWeb == true
+                    val targetStatus = if (autoApprove) BookingStatus.APPROVED.code else BookingStatus.PENDING.code
+
                     onSubmit(
                         LabBooking(
                             labId = selectedLabCode,
@@ -429,7 +448,7 @@ fun CreateBookingDialog(
                             purpose = purpose.trim().ifBlank { SimlabStrings.pick(lang, "Praktikum Laboratorium", "Lab Practicum") },
                             bookingType = "REGULAR",
                             dayOfWeek = dayName,
-                            dateString = dateString.trim(),
+                            dateString = cleanDate,
                             lessonHour = formattedLessonHour,
                             isFullDay = isFullDay,
                             overrideKbm = overrideKbm || isFullDay,
@@ -439,17 +458,24 @@ fun CreateBookingDialog(
                             proofPhotoCapturedAt = proofPhotoCapturedAt,
                             startTime = timestamps.first,
                             endTime = timestamps.second,
-                            status = BookingStatus.APPROVED.code,
+                            status = targetStatus,
                             createdBy = userProfile?.id.orEmpty(),
                             createdByName = userProfile?.name ?: "Pengelola Lab",
-                            decidedBy = userProfile?.id.orEmpty(),
-                            decidedByName = userProfile?.name ?: "Pengelola Lab"
+                            decidedBy = if (autoApprove) userProfile?.id.orEmpty() else "",
+                            decidedByName = if (autoApprove) (userProfile?.name ?: "Pengelola Lab") else ""
                         )
                     )
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = TealDark)
             ) {
-                Text(localizedText("Setujui & Catat", "Approve & Record"))
+                val willAutoApprove = !operationalPolicy.requireApprovalForLoans ||
+                    (operationalPolicy.autoApproveSameDayLoans && dateString.trim() == todayIso) ||
+                    userProfile?.canAdminLab(selectedLabCode) == true ||
+                    userProfile?.isPermanentCreatorWeb == true
+                Text(
+                    if (willAutoApprove) localizedText("Setujui & Catat", "Approve & Record")
+                    else localizedText("Ajukan Peminjaman", "Submit Request")
+                )
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(SimlabStrings.cancel(lang)) } }

@@ -19,43 +19,58 @@ internal object InventoryCodeHelper {
     fun cleanLabCode(labId: String): String =
         labId.trim().uppercase().ifBlank { "LAB" }
 
-    fun codePattern(labId: String): Regex {
+    fun cleanPrefix(prefix: String?, fallback: String = "AST"): String =
+        SystemPoliciesRepository.sanitizePrefix(prefix, fallback)
+
+    fun codePattern(labId: String, prefix: String = "AST"): Regex {
         val cleanLab = cleanLabCode(labId)
-        return Regex("^AST-${Regex.escape(cleanLab)}-(\\d+)$", RegexOption.IGNORE_CASE)
+        val pfx = cleanPrefix(prefix)
+        return Regex("^${Regex.escape(pfx)}-${Regex.escape(cleanLab)}-(\\d+)$", RegexOption.IGNORE_CASE)
     }
 
-    fun parseLabAssetSequence(labId: String, code: String): Int? =
-        codePattern(labId).matchEntire(code.trim())?.groupValues?.getOrNull(1)?.toIntOrNull()
+    fun parseLabAssetSequence(labId: String, code: String, prefix: String = "AST"): Int? =
+        codePattern(labId, prefix).matchEntire(code.trim())?.groupValues?.getOrNull(1)?.toIntOrNull()
+            ?: if (!prefix.equals("AST", ignoreCase = true)) {
+                codePattern(labId, "AST").matchEntire(code.trim())?.groupValues?.getOrNull(1)?.toIntOrNull()
+            } else {
+                null
+            }
 
-    fun formatLabAssetCode(labId: String, sequence: Int): String {
+    fun formatLabAssetCode(labId: String, sequence: Int, prefix: String = "AST"): String {
         val cleanLab = cleanLabCode(labId)
+        val pfx = cleanPrefix(prefix)
         val seq = sequence.coerceAtLeast(1)
-        return "AST-$cleanLab-${seq.toString().padStart(3, '0')}"
+        return "$pfx-$cleanLab-${seq.toString().padStart(3, '0')}"
     }
 
     /**
      * Menghitung kode berikutnya untuk lab tertentu dengan mengisi celah nomor terkecil
      * yang belum terpakai mulai dari `001`.
      */
-    fun computeNextAssetCode(labId: String, existingCodes: Iterable<String>): String {
+    fun computeNextAssetCode(
+        labId: String,
+        existingCodes: Iterable<String>,
+        prefix: String = "AST"
+    ): String {
         val usedNumbers = existingCodes.mapNotNull { code ->
-            parseLabAssetSequence(labId, code)?.takeIf { it > 0 }
+            parseLabAssetSequence(labId, code, prefix)?.takeIf { it > 0 }
         }.toSet()
         var candidate = 1
         while (candidate in usedNumbers) {
             candidate++
         }
-        return formatLabAssetCode(labId, candidate)
+        return formatLabAssetCode(labId, candidate, prefix)
     }
 
     /**
-     * Merencanakan perapihan urutan kode untuk seluruh aset berpola `AST-<LAB>-NNN`
+     * Merencanakan perapihan urutan kode untuk seluruh aset berpola `<PREFIX>-<LAB>-NNN`
      * pada suatu laboratorium agar rapat kembali (misal 002 -> 001, 003 -> 002).
      * Kode kustom di luar pola standar dibiarkan tetap utuh.
      */
     fun planCompactedCodeUpdates(
         labId: String,
-        snapshots: List<DocumentSnapshot>
+        snapshots: List<DocumentSnapshot>,
+        prefix: String = "AST"
     ): List<Pair<DocumentReference, String>> {
         data class IndexedDoc(
             val snap: DocumentSnapshot,
@@ -66,7 +81,7 @@ internal object InventoryCodeHelper {
 
         val matched = snapshots.mapNotNull { snap ->
             val currentCode = snap.getString("code").orEmpty().trim()
-            val seq = parseLabAssetSequence(labId, currentCode) ?: return@mapNotNull null
+            val seq = parseLabAssetSequence(labId, currentCode, prefix) ?: return@mapNotNull null
             val createdAt = (snap.get("createdAt") as? Timestamp)?.seconds ?: Long.MAX_VALUE
             IndexedDoc(
                 snap = snap,
@@ -79,7 +94,7 @@ internal object InventoryCodeHelper {
         )
 
         return matched.mapIndexedNotNull { index, entry ->
-            val targetCode = formatLabAssetCode(labId, index + 1)
+            val targetCode = formatLabAssetCode(labId, index + 1, prefix)
             if (entry.currentCode == targetCode) {
                 null
             } else {
@@ -175,7 +190,8 @@ internal object InventoryCodeHelper {
     suspend fun reindexLabAssetCodes(
         db: FirebaseFirestore,
         assetsCollection: CollectionReference,
-        labId: String
+        labId: String,
+        prefix: String = "AST"
     ): Int {
         val cleanLab = labId.trim().uppercase()
         if (cleanLab.isBlank() || cleanLab == "ALL") return 0
@@ -185,7 +201,7 @@ internal object InventoryCodeHelper {
         } catch (_: Exception) {
             assetsCollection.whereEqualTo("labId", cleanLab).get().await().documents
         }
-        val updates = planCompactedCodeUpdates(cleanLab, docs)
+        val updates = planCompactedCodeUpdates(cleanLab, docs, prefix)
         if (updates.isEmpty()) return 0
 
         val docsById = docs.associateBy { it.id }

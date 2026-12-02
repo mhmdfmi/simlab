@@ -73,6 +73,7 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
             require(report.labId.isNotBlank()) { "Ruang Lab wajib dipilih." }
             require(report.assetId.isNotBlank()) { "Aset inventaris wajib dipilih." }
             require(report.description.trim().isNotBlank()) { "Deskripsi kerusakan wajib diisi." }
+            FirestoreProvider.requireOnlineForAtomicTransaction("Pelaporan kerusakan")
 
             val targetCondition = if (report.reportedCondition.isNotBlank()) {
                 val parsed = com.example.data.model.AssetCondition.fromCode(report.reportedCondition)
@@ -222,6 +223,7 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
     ): Result<Unit> {
         return try {
             require(reportId.isNotBlank()) { "ID laporan tidak valid." }
+            FirestoreProvider.requireOnlineForAtomicTransaction("Pembaruan status laporan kerusakan")
             val reportRef = reportsCollection.document(reportId)
             val preReport = reportRef.get().await().toObject(DamageReport::class.java)
                 ?: return Result.failure(IllegalStateException("Laporan kerusakan tidak ditemukan."))
@@ -357,6 +359,7 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
     ): Result<Unit> {
         return try {
             require(reportId.isNotBlank()) { "ID laporan tidak valid." }
+            FirestoreProvider.requireOnlineForAtomicTransaction("Sinkronisasi stok laporan kerusakan")
             val reportRef = reportsCollection.document(reportId)
             val shouldPotentiallySync = updatedGood != null && updatedMinor != null && updatedHeavy != null && updatedLost != null
             val preReport = if (shouldPotentiallySync) {
@@ -444,6 +447,7 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
     suspend fun deleteReport(reportId: String): Result<Unit> {
         return try {
             require(reportId.isNotBlank()) { "ID laporan tidak valid." }
+            FirestoreProvider.requireOnlineForAtomicTransaction("Penghapusan laporan kerusakan")
             val reportRef = reportsCollection.document(reportId)
             val preReport = reportRef.get().await().toObject(DamageReport::class.java)
                 ?: return Result.success(Unit)

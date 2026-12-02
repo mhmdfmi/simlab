@@ -28,6 +28,8 @@ import com.example.data.model.UserSession
 import com.example.data.model.WorkstationUnit
 import com.example.data.repository.BookingRepository
 import com.example.data.repository.CategoryRepository
+import com.example.data.repository.CloudSyncMonitor
+import com.example.data.repository.CloudSyncStatus
 import com.example.data.repository.ConsumableRepository
 import com.example.data.repository.DamageReportRepository
 import com.example.data.repository.GlobalAnnouncementRepository
@@ -48,6 +50,11 @@ import com.example.data.repository.StockOpnameRepository
 import com.example.data.repository.SystemAppState
 import com.example.data.repository.SystemConfigRepository
 import com.example.data.repository.SystemGeneralInfo
+import com.example.data.repository.SystemMaintenanceMode
+import com.example.data.repository.SystemNumberingQrPolicy
+import com.example.data.repository.SystemOperationalPolicy
+import com.example.data.repository.SystemPoliciesRepository
+import com.example.data.repository.SystemReportSignatory
 import com.example.data.repository.WorkstationRepository
 import com.example.domain.AnalyticsCalculator
 import com.example.domain.AnalyticsPeriod
@@ -94,6 +101,11 @@ data class SimlabAppUiState(
     val operationalHours: SchoolOperationalHours = SchoolOperationalHours(),
     val generalInfo: SystemGeneralInfo = SystemGeneralInfo(),
     val pushConfig: PushDispatcherConfig = PushDispatcherConfig(),
+    val operationalPolicy: SystemOperationalPolicy = SystemOperationalPolicy(),
+    val numberingQrPolicy: SystemNumberingQrPolicy = SystemNumberingQrPolicy(),
+    val maintenanceMode: SystemMaintenanceMode = SystemMaintenanceMode(),
+    val reportSignatory: SystemReportSignatory = SystemReportSignatory(),
+    val cloudSyncStatus: CloudSyncStatus = CloudSyncStatus(),
     val reminderPreferences: ReminderPreferences = ReminderPreferences(),
     val reminderSummary: ReminderSummary = ReminderSummary(),
     val nextReminderTriggerDelayMs: Long? = null,
@@ -124,6 +136,14 @@ private data class LabOperationsExtraBundle(
     val consumableLogs: List<ConsumableTransaction> = emptyList(),
     val shiftLogs: List<LabShiftLog> = emptyList(),
     val announcements: List<GlobalAnnouncement> = emptyList()
+)
+
+private data class SystemPoliciesBundle(
+    val operationalPolicy: SystemOperationalPolicy = SystemOperationalPolicy(),
+    val numberingQrPolicy: SystemNumberingQrPolicy = SystemNumberingQrPolicy(),
+    val maintenanceMode: SystemMaintenanceMode = SystemMaintenanceMode(),
+    val reportSignatory: SystemReportSignatory = SystemReportSignatory(),
+    val cloudSyncStatus: CloudSyncStatus = CloudSyncStatus()
 )
 
 private data class MasterMetadataBundle(
@@ -167,7 +187,8 @@ class SimlabAppViewModel(
     private val workstationRepository: WorkstationRepository? = null,
     private val consumableRepository: ConsumableRepository? = null,
     private val labShiftLogRepository: LabShiftLogRepository? = null,
-    private val globalAnnouncementRepository: GlobalAnnouncementRepository? = null
+    private val globalAnnouncementRepository: GlobalAnnouncementRepository? = null,
+    private val systemPoliciesRepository: SystemPoliciesRepository = SystemPoliciesRepository(appContext)
 ) : ViewModel() {
 
     private val analyticsPeriodState = MutableStateFlow(AnalyticsPeriod.MONTH_30D)
@@ -200,6 +221,46 @@ class SimlabAppViewModel(
             SharingStarted.WhileSubscribed(5_000),
             systemConfigRepository.getCachedPushDispatcherConfig(appContext)
         )
+    private val operationalPolicyFlow = systemPoliciesRepository.observeOperationalPolicy(appContext)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            SystemPoliciesRepository.getCachedOperationalPolicyStatic(appContext)
+        )
+    private val numberingQrPolicyFlow = systemPoliciesRepository.observeNumberingQrPolicy(appContext)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            SystemPoliciesRepository.getCachedNumberingQrPolicyStatic(appContext)
+        )
+    private val maintenanceModeFlow = systemPoliciesRepository.observeMaintenanceMode(appContext)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            SystemPoliciesRepository.getCachedMaintenanceModeStatic(appContext)
+        )
+    private val reportSignatoryFlow = systemPoliciesRepository.observeReportSignatory(appContext)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            SystemPoliciesRepository.getCachedReportSignatoryStatic(appContext)
+        )
+    private val policiesBundleFlow = combine(
+        operationalPolicyFlow,
+        numberingQrPolicyFlow,
+        maintenanceModeFlow,
+        reportSignatoryFlow,
+        CloudSyncMonitor.status
+    ) { opPolicy, numPolicy, maintMode, signatory, syncStatus ->
+        SystemPoliciesBundle(
+            operationalPolicy = opPolicy,
+            numberingQrPolicy = numPolicy,
+            maintenanceMode = maintMode,
+            reportSignatory = signatory,
+            cloudSyncStatus = syncStatus
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SystemPoliciesBundle())
+
     private val reminderPrefsFlow = reminderPreferencesRepository.observePreferences()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReminderPreferences())
 
@@ -411,6 +472,7 @@ class SimlabAppViewModel(
     val uiState: StateFlow<SimlabAppUiState> = combine(
         userProfileFlow,
         masterMetadataFlow,
+        policiesBundleFlow,
         reminderPrefsFlow,
         scopedDataFlow,
         labOpsExtraFlow,
@@ -421,13 +483,14 @@ class SimlabAppViewModel(
     ) { values ->
         val profile = values[0] as UserProfile?
         val meta = values[1] as MasterMetadataBundle
-        val remPrefs = values[2] as ReminderPreferences
-        val bundle = values[3] as ScopedOperationalBundle
-        val extra = values[4] as LabOperationsExtraBundle
-        val remEval = values[5] as ReminderEvalOutput
-        val analytics = values[6] as AnalyticsSummary
-        val period = values[7] as AnalyticsPeriod
-        val majorFilter = values[8] as String
+        val policies = values[2] as SystemPoliciesBundle
+        val remPrefs = values[3] as ReminderPreferences
+        val bundle = values[4] as ScopedOperationalBundle
+        val extra = values[5] as LabOperationsExtraBundle
+        val remEval = values[6] as ReminderEvalOutput
+        val analytics = values[7] as AnalyticsSummary
+        val period = values[8] as AnalyticsPeriod
+        val majorFilter = values[9] as String
 
         SimlabAppUiState(
             userProfile = profile,
@@ -453,6 +516,11 @@ class SimlabAppViewModel(
             operationalHours = meta.appState.operationalHours,
             generalInfo = meta.generalInfo,
             pushConfig = meta.pushConfig,
+            operationalPolicy = policies.operationalPolicy,
+            numberingQrPolicy = policies.numberingQrPolicy,
+            maintenanceMode = policies.maintenanceMode,
+            reportSignatory = policies.reportSignatory,
+            cloudSyncStatus = policies.cloudSyncStatus,
             reminderPreferences = remPrefs,
             reminderSummary = remEval.summary,
             nextReminderTriggerDelayMs = remEval.nextDelayMs,
@@ -494,8 +562,32 @@ class SimlabAppViewModel(
         viewModelScope.launch { reminderPreferencesRepository.setMaintenanceReminderEnabled(enabled) }
     }
 
+    fun updateDamageReportReminderEnabled(enabled: Boolean) {
+        viewModelScope.launch { reminderPreferencesRepository.setDamageReportReminderEnabled(enabled) }
+    }
+
+    fun updateConsumableStockReminderEnabled(enabled: Boolean) {
+        viewModelScope.launch { reminderPreferencesRepository.setConsumableStockReminderEnabled(enabled) }
+    }
+
     fun updateKbmLeadMinutes(minutes: Int) {
         viewModelScope.launch { reminderPreferencesRepository.setKbmLeadMinutes(minutes) }
+    }
+
+    fun updateQuietHoursEnabled(enabled: Boolean) {
+        viewModelScope.launch { reminderPreferencesRepository.setQuietHoursEnabled(enabled) }
+    }
+
+    fun updateQuietHoursSchedule(startMinutes: Int, endMinutes: Int) {
+        viewModelScope.launch { reminderPreferencesRepository.setQuietHoursSchedule(startMinutes, endMinutes) }
+    }
+
+    fun updateQuietOnWeekendsAndHolidays(enabled: Boolean) {
+        viewModelScope.launch { reminderPreferencesRepository.setQuietOnWeekendsAndHolidays(enabled) }
+    }
+
+    fun updateBypassQuietForSecurityAlerts(enabled: Boolean) {
+        viewModelScope.launch { reminderPreferencesRepository.setBypassQuietForSecurityAlerts(enabled) }
     }
 
     fun updateSoundEnabled(enabled: Boolean, onUpdated: (ReminderPreferences) -> Unit = {}) {
@@ -571,7 +663,8 @@ class SimlabAppViewModelFactory(
     private val workstationRepository: WorkstationRepository? = null,
     private val consumableRepository: ConsumableRepository? = null,
     private val labShiftLogRepository: LabShiftLogRepository? = null,
-    private val globalAnnouncementRepository: GlobalAnnouncementRepository? = null
+    private val globalAnnouncementRepository: GlobalAnnouncementRepository? = null,
+    private val systemPoliciesRepository: SystemPoliciesRepository = SystemPoliciesRepository(appContext)
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -595,7 +688,8 @@ class SimlabAppViewModelFactory(
             workstationRepository = workstationRepository,
             consumableRepository = consumableRepository,
             labShiftLogRepository = labShiftLogRepository,
-            globalAnnouncementRepository = globalAnnouncementRepository
+            globalAnnouncementRepository = globalAnnouncementRepository,
+            systemPoliciesRepository = systemPoliciesRepository
         ) as T
     }
 }

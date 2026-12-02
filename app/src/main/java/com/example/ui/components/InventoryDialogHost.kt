@@ -51,6 +51,8 @@ import com.example.data.model.UserProfile
 import com.example.data.model.WorkstationUnit
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.InventoryRepository
+import com.example.data.repository.SystemNumberingQrPolicy
+import com.example.data.repository.SystemReportSignatory
 import com.example.data.repository.WorkstationRepository
 import com.example.domain.AssetStockPolicy
 import com.example.domain.MultiMajorScopePolicy
@@ -92,6 +94,8 @@ fun InventoryDialogHost(
     showExportCategoryDialog: Boolean,
     showPrintLabelsDialog: Boolean = false,
     schoolName: String = "SIMLAB",
+    numberingQrPolicy: SystemNumberingQrPolicy = SystemNumberingQrPolicy(),
+    reportSignatory: SystemReportSignatory = SystemReportSignatory(),
     onDismissAdd: () -> Unit,
     onDismissEdit: () -> Unit,
     onDismissDetail: () -> Unit,
@@ -122,6 +126,7 @@ fun InventoryDialogHost(
             existingAssets = assets,
             categories = categoryOptions,
             inventoryRepository = inventoryRepository,
+            assetCodePrefix = numberingQrPolicy.assetCodePrefix,
             onDismiss = onDismissAdd,
             onSave = { newAsset ->
                 coroutineScope.launch {
@@ -167,6 +172,7 @@ fun InventoryDialogHost(
             categories = categoryOptions,
             inventoryRepository = inventoryRepository,
             activeLoans = activeLoans,
+            assetCodePrefix = numberingQrPolicy.assetCodePrefix,
             onDismiss = onDismissEdit,
             onSave = { updatedAsset ->
                 coroutineScope.launch {
@@ -398,7 +404,11 @@ fun InventoryDialogHost(
                     context = context,
                     assets = targetAssets,
                     schoolName = schoolName,
-                    language = lang
+                    language = lang,
+                    preset = numberingQrPolicy.resolvedQrPreset,
+                    showConditionBadge = numberingQrPolicy.showConditionBadgeOnQr,
+                    showSchoolLogo = numberingQrPolicy.showSchoolLogoOnQr,
+                    signatory = reportSignatory
                 )
                 if (res.isSuccess) {
                     val pageCount = res.getOrDefault(1)

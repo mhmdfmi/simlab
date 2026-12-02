@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -66,8 +67,10 @@ import com.example.data.model.SchoolMajor
 import com.example.data.model.SchoolPersonnel
 import com.example.data.model.UserProfile
 import com.example.data.repository.AuditRepository
+import com.example.data.repository.DefaultListViewMode
 import com.example.data.repository.InventoryRepository
 import com.example.data.repository.LoanRepository
+import com.example.data.repository.SystemOperationalPolicy
 import com.example.domain.HistoryDeduplicator
 import com.example.domain.MultiMajorScopePolicy
 import com.example.ui.components.ConditionFilterChip
@@ -114,7 +117,10 @@ fun EquipmentLoanScreen(
     sharedLoans: List<EquipmentLoan>? = null,
     sharedAssets: List<Asset>? = null,
     prefilledAsset: Asset? = null,
-    onConsumePrefilledAsset: () -> Unit = {}
+    onConsumePrefilledAsset: () -> Unit = {},
+    defaultViewMode: DefaultListViewMode = DefaultListViewMode.TABLE,
+    isReadOnlyMaintenance: Boolean = false,
+    operationalPolicy: SystemOperationalPolicy = SystemOperationalPolicy()
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
@@ -129,7 +135,11 @@ fun EquipmentLoanScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedStatusFilter by remember { mutableStateOf<String?>(null) }
     var sortOption by remember { mutableStateOf(OperationalSortOption.NEWEST) }
-    var viewMode by remember { mutableStateOf(LoanViewMode.TABLE) }
+    var viewMode by remember(defaultViewMode) {
+        mutableStateOf(
+            if (defaultViewMode == DefaultListViewMode.CARDS) LoanViewMode.CARD else LoanViewMode.TABLE
+        )
+    }
 
     var showCreateDialog by remember { mutableStateOf(false) }
     var pendingCreateAsset by remember { mutableStateOf<Asset?>(null) }
@@ -141,10 +151,12 @@ fun EquipmentLoanScreen(
     var showFocusTableDialog by remember { mutableStateOf(false) }
     var isFocusWideMode by remember { mutableStateOf(true) }
 
-    LaunchedEffect(prefilledAsset) {
+    LaunchedEffect(prefilledAsset, isReadOnlyMaintenance) {
         if (prefilledAsset != null) {
-            pendingCreateAsset = prefilledAsset
-            showCreateDialog = true
+            if (!isReadOnlyMaintenance) {
+                pendingCreateAsset = prefilledAsset
+                showCreateDialog = true
+            }
             onConsumePrefilledAsset()
         }
     }
@@ -236,7 +248,7 @@ fun EquipmentLoanScreen(
     Scaffold(
         contentWindowInsets = WindowInsets(0.dp),
         floatingActionButton = {
-            if (scopedLabs.isNotEmpty() && userProfile?.banned != true) {
+            if (scopedLabs.isNotEmpty() && userProfile?.banned != true && !isReadOnlyMaintenance) {
                 FloatingActionButton(
                     onClick = { showCreateDialog = true },
                     containerColor = MaterialTheme.colorScheme.primary,
@@ -401,9 +413,39 @@ fun EquipmentLoanScreen(
                         userProfile = userProfile,
                         modifier = Modifier.fillMaxSize(),
                         onViewDetail = { loanToViewDetail = it },
-                        onEdit = { loanToEdit = it },
-                        onDelete = { loanToDelete = it },
-                        onReturn = { loanToReturn = it }
+                        onEdit = { target ->
+                            if (isReadOnlyMaintenance) {
+                                Toast.makeText(
+                                    context,
+                                    SimlabStrings.pick(lang, "Mode pemeliharaan aktif: perubahan data dinonaktifkan.", "Maintenance mode active: data changes are disabled."),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
+                                loanToEdit = target
+                            }
+                        },
+                        onDelete = { target ->
+                            if (isReadOnlyMaintenance) {
+                                Toast.makeText(
+                                    context,
+                                    SimlabStrings.pick(lang, "Mode pemeliharaan aktif: penghapusan dinonaktifkan.", "Maintenance mode active: deletion is disabled."),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
+                                loanToDelete = target
+                            }
+                        },
+                        onReturn = { target ->
+                            if (isReadOnlyMaintenance) {
+                                Toast.makeText(
+                                    context,
+                                    SimlabStrings.pick(lang, "Mode pemeliharaan aktif: pengembalian dinonaktifkan.", "Maintenance mode active: returns are disabled."),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
+                                loanToReturn = target
+                            }
+                        }
                     )
                     else -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                         val isCompact = maxWidth < 380.dp
@@ -422,9 +464,9 @@ fun EquipmentLoanScreen(
                                     userProfile = userProfile,
                                     isCompact = compact,
                                     onViewDetail = { loanToViewDetail = loan },
-                                    onEdit = { loanToEdit = loan },
-                                    onDelete = { loanToDelete = loan },
-                                    onReturn = { loanToReturn = loan }
+                                    onEdit = { if (!isReadOnlyMaintenance) loanToEdit = loan },
+                                    onDelete = { if (!isReadOnlyMaintenance) loanToDelete = loan },
+                                    onReturn = { if (!isReadOnlyMaintenance) loanToReturn = loan }
                                 )
                             }
                             item(key = "loan_bottom_spacer") { Spacer(modifier = Modifier.height(84.dp)) }
@@ -456,6 +498,7 @@ fun EquipmentLoanScreen(
         loanToReturn = loanToReturn,
         showExportCategoryDialog = showExportCategoryDialog,
         initialAsset = pendingCreateAsset,
+        operationalPolicy = operationalPolicy,
         onDismissCreate = {
             showCreateDialog = false
             pendingCreateAsset = null
@@ -486,9 +529,9 @@ fun EquipmentLoanScreen(
                 isFocusMode = true,
                 modifier = Modifier.fillMaxSize(),
                 onViewDetail = { loanToViewDetail = it },
-                onEdit = { loanToEdit = it },
-                onDelete = { loanToDelete = it },
-                onReturn = { loanToReturn = it }
+                onEdit = { if (!isReadOnlyMaintenance) loanToEdit = it },
+                onDelete = { if (!isReadOnlyMaintenance) loanToDelete = it },
+                onReturn = { if (!isReadOnlyMaintenance) loanToReturn = it }
             )
         }
     }

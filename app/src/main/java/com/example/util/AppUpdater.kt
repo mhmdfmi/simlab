@@ -37,7 +37,8 @@ data class GitHubReleaseInfo(
     val apkSizeBytes: Long,
     val htmlUrl: String,
     val remoteBuildNumber: Int?,
-    val isPreRelease: Boolean
+    val isPreRelease: Boolean,
+    val publishedAt: String = ""
 )
 
 data class ParsedAppVersion(
@@ -92,6 +93,54 @@ class AppUpdater(
     fun latestReleaseEndpoint(): String {
         val base = githubApiBaseUrl.trimEnd('/')
         return "$base/repos/${owner.trim()}/${repo.trim()}/releases/latest"
+    }
+
+    fun releasesHistoryEndpoint(limit: Int = 8): String {
+        val base = githubApiBaseUrl.trimEnd('/')
+        val clamped = limit.coerceIn(1, 20)
+        return "$base/repos/${owner.trim()}/${repo.trim()}/releases?per_page=$clamped"
+    }
+
+    suspend fun fetchReleaseHistory(
+        context: Context? = null,
+        currentVersionName: String = BuildConfig.VERSION_NAME,
+        limit: Int = 8
+    ): Result<List<GitHubReleaseInfo>> = withContext(Dispatchers.IO) {
+        if (!isConfigured) {
+            return@withContext Result.success(emptyList())
+        }
+        try {
+            val request = Request.Builder()
+                .url(releasesHistoryEndpoint(limit))
+                .header("Accept", "application/vnd.github+json")
+                .header("X-GitHub-Api-Version", "2022-11-28")
+                .header("User-Agent", "SIMLAB-Android/$currentVersionName")
+                .get()
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                val rawBody = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    val cached = context?.let { getCachedReleaseHistory(it) }.orEmpty()
+                    if (cached.isNotEmpty()) return@withContext Result.success(cached)
+                    return@withContext Result.failure(IOException("HTTP ${response.code}"))
+                }
+                val parsed = parseReleaseHistoryJson(rawBody)
+                if (context != null && parsed.isNotEmpty()) {
+                    saveCachedReleaseHistory(context, rawBody)
+                }
+                Result.success(parsed)
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            val cached = context?.let { getCachedReleaseHistory(it) }.orEmpty()
+            if (cached.isNotEmpty()) {
+                Result.success(cached)
+            } else {
+                Result.failure(e)
+            }
+        }
     }
 
     suspend fun checkForUpdate(
@@ -409,15 +458,59 @@ class AppUpdater(
             .followSslRedirects(true)
             .build()
 
+        private const val CHANGELOG_CACHE_PREFS = "simlab_changelog_cache"
+        private const val KEY_CHANGELOG_RAW_JSON = "releases_raw_json"
+
+        fun getCachedReleaseHistory(context: Context): List<GitHubReleaseInfo> {
+            return runCatching {
+                val raw = context.applicationContext
+                    .getSharedPreferences(CHANGELOG_CACHE_PREFS, Context.MODE_PRIVATE)
+                    .getString(KEY_CHANGELOG_RAW_JSON, "")
+                    .orEmpty()
+                if (raw.isBlank()) emptyList() else parseReleaseHistoryJson(raw)
+            }.getOrDefault(emptyList())
+        }
+
+        private fun saveCachedReleaseHistory(context: Context, rawJson: String) {
+            runCatching {
+                context.applicationContext
+                    .getSharedPreferences(CHANGELOG_CACHE_PREFS, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(KEY_CHANGELOG_RAW_JSON, rawJson)
+                    .apply()
+            }
+        }
+
+        internal fun parseReleaseHistoryJson(rawJson: String): List<GitHubReleaseInfo> {
+            if (rawJson.isBlank()) return emptyList()
+            val array = runCatching { JSONArray(rawJson) }.getOrNull() ?: return emptyList()
+            return buildList {
+                for (i in 0 until array.length()) {
+                    val obj = array.optJSONObject(i) ?: continue
+                    if (obj.optBoolean("draft", false)) continue
+                    val parsed = parseReleaseObject(obj, requireApkAsset = false) ?: continue
+                    add(parsed)
+                }
+            }
+        }
+
         internal fun parseLatestReleaseJson(rawJson: String): GitHubReleaseInfo? {
             if (rawJson.isBlank()) return null
             val json = JSONObject(rawJson)
+            return parseReleaseObject(json, requireApkAsset = true)
+        }
+
+        private fun parseReleaseObject(
+            json: JSONObject,
+            requireApkAsset: Boolean
+        ): GitHubReleaseInfo? {
             if (json.optBoolean("draft", false)) return null
 
             val tagName = json.optString("tag_name").trim()
             val releaseName = json.optString("name").trim()
             val releaseNotes = json.optString("body").trim()
             val htmlUrl = json.optString("html_url").trim()
+            val publishedAt = json.optString("published_at").trim().take(10)
             val isPreRelease = json.optBoolean("prerelease", false)
 
             val assets = json.optJSONArray("assets") ?: JSONArray()
@@ -441,7 +534,8 @@ class AppUpdater(
                 }
             }
 
-            val selectedApk = preferredApk ?: fallbackApk ?: return null
+            val selectedApk = preferredApk ?: fallbackApk
+            if (requireApkAsset && selectedApk == null) return null
             val effectiveTag = tagName.ifBlank { releaseName }
             if (effectiveTag.isBlank()) return null
 
@@ -449,12 +543,13 @@ class AppUpdater(
                 tagName = effectiveTag,
                 releaseName = releaseName.ifBlank { effectiveTag },
                 releaseNotes = releaseNotes,
-                apkDownloadUrl = selectedApk.first,
-                apkFileName = selectedApk.second,
-                apkSizeBytes = selectedApk.third,
+                apkDownloadUrl = selectedApk?.first.orEmpty(),
+                apkFileName = selectedApk?.second.orEmpty(),
+                apkSizeBytes = selectedApk?.third ?: -1L,
                 htmlUrl = htmlUrl,
                 remoteBuildNumber = extractBuildNumber(tagName, releaseName, releaseNotes),
-                isPreRelease = isPreRelease
+                isPreRelease = isPreRelease,
+                publishedAt = publishedAt
             )
         }
 
