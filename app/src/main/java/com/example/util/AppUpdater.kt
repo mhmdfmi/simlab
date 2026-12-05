@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -25,6 +26,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import kotlin.math.max
 
@@ -38,7 +40,8 @@ data class GitHubReleaseInfo(
     val htmlUrl: String,
     val remoteBuildNumber: Int?,
     val isPreRelease: Boolean,
-    val publishedAt: String = ""
+    val publishedAt: String = "",
+    val sha256SumsUrl: String = ""
 )
 
 data class ParsedAppVersion(
@@ -232,14 +235,97 @@ class AppUpdater(
         }
     }
 
+    internal fun isAllowedUpdateUrl(rawUrl: String): Boolean {
+        val parsed = rawUrl.trim().toHttpUrlOrNull() ?: return false
+        val baseParsed = githubApiBaseUrl.trim().toHttpUrlOrNull()
+        val isLocalTestBase = baseParsed != null &&
+            baseParsed.host in setOf("127.0.0.1", "localhost")
+        if (isLocalTestBase && parsed.host in setOf("127.0.0.1", "localhost")) {
+            return true
+        }
+        if (!parsed.isHttps) return false
+        val host = parsed.host.lowercase()
+        return host == "github.com" ||
+            host == "api.github.com" ||
+            host == "objects.githubusercontent.com" ||
+            host == "release-assets.githubusercontent.com" ||
+            host.endsWith(".githubusercontent.com")
+    }
+
+    private fun fetchExpectedSha256(
+        sha256SumsUrl: String,
+        apkFileName: String,
+        fallbackDownloadUrl: String
+    ): Result<String> {
+        if (sha256SumsUrl.isBlank()) {
+            return Result.failure(
+                SecurityException("Rilis tidak menyertakan berkas verifikasi SHA256SUMS.txt.")
+            )
+        }
+        if (!isAllowedUpdateUrl(sha256SumsUrl)) {
+            return Result.failure(
+                SecurityException("URL SHA256SUMS.txt tidak berasal dari domain GitHub terpercaya.")
+            )
+        }
+        val req = Request.Builder()
+            .url(sha256SumsUrl)
+            .header("Accept", "text/plain")
+            .header("User-Agent", "SIMLAB-Android/${BuildConfig.VERSION_NAME}")
+            .get()
+            .build()
+        client.newCall(req).execute().use { resp ->
+            val finalUrl = resp.request.url.toString()
+            if (!isAllowedUpdateUrl(finalUrl)) {
+                return Result.failure(
+                    SecurityException("Pengalihan URL SHA256SUMS.txt mengarah ke host tidak terpercaya.")
+                )
+            }
+            if (!resp.isSuccessful) {
+                return Result.failure(
+                    IOException("Gagal mengunduh berkas verifikasi SHA256SUMS.txt (HTTP ${resp.code}).")
+                )
+            }
+            val bodyText = resp.body?.string().orEmpty()
+            val urlFileName = fallbackDownloadUrl.substringAfterLast('/').substringBefore('?')
+            val expected = parseSha256Sums(bodyText, apkFileName.ifBlank { urlFileName })
+                ?: parseSha256Sums(bodyText, "app-release.apk")
+                ?: return Result.failure(
+                    SecurityException("Hash SHA-256 untuk ${apkFileName.ifBlank { "APK" }} tidak ditemukan pada SHA256SUMS.txt.")
+                )
+            return Result.success(expected)
+        }
+    }
+
     suspend fun downloadApk(
         context: Context,
         downloadUrl: String,
         expectedTotalBytes: Long = -1L,
+        sha256SumsUrl: String = "",
+        apkFileName: String = "",
+        expectedSha256Hex: String = "",
+        requireChecksumVerification: Boolean = true,
         onProgress: (ApkDownloadProgress) -> Unit
     ): Result<File> = withContext(Dispatchers.IO) {
         var tempFile: File? = null
         try {
+            if (!isAllowedUpdateUrl(downloadUrl)) {
+                return@withContext Result.failure(
+                    SecurityException("URL unduhan APK ditolak karena tidak menggunakan HTTPS GitHub yang sah.")
+                )
+            }
+
+            val resolvedExpectedSha256 = when {
+                expectedSha256Hex.trim().length == 64 -> expectedSha256Hex.trim().lowercase()
+                requireChecksumVerification -> {
+                    fetchExpectedSha256(
+                        sha256SumsUrl = sha256SumsUrl,
+                        apkFileName = apkFileName,
+                        fallbackDownloadUrl = downloadUrl
+                    ).getOrElse { return@withContext Result.failure(it) }
+                }
+                else -> ""
+            }
+
             val downloadsDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
                 ?: return@withContext Result.failure(
                     IOException("Direktori unduhan eksternal aplikasi tidak tersedia.")
@@ -265,7 +351,17 @@ class AppUpdater(
                 .get()
                 .build()
 
+            var downloadedBytes = 0L
+            var serverReportedLength = -1L
+            val shaDigest = MessageDigest.getInstance("SHA-256")
+
             client.newCall(request).execute().use { response ->
+                val finalUrl = response.request.url.toString()
+                if (!isAllowedUpdateUrl(finalUrl)) {
+                    return@withContext Result.failure(
+                        SecurityException("Pengalihan unduhan APK menuju host tidak terpercaya.")
+                    )
+                }
                 if (!response.isSuccessful) {
                     return@withContext Result.failure(
                         IOException("Gagal mengunduh APK (HTTP ${response.code}).")
@@ -275,7 +371,8 @@ class AppUpdater(
                 val body = response.body
                     ?: return@withContext Result.failure(IOException("Respons unduhan APK kosong."))
 
-                val totalBytes = body.contentLength().takeIf { it > 0L }
+                serverReportedLength = body.contentLength()
+                val totalBytes = serverReportedLength.takeIf { it > 0L }
                     ?: expectedTotalBytes.takeIf { it > 0L }
                     ?: -1L
 
@@ -288,7 +385,6 @@ class AppUpdater(
                 )
 
                 val buffer = ByteArray(DOWNLOAD_BUFFER_SIZE)
-                var downloadedBytes = 0L
                 var lastReportedPercent = -2
                 var lastReportTimeMs = 0L
 
@@ -299,6 +395,7 @@ class AppUpdater(
                             val bytesRead = input.read(buffer)
                             if (bytesRead == -1) break
                             output.write(buffer, 0, bytesRead)
+                            shaDigest.update(buffer, 0, bytesRead)
                             downloadedBytes += bytesRead
 
                             val now = System.currentTimeMillis()
@@ -326,7 +423,26 @@ class AppUpdater(
             }
 
             if (!stagingFile.exists() || stagingFile.length() <= 0L) {
+                stagingFile.delete()
                 return@withContext Result.failure(IOException("File APK hasil unduhan kosong atau tidak valid."))
+            }
+
+            val expectedSize = serverReportedLength.takeIf { it > 0L } ?: expectedTotalBytes.takeIf { it > 0L } ?: -1L
+            if (expectedSize > 0L && downloadedBytes != expectedSize) {
+                stagingFile.delete()
+                return@withContext Result.failure(
+                    IOException("Ukuran berkas APK tidak lengkap ($downloadedBytes/$expectedSize byte).")
+                )
+            }
+
+            if (resolvedExpectedSha256.isNotBlank()) {
+                val actualSha256 = shaDigest.digest().joinToString("") { "%02x".format(it) }
+                if (!actualSha256.equals(resolvedExpectedSha256, ignoreCase = true)) {
+                    stagingFile.delete()
+                    return@withContext Result.failure(
+                        SecurityException("Verifikasi SHA-256 APK gagal. Berkas kemungkinan rusak atau telah dimodifikasi.")
+                    )
+                }
             }
 
             if (targetFile.exists() && !targetFile.delete()) {
@@ -454,6 +570,8 @@ class AppUpdater(
         private fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .callTimeout(120, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .build()
@@ -516,6 +634,7 @@ class AppUpdater(
             val assets = json.optJSONArray("assets") ?: JSONArray()
             var fallbackApk: Triple<String, String, Long>? = null
             var preferredApk: Triple<String, String, Long>? = null
+            var sha256SumsUrl = ""
 
             for (i in 0 until assets.length()) {
                 val assetObj = assets.optJSONObject(i) ?: continue
@@ -523,7 +642,9 @@ class AppUpdater(
                 val downloadUrl = assetObj.optString("browser_download_url").trim()
                 val sizeBytes = assetObj.optLong("size", -1L)
 
-                if (assetName.endsWith(".apk", ignoreCase = true) && downloadUrl.isNotBlank()) {
+                if (assetName.equals("SHA256SUMS.txt", ignoreCase = true) && downloadUrl.isNotBlank()) {
+                    sha256SumsUrl = downloadUrl
+                } else if (assetName.endsWith(".apk", ignoreCase = true) && downloadUrl.isNotBlank()) {
                     val candidate = Triple(downloadUrl, assetName, sizeBytes)
                     if (fallbackApk == null) {
                         fallbackApk = candidate
@@ -549,8 +670,24 @@ class AppUpdater(
                 htmlUrl = htmlUrl,
                 remoteBuildNumber = extractBuildNumber(tagName, releaseName, releaseNotes),
                 isPreRelease = isPreRelease,
-                publishedAt = publishedAt
+                publishedAt = publishedAt,
+                sha256SumsUrl = sha256SumsUrl
             )
+        }
+
+        internal fun parseSha256Sums(sumsContent: String, apkFileName: String): String? {
+            if (sumsContent.isBlank()) return null
+            val targetName = apkFileName.substringAfterLast('/').trim()
+            val regex = Regex("^([a-fA-F0-9]{64})\\s+\\*?(.+)$")
+            sumsContent.lineSequence().forEach { line ->
+                val match = regex.matchEntire(line.trim()) ?: return@forEach
+                val hashHex = match.groupValues[1].lowercase()
+                val fileEntry = match.groupValues[2].trim().substringAfterLast('/')
+                if (targetName.isBlank() || fileEntry.equals(targetName, ignoreCase = true)) {
+                    return hashHex
+                }
+            }
+            return null
         }
 
         internal fun extractBuildNumber(

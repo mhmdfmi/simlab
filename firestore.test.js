@@ -542,8 +542,13 @@ test("System General Info: readable for branding/info, writable only by Permanen
       timeZoneId: "Asia/Jakarta",
     })
   );
-
-  await assertSucceeds(unauthDb.collection("system_config").doc("general_info").get());
+  await assertSucceeds(
+    creatorDb.collection("system_config").doc("branding").set({
+      schoolLogoBase64: "iVBORw0KGgo=",
+    })
+  );
+  await assertSucceeds(unauthDb.collection("system_config").doc("branding").get());
+  await assertFails(unauthDb.collection("system_config").doc("general_info").get());
   await assertSucceeds(stafDb.collection("system_config").doc("general_info").get());
   await assertFails(
     stafDb.collection("system_config").doc("general_info").set({
@@ -977,6 +982,210 @@ test("System Policies (Creator Web): operational_policy, numbering_qr_policy, ma
     })
   );
 });
+
+test("Audit V2 Hardening (S-01..S-06, T-02): field validators, maintenance lock, users list/avatar cap, per-lab audit, notif target lock", async () => {
+  await seedLabAndUsers();
+  const creatorDb = testEnv
+    .authenticatedContext(CREATOR_UID, {
+      email: CREATOR_EMAIL,
+      email_verified: true,
+    })
+    .firestore();
+  const stafDb = testEnv
+    .authenticatedContext(STAF_UID, {
+      email: STAF_EMAIL,
+      email_verified: true,
+    })
+    .firestore();
+  const now = new Date(Date.now() - 1000);
+
+  // S-03: staf cannot list users or upload oversized avatar (> 60,000 chars); creator can list
+  await assertFails(stafDb.collection("users").get());
+  await assertSucceeds(creatorDb.collection("users").get());
+  await assertFails(
+    stafDb.collection("users").doc(STAF_UID).update({
+      avatarBase64: "A".repeat(60001),
+    })
+  );
+  await assertSucceeds(
+    stafDb.collection("users").doc(STAF_UID).update({
+      avatarBase64: "A".repeat(12000),
+    })
+  );
+
+  // S-01: inconsistent asset breakdown rejected; consistent breakdown accepted
+  await assertFails(
+    stafDb.collection("assets").doc("bad_asset").set({
+      labId: "TKJ1",
+      code: "AST-TKJ1-999",
+      name: "Router",
+      condition: "GOOD",
+      status: "AVAILABLE",
+      totalStock: 10,
+      availableStock: 10,
+      goodCount: 9,
+      minorDamageCount: 0,
+      heavyDamageCount: 0,
+      lostCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    stafDb.collection("assets").doc("good_asset").set({
+      labId: "TKJ1",
+      code: "AST-TKJ1-998",
+      name: "Router Mikrotik",
+      condition: "GOOD",
+      status: "AVAILABLE",
+      totalStock: 10,
+      availableStock: 10,
+      goodCount: 10,
+      minorDamageCount: 0,
+      heavyDamageCount: 0,
+      lostCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // T-02: staf cannot spoof targetKeys cross-lab, targetUserIds, or creator_web actorRole
+  await assertFails(
+    stafDb.collection("lab_notifications").doc("notif_spoof").set({
+      actorId: STAF_UID,
+      actorName: "Staf TKJ 1",
+      actorRole: "creator_web",
+      action: "CREATE",
+      entityType: "ASSET",
+      entityTitle: "Spoof",
+      summary: "Fake",
+      labId: "TKJ1",
+      topicKey: "LAB_TKR1_TKR",
+      targetKeys: ["LAB_TKR1_TKR"],
+      targetUserIds: [],
+      createdAt: now,
+    })
+  );
+  await assertFails(
+    stafDb.collection("lab_notifications").doc("notif_uid_spoof").set({
+      actorId: STAF_UID,
+      actorName: "Staf TKJ 1",
+      actorRole: "staf_lab",
+      action: "CREATE",
+      entityType: "ASSET",
+      entityTitle: "Spoof",
+      summary: "Fake",
+      labId: "TKJ1",
+      topicKey: "LAB_TKJ1_TKJ",
+      targetKeys: ["LAB_TKJ1_TKJ"],
+      targetUserIds: [CREATOR_UID],
+      createdAt: now,
+    })
+  );
+  await assertSucceeds(
+    stafDb.collection("lab_notifications").doc("notif_ok").set({
+      actorId: STAF_UID,
+      actorName: "Staf TKJ 1",
+      actorRole: "staf_lab",
+      action: "CREATE",
+      entityType: "ASSET",
+      entityTitle: "Tambah Switch",
+      summary: "Staf TKJ 1 menambah Switch",
+      labId: "TKJ1",
+      topicKey: "LAB_TKJ1_TKJ",
+      targetKeys: ["LAB_TKJ1_TKJ", "SIMLAB_ALL_CREATOR"],
+      targetUserIds: [],
+      createdAt: now,
+    })
+  );
+
+  // S-06: Staf TKJ1 can read TKJ1 logs (even created by Creator) but not TKR1 logs
+  await assertSucceeds(
+    creatorDb.collection("audit_logs").doc("log_tkj1").set({
+      actorId: CREATOR_UID,
+      actorName: "Creator Web",
+      actorRole: "creator_web",
+      action: "UPDATE_ASSET",
+      entityType: "ASSET",
+      labId: "TKJ1",
+      details: "Creator edited TKJ1 asset",
+      createdAt: now,
+    })
+  );
+  await assertSucceeds(
+    creatorDb.collection("audit_logs").doc("log_tkr1").set({
+      actorId: CREATOR_UID,
+      actorName: "Creator Web",
+      actorRole: "creator_web",
+      action: "UPDATE_ASSET",
+      entityType: "ASSET",
+      labId: "TKR1",
+      details: "Creator edited TKR1 asset",
+      createdAt: now,
+    })
+  );
+  await assertSucceeds(stafDb.collection("audit_logs").doc("log_tkj1").get());
+  await assertFails(stafDb.collection("audit_logs").doc("log_tkr1").get());
+  await assertSucceeds(stafDb.collection("audit_logs").where("labId", "==", "TKJ1").get());
+  await assertFails(
+    stafDb.collection("audit_logs").doc("log_role_spoof").set({
+      actorId: STAF_UID,
+      actorName: "Staf TKJ 1",
+      actorRole: "creator_web",
+      action: "UPDATE_ASSET",
+      entityType: "ASSET",
+      labId: "TKJ1",
+      details: "Role spoof",
+      createdAt: now,
+    })
+  );
+
+  // S-02: Maintenance readOnlyForNonCreator blocks non-creator writes while creator can still write
+  await assertSucceeds(
+    creatorDb.collection("system_config").doc("maintenance_mode").set({
+      enabled: true,
+      readOnlyForNonCreator: true,
+      title: "Maintenance",
+      message: "Read only active",
+      estimatedEndLabel: "",
+    })
+  );
+  await assertFails(
+    stafDb.collection("assets").doc("blocked_during_maint").set({
+      labId: "TKJ1",
+      code: "AST-TKJ1-777",
+      name: "Blocked",
+      condition: "GOOD",
+      status: "AVAILABLE",
+      totalStock: 1,
+      availableStock: 1,
+      goodCount: 1,
+      minorDamageCount: 0,
+      heavyDamageCount: 0,
+      lostCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    creatorDb.collection("assets").doc("creator_during_maint").set({
+      labId: "TKJ1",
+      code: "AST-TKJ1-778",
+      name: "Allowed For Creator",
+      condition: "GOOD",
+      status: "AVAILABLE",
+      totalStock: 1,
+      availableStock: 1,
+      goodCount: 1,
+      minorDamageCount: 0,
+      heavyDamageCount: 0,
+      lostCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+});
+
 
 
 

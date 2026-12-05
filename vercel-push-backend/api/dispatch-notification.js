@@ -2,33 +2,61 @@ const {
   FCM_TOPIC_REGEX,
   STALE_TOKEN_ERROR_CODES,
   ensureAdminInitialized,
+  resolveServerNotificationTargets,
 } = require("../lib/firebase-admin");
 
 const CLAIM_LOCK_MS = 15000;
+const TEST_SELF_LIMIT_PER_MIN = 6;
+const DISPATCH_LIMIT_PER_MIN = 40;
+const MAX_TARGET_USER_IDS = 20;
 
-function buildFcmDataPayload(notifId, payload) {
-  const action = String(payload.action || "UPDATE").toUpperCase();
+const inMemoryRateWindows = new Map();
+
+function checkRateLimitInMemory(key, maxPerMinute) {
+  const now = Date.now();
+  const windowStart = now - 60000;
+  const current = (inMemoryRateWindows.get(key) || []).filter((ts) => ts >= windowStart);
+  if (current.length >= maxPerMinute) {
+    inMemoryRateWindows.set(key, current);
+    return false;
+  }
+  current.push(now);
+  inMemoryRateWindows.set(key, current);
+  if (inMemoryRateWindows.size > 500) {
+    for (const [k, list] of inMemoryRateWindows.entries()) {
+      if (list.every((ts) => ts < windowStart)) {
+        inMemoryRateWindows.delete(k);
+      }
+    }
+  }
+  return true;
+}
+
+function buildFcmDataPayload(notifId, payload, serverMeta = {}) {
+  const action = String(payload.action || "UPDATE").toUpperCase().slice(0, 24);
   const actionLabel =
     action === "CREATE" ? "Tambah" : action === "DELETE" ? "Hapus" : "Ubah";
 
+  const targetUserIds = Array.isArray(serverMeta.targetUserIds)
+    ? serverMeta.targetUserIds
+    : [];
+
   return {
-    notifId: String(notifId || ""),
-    actorId: String(payload.actorId || ""),
-    actorName: String(payload.actorName || "Pengelola Lab"),
-    actorRole: String(payload.actorRole || "staf_lab"),
+    notifId: String(notifId || "").slice(0, 128),
+    actorId: String(payload.actorId || "").slice(0, 128),
+    actorName: String(serverMeta.authoritativeActorName || payload.actorName || "Pengelola Lab").slice(0, 100),
+    actorRole: String(serverMeta.authoritativeRole || "staf_lab").slice(0, 32),
     action,
     actionLabel,
-    entityType: String(payload.entityType || "DATA"),
-    entityId: String(payload.entityId || ""),
-    entityTitle: String(payload.entityTitle || ""),
-    summary: String(payload.summary || ""),
-    labId: String(payload.labId || ""),
-    labName: String(payload.labName || payload.labId || "Lab"),
-    majorCode: String(payload.majorCode || ""),
-    topicKey: String(payload.topicKey || ""),
-    targetUserIds: Array.isArray(payload.targetUserIds)
-      ? payload.targetUserIds.map((id) => String(id || "").trim()).filter(Boolean).join(",")
-      : "",
+    entityType: String(payload.entityType || "DATA").slice(0, 60),
+    entityId: String(payload.entityId || "").slice(0, 128),
+    entityTitle: String(payload.entityTitle || "").slice(0, 100),
+    summary: String(payload.summary || "").slice(0, 240),
+    labId: String(serverMeta.authoritativeLabId || payload.labId || "").slice(0, 64),
+    labName: String(serverMeta.authoritativeLabName || payload.labName || payload.labId || "Lab").slice(0, 100),
+    majorCode: String(serverMeta.authoritativeMajorCode || payload.majorCode || "").slice(0, 20),
+    topicKey: String(serverMeta.primaryTopic || "").slice(0, 128),
+    targetUserIds: targetUserIds.map((id) => String(id || "").trim()).filter(Boolean).join(","),
     timestampMs: String(Date.now()),
   };
 }
@@ -42,13 +70,20 @@ function parseJsonBody(rawBody) {
 
 async function handleTestSelfPush({ decodedToken, body, db, messaging, res }) {
   const uid = String(decodedToken.uid || "").trim();
+  if (!checkRateLimitInMemory(`test_self:${uid}`, TEST_SELF_LIMIT_PER_MIN)) {
+    return res.status(429).json({
+      ok: false,
+      error: "Terlalu banyak permintaan uji notifikasi. Coba lagi dalam 1 menit.",
+    });
+  }
+
   const submittedToken = String(body.testToken || "").trim();
   const personalTopic = `USER_${uid}`;
 
   const testData = {
     notifId: `test_${Date.now()}`,
     actorId: uid,
-    actorName: String(decodedToken.name || decodedToken.email || "Admin SIMLAB"),
+    actorName: String(decodedToken.name || decodedToken.email || "Admin SIMLAB").slice(0, 100),
     actorRole: "creator_web",
     action: "TEST_PUSH",
     actionLabel: "Uji FCM",
@@ -158,8 +193,8 @@ function createHandler(deps = {}) {
     let admin;
     try {
       admin = initAdmin();
-    } catch (err) {
-      return res.status(503).json({ ok: false, error: err.message });
+    } catch {
+      return res.status(503).json({ ok: false, error: "Push service unavailable" });
     }
 
     const authHeader = String(req.headers.authorization || "");
@@ -171,7 +206,7 @@ function createHandler(deps = {}) {
     let decodedToken;
     try {
       decodedToken = await admin.auth.verifyIdToken(match[1].trim());
-    } catch (err) {
+    } catch {
       return res.status(401).json({ ok: false, error: "Invalid Firebase ID Token" });
     }
 
@@ -190,6 +225,10 @@ function createHandler(deps = {}) {
         messaging: admin.messaging,
         res,
       });
+    }
+
+    if (!checkRateLimitInMemory(`dispatch:${decodedToken.uid}`, DISPATCH_LIMIT_PER_MIN)) {
+      return res.status(429).json({ ok: false, error: "Rate limit exceeded" });
     }
 
     const notifId = String(body.notifId || "").trim();
@@ -226,8 +265,8 @@ function createHandler(deps = {}) {
         payload = docData;
         tx.update(notifRef, { fcmDispatchClaimedMs: Date.now() });
       });
-    } catch (err) {
-      return res.status(500).json({ ok: false, error: `Firestore transaction failed: ${err.message}` });
+    } catch {
+      return res.status(500).json({ ok: false, error: "Failed to claim notification dispatch" });
     }
 
     if (claimStatus === "not_found") {
@@ -240,24 +279,24 @@ function createHandler(deps = {}) {
       return res.status(200).json({ ok: true, status: claimStatus, notifId });
     }
 
-    const topics = Array.from(
-      new Set(
-        [
-          ...(Array.isArray(payload.targetKeys) ? payload.targetKeys : []),
-          payload.topicKey,
-        ]
-          .map((t) => String(t || "").trim())
-          .filter((t) => FCM_TOPIC_REGEX.test(t))
-      )
-    );
+    // Recompute authoritative notification targets and role server-side (T-02)
+    const targetResolution = await resolveServerNotificationTargets({
+      db,
+      actorUid: decodedToken.uid,
+      actorEmail: decodedToken.email || "",
+      rawPayload: payload,
+    });
 
-    const targetUserIds = Array.from(
-      new Set(
-        (Array.isArray(payload.targetUserIds) ? payload.targetUserIds : [])
-          .map((u) => String(u || "").trim())
-          .filter((u) => u && u !== String(payload.actorId || "").trim())
-      )
-    );
+    if (!targetResolution.allowed) {
+      await notifRef.update({ fcmDispatchClaimedMs: 0 }).catch(() => {});
+      return res.status(403).json({
+        ok: false,
+        error: targetResolution.reason || "Notification target scope forbidden",
+      });
+    }
+
+    const topics = targetResolution.topics;
+    const targetUserIds = targetResolution.targetUserIds.slice(0, MAX_TARGET_USER_IDS);
 
     const fieldValue =
       admin.FieldValue ||
@@ -269,7 +308,7 @@ function createHandler(deps = {}) {
       return res.status(200).json({ ok: true, status: "no_targets", notifId });
     }
 
-    const data = buildFcmDataPayload(notifId, payload);
+    const data = buildFcmDataPayload(notifId, payload, targetResolution);
     const messaging = admin.messaging;
     const androidConfig = {
       priority: "high",
@@ -279,6 +318,7 @@ function createHandler(deps = {}) {
     let transientFailure = false;
     let sentCount = 0;
     const errorCodes = [];
+    const retryTopics = [];
 
     if (topics.length > 0) {
       const topicResults = await Promise.allSettled(
@@ -290,17 +330,38 @@ function createHandler(deps = {}) {
           })
         )
       );
-      topicResults.forEach((result) => {
+      topicResults.forEach((result, idx) => {
         if (result.status === "fulfilled") {
           sentCount += 1;
         } else {
           const code = result.reason?.code || "unknown";
-          errorCodes.push(code);
           if (code !== "messaging/invalid-argument") {
-            transientFailure = true;
+            retryTopics.push(topics[idx]);
+          } else {
+            errorCodes.push(code);
           }
         }
       });
+
+      if (retryTopics.length > 0) {
+        const retryResults = await Promise.allSettled(
+          retryTopics.map((topic) =>
+            messaging.send({
+              topic,
+              data,
+              android: androidConfig,
+            })
+          )
+        );
+        retryResults.forEach((result) => {
+          if (result.status === "fulfilled") {
+            sentCount += 1;
+          } else {
+            errorCodes.push(result.reason?.code || "unknown");
+            transientFailure = true;
+          }
+        });
+      }
     }
 
     if (targetUserIds.length > 0) {
@@ -329,6 +390,7 @@ function createHandler(deps = {}) {
         });
 
         const deletePromises = [];
+        const retryBatch = [];
         batchResponse.responses.forEach((resp, idx) => {
           if (resp.success) {
             sentCount += 1;
@@ -337,13 +399,32 @@ function createHandler(deps = {}) {
             if (STALE_TOKEN_ERROR_CODES.has(errCode)) {
               deletePromises.push(batch[idx].ref.delete().catch(() => {}));
             } else {
-              errorCodes.push(errCode);
-              transientFailure = true;
+              retryBatch.push(batch[idx]);
             }
           }
         });
         if (deletePromises.length > 0) {
           await Promise.all(deletePromises);
+        }
+        if (retryBatch.length > 0) {
+          const retryResp = await messaging.sendEachForMulticast({
+            tokens: retryBatch.map((item) => item.token),
+            data,
+            android: androidConfig,
+          });
+          retryResp.responses.forEach((resp, idx) => {
+            if (resp.success) {
+              sentCount += 1;
+            } else {
+              const errCode = resp.error?.code || "unknown";
+              if (STALE_TOKEN_ERROR_CODES.has(errCode)) {
+                retryBatch[idx].ref.delete().catch(() => {});
+              } else {
+                errorCodes.push(errCode);
+                transientFailure = true;
+              }
+            }
+          });
         }
       }
     }

@@ -8,11 +8,17 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.tasks.await
 
 /**
@@ -20,6 +26,19 @@ import kotlinx.coroutines.tasks.await
  * menyelesaikan metadata jurusan, dan mengekstrak pesan error Firestore secara akurat.
  */
 object FirestoreQueryUtils {
+
+    fun unwrapFirestoreException(error: Throwable?): FirebaseFirestoreException? {
+        var cursor: Throwable? = error
+        var depth = 0
+        while (cursor != null && depth < 8) {
+            if (cursor is FirebaseFirestoreException) {
+                return cursor
+            }
+            cursor = cursor.cause
+            depth++
+        }
+        return null
+    }
 
     fun unwrapFirestoreErrorMessage(error: Throwable, fallback: String): String {
         var cursor: Throwable? = error
@@ -46,30 +65,97 @@ object FirestoreQueryUtils {
         val isSharedRoom: Boolean
     )
 
+    private val TRANSIENT_CODES = setOf(
+        FirebaseFirestoreException.Code.UNAVAILABLE,
+        FirebaseFirestoreException.Code.DEADLINE_EXCEEDED,
+        FirebaseFirestoreException.Code.ABORTED,
+        FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED,
+        FirebaseFirestoreException.Code.UNKNOWN
+    )
+
+    fun isTransientFirestoreError(error: Throwable): Boolean {
+        return unwrapFirestoreException(error)?.code in TRANSIENT_CODES
+    }
+
+    fun <T> Flow<T>.safeObserve(
+        fallback: T,
+        logTag: String,
+        maxRetries: Long = 3L,
+        reportToSyncMonitor: Boolean = true,
+        onError: ((Throwable) -> Unit)? = null
+    ): Flow<T> {
+        return this
+            .retryWhen { cause, attempt ->
+                if (!currentCoroutineContext().isActive) return@retryWhen false
+                val firestoreError = unwrapFirestoreException(cause)
+                if (cause is CancellationException && firestoreError == null) {
+                    return@retryWhen false
+                }
+                if (attempt < maxRetries && firestoreError?.code in TRANSIENT_CODES) {
+                    val backoffMs = (1_000L * (1L shl attempt.toInt().coerceAtMost(4))).coerceAtMost(15_000L)
+                    Log.w(logTag, "Transient Firestore error (attempt ${attempt + 1}/$maxRetries): ${cause.message}")
+                    delay(backoffMs)
+                    true
+                } else {
+                    false
+                }
+            }
+            .catch { error ->
+                currentCoroutineContext().ensureActive()
+                val firestoreError = unwrapFirestoreException(error)
+                if (error is CancellationException && firestoreError == null) {
+                    throw error
+                }
+                val reportedError = firestoreError ?: error
+                Log.w(logTag, "Listener Firestore berhenti aman: ${reportedError.message}")
+                if (reportToSyncMonitor) {
+                    CloudSyncMonitor.reportServerError(reportedError)
+                }
+                onError?.invoke(reportedError)
+                emit(fallback)
+            }
+    }
+
+    fun <T> Flow<List<T>>.safeFirestoreList(
+        logTag: String,
+        maxRetries: Long = 3L,
+        onError: ((Throwable) -> Unit)? = null
+    ): Flow<List<T>> = safeObserve(
+        fallback = emptyList(),
+        logTag = logTag,
+        maxRetries = maxRetries,
+        reportToSyncMonitor = true,
+        onError = onError
+    )
+
     fun <T> observeChunkedLabField(
         collection: CollectionReference,
         fieldName: String = "labId",
         labCodes: List<String>,
         mapper: (QuerySnapshot) -> List<T>,
         logTag: String,
+        orderByDescField: String? = null,
+        limitPerChunk: Long? = null,
         onError: ((Throwable) -> Unit)? = null
     ): Flow<List<T>> {
         val cleanCodes = labCodes.filter { it.isNotBlank() }.distinct()
         if (cleanCodes.isEmpty()) return flowOf(emptyList())
 
         val flows: List<Flow<List<T>>> = cleanCodes.chunked(10).map { chunk ->
-            val query: Query = if (chunk.size == 1) {
+            var query: Query = if (chunk.size == 1) {
                 collection.whereEqualTo(fieldName, chunk.first())
             } else {
                 collection.whereIn(fieldName, chunk)
             }
+            if (!orderByDescField.isNullOrBlank()) {
+                query = query.orderBy(orderByDescField, Query.Direction.DESCENDING)
+            }
+            if (limitPerChunk != null && limitPerChunk > 0L) {
+                query = query.limit(limitPerChunk)
+            }
             query.snapshots()
                 .map(mapper)
-                .catch { error ->
-                    Log.w(logTag, "Gagal memantau chunk $fieldName ($chunk): ${error.message}")
-                    onError?.invoke(error)
-                    throw error
-                }
+                .safeFirestoreList(logTag = "$logTag[$fieldName:${chunk.size}]", onError = onError)
         }
 
         return if (flows.size == 1) {

@@ -45,7 +45,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -120,7 +119,7 @@ fun UserManagementScreen(
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
-    val allUsersRaw by userRepository.observeAllUsers().collectAsState(initial = emptyList())
+    val allUsersRaw by userRepository.observeAllUsers().collectAsStateWithLifecycle(initialValue = emptyList())
     val invitations by userRepository.observeUserInvitations().collectAsStateWithLifecycle(initialValue = emptyList())
     val accessRequests by userRepository.observeAccessRequests().collectAsStateWithLifecycle(initialValue = emptyList())
 

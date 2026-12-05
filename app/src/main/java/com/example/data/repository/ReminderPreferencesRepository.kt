@@ -38,6 +38,7 @@ data class ReminderPreferences(
     val soundLabel: String = "Default Sistem",
     val channelVersion: Int = 0,
     val subscribedFcmTopics: Set<String> = emptySet(),
+    val lastSubscribedFcmToken: String = "",
     val activeUserId: String = "",
     val pendingFcmToken: String = "",
     val fcmSyncPending: Boolean = false,
@@ -46,6 +47,8 @@ data class ReminderPreferences(
     val lastPushDispatchAtMs: Long = 0L,
     val lastPushDispatchOk: Boolean = true,
     val lastPushDispatchDetail: String = "",
+    val lastQuietSuppressedAtMs: Long = 0L,
+    val lastQuietSuppressedSummary: String = "",
     val sentReminderKeys: Set<String> = emptySet(),
     val dispatchedNotificationKeys: Set<String> = emptySet(),
     val readNotificationIds: Set<String> = emptySet(),
@@ -212,11 +215,26 @@ class ReminderPreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun resetFcmTopicCacheOnTokenChange(newToken: String) {
+        val clean = newToken.trim()
+        if (clean.isBlank()) return
+        context.reminderDataStore.edit { prefs ->
+            val previousSubscribedToken = prefs[KEY_LAST_SUBSCRIBED_FCM_TOKEN].orEmpty()
+            if (previousSubscribedToken != clean) {
+                prefs[KEY_SUBSCRIBED_TOPICS] = emptySet()
+                prefs.remove(KEY_LAST_SUBSCRIBED_FCM_TOKEN)
+            }
+            prefs[KEY_PENDING_FCM_TOKEN] = clean
+            prefs[KEY_FCM_SYNC_PENDING] = true
+        }
+    }
+
     suspend fun updateFcmSyncState(
         subscribedTopics: Set<String>,
         syncPending: Boolean,
         lastSyncAtMs: Long? = null,
-        errorMessage: String = ""
+        errorMessage: String = "",
+        lastSubscribedToken: String? = null
     ) {
         context.reminderDataStore.edit { prefs ->
             prefs[KEY_SUBSCRIBED_TOPICS] = subscribedTopics
@@ -224,13 +242,24 @@ class ReminderPreferencesRepository(private val context: Context) {
             if (lastSyncAtMs != null && lastSyncAtMs > 0L) {
                 prefs[KEY_LAST_FCM_SYNC_MS] = lastSyncAtMs
             }
+            if (!lastSubscribedToken.isNullOrBlank()) {
+                prefs[KEY_LAST_SUBSCRIBED_FCM_TOKEN] = lastSubscribedToken.trim()
+            }
             prefs[KEY_LAST_FCM_SYNC_ERROR] = errorMessage.take(200)
+        }
+    }
+
+    suspend fun recordQuietHoursSuppression(summary: String) {
+        context.reminderDataStore.edit { prefs ->
+            prefs[KEY_LAST_QUIET_SUPPRESSED_MS] = System.currentTimeMillis()
+            prefs[KEY_LAST_QUIET_SUPPRESSED_SUMMARY] = summary.trim().take(160)
         }
     }
 
     suspend fun clearSessionNotificationStateOnSignOut() {
         context.reminderDataStore.edit { prefs ->
             prefs[KEY_SUBSCRIBED_TOPICS] = emptySet()
+            prefs.remove(KEY_LAST_SUBSCRIBED_FCM_TOKEN)
             prefs[KEY_ACTIVE_USER_ID] = ""
             prefs[KEY_FCM_SYNC_PENDING] = false
             prefs[KEY_LAST_FCM_SYNC_ERROR] = ""
@@ -307,6 +336,7 @@ class ReminderPreferencesRepository(private val context: Context) {
             soundLabel = this[KEY_SOUND_LABEL]?.ifBlank { "Default Sistem" } ?: "Default Sistem",
             channelVersion = this[KEY_CHANNEL_VERSION] ?: 0,
             subscribedFcmTopics = this[KEY_SUBSCRIBED_TOPICS].orEmpty(),
+            lastSubscribedFcmToken = this[KEY_LAST_SUBSCRIBED_FCM_TOKEN].orEmpty(),
             activeUserId = this[KEY_ACTIVE_USER_ID].orEmpty(),
             pendingFcmToken = this[KEY_PENDING_FCM_TOKEN].orEmpty(),
             fcmSyncPending = this[KEY_FCM_SYNC_PENDING] ?: false,
@@ -315,6 +345,8 @@ class ReminderPreferencesRepository(private val context: Context) {
             lastPushDispatchAtMs = this[KEY_LAST_PUSH_DISPATCH_MS] ?: 0L,
             lastPushDispatchOk = this[KEY_LAST_PUSH_DISPATCH_OK] ?: true,
             lastPushDispatchDetail = this[KEY_LAST_PUSH_DISPATCH_DETAIL].orEmpty(),
+            lastQuietSuppressedAtMs = this[KEY_LAST_QUIET_SUPPRESSED_MS] ?: 0L,
+            lastQuietSuppressedSummary = this[KEY_LAST_QUIET_SUPPRESSED_SUMMARY].orEmpty(),
             sentReminderKeys = this[KEY_SENT_REMINDER_KEYS].orEmpty(),
             dispatchedNotificationKeys = this[KEY_DISPATCHED_NOTIF_KEYS].orEmpty(),
             readNotificationIds = this[KEY_READ_NOTIF_IDS].orEmpty(),
@@ -344,6 +376,7 @@ class ReminderPreferencesRepository(private val context: Context) {
         private val KEY_SOUND_LABEL = stringPreferencesKey("sound_label")
         private val KEY_CHANNEL_VERSION = intPreferencesKey("channel_version")
         private val KEY_SUBSCRIBED_TOPICS = stringSetPreferencesKey("subscribed_fcm_topics")
+        private val KEY_LAST_SUBSCRIBED_FCM_TOKEN = stringPreferencesKey("last_subscribed_fcm_token")
         private val KEY_ACTIVE_USER_ID = stringPreferencesKey("active_user_id")
         private val KEY_PENDING_FCM_TOKEN = stringPreferencesKey("pending_fcm_token")
         private val KEY_FCM_SYNC_PENDING = booleanPreferencesKey("fcm_sync_pending")
@@ -352,6 +385,8 @@ class ReminderPreferencesRepository(private val context: Context) {
         private val KEY_LAST_PUSH_DISPATCH_MS = longPreferencesKey("last_push_dispatch_ms")
         private val KEY_LAST_PUSH_DISPATCH_OK = booleanPreferencesKey("last_push_dispatch_ok")
         private val KEY_LAST_PUSH_DISPATCH_DETAIL = stringPreferencesKey("last_push_dispatch_detail")
+        private val KEY_LAST_QUIET_SUPPRESSED_MS = longPreferencesKey("last_quiet_suppressed_ms")
+        private val KEY_LAST_QUIET_SUPPRESSED_SUMMARY = stringPreferencesKey("last_quiet_suppressed_summary")
         private val KEY_SENT_REMINDER_KEYS = stringSetPreferencesKey("sent_reminder_keys")
         private val KEY_DISPATCHED_NOTIF_KEYS = stringSetPreferencesKey("dispatched_notif_keys")
         private val KEY_READ_NOTIF_IDS = stringSetPreferencesKey("read_notif_ids")

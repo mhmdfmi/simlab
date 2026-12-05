@@ -40,7 +40,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +54,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.DocumentFolder
 import com.example.data.model.DocumentUploadPolicy
 import com.example.data.model.Lab
@@ -137,15 +137,15 @@ fun DocumentManagementScreen(
         if (isPermanentCreator) documentPolicyRepository.observeAllFolders()
         else documentPolicyRepository.observeAccessibleFolders(currentUserProfile, allowedLabIds ?: emptyList(), labs)
     }
-    val rawFolders by foldersFlow.collectAsState(initial = emptyList())
+    val rawFolders by foldersFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val folders = remember(rawFolders, currentUserProfile, labs) {
         MultiMajorScopePolicy.filterScopedFolders(rawFolders, currentUserProfile, labs)
     }
 
     val uploadPolicyFlow = remember(documentPolicyRepository) { documentPolicyRepository.observeUploadPolicy() }
-    val uploadPolicy by uploadPolicyFlow.collectAsState(initial = DocumentUploadPolicy())
+    val uploadPolicy by uploadPolicyFlow.collectAsStateWithLifecycle(initialValue = DocumentUploadPolicy())
     val usersFlow = remember(userRepository) { userRepository.observeAllUsers() }
-    val allUsers by usersFlow.collectAsState(initial = emptyList())
+    val allUsers by usersFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val accessibleFolderIds = remember(isPermanentCreator, folders) { if (isPermanentCreator) null else folders.map { it.id } }
     val availableLabCodes = remember(scopedLabs) { scopedLabs.map { it.code } }
     val docsFlow = remember(documentRepository, allowedLabIds, accessibleFolderIds, availableLabCodes, currentUserProfile) {
@@ -158,7 +158,7 @@ fun DocumentManagementScreen(
             userProfile = currentUserProfile
         )
     }
-    val docState by docsFlow.collectAsState(initial = DocumentListState())
+    val docState by docsFlow.collectAsStateWithLifecycle(initialValue = DocumentListState())
     val allDocs = remember(docState.documents, currentUserProfile, labs) {
         MultiMajorScopePolicy.filterScopedDocuments(docState.documents, currentUserProfile, labs)
     }

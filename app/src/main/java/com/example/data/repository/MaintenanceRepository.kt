@@ -10,6 +10,7 @@ import com.example.data.model.MaintenanceStatus
 import com.example.data.model.MaintenanceTask
 import com.example.data.model.WorkstationUnit
 import com.example.domain.AssetStockPolicy
+import com.example.data.repository.FirestoreQueryUtils.safeFirestoreList
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
@@ -77,7 +78,7 @@ class MaintenanceRepository(private val db: FirebaseFirestore) {
                     compareBy<MaintenanceTask> { it.status == MaintenanceStatus.COMPLETED.code }
                         .thenBy { it.scheduledAtMs }
                 )
-        }
+        }.safeFirestoreList("MaintenanceRepo")
     }
 
     suspend fun createTask(task: MaintenanceTask): Result<String> {

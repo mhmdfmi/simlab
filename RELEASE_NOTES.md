@@ -1,0 +1,44 @@
+# Catatan Rilis SIMLAB Android
+
+## v3.4
+- **Versi:** 3.4 (`versionCode = 15`)
+- **Tanggal:** 2026-12-05
+
+### Ringkasan Pembaruan
+Rilis **v3.4** berfokus pada penguatan integritas data stok & peminjaman, keamanan menyeluruh di aplikasi Android maupun backend/Firestore, pemulihan keandalan notifikasi FCM saat aplikasi di latar belakang, serta pengerasan pipeline build rilis R8 dan GitHub CI/CD.
+
+### Perbaikan Integritas Data & Logika Bisnis
+- **Perbaikan Pemulihan Stok Rusak Ringan:** Memperbaiki `AssetDamageSyncPolicy.restoreDamage` agar pemulihan/penolakan laporan kondisi *Rusak Ringan* tidak menambah `totalStock` secara keliru dan selalu menjaga invarian `goodCount + minorDamageCount + heavyDamageCount + lostCount == totalStock`.
+- **Pembaruan Aset Transaksional:** Mengubah `InventoryRepository.updateAsset` menjadi transaksi Firestore penuh dengan pemeriksaan `updatedAt` optimistik agar perubahan metadata tidak menimpa counter stok terbaru.
+- **Kode Aset Permanen:** Menghapus kompaksi otomatis nomor urut kode aset (`AST-<LAB>-NNN`) saat aset dihapus atau dipindah agar stiker QR cetak tetap valid, sekaligus menyinkronkan perubahan nama aset ke pinjaman aktif, laporan kerusakan, tugas perawatan, dan workstation.
+- **Relasi Pinjaman, Kerusakan & Workstation:** Pembacaan ulang pinjaman dan kondisi aset di dalam transaksi `DamageReportRepository` dan `LoanRepository`, mewajibkan `assetId` valid pada peminjaman, mendukung pemilihan label unit workstation yang rusak/hilang saat pengembalian pinjaman, dan menormalkan deduplikasi log audit.
+
+### Keamanan Aplikasi, Firestore & Backend
+- **Keamanan Kunci PIN & Biometrik:** Meningkatkan hashing PIN ke `PBKDF2WithHmacSHA256` (100.000 iterasi + salt) dengan migrasi otomatis dari hash lama, lockout eksponensial persisten DataStore, `FLAG_SECURE` saat layar kunci tampil, dan pembatasan autentikasi biometrik ke kelas `BIOMETRIC_STRONG`.
+- **Aturan & Indeks Firestore (`firestore.rules` & `firestore.indexes.json`):**
+  - Menambahkan validator skema dan konsistensi stok di level server untuk `assets`, `equipment_loans`, `lab_bookings`, `damage_reports`, `documents`, dan `chunks`.
+  - Menegakkan kunci tulis *Mode Pemeliharaan* langsung di `firestore.rules` untuk non-Creator.
+  - Membatasi daftar `users`, ukuran `avatarBase64`, serta mewajibkan autentikasi untuk membaca `system_config/general_info`.
+  - Mengizinkan Staf/Admin Lab membaca `audit_logs` milik ruang labnya (serta Creator Web secara global), dan membatasi kueri listener agar hemat kuota baca.
+- **Integritas Auto-Updater & Aplikasi:** `AppUpdater` kini mewajibkan `SHA256SUMS.txt` dari HTTPS GitHub resmi, memeriksa kesesuaian ukuran `Content-Length` serta hash SHA-256 sebelum instalasi, menambahkan batas waktu baca/tulis/total, dan menerapkan perilaku fail-closed pada `AppIntegrityGuard` di build rilis.
+- **Keamanan Push Backend & Undangan (`vercel-push-backend` & `firebase-functions`):** Komputasi target topik/UID notifikasi dan peran aktor langsung di server (`dispatch-notification`), pembatasan laju permintaan (*rate limiting*), validasi `email_verified` serta penghapusan `creator_web` dari klaim undangan mandiri (`complete-invite`), transaksi klaim undangan, validasi ketat `expire_self`, serta penguncian host URL backend pada klien Android.
+- **Keamanan Parser Impor & Privasi Log:** Perlindungan zip bomb dan penolakan DOCTYPE/XXE serta batas 2.000 baris pada `BulkImportParser`, serta penghapusan alamat email dari log sistem `UserRepository`.
+
+### Keandalan Real-Time, Notifikasi & UI/UX
+- **Listener Firestore Tahan Gangguan:** Membungkus seluruh listener koleksi (`safeObserve` / `safeFirestoreList`) agar kegagalan satu listener tidak menjatuhkan aplikasi dan menampilkan status sinkronisasi cloud dengan akurat.
+- **Pemulihan Topik FCM Otomatis:** Menyimpan `lastSubscribedToken` agar rotasi token FCM langsung memicu langganan ulang seluruh topik, mengecualikan DataStore sensitif dari Android Auto Backup, dan mencatat status penahanan jam tenang pada log diagnostik.
+- **Siklus Hidup UI & Form Aman Rotasi:** Menyeragamkan seluruh observer Flow UI ke `collectAsStateWithLifecycle` dan mengganti state isian utama pada dialog tambah aset, pinjaman, booking, dan laporan kerusakan ke `rememberSaveable`.
+
+### Build Rilis & CI/CD
+- Mengaktifkan R8 (`isMinifyEnabled = true`, `isShrinkResources = true`) dengan aturan ProGuard/R8 untuk Firestore, Retrofit/OkHttp, Moshi, CameraX, ML Kit, Credential Manager, dan Biometrik, serta memindahkan `firebase-appcheck-debug` ke `debugImplementation`.
+- Memperketat GitHub Actions release workflow: wajib keystore rilis produksi (tanpa fallback debug), pinning aksi ke commit SHA, pencegahan injeksi ekspresi shell, eksekusi penuh tes unit/Robolectric/Firestore Emulator, penerbitan GitHub Release khusus pada tag/dispatch, dan integrasi otomatis catatan rilis Markdown.
+
+---
+
+## v3.3
+- **Versi:** 3.3 (`versionCode = 14`)
+
+### Pembaruan Utama
+- Penambahan sub-menu Pengaturan lanjutan: Kebijakan Operasional & Hari Libur, Format Kode & Ukuran Label QR, Mode Pemeliharaan Sistem, Identitas Kepala Lab & Stempel PDF, Penyimpanan & Sinkronisasi Offline, Jam Tenang Notifikasi, Timeout Kunci PIN/Biometrik, serta Tentang, Changelog & Panduan Peran.
+- Pemantauan status koneksi server cloud Firebase secara dinamis pada Dashboard.
+- Penambahan riwayat pembaruan GitHub Release changelog langsung di menu Tentang Aplikasi.

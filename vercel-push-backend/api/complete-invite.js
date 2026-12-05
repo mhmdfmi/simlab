@@ -11,7 +11,6 @@ const VALID_ASSIGNABLE_ROLES = new Set([
   "staf_lab",
   "kepala_lab_tik",
   "kaprog",
-  "creator_web",
 ]);
 
 const DEFAULT_DOWNLOAD_URL = "https://github.com/mhmdfmi/simlab/releases";
@@ -35,8 +34,8 @@ async function handleGetInvite({ decodedToken, req, admin, res }) {
   }
 
   const callerEmail = normalizeEmail(decodedToken.email);
-  if (!callerEmail) {
-    return res.status(403).json({ ok: false, error: "Email pengguna tidak tersedia pada token." });
+  if (!callerEmail || !decodedToken.email_verified) {
+    return res.status(403).json({ ok: false, error: "Email akun harus terverifikasi untuk membuka undangan." });
   }
 
   const snap = await admin.db.collection("user_invitations").doc(inviteId).get();
@@ -49,7 +48,7 @@ async function handleGetInvite({ decodedToken, req, admin, res }) {
   if (invEmail !== callerEmail) {
     return res.status(403).json({
       ok: false,
-      error: `Email Anda (${callerEmail}) tidak cocok dengan undangan (${invEmail}).`,
+      error: "Email akun Anda tidak cocok dengan tiket undangan ini.",
     });
   }
 
@@ -115,35 +114,16 @@ async function handleClaimByEmail({ decodedToken, admin, deps, res }) {
     .limit(1)
     .get();
 
-  let sourceProfile = null;
-  let sourceDocRefToDelete = null;
-  let completedInviteDoc = completedInvites.empty ? null : completedInvites.docs[0];
+  let candidateInviteRef = null;
+  let candidateUserRef = null;
 
-  if (completedInviteDoc) {
-    const inv = completedInviteDoc.data() || {};
+  if (!completedInvites.empty) {
+    const invDoc = completedInvites.docs[0];
+    candidateInviteRef = invDoc.ref;
+    const inv = invDoc.data() || {};
     const prevUid = cleanText(inv.claimedUid, 128);
     if (prevUid && prevUid !== callerUid) {
-      const prevUserSnap = await db.collection("users").doc(prevUid).get().catch(() => null);
-      if (prevUserSnap && prevUserSnap.exists) {
-        sourceProfile = prevUserSnap.data();
-        sourceDocRefToDelete = prevUserSnap.ref;
-      }
-    }
-    if (!sourceProfile) {
-      sourceProfile = {
-        email: callerEmail,
-        name: cleanText(decodedToken.name || "Pengelola Lab", 120),
-        role: String(inv.role || "staf_lab"),
-        status: "ACTIVE",
-        inviteId: completedInviteDoc.id,
-        approvedBy: String(inv.invitedByUid || ""),
-        assignedMajorId: String(inv.assignedMajorId || ""),
-        assignedMajorCode: String(inv.assignedMajorCode || ""),
-        assignedLabIds: Array.isArray(inv.assignedLabIds) ? inv.assignedLabIds : [],
-        position: String(inv.positionHint || ""),
-        banned: false,
-        isSystemOwner: String(inv.role || "") === "creator_web",
-      };
+      candidateUserRef = db.collection("users").doc(prevUid);
     }
   } else {
     const activeByEmailSnap = await db
@@ -152,63 +132,103 @@ async function handleClaimByEmail({ decodedToken, admin, deps, res }) {
       .where("status", "==", "ACTIVE")
       .limit(1)
       .get();
-    if (!activeByEmailSnap.empty) {
-      const candidateDoc = activeByEmailSnap.docs[0];
-      const data = candidateDoc.data() || {};
-      if (data.banned !== true) {
-        sourceProfile = data;
-        if (candidateDoc.id !== callerUid) {
-          sourceDocRefToDelete = candidateDoc.ref;
-        }
-      }
+    if (!activeByEmailSnap.empty && activeByEmailSnap.docs[0].id !== callerUid) {
+      candidateUserRef = activeByEmailSnap.docs[0].ref;
+    } else if (!activeByEmailSnap.empty && activeByEmailSnap.docs[0].id === callerUid) {
+      candidateUserRef = targetUserRef;
     }
   }
 
-  if (!sourceProfile || sourceProfile.banned === true) {
-    return res.status(200).json({ ok: true, claimed: false });
-  }
+  let claimedResult = false;
+  await db.runTransaction(async (tx) => {
+    const targetSnap = await tx.get(targetUserRef);
+    const targetData = targetSnap.exists ? targetSnap.data() || {} : null;
+    if (targetData && targetData.banned === true) {
+      return;
+    }
 
-  const nowPayload = {
-    email: callerEmail,
-    name: cleanText(sourceProfile.name || decodedToken.name || "Pengelola Lab", 120),
-    role: String(sourceProfile.role || "staf_lab"),
-    status: "ACTIVE",
-    inviteId: cleanText(sourceProfile.inviteId || (completedInviteDoc ? completedInviteDoc.id : ""), 128),
-    approvedBy: cleanText(sourceProfile.approvedBy || "", 128),
-    assignedMajorId: cleanText(sourceProfile.assignedMajorId || "", 64),
-    assignedMajorCode: cleanText(sourceProfile.assignedMajorCode || "", 32).toUpperCase(),
-    assignedLabIds: Array.isArray(sourceProfile.assignedLabIds) ? sourceProfile.assignedLabIds : [],
-    phone: cleanText(sourceProfile.phone || "", 32),
-    position: cleanText(sourceProfile.position || "", 100),
-    nipNim: cleanText(sourceProfile.nipNim || "", 64),
-    username: cleanText(sourceProfile.username || "", 64),
-    address: cleanText(sourceProfile.address || "", 240),
-    avatarBase64: String(sourceProfile.avatarBase64 || ""),
-    banned: false,
-    isSystemOwner: Boolean(sourceProfile.isSystemOwner || sourceProfile.role === "creator_web"),
-    updatedAt: fieldValue.serverTimestamp(),
-  };
-  if (!sourceProfile.createdAt) {
-    nowPayload.createdAt = fieldValue.serverTimestamp();
-  }
+    const invSnap = candidateInviteRef ? await tx.get(candidateInviteRef) : null;
+    const invData = invSnap && invSnap.exists ? invSnap.data() || {} : null;
+    const srcSnap =
+      candidateUserRef && candidateUserRef.id !== callerUid
+        ? await tx.get(candidateUserRef)
+        : targetSnap;
+    const srcData = srcSnap && srcSnap.exists ? srcSnap.data() || {} : null;
 
-  await targetUserRef.set(nowPayload, { merge: true });
-  if (completedInviteDoc) {
-    await completedInviteDoc.ref.delete().catch(() => {});
-  }
-  if (sourceDocRefToDelete) {
-    await sourceDocRefToDelete.delete().catch(() => {});
-  }
-  await db.collection("access_requests").doc(callerUid).delete().catch(() => {});
+    let sourceProfile = null;
+    if (invData && normalizeEmail(invData.email) === callerEmail && invData.status === "COMPLETED") {
+      if (srcData && srcData.banned !== true) {
+        sourceProfile = srcData;
+      } else if (!srcData) {
+        sourceProfile = {
+          email: callerEmail,
+          name: cleanText(decodedToken.name || "Pengelola Lab", 120),
+          role: String(invData.role || "staf_lab"),
+          status: "ACTIVE",
+          inviteId: invSnap.id,
+          approvedBy: String(invData.invitedByUid || ""),
+          assignedMajorId: String(invData.assignedMajorId || ""),
+          assignedMajorCode: String(invData.assignedMajorCode || ""),
+          assignedLabIds: Array.isArray(invData.assignedLabIds) ? invData.assignedLabIds : [],
+          position: String(invData.positionHint || ""),
+          banned: false,
+          isSystemOwner: false,
+        };
+      }
+    } else if (srcData && srcData.status === "ACTIVE" && srcData.banned !== true) {
+      sourceProfile = srcData;
+    }
 
-  return res.status(200).json({ ok: true, claimed: true, status: "ACTIVE" });
+    if (!sourceProfile || sourceProfile.banned === true) {
+      return;
+    }
+
+    const rawRole = String(sourceProfile.role || "staf_lab").toLowerCase();
+    const safeRole = VALID_ASSIGNABLE_ROLES.has(rawRole) ? rawRole : "staf_lab";
+
+    const nowPayload = {
+      email: callerEmail,
+      name: cleanText(sourceProfile.name || decodedToken.name || "Pengelola Lab", 120),
+      role: safeRole,
+      status: "ACTIVE",
+      inviteId: cleanText(sourceProfile.inviteId || (invSnap ? invSnap.id : ""), 128),
+      approvedBy: cleanText(sourceProfile.approvedBy || "", 128),
+      assignedMajorId: cleanText(sourceProfile.assignedMajorId || "", 64),
+      assignedMajorCode: cleanText(sourceProfile.assignedMajorCode || "", 32).toUpperCase(),
+      assignedLabIds: Array.isArray(sourceProfile.assignedLabIds) ? sourceProfile.assignedLabIds : [],
+      phone: cleanText(sourceProfile.phone || "", 32),
+      position: cleanText(sourceProfile.position || "", 100),
+      nipNim: cleanText(sourceProfile.nipNim || "", 64),
+      username: cleanText(sourceProfile.username || "", 64),
+      address: cleanText(sourceProfile.address || "", 240),
+      avatarBase64: String(sourceProfile.avatarBase64 || ""),
+      banned: false,
+      isSystemOwner: false,
+      updatedAt: fieldValue.serverTimestamp(),
+    };
+    if (!sourceProfile.createdAt) {
+      nowPayload.createdAt = fieldValue.serverTimestamp();
+    }
+
+    tx.set(targetUserRef, nowPayload, { merge: true });
+    if (invSnap && invSnap.exists) {
+      tx.delete(invSnap.ref);
+    }
+    if (candidateUserRef && candidateUserRef.id !== callerUid && srcSnap && srcSnap.exists) {
+      tx.delete(candidateUserRef);
+    }
+    tx.delete(db.collection("access_requests").doc(callerUid));
+    claimedResult = true;
+  });
+
+  return res.status(200).json({ ok: true, claimed: claimedResult, status: claimedResult ? "ACTIVE" : undefined });
 }
 
 async function handleCompleteInvite({ decodedToken, body, admin, deps, res }) {
   const callerUid = cleanText(decodedToken.uid, 128);
   const callerEmail = normalizeEmail(decodedToken.email);
-  if (!callerUid || !callerEmail) {
-    return res.status(401).json({ ok: false, error: "Identitas pengguna tidak lengkap." });
+  if (!callerUid || !callerEmail || !decodedToken.email_verified) {
+    return res.status(403).json({ ok: false, error: "Identitas dan email terverifikasi wajib tersedia." });
   }
   if (isPermanentCreatorEmail(callerEmail)) {
     return res.status(400).json({
@@ -252,7 +272,7 @@ async function handleCompleteInvite({ decodedToken, body, admin, deps, res }) {
     if (invEmail !== callerEmail) {
       outcomeError = {
         status: 403,
-        message: `Email akun (${callerEmail}) tidak cocok dengan undangan (${invEmail}).`,
+        message: "Email akun Anda tidak cocok dengan tiket undangan ini.",
       };
       return;
     }
@@ -309,7 +329,7 @@ async function handleCompleteInvite({ decodedToken, body, admin, deps, res }) {
       address,
       avatarBase64: String(existingData.avatarBase64 || ""),
       banned: false,
-      isSystemOwner: role === "creator_web",
+      isSystemOwner: false,
       updatedAt: fieldValue.serverTimestamp(),
     };
     if (!existingUserSnap.exists) {
@@ -347,6 +367,7 @@ async function handleCompleteInvite({ decodedToken, body, admin, deps, res }) {
       majorId: assignedSummary.majorId,
       majorCode: assignedSummary.majorCode,
       details: `${name} (${callerEmail}) menyelesaikan setup profil undangan via web Vercel (${assignedSummary.role} • ${assignedSummary.majorCode})`,
+      createdAt: fieldValue.serverTimestamp(),
       timestamp: fieldValue.serverTimestamp(),
     })
     .catch(() => {});
@@ -404,10 +425,10 @@ function createHandler(deps = {}) {
         return await handleClaimByEmail({ decodedToken, admin, deps, res });
       }
       return await handleCompleteInvite({ decodedToken, body, admin, deps, res });
-    } catch (err) {
+    } catch {
       return res.status(500).json({
         ok: false,
-        error: err && err.message ? err.message : "Terjadi kesalahan server.",
+        error: "Terjadi kesalahan server.",
       });
     }
   };

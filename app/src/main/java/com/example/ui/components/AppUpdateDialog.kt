@@ -111,7 +111,9 @@ fun AppAutoUpdateHost(
             val downloadResult = appUpdater.downloadApk(
                 context = context,
                 downloadUrl = release.apkDownloadUrl,
-                expectedTotalBytes = release.apkSizeBytes
+                expectedTotalBytes = release.apkSizeBytes,
+                sha256SumsUrl = release.sha256SumsUrl,
+                apkFileName = release.apkFileName
             ) { progress ->
                 downloadProgressFlow.value = progress
             }

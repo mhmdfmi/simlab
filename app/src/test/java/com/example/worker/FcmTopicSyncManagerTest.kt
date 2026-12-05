@@ -1,6 +1,7 @@
 package com.example.worker
 
 import com.example.data.model.Lab
+import com.example.data.model.LabNotification
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
 import kotlinx.coroutines.test.runTest
@@ -100,5 +101,49 @@ class FcmTopicSyncManagerTest {
 
         assertTrue(outcome.fullySynced)
         assertEquals(fallbackToken, capturedToken)
+    }
+
+    @Test
+    fun `token rotation forces resubscription even when topic cache already lists desired topics`() = runTest {
+        val user = UserProfile(
+            id = "uid-staf-3",
+            email = "staf3@smkm2.sch.id",
+            role = UserRole.STAF_LAB.code,
+            assignedMajorId = "major_tkj",
+            assignedMajorCode = "TKJ",
+            assignedLabIds = listOf("TKJ1")
+        )
+        val labs = listOf(
+            Lab(id = "TKJ1", code = "TKJ1", majorId = "major_tkj", majorCode = "TKJ")
+        )
+        val desired = LabNotification.buildUserFcmTopics(user, labs)
+        val subscribedCalls = mutableListOf<String>()
+
+        val gateway = object : FcmGateway {
+            override suspend fun subscribeToTopic(topic: String): Result<Unit> {
+                subscribedCalls += topic
+                return Result.success(Unit)
+            }
+            override suspend fun unsubscribeFromTopic(topic: String): Result<Unit> = Result.success(Unit)
+            override suspend fun getToken(): Result<String> =
+                Result.success("new_rotated_fcm_token_abcdefghijklmnopqrstuvwxyz")
+            override suspend fun registerToken(
+                userId: String,
+                token: String,
+                subscribedTopics: Set<String>
+            ): Boolean = true
+        }
+
+        val outcome = FcmTopicSyncManager.performTopicAndTokenSync(
+            currentSubscribed = desired,
+            pendingToken = "",
+            lastSubscribedToken = "old_fcm_token_abcdefghijklmnopqrstuvwxyz",
+            user = user,
+            labs = labs,
+            gateway = gateway
+        )
+
+        assertTrue(outcome.fullySynced)
+        assertEquals(desired, subscribedCalls.toSet())
     }
 }

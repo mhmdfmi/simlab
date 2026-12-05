@@ -39,7 +39,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.SchoolClass
 import com.example.data.model.SchoolClassLetter
 import com.example.data.model.SchoolMajor
@@ -93,10 +93,10 @@ fun SchoolClassesMajorsManagementScreen(
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
-    val majors by academicRepository.observeMajors().collectAsState(initial = emptyList())
-    val classes by academicRepository.observeClasses().collectAsState(initial = emptyList())
-    val classLetters by academicRepository.observeClassLetters().collectAsState(initial = emptyList())
-    val personnelList by personnelRepository.observePersonnel().collectAsState(initial = emptyList())
+    val majors by academicRepository.observeMajors().collectAsStateWithLifecycle(initialValue = emptyList())
+    val classes by academicRepository.observeClasses().collectAsStateWithLifecycle(initialValue = emptyList())
+    val classLetters by academicRepository.observeClassLetters().collectAsStateWithLifecycle(initialValue = emptyList())
+    val personnelList by personnelRepository.observePersonnel().collectAsStateWithLifecycle(initialValue = emptyList())
     val isCreator = currentUserProfile?.canManageAcademicMaster == true
 
     val activeLetters = remember(classLetters) {

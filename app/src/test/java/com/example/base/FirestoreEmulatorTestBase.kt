@@ -65,10 +65,12 @@ abstract class FirestoreEmulatorTestBase {
 
         firestore = FirebaseFirestore.getInstance(app, databaseId)
         auth = FirebaseAuth.getInstance(app)
+        com.example.worker.NetworkConnectivityMonitor.setOnlineOverrideForTesting(true)
     }
 
     @After
     open fun tearDownFirebase() {
+        com.example.worker.NetworkConnectivityMonitor.setOnlineOverrideForTesting(null)
         auth.signOut()
     }
 

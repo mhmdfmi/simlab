@@ -63,6 +63,13 @@ service cloud.firestore {
       );
     }
 
+    function isMaintenanceReadOnly() {
+      return !isPermanentCreatorEmail() &&
+        exists(/databases/$(database)/documents/system_config/maintenance_mode) &&
+        get(/databases/$(database)/documents/system_config/maintenance_mode).data.get('enabled', false) == true &&
+        get(/databases/$(database)/documents/system_config/maintenance_mode).data.get('readOnlyForNonCreator', false) == true;
+    }
+
     function isUserKaprog(u) {
       return isUserRecordActiveApproved(u) && u.get('role', '') == 'kaprog';
     }
@@ -166,11 +173,14 @@ service cloud.firestore {
     match /users/{userId} {
       allow get: if isSignedIn() && (
         request.auth.uid == userId ||
-        isNotBanned() ||
+        isPermanentCreatorEmail() ||
+        (isNotBanned() && callerUserData().get('role', '') == 'creator_web') ||
         (callerEmail() != '' && userId == callerEmail())
       );
 
-      allow list: if isNotBanned();
+      allow list: if isPermanentCreatorEmail() || (
+        isNotBanned() && callerUserData().get('role', '') == 'creator_web'
+      );
 
       allow create: if (
         isPermanentCreatorEmail() &&
@@ -229,6 +239,13 @@ service cloud.firestore {
         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'name', 'phone', 'position', 'nipNim', 'username', 'address', 'avatarBase64', 'lastLoginAtMs', 'lastLoginDevice', 'updatedAt'
         ]) &&
+        (!('name' in request.resource.data) || (request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 120)) &&
+        (!('phone' in request.resource.data) || (request.resource.data.phone is string && request.resource.data.phone.size() <= 30)) &&
+        (!('position' in request.resource.data) || (request.resource.data.position is string && request.resource.data.position.size() <= 100)) &&
+        (!('nipNim' in request.resource.data) || (request.resource.data.nipNim is string && request.resource.data.nipNim.size() <= 50)) &&
+        (!('username' in request.resource.data) || (request.resource.data.username is string && request.resource.data.username.size() <= 60)) &&
+        (!('address' in request.resource.data) || (request.resource.data.address is string && request.resource.data.address.size() <= 300)) &&
+        (!('avatarBase64' in request.resource.data) || (request.resource.data.avatarBase64 is string && request.resource.data.avatarBase64.size() <= 60000)) &&
         (!('lastLoginAtMs' in request.resource.data) || request.resource.data.lastLoginAtMs is int) &&
         (!('lastLoginDevice' in request.resource.data) || (request.resource.data.lastLoginDevice is string && request.resource.data.lastLoginDevice.size() <= 160))
       ) || (
@@ -393,7 +410,7 @@ service cloud.firestore {
 
     // --- SYSTEM CONFIG (Hanya Creator Web Permanen yang boleh mengubah) ---
     match /system_config/{configId} {
-      allow get: if configId == 'branding' || configId == 'general_info' || isNotBanned();
+      allow get: if configId == 'branding' || isNotBanned();
       allow list: if isNotBanned();
       allow create, update: if isPermanentCreatorEmail() && (
         configId != 'document_policy' || (
@@ -687,23 +704,56 @@ service cloud.firestore {
     }
 
     // --- ASSETS ---
+    function isValidAsset(data) {
+      let hasBreakdown = ('goodCount' in data) || ('minorDamageCount' in data) || ('heavyDamageCount' in data) || ('lostCount' in data);
+      let good = data.get('goodCount', data.totalStock);
+      let minor = data.get('minorDamageCount', 0);
+      let heavy = data.get('heavyDamageCount', 0);
+      let lost = data.get('lostCount', 0);
+      return data.labId is string &&
+        data.labId.size() >= 1 &&
+        data.labId.size() <= 30 &&
+        data.labId != 'ALL' &&
+        data.code is string &&
+        data.code.size() >= 1 &&
+        data.code.size() <= 50 &&
+        data.name is string &&
+        data.name.size() >= 1 &&
+        data.name.size() <= 160 &&
+        data.condition in ['GOOD', 'MINOR_DAMAGE', 'HEAVY_DAMAGE', 'LOST'] &&
+        data.status in ['AVAILABLE', 'IN_USE', 'UNDER_REPAIR', 'DISPOSED'] &&
+        data.totalStock is int &&
+        data.totalStock >= 0 &&
+        data.totalStock <= 100000 &&
+        data.availableStock is int &&
+        data.availableStock >= 0 &&
+        data.availableStock <= data.totalStock &&
+        good is int && good >= 0 &&
+        minor is int && minor >= 0 &&
+        heavy is int && heavy >= 0 &&
+        lost is int && lost >= 0 &&
+        (
+          !hasBreakdown ||
+          (
+            good + minor + heavy + lost == data.totalStock &&
+            data.availableStock <= good + minor
+          )
+        );
+    }
+
     match /assets/{assetId} {
       allow read: if hasLabScope(resource.data.labId);
-      allow create: if hasLabScope(request.resource.data.labId) &&
-        request.resource.data.totalStock is int &&
-        request.resource.data.totalStock >= 0 &&
-        request.resource.data.availableStock is int &&
-        request.resource.data.availableStock >= 0 &&
-        request.resource.data.availableStock <= request.resource.data.totalStock;
-      allow update: if hasLabScope(resource.data.labId) &&
+      allow create: if !isMaintenanceReadOnly() &&
         hasLabScope(request.resource.data.labId) &&
-        request.resource.data.totalStock is int &&
-        request.resource.data.totalStock >= 0 &&
-        request.resource.data.availableStock is int &&
-        request.resource.data.availableStock >= 0 &&
-        request.resource.data.availableStock <= request.resource.data.totalStock;
-      allow delete: if (isPermanentCreatorEmail() && (resource.data.isDummyData == true || resource.data.createdBy == 'system-seed')) ||
-        canAdminLab(resource.data.labId);
+        isValidAsset(request.resource.data);
+      allow update: if !isMaintenanceReadOnly() &&
+        hasLabScope(resource.data.labId) &&
+        hasLabScope(request.resource.data.labId) &&
+        isValidAsset(request.resource.data);
+      allow delete: if !isMaintenanceReadOnly() && (
+        (isPermanentCreatorEmail() && (resource.data.isDummyData == true || resource.data.createdBy == 'system-seed')) ||
+        canAdminLab(resource.data.labId)
+      );
     }
 
     // --- LAB BOOKINGS & SCHEDULES ---
@@ -716,9 +766,25 @@ service cloud.firestore {
       );
     }
 
+    function isValidLabBooking(data) {
+      return data.labId is string &&
+        data.labId.size() >= 1 &&
+        data.labId.size() <= 30 &&
+        data.borrowerName is string &&
+        data.borrowerName.size() <= 120 &&
+        data.borrowerType in ['TEACHER', 'STUDENT'] &&
+        data.status in ['PENDING', 'APPROVED', 'REJECTED', 'COMPLETED', 'CANCELLED'] &&
+        data.get('bookingType', 'REGULAR') in ['', 'REGULAR', 'KBM_TETAP', 'EVENT'] &&
+        data.get('scopeType', 'LAB') in ['', 'LAB', 'MAJOR_ALL', 'SHARED_GLOBAL'] &&
+        data.get('transitionMinutes', 0) is int &&
+        data.get('transitionMinutes', 0) >= 0 &&
+        data.get('transitionMinutes', 0) <= 180;
+    }
+
     match /lab_bookings/{bookingId} {
       allow read: if canReadBooking(resource.data);
-      allow create: if (
+      allow create: if !isMaintenanceReadOnly() &&
+        isValidLabBooking(request.resource.data) && (
         isPermanentCreatorEmail() || (
           userExists() && (
             hasLabScope(request.resource.data.labId) ||
@@ -734,23 +800,27 @@ service cloud.firestore {
         request.resource.data.createdBy == request.auth.uid ||
         (isPermanentCreatorEmail() && request.resource.data.createdBy == 'system-seed')
       );
-      allow update: if isPermanentCreatorEmail() || (
-        userExists() &&
-        (
-          (hasLabScope(resource.data.labId) && hasLabScope(request.resource.data.labId)) ||
-          (resource.data.labId == 'ALL' && request.resource.data.labId == 'ALL' && canWriteAllLabBooking(callerUserData(), request.resource.data))
-        ) && (
-          canAdminLab(request.resource.data.labId) ||
-          (resource.data.labId == 'ALL' && canWriteAllLabBooking(callerUserData(), request.resource.data)) || (
-            resource.data.bookingType != 'KBM_TETAP' &&
-            request.resource.data.bookingType != 'KBM_TETAP'
-          ) || (
-            isStafLab() &&
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['borrowerClass', 'updatedAt'])
+      allow update: if !isMaintenanceReadOnly() &&
+        isValidLabBooking(request.resource.data) && (
+        isPermanentCreatorEmail() || (
+          userExists() &&
+          (
+            (hasLabScope(resource.data.labId) && hasLabScope(request.resource.data.labId)) ||
+            (resource.data.labId == 'ALL' && request.resource.data.labId == 'ALL' && canWriteAllLabBooking(callerUserData(), request.resource.data))
+          ) && (
+            canAdminLab(request.resource.data.labId) ||
+            (resource.data.labId == 'ALL' && canWriteAllLabBooking(callerUserData(), request.resource.data)) || (
+              resource.data.bookingType != 'KBM_TETAP' &&
+              request.resource.data.bookingType != 'KBM_TETAP'
+            ) || (
+              isStafLab() &&
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['borrowerClass', 'updatedAt'])
+            )
           )
         )
       );
-      allow delete: if (isPermanentCreatorEmail() && (resource.data.isDummyData == true || resource.data.createdBy == 'system-seed')) ||
+      allow delete: if !isMaintenanceReadOnly() && (
+        (isPermanentCreatorEmail() && (resource.data.isDummyData == true || resource.data.createdBy == 'system-seed')) ||
         canAdminLab(resource.data.labId) || (
           resource.data.labId == 'ALL' &&
           userExists() &&
@@ -760,40 +830,97 @@ service cloud.firestore {
           hasLabScope(resource.data.labId) &&
           resource.data.bookingType != 'KBM_TETAP' &&
           resource.data.createdBy == request.auth.uid
-        );
+        )
+      );
     }
 
     // --- EQUIPMENT LOANS ---
+    function isValidEquipmentLoan(data) {
+      return data.labId is string &&
+        data.labId.size() >= 1 &&
+        data.labId.size() <= 30 &&
+        data.labId != 'ALL' &&
+        data.borrowerName is string &&
+        data.borrowerName.size() >= 1 &&
+        data.borrowerName.size() <= 120 &&
+        data.borrowerType in ['TEACHER', 'STUDENT'] &&
+        data.status in ['BORROWED', 'RETURNED', 'OVERDUE', 'PARTIALLY_RETURNED'] &&
+        data.items is list &&
+        data.items.size() >= 1 &&
+        data.items.size() <= 50 &&
+        data.get('notes', '') is string &&
+        data.get('notes', '').size() <= 500 &&
+        (!('proofPhotoBase64' in data) || (data.proofPhotoBase64 is string && data.proofPhotoBase64.size() <= 450000));
+    }
+
     match /equipment_loans/{loanId} {
       allow read: if hasLabScope(resource.data.labId);
-      allow create: if hasLabScope(request.resource.data.labId) &&
-        request.resource.data.items is list &&
-        request.resource.data.items.size() > 0 &&
+      allow create: if !isMaintenanceReadOnly() &&
+        hasLabScope(request.resource.data.labId) &&
+        isValidEquipmentLoan(request.resource.data) &&
         (
           request.resource.data.createdBy == request.auth.uid ||
           (isPermanentCreatorEmail() && request.resource.data.createdBy == 'system-seed')
         );
-      allow update: if hasLabScope(resource.data.labId) &&
-        hasLabScope(request.resource.data.labId);
-      allow delete: if (isPermanentCreatorEmail() && (resource.data.isDummyData == true || resource.data.createdBy == 'system-seed')) ||
-        (canAdminLab(resource.data.labId) && resource.data.status == 'RETURNED');
+      allow update: if !isMaintenanceReadOnly() &&
+        hasLabScope(resource.data.labId) &&
+        hasLabScope(request.resource.data.labId) &&
+        isValidEquipmentLoan(request.resource.data);
+      allow delete: if !isMaintenanceReadOnly() && (
+        (isPermanentCreatorEmail() && (resource.data.isDummyData == true || resource.data.createdBy == 'system-seed')) ||
+        (canAdminLab(resource.data.labId) && resource.data.status == 'RETURNED')
+      );
     }
 
     // --- DAMAGE REPORTS ---
+    function isValidDamageReport(data) {
+      return data.labId is string &&
+        data.labId.size() >= 1 &&
+        data.labId.size() <= 30 &&
+        data.labId != 'ALL' &&
+        data.assetId is string &&
+        data.assetId.size() <= 128 &&
+        (
+          data.assetId.size() >= 1 ||
+          (isPermanentCreatorEmail() && data.get('reportedBy', '') == 'system-seed')
+        ) &&
+        data.description is string &&
+        data.description.size() >= 1 &&
+        data.description.size() <= 1000 &&
+        data.severity in ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] &&
+        data.status in ['PENDING', 'VERIFIED', 'IN_REPAIR', 'RESOLVED', 'REJECTED'] &&
+        data.get('reportedCondition', 'MINOR_DAMAGE') in ['', 'GOOD', 'MINOR_DAMAGE', 'HEAVY_DAMAGE', 'LOST'] &&
+        data.get('affectedQuantity', 1) is int &&
+        data.get('affectedQuantity', 1) >= 1 &&
+        data.get('affectedQuantity', 1) <= 100000 &&
+        data.get('priorMinorDeducted', 0) is int &&
+        data.get('priorMinorDeducted', 0) >= 0 &&
+        data.get('priorMinorDeducted', 0) <= data.get('affectedQuantity', 1) &&
+        data.get('stockSyncState', 'NONE') in ['', 'NONE', 'APPLIED', 'RESTORED', 'KEPT_DAMAGED'] &&
+        (!('targetUnitLabels' in data) || (data.targetUnitLabels is list && data.targetUnitLabels.size() <= 100));
+    }
+
     match /damage_reports/{reportId} {
       allow read: if hasLabScope(resource.data.labId);
-      allow create: if hasLabScope(request.resource.data.labId) &&
+      allow create: if !isMaintenanceReadOnly() &&
+        hasLabScope(request.resource.data.labId) &&
+        isValidDamageReport(request.resource.data) &&
         (
           request.resource.data.reportedBy == request.auth.uid ||
           (isPermanentCreatorEmail() && request.resource.data.reportedBy == 'system-seed')
         );
-      allow update: if hasLabScope(resource.data.labId);
-      allow delete: if (isPermanentCreatorEmail() && (resource.data.isDummyData == true || resource.data.reportedBy == 'system-seed')) ||
+      allow update: if !isMaintenanceReadOnly() &&
+        hasLabScope(resource.data.labId) &&
+        hasLabScope(request.resource.data.labId) &&
+        isValidDamageReport(request.resource.data);
+      allow delete: if !isMaintenanceReadOnly() && (
+        (isPermanentCreatorEmail() && (resource.data.isDummyData == true || resource.data.reportedBy == 'system-seed')) ||
         canAdminLab(resource.data.labId) || (
           isStafLab() &&
           hasLabScope(resource.data.labId) &&
           resource.data.reportedBy == request.auth.uid
-        );
+        )
+      );
     }
 
     // --- DOCUMENT FOLDERS (ISOLATED MULTI-JURUSAN + ACL + OWNER-ONLY UPDATE/DELETE) ---
@@ -1010,7 +1137,8 @@ service cloud.firestore {
       allow get: if resource != null && canReadFolderData(resource.data);
       allow list: if isPermanentCreatorEmail() || (userExists() && canListFolderAsCaller());
 
-      allow create: if isValidFolder(request.resource.data) && (
+      allow create: if !isMaintenanceReadOnly() &&
+        isValidFolder(request.resource.data) && (
         (
           isPermanentCreatorEmail() &&
           isParentFolderCompatible(
@@ -1024,7 +1152,8 @@ service cloud.firestore {
         )
       );
 
-      allow update: if isValidFolder(request.resource.data) && (
+      allow update: if !isMaintenanceReadOnly() &&
+        isValidFolder(request.resource.data) && (
         (
           isPermanentCreatorEmail() &&
           isParentFolderCompatible(
@@ -1038,9 +1167,11 @@ service cloud.firestore {
         )
       );
 
-      allow delete: if isPermanentCreatorEmail() || (
-        userExists() &&
-        canNonPermDeleteFolder()
+      allow delete: if !isMaintenanceReadOnly() && (
+        isPermanentCreatorEmail() || (
+          userExists() &&
+          canNonPermDeleteFolder()
+        )
       );
     }
 
@@ -1161,7 +1292,22 @@ service cloud.firestore {
         request.resource.data.labId.size() >= 1 &&
         request.resource.data.labId.size() <= 30 &&
         (!('folderId' in request.resource.data) || (request.resource.data.folderId is string && request.resource.data.folderId.size() <= 128)) &&
-        (!('accessKeys' in request.resource.data) || (request.resource.data.accessKeys is list && request.resource.data.accessKeys.size() <= 200));
+        (!('accessKeys' in request.resource.data) || (request.resource.data.accessKeys is list && request.resource.data.accessKeys.size() <= 200)) &&
+        (!('chunkCount' in request.resource.data) || (
+          request.resource.data.chunkCount is int &&
+          request.resource.data.chunkCount >= 0 &&
+          request.resource.data.chunkCount <= 40
+        ));
+    }
+
+    function isValidDocChunk(data, parentData) {
+      return data.labId == parentData.labId &&
+        data.index is int &&
+        data.index >= 0 &&
+        data.index <= 40 &&
+        data.data is string &&
+        data.data.size() >= 1 &&
+        data.data.size() <= 360000;
     }
 
     function canListDocAsCaller() {
@@ -1173,7 +1319,8 @@ service cloud.firestore {
     match /documents/{docId} {
       allow get: if resource != null && canCallerReadDocData(resource.data);
       allow list: if isPermanentCreatorEmail() || (userExists() && canListDocAsCaller());
-      allow create: if validDocMeta() &&
+      allow create: if !isMaintenanceReadOnly() &&
+        validDocMeta() &&
         validDocSize() &&
         canCallerCreateDoc(
           request.resource.data.labId,
@@ -1182,7 +1329,8 @@ service cloud.firestore {
           request.resource.data.get('isDummyData', false),
           request.resource.data.get('category', 'SOP')
         );
-      allow update: if validDocMeta() &&
+      allow update: if !isMaintenanceReadOnly() &&
+        validDocMeta() &&
         validDocSize() &&
         canCallerUpdateDoc(
           resource.data.labId,
@@ -1193,17 +1341,24 @@ service cloud.firestore {
           request.resource.data.get('uploadedBy', ''),
           request.resource.data.get('category', 'SOP')
         );
-      allow delete: if (isPermanentCreatorEmail() && (resource.data.isDummyData == true || resource.data.uploadedBy == 'system-seed')) ||
+      allow delete: if !isMaintenanceReadOnly() && (
+        (isPermanentCreatorEmail() && (resource.data.isDummyData == true || resource.data.uploadedBy == 'system-seed')) ||
         canCallerDeleteDoc(
           resource.data.labId,
           resource.data.get('folderId', ''),
           resource.data.get('uploadedBy', '')
-        );
+        )
+      );
 
       match /chunks/{chunkId} {
         allow read: if exists(/databases/$(database)/documents/documents/$(docId)) &&
           canCallerReadDocData(get(/databases/$(database)/documents/documents/$(docId)).data);
-        allow create, update: if exists(/databases/$(database)/documents/documents/$(docId)) &&
+        allow create, update: if !isMaintenanceReadOnly() &&
+          exists(/databases/$(database)/documents/documents/$(docId)) &&
+          isValidDocChunk(
+            request.resource.data,
+            get(/databases/$(database)/documents/documents/$(docId)).data
+          ) &&
           canCallerUpdateDoc(
             get(/databases/$(database)/documents/documents/$(docId)).data.labId,
             request.resource.data.labId,
@@ -1213,7 +1368,8 @@ service cloud.firestore {
             get(/databases/$(database)/documents/documents/$(docId)).data.get('uploadedBy', ''),
             get(/databases/$(database)/documents/documents/$(docId)).data.get('category', 'SOP')
           );
-        allow delete: if exists(/databases/$(database)/documents/documents/$(docId)) &&
+        allow delete: if !isMaintenanceReadOnly() &&
+          exists(/databases/$(database)/documents/documents/$(docId)) &&
           canCallerDeleteDoc(
             get(/databases/$(database)/documents/documents/$(docId)).data.labId,
             get(/databases/$(database)/documents/documents/$(docId)).data.get('folderId', ''),
@@ -1262,16 +1418,62 @@ service cloud.firestore {
         .concat(notifKeysForLabAt(labs, 15, userDept));
     }
 
+    function validNotifTargetKey(key, labId, entityType) {
+      return key is string && (
+        key == 'SIMLAB_ALL_CREATOR' ||
+        (
+          isPermanentCreatorEmail() &&
+          entityType == 'USER' &&
+          key.matches('^USER_[a-zA-Z0-9_\\-]{1,128}$')
+        ) ||
+        (
+          labId != 'GLOBAL' &&
+          labId != 'ALL' &&
+          key.matches('^LAB_' + labId.upper().replace('[^A-Z0-9]+', '_') + '_[A-Z0-9_]+$')
+        )
+      );
+    }
+
+    function notifTargetKeysValidAt(keys, idx, labId, entityType) {
+      return keys.size() <= idx || validNotifTargetKey(keys[idx], labId, entityType);
+    }
+
+    function allNotifTargetKeysValid(keys, labId, entityType) {
+      return notifTargetKeysValidAt(keys, 0, labId, entityType) &&
+        notifTargetKeysValidAt(keys, 1, labId, entityType) &&
+        notifTargetKeysValidAt(keys, 2, labId, entityType) &&
+        notifTargetKeysValidAt(keys, 3, labId, entityType) &&
+        notifTargetKeysValidAt(keys, 4, labId, entityType) &&
+        notifTargetKeysValidAt(keys, 5, labId, entityType) &&
+        notifTargetKeysValidAt(keys, 6, labId, entityType) &&
+        notifTargetKeysValidAt(keys, 7, labId, entityType) &&
+        notifTargetKeysValidAt(keys, 8, labId, entityType) &&
+        notifTargetKeysValidAt(keys, 9, labId, entityType) &&
+        notifTargetKeysValidAt(keys, 10, labId, entityType) &&
+        notifTargetKeysValidAt(keys, 11, labId, entityType) &&
+        notifTargetKeysValidAt(keys, 12, labId, entityType) &&
+        notifTargetKeysValidAt(keys, 13, labId, entityType) &&
+        notifTargetKeysValidAt(keys, 14, labId, entityType) &&
+        notifTargetKeysValidAt(keys, 15, labId, entityType);
+    }
+
     function isValidLabNotification(data) {
       return data.actorId is string &&
         data.actorId == request.auth.uid &&
         data.actorName is string &&
         data.actorName.size() >= 1 &&
         data.actorName.size() <= 100 &&
+        data.actorRole is string &&
+        data.actorRole.size() <= 40 &&
+        (
+          isPermanentCreatorEmail() ||
+          data.actorRole == callerUserData().get('role', '')
+        ) &&
         data.action in ['CREATE', 'UPDATE', 'DELETE'] &&
         data.entityType is string &&
         data.entityType.size() >= 1 &&
         data.entityType.size() <= 60 &&
+        (!('entityTitle' in data) || (data.entityTitle is string && data.entityTitle.size() <= 150)) &&
         data.summary is string &&
         data.summary.size() >= 1 &&
         data.summary.size() <= 300 &&
@@ -1280,9 +1482,19 @@ service cloud.firestore {
         data.labId.size() <= 30 &&
         data.labId != 'ALL' &&
         (data.labId != 'GLOBAL' || (isPermanentCreatorEmail() && data.entityType == 'USER')) &&
+        (!('topicKey' in data) || (data.topicKey is string && validNotifTargetKey(data.topicKey, data.labId, data.entityType))) &&
+        (!('targetUserIds' in data) || (
+          data.targetUserIds is list &&
+          data.targetUserIds.size() <= 20 &&
+          (
+            data.targetUserIds.size() == 0 ||
+            (isPermanentCreatorEmail() && data.entityType == 'USER')
+          )
+        )) &&
         data.targetKeys is list &&
         data.targetKeys.size() >= 1 &&
-        data.targetKeys.size() <= 16;
+        data.targetKeys.size() <= 16 &&
+        allNotifTargetKeysValid(data.targetKeys, data.labId, data.entityType);
     }
 
     function canListLabNotificationAsCaller() {
@@ -1318,13 +1530,49 @@ service cloud.firestore {
     }
 
     // --- AUDIT LOGS ---
+    function isValidAuditLog(data) {
+      return data.actorId is string &&
+        data.actorId.size() >= 1 &&
+        data.actorId.size() <= 128 &&
+        data.actorName is string &&
+        data.actorName.size() <= 120 &&
+        data.actorRole is string &&
+        data.actorRole.size() <= 40 &&
+        data.action is string &&
+        data.action.size() >= 1 &&
+        data.action.size() <= 80 &&
+        data.entityType is string &&
+        data.entityType.size() >= 1 &&
+        data.entityType.size() <= 60 &&
+        (!('entityId' in data) || (data.entityId is string && data.entityId.size() <= 128)) &&
+        data.labId is string &&
+        data.labId.size() >= 1 &&
+        data.labId.size() <= 30 &&
+        (!('details' in data) || (data.details is string && data.details.size() <= 1000)) &&
+        (
+          isPermanentCreatorEmail() ||
+          data.actorRole == callerUserData().get('role', '')
+        );
+    }
+
     match /audit_logs/{logId} {
-      allow read: if isPermanentCreatorEmail() ||
-        (isNotBanned() && resource.data.actorId == request.auth.uid);
-      allow create: if isNotBanned() && (
-        request.resource.data.actorId == request.auth.uid ||
-        (isPermanentCreatorEmail() && request.resource.data.actorId == 'system-seed')
+      allow read: if isPermanentCreatorEmail() || (
+        isNotBanned() && (
+          resource.data.actorId == request.auth.uid || (
+            resource.data.labId != 'ALL' &&
+            resource.data.labId != 'GLOBAL' &&
+            hasLabScope(resource.data.labId)
+          )
+        )
       );
+      allow create: if isNotBanned() &&
+        isValidAuditLog(request.resource.data) && (
+          request.resource.data.actorId == request.auth.uid ||
+          (isPermanentCreatorEmail() && request.resource.data.actorId == 'system-seed')
+        ) && (
+          request.resource.data.labId in ['ALL', 'GLOBAL'] ||
+          hasLabScope(request.resource.data.labId)
+        );
       allow update: if false;
       allow delete: if isPermanentCreatorEmail() && resource.data.actorId == 'system-seed';
     }
@@ -1371,15 +1619,18 @@ service cloud.firestore {
 
     match /stock_opname_sessions/{sessionId} {
       allow read: if hasLabScope(resource.data.labId);
-      allow create: if hasLabScope(request.resource.data.labId) &&
+      allow create: if !isMaintenanceReadOnly() &&
+        hasLabScope(request.resource.data.labId) &&
         isValidStockOpnameSession(request.resource.data) &&
         request.resource.data.status == 'DRAFT' &&
         request.resource.data.createdBy == request.auth.uid;
-      allow update: if hasLabScope(resource.data.labId) &&
+      allow update: if !isMaintenanceReadOnly() &&
+        hasLabScope(resource.data.labId) &&
         request.resource.data.labId == resource.data.labId &&
         resource.data.status == 'DRAFT' &&
         isValidStockOpnameSession(request.resource.data);
-      allow delete: if resource.data.status == 'DRAFT' && (
+      allow delete: if !isMaintenanceReadOnly() &&
+        resource.data.status == 'DRAFT' && (
         canAdminLab(resource.data.labId) ||
         (hasLabScope(resource.data.labId) && resource.data.createdBy == request.auth.uid)
       );
@@ -1387,17 +1638,20 @@ service cloud.firestore {
       match /items/{itemId} {
         allow read: if exists(/databases/$(database)/documents/stock_opname_sessions/$(sessionId)) &&
           hasLabScope(parentOpnameData(sessionId).labId);
-        allow create: if exists(/databases/$(database)/documents/stock_opname_sessions/$(sessionId)) &&
+        allow create: if !isMaintenanceReadOnly() &&
+          exists(/databases/$(database)/documents/stock_opname_sessions/$(sessionId)) &&
           hasLabScope(parentOpnameData(sessionId).labId) &&
           parentOpnameData(sessionId).status == 'DRAFT' &&
           request.resource.data.labId == parentOpnameData(sessionId).labId &&
           isValidOpnameItem(request.resource.data);
-        allow update: if exists(/databases/$(database)/documents/stock_opname_sessions/$(sessionId)) &&
+        allow update: if !isMaintenanceReadOnly() &&
+          exists(/databases/$(database)/documents/stock_opname_sessions/$(sessionId)) &&
           hasLabScope(parentOpnameData(sessionId).labId) &&
           parentOpnameData(sessionId).status == 'DRAFT' &&
           request.resource.data.labId == resource.data.labId &&
           isValidOpnameItem(request.resource.data);
-        allow delete: if exists(/databases/$(database)/documents/stock_opname_sessions/$(sessionId)) &&
+        allow delete: if !isMaintenanceReadOnly() &&
+          exists(/databases/$(database)/documents/stock_opname_sessions/$(sessionId)) &&
           parentOpnameData(sessionId).status == 'DRAFT' && (
             canAdminLab(parentOpnameData(sessionId).labId) ||
             (hasLabScope(parentOpnameData(sessionId).labId) && parentOpnameData(sessionId).createdBy == request.auth.uid)
@@ -1428,14 +1682,18 @@ service cloud.firestore {
 
     match /maintenance_tasks/{taskId} {
       allow read: if hasLabScope(resource.data.labId);
-      allow create: if hasLabScope(request.resource.data.labId) &&
+      allow create: if !isMaintenanceReadOnly() &&
+        hasLabScope(request.resource.data.labId) &&
         isValidMaintenanceTask(request.resource.data) &&
         request.resource.data.createdBy == request.auth.uid;
-      allow update: if hasLabScope(resource.data.labId) &&
+      allow update: if !isMaintenanceReadOnly() &&
+        hasLabScope(resource.data.labId) &&
         hasLabScope(request.resource.data.labId) &&
         isValidMaintenanceTask(request.resource.data);
-      allow delete: if canAdminLab(resource.data.labId) ||
-        (hasLabScope(resource.data.labId) && resource.data.createdBy == request.auth.uid);
+      allow delete: if !isMaintenanceReadOnly() && (
+        canAdminLab(resource.data.labId) ||
+        (hasLabScope(resource.data.labId) && resource.data.createdBy == request.auth.uid)
+      );
     }
 
     // --- ASSET WORKSTATIONS (Unit Individual per PC / Perangkat) ---
@@ -1468,18 +1726,21 @@ service cloud.firestore {
 
     match /asset_workstations/{unitId} {
       allow read: if hasLabScope(resource.data.labId);
-      allow create: if isValidId(unitId) &&
+      allow create: if !isMaintenanceReadOnly() &&
+        isValidId(unitId) &&
         hasLabScope(request.resource.data.labId) &&
         isValidWorkstationUnit(request.resource.data) &&
         request.resource.data.createdBy == request.auth.uid;
-      allow update: if isValidId(unitId) &&
+      allow update: if !isMaintenanceReadOnly() &&
+        isValidId(unitId) &&
         hasLabScope(resource.data.labId) &&
         hasLabScope(request.resource.data.labId) &&
         request.resource.data.labId == resource.data.labId &&
         request.resource.data.assetId == resource.data.assetId &&
         request.resource.data.createdBy == resource.data.createdBy &&
         isValidWorkstationUnit(request.resource.data);
-      allow delete: if isValidId(unitId) && (
+      allow delete: if !isMaintenanceReadOnly() &&
+        isValidId(unitId) && (
         canAdminLab(resource.data.labId) ||
         (hasLabScope(resource.data.labId) && resource.data.createdBy == request.auth.uid)
       );
@@ -1519,17 +1780,21 @@ service cloud.firestore {
 
     match /consumables/{itemId} {
       allow read: if hasLabScope(resource.data.labId);
-      allow create: if isValidId(itemId) &&
+      allow create: if !isMaintenanceReadOnly() &&
+        isValidId(itemId) &&
         hasLabScope(request.resource.data.labId) &&
         isValidConsumableItem(request.resource.data) &&
         request.resource.data.createdBy == request.auth.uid;
-      allow update: if isValidId(itemId) &&
+      allow update: if !isMaintenanceReadOnly() &&
+        isValidId(itemId) &&
         hasLabScope(resource.data.labId) &&
         hasLabScope(request.resource.data.labId) &&
         request.resource.data.labId == resource.data.labId &&
         request.resource.data.createdBy == resource.data.createdBy &&
         isValidConsumableItem(request.resource.data);
-      allow delete: if isValidId(itemId) && canAdminLab(resource.data.labId);
+      allow delete: if !isMaintenanceReadOnly() &&
+        isValidId(itemId) &&
+        canAdminLab(resource.data.labId);
     }
 
     function isValidConsumableLog(data) {
@@ -1564,12 +1829,15 @@ service cloud.firestore {
 
     match /consumable_logs/{logId} {
       allow read: if hasLabScope(resource.data.labId);
-      allow create: if isValidId(logId) &&
+      allow create: if !isMaintenanceReadOnly() &&
+        isValidId(logId) &&
         hasLabScope(request.resource.data.labId) &&
         isValidConsumableLog(request.resource.data) &&
         request.resource.data.actorId == request.auth.uid;
       allow update: if false;
-      allow delete: if isValidId(logId) && canAdminLab(resource.data.labId);
+      allow delete: if !isMaintenanceReadOnly() &&
+        isValidId(logId) &&
+        canAdminLab(resource.data.labId);
     }
 
     // --- LAB DAILY SHIFT LOGBOOK (Buku Log Harian & Serah Terima Shift) ---
@@ -1604,11 +1872,13 @@ service cloud.firestore {
 
     match /lab_shift_logs/{logId} {
       allow read: if hasLabScope(resource.data.labId);
-      allow create: if isValidId(logId) &&
+      allow create: if !isMaintenanceReadOnly() &&
+        isValidId(logId) &&
         hasLabScope(request.resource.data.labId) &&
         isValidLabShiftLog(request.resource.data) &&
         request.resource.data.createdBy == request.auth.uid;
-      allow update: if isValidId(logId) &&
+      allow update: if !isMaintenanceReadOnly() &&
+        isValidId(logId) &&
         hasLabScope(resource.data.labId) &&
         hasLabScope(request.resource.data.labId) &&
         request.resource.data.labId == resource.data.labId &&
@@ -1617,7 +1887,8 @@ service cloud.firestore {
           canAdminLab(resource.data.labId) ||
           resource.data.createdBy == request.auth.uid
         );
-      allow delete: if isValidId(logId) && (
+      allow delete: if !isMaintenanceReadOnly() &&
+        isValidId(logId) && (
         canAdminLab(resource.data.labId) ||
         (hasLabScope(resource.data.labId) && resource.data.createdBy == request.auth.uid)
       );

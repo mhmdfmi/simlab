@@ -43,7 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -116,14 +116,26 @@ fun AuditTrailScreen(
     var showFocusTableDialog by remember { mutableStateOf(false) }
     var isFocusWideMode by remember { mutableStateOf(true) }
 
-    val actorIdFilter = remember(userProfile) {
+    val scopedAllowedLabs = remember(userProfile) {
+        when {
+            userProfile == null -> emptyList()
+            userProfile.isPermanentCreatorWeb -> null
+            else -> userProfile.assignedLabIds.filter { it.isNotBlank() && it != "ALL" && it != "GLOBAL" }
+        }
+    }
+    val actorIdFilter = remember(userProfile, scopedAllowedLabs) {
         when {
             userProfile == null -> "__NONE__"
             userProfile.isPermanentCreatorWeb -> null
+            !scopedAllowedLabs.isNullOrEmpty() -> null
             else -> userProfile.id.ifBlank { "__NONE__" }
         }
     }
-    val auditLogs by auditRepository.observeAuditLogs(selectedLabId, actorIdFilter).collectAsState(initial = emptyList())
+    val auditLogs by auditRepository.observeAuditLogs(
+        labIdFilter = selectedLabId,
+        actorIdFilter = actorIdFilter,
+        allowedLabIds = scopedAllowedLabs
+    ).collectAsStateWithLifecycle(initialValue = emptyList())
     val dateLocale = if (lang == AppLanguage.ENGLISH) Locale.ENGLISH else Locale.forLanguageTag("id-ID")
     val dateFormat = remember(lang) { SimpleDateFormat("dd MMM yyyy • HH:mm:ss", dateLocale) }
 

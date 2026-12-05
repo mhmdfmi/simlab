@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,19 +89,19 @@ fun CreateBookingDialog(
             else -> labs.firstOrNull()?.code.orEmpty()
         }
     }
-    var selectedLabCode by remember(initialLab) { mutableStateOf(initialLab) }
-    var borrowerType by remember { mutableStateOf(BorrowerType.TEACHER) }
-    var borrowerName by remember { mutableStateOf("") }
-    var isOtherBorrowerName by remember { mutableStateOf(false) }
-    var borrowerClass by remember { mutableStateOf("") }
-    var isOtherBorrowerClass by remember { mutableStateOf(false) }
-    var purpose by remember(defaultPurpose) { mutableStateOf(defaultPurpose) }
-    var dateString by remember { mutableStateOf(todayIso) }
-    var startTimeText by remember { mutableStateOf(operationalHours.startTime) }
-    var endTimeText by remember { mutableStateOf("10:00") }
-    var isFullDay by remember { mutableStateOf(false) }
-    var overrideKbm by remember { mutableStateOf(false) }
-    var transitionMinutes by remember { mutableIntStateOf(0) }
+    var selectedLabCode by rememberSaveable(initialLab) { mutableStateOf(initialLab) }
+    var borrowerType by rememberSaveable { mutableStateOf(BorrowerType.TEACHER) }
+    var borrowerName by rememberSaveable { mutableStateOf("") }
+    var isOtherBorrowerName by rememberSaveable { mutableStateOf(false) }
+    var borrowerClass by rememberSaveable { mutableStateOf("") }
+    var isOtherBorrowerClass by rememberSaveable { mutableStateOf(false) }
+    var purpose by rememberSaveable(defaultPurpose) { mutableStateOf(defaultPurpose) }
+    var dateString by rememberSaveable { mutableStateOf(todayIso) }
+    var startTimeText by rememberSaveable { mutableStateOf(operationalHours.startTime) }
+    var endTimeText by rememberSaveable { mutableStateOf("10:00") }
+    var isFullDay by rememberSaveable { mutableStateOf(false) }
+    var overrideKbm by rememberSaveable { mutableStateOf(false) }
+    var transitionMinutes by rememberSaveable { mutableIntStateOf(0) }
     var proofPhotoBase64 by remember { mutableStateOf("") }
     var proofPhotoCapturedAt by remember { mutableStateOf("") }
     var validationError by remember { mutableStateOf<String?>(null) }

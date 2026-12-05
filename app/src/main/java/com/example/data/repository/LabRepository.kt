@@ -9,6 +9,7 @@ import com.example.data.model.EquipmentLoan
 import com.example.data.model.Lab
 import com.example.data.model.LabBooking
 import com.example.data.model.LoanStatus
+import com.example.data.repository.FirestoreQueryUtils.safeFirestoreList
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
@@ -33,6 +34,7 @@ class LabRepository(private val db: FirebaseFirestore) {
             .map { snapshot ->
                 snapshot.toObjects(Lab::class.java).sortedBy { it.code }
             }
+            .safeFirestoreList("LabRepo")
     }
 
     fun observeAllLabs(): Flow<List<Lab>> {
@@ -41,6 +43,7 @@ class LabRepository(private val db: FirebaseFirestore) {
             .map { snapshot ->
                 snapshot.toObjects(Lab::class.java).sortedBy { it.code }
             }
+            .safeFirestoreList("LabRepoAll")
     }
 
     suspend fun updateLab(

@@ -114,7 +114,7 @@ fun ProfileScreen(
                         context = context,
                         uri = uri,
                         maxDimensionPx = 256,
-                        maxBase64Chars = 250_000
+                        maxBase64Chars = 55_000
                     )
                     val base64String = encodedRes.getOrElse { err ->
                         val msg = SimlabStrings.localizeMessage(err.message, lang)

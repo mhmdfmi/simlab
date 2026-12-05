@@ -243,4 +243,62 @@ class AssetDamageSyncPolicyTest {
         assertTrue(AssetDamageSyncPolicy.isWorkstationUnitEligible(AssetCondition.MINOR_DAMAGE, AssetCondition.HEAVY_DAMAGE))
         assertFalse(AssetDamageSyncPolicy.isWorkstationUnitEligible(AssetCondition.HEAVY_DAMAGE, AssetCondition.LOST))
     }
+
+    @Test
+    fun applyAndRestoreMinorDamage_keepsTotalStockInvariant_t01() {
+        val asset = Asset(
+            id = "ast-minor",
+            labId = "TKJ1",
+            name = "Patch Cord Tester",
+            totalStock = 6,
+            availableStock = 5,
+            goodCount = 5,
+            minorDamageCount = 1,
+            heavyDamageCount = 0,
+            lostCount = 0
+        )
+        val applied = AssetDamageSyncPolicy.applyDamage(
+            asset = asset,
+            reportedCondition = AssetCondition.MINOR_DAMAGE,
+            affectedQuantity = 2,
+            loanedQuantity = 1
+        )
+        assertEquals(3, applied.normalizedAsset.goodCount)
+        assertEquals(3, applied.normalizedAsset.minorDamageCount)
+        assertEquals(6, applied.normalizedAsset.totalStock)
+        assertEquals(5, applied.normalizedAsset.availableStock)
+
+        val postMinor = asset.copy(
+            goodCount = applied.normalizedAsset.goodCount,
+            minorDamageCount = applied.normalizedAsset.minorDamageCount,
+            totalStock = applied.normalizedAsset.totalStock,
+            availableStock = applied.normalizedAsset.availableStock
+        )
+
+        // Both REJECTED (restoreToOriginalSplit=true) and RESOLVED repaired (restoreToOriginalSplit=false)
+        // must move units back from minorDamageCount -> goodCount without inflating totalStock.
+        val rejected = AssetDamageSyncPolicy.restoreDamage(
+            asset = postMinor,
+            reportedCondition = AssetCondition.MINOR_DAMAGE,
+            affectedQuantity = 2,
+            loanedQuantity = 1,
+            restoreToOriginalSplit = true
+        )
+        assertEquals(5, rejected.normalizedAsset.goodCount)
+        assertEquals(1, rejected.normalizedAsset.minorDamageCount)
+        assertEquals(6, rejected.normalizedAsset.totalStock)
+        assertEquals(5, rejected.normalizedAsset.availableStock)
+
+        val repaired = AssetDamageSyncPolicy.restoreDamage(
+            asset = postMinor,
+            reportedCondition = AssetCondition.MINOR_DAMAGE,
+            affectedQuantity = 2,
+            loanedQuantity = 1,
+            restoreToOriginalSplit = false
+        )
+        assertEquals(5, repaired.normalizedAsset.goodCount)
+        assertEquals(1, repaired.normalizedAsset.minorDamageCount)
+        assertEquals(6, repaired.normalizedAsset.totalStock)
+        assertEquals(5, repaired.normalizedAsset.availableStock)
+    }
 }

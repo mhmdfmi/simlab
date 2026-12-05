@@ -1,21 +1,46 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Keep debuggable stack-trace metadata
+-keepattributes SourceFile,LineNumberTable
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,Exceptions
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Keep Kotlin Metadata & Firestore model classes serialized via reflection
+-keep class kotlin.Metadata { *; }
+-keep class com.example.data.model.** { *; }
+-keepclassmembers class com.example.data.model.** { *; }
+-keep class com.example.data.repository.** { *; }
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Keep Firebase / Firestore / App Check / Play Integrity / Auth / Messaging classes
+-keepclassmembers class * {
+    @com.google.firebase.firestore.* <fields>;
+    @com.google.firebase.firestore.* <methods>;
+}
+-keepnames class com.google.firebase.firestore.IgnoreExtraProperties
+-keepnames class com.google.firebase.firestore.PropertyName
+-keepnames class com.google.firebase.firestore.DocumentId
+-keepnames class com.google.firebase.firestore.ServerTimestamp
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Retrofit & OkHttp
+-dontwarn retrofit2.**
+-keepattributes Exceptions
+-keepclassmembers class * {
+    @retrofit2.http.* <methods>;
+}
+-dontwarn okhttp3.**
+-dontwarn okio.**
+
+# Moshi
+-keepclassmembers class * {
+    @com.squareup.moshi.* <fields>;
+    @com.squareup.moshi.* <methods>;
+}
+
+# Credential Manager & Google Identity
+-keep class androidx.credentials.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }
+
+# Biometric
+-keep class androidx.biometric.** { *; }
+
+# ML Kit Barcode Scanning & CameraX
+-keep class com.google.mlkit.vision.barcode.** { *; }
+-dontwarn com.google.mlkit.**
+-keep class androidx.camera.** { *; }

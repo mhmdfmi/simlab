@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.AssignmentReturn
 import androidx.compose.material.icons.filled.Add
@@ -22,6 +24,8 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,8 +49,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.Asset
+import com.example.data.model.AssetCondition
 import com.example.data.model.EquipmentLoan
+import com.example.data.model.WorkstationUnit
 import com.example.data.repository.LoanReturnAssetAssessment
+import com.example.domain.AssetDamageSyncPolicy
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.localizedText
@@ -63,21 +70,32 @@ private data class ReturnCountDraft(
     val minor: Int,
     val heavy: Int,
     val lost: Int,
-    val notes: String = ""
+    val notes: String = "",
+    val minorLabels: List<String> = emptyList(),
+    val heavyLabels: List<String> = emptyList(),
+    val lostLabels: List<String> = emptyList()
 ) {
     val sum: Int get() = good + minor + heavy + lost
     val hasIssues: Boolean get() = minor > 0 || heavy > 0 || lost > 0
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReturnLoanDialog(
     loan: EquipmentLoan,
     allSystemAssets: List<Asset>,
+    sharedWorkstations: List<WorkstationUnit> = emptyList(),
     onDismiss: () -> Unit,
     onConfirm: (List<LoanReturnAssetAssessment>) -> Unit
 ) {
     val lang = LocalAppLanguage.current
     val assetById = remember(allSystemAssets) { allSystemAssets.associateBy { it.id } }
+    val workstationsByAssetId = remember(sharedWorkstations, loan.labId) {
+        sharedWorkstations
+            .filter { it.labId.equals(loan.labId, ignoreCase = true) && it.assetId.isNotBlank() }
+            .sortedBy { it.unitLabel }
+            .groupBy { it.assetId }
+    }
 
     val groupedItems = remember(loan.id, loan.items, assetById) {
         loan.items
@@ -104,7 +122,18 @@ fun ReturnLoanDialog(
 
     val allValid = groupedItems.all { group ->
         val d = drafts[group.assetId] ?: ReturnCountDraft(group.totalQuantity, 0, 0, 0)
-        d.good >= 0 && d.minor >= 0 && d.heavy >= 0 && d.lost >= 0 && d.sum == group.totalQuantity
+        val countValid = d.good >= 0 && d.minor >= 0 && d.heavy >= 0 && d.lost >= 0 && d.sum == group.totalQuantity
+        val units = workstationsByAssetId[group.assetId].orEmpty()
+        val unitValid = if (units.isEmpty() || !d.hasIssues) {
+            true
+        } else {
+            val minorOk = d.minor == 0 || d.minorLabels.size == d.minor
+            val heavyOk = d.heavy == 0 || d.heavyLabels.size == d.heavy
+            val lostOk = d.lost == 0 || d.lostLabels.size == d.lost
+            val allChosen = d.minorLabels + d.heavyLabels + d.lostLabels
+            minorOk && heavyOk && lostOk && allChosen.size == allChosen.distinct().size
+        }
+        countValid && unitValid
     }
     val hasAnyDamagedOrLost = groupedItems.any { group ->
         drafts[group.assetId]?.hasIssues == true
@@ -248,6 +277,98 @@ fun ReturnLoanDialog(
                             }
 
                             if (draft.hasIssues) {
+                                val registeredUnits = workstationsByAssetId[group.assetId].orEmpty()
+                                if (registeredUnits.isNotEmpty()) {
+                                    @Composable
+                                    fun UnitLabelSelector(
+                                        title: String,
+                                        requiredQty: Int,
+                                        targetCondition: AssetCondition,
+                                        selectedLabels: List<String>,
+                                        excludedLabels: Set<String>,
+                                        accent: Color,
+                                        onToggle: (String) -> Unit
+                                    ) {
+                                        if (requiredQty <= 0) return
+                                        val eligibleUnits = registeredUnits.filter { unit ->
+                                            val upper = unit.unitLabel.trim().uppercase()
+                                            AssetDamageSyncPolicy.isWorkstationUnitEligible(unit.unitCondition, targetCondition) &&
+                                                (upper in selectedLabels || upper !in excludedLabels)
+                                        }
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(
+                                                text = "$title (${selectedLabels.size}/$requiredQty)",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (selectedLabels.size == requiredQty) accent else Color(0xFFEF4444)
+                                            )
+                                            FlowRow(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                eligibleUnits.forEach { unit ->
+                                                    val label = unit.unitLabel.trim().uppercase()
+                                                    val selected = label in selectedLabels
+                                                    FilterChip(
+                                                        selected = selected,
+                                                        onClick = { onToggle(label) },
+                                                        label = { Text(label, fontSize = 11.sp) },
+                                                        colors = FilterChipDefaults.filterChipColors(
+                                                            selectedContainerColor = accent.copy(alpha = 0.2f),
+                                                            selectedLabelColor = accent
+                                                        )
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    fun toggleLabel(current: List<String>, label: String, maxQty: Int): List<String> =
+                                        if (label in current) current - label
+                                        else if (current.size < maxQty) current + label
+                                        else current
+
+                                    UnitLabelSelector(
+                                        title = localizedText("Pilih Unit Rusak Ringan", "Select Minor Damage Units"),
+                                        requiredQty = draft.minor,
+                                        targetCondition = AssetCondition.MINOR_DAMAGE,
+                                        selectedLabels = draft.minorLabels,
+                                        excludedLabels = (draft.heavyLabels + draft.lostLabels).toSet(),
+                                        accent = Color(0xFFF59E0B),
+                                        onToggle = { label ->
+                                            drafts[group.assetId] = draft.copy(
+                                                minorLabels = toggleLabel(draft.minorLabels, label, draft.minor)
+                                            )
+                                        }
+                                    )
+                                    UnitLabelSelector(
+                                        title = localizedText("Pilih Unit Rusak Berat", "Select Heavy Damage Units"),
+                                        requiredQty = draft.heavy,
+                                        targetCondition = AssetCondition.HEAVY_DAMAGE,
+                                        selectedLabels = draft.heavyLabels,
+                                        excludedLabels = (draft.minorLabels + draft.lostLabels).toSet(),
+                                        accent = Color(0xFFEF4444),
+                                        onToggle = { label ->
+                                            drafts[group.assetId] = draft.copy(
+                                                heavyLabels = toggleLabel(draft.heavyLabels, label, draft.heavy)
+                                            )
+                                        }
+                                    )
+                                    UnitLabelSelector(
+                                        title = localizedText("Pilih Unit Hilang", "Select Lost Units"),
+                                        requiredQty = draft.lost,
+                                        targetCondition = AssetCondition.LOST,
+                                        selectedLabels = draft.lostLabels,
+                                        excludedLabels = (draft.minorLabels + draft.heavyLabels).toSet(),
+                                        accent = Color(0xFF6B7280),
+                                        onToggle = { label ->
+                                            drafts[group.assetId] = draft.copy(
+                                                lostLabels = toggleLabel(draft.lostLabels, label, draft.lost)
+                                            )
+                                        }
+                                    )
+                                }
+
                                 OutlinedTextField(
                                     value = draft.notes,
                                     onValueChange = { drafts[group.assetId] = draft.copy(notes = it) },
@@ -294,7 +415,10 @@ fun ReturnLoanDialog(
                             minorDamageQty = d.minor,
                             heavyDamageQty = d.heavy,
                             lostQty = d.lost,
-                            damageNotes = d.notes.trim()
+                            damageNotes = d.notes.trim(),
+                            minorUnitLabels = d.minorLabels.take(d.minor),
+                            heavyUnitLabels = d.heavyLabels.take(d.heavy),
+                            lostUnitLabels = d.lostLabels.take(d.lost)
                         )
                     }
                     onConfirm(assessments)

@@ -435,7 +435,9 @@ fun SimlabApp(
                             AppPinLockScreen(
                                 userEmail = resolvedProfile?.email?.ifBlank { null } ?: currentUser?.email.orEmpty(),
                                 biometricUnlockEnabled = appPreferences.biometricUnlockEnabled,
+                                pinLockedUntilMs = appPreferences.pinLockedUntilMs,
                                 onVerifyPin = { pin -> repositories.appPreferencesRepository.verifyPin(pin) },
+                                onVerifyPinDetailed = { pin -> repositories.appPreferencesRepository.verifyPinDetailed(pin) },
                                 onUnlocked = {
                                     lastBackgroundAtMs = 0L
                                     isPinUnlocked = true

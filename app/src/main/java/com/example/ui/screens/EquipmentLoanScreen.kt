@@ -120,7 +120,8 @@ fun EquipmentLoanScreen(
     onConsumePrefilledAsset: () -> Unit = {},
     defaultViewMode: DefaultListViewMode = DefaultListViewMode.TABLE,
     isReadOnlyMaintenance: Boolean = false,
-    operationalPolicy: SystemOperationalPolicy = SystemOperationalPolicy()
+    operationalPolicy: SystemOperationalPolicy = SystemOperationalPolicy(),
+    sharedWorkstations: List<com.example.data.model.WorkstationUnit> = emptyList()
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
@@ -499,6 +500,7 @@ fun EquipmentLoanScreen(
         showExportCategoryDialog = showExportCategoryDialog,
         initialAsset = pendingCreateAsset,
         operationalPolicy = operationalPolicy,
+        sharedWorkstations = sharedWorkstations,
         onDismissCreate = {
             showCreateDialog = false
             pendingCreateAsset = null

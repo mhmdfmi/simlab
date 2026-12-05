@@ -37,7 +37,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.PersonnelType
 import com.example.data.model.SchoolClass
 import com.example.data.model.SchoolPersonnel
@@ -90,9 +90,9 @@ fun SchoolPersonnelManagementScreen(
     val lang = LocalAppLanguage.current
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val personnelList by personnelRepository.observePersonnel().collectAsState(initial = emptyList())
-    val subjects by academicRepository.observeSubjects().collectAsState(initial = emptyList())
-    val classes by academicRepository.observeClasses().collectAsState(initial = emptyList())
+    val personnelList by personnelRepository.observePersonnel().collectAsStateWithLifecycle(initialValue = emptyList())
+    val subjects by academicRepository.observeSubjects().collectAsStateWithLifecycle(initialValue = emptyList())
+    val classes by academicRepository.observeClasses().collectAsStateWithLifecycle(initialValue = emptyList())
     val isCreator = currentUserProfile?.canManageAcademicMaster == true
 
     var searchQuery by remember { mutableStateOf("") }

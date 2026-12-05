@@ -11,10 +11,10 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.application.ReminderSyncCoordinator
 import com.example.application.SimlabAppUiState
 import com.example.application.SimlabAppViewModel
@@ -253,7 +253,8 @@ fun SimlabNavRouter(
                 onConsumePrefilledAsset = onConsumePrefilledLoanAsset,
                 defaultViewMode = appPreferences.defaultViewMode,
                 isReadOnlyMaintenance = isReadOnlyMaintenance,
-                operationalPolicy = uiState.operationalPolicy
+                operationalPolicy = uiState.operationalPolicy,
+                sharedWorkstations = uiState.sharedWorkstations
             )
             SimlabNavDestination.DOCUMENTS -> DocumentsScreen(
                 userProfile = userProfile,
@@ -350,8 +351,8 @@ fun SimlabNavRouter(
                 val logoFlow = remember(repositories.systemConfigRepository, ctx) {
                     repositories.systemConfigRepository.observeSchoolLogoBase64(ctx)
                 }
-                val schoolLogoBase64 by logoFlow.collectAsState(
-                    initial = repositories.systemConfigRepository.getCachedSchoolLogoBase64(ctx)
+                val schoolLogoBase64 by logoFlow.collectAsStateWithLifecycle(
+                    initialValue = repositories.systemConfigRepository.getCachedSchoolLogoBase64(ctx)
                 )
                 AboutAndGuidesScreen(
                     userProfile = userProfile,

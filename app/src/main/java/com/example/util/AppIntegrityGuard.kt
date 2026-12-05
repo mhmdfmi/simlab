@@ -24,7 +24,11 @@ object AppIntegrityGuard {
             .replace(":", "")
             .lowercase()
         if (expectedSha256.isBlank()) {
-            return AppIntegrityStatus(isTrusted = true)
+            Log.e(TAG, "RELEASE_CERT_SHA256 tidak terkonfigurasi pada build release.")
+            return AppIntegrityStatus(
+                isTrusted = false,
+                reason = "Sertifikat rilis resmi tidak terkonfigurasi pada aplikasi ini."
+            )
         }
 
         val installedCerts = getSigningCertSha256List(context)

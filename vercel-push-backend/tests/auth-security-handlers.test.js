@@ -707,4 +707,155 @@ test("delete_user permanently removes Auth, users, access_requests, and complete
   assert.equal(db._store.get("users").get("uid_abdhfz_new_login"), undefined);
 });
 
+test("access-requests expire_self rejects banned user and missing expiresAtMs (S-07)", async () => {
+  const deletedAuthUids = [];
+  const db = createInMemoryFirestore({
+    users: {
+      uid_banned: {
+        email: "banned@gmail.com",
+        role: "pending",
+        status: "PENDING_APPROVAL",
+        banned: true,
+        expiresAtMs: 1_000,
+      },
+      uid_no_expiry: {
+        email: "noexpiry@gmail.com",
+        role: "pending",
+        status: "PENDING_APPROVAL",
+      },
+    },
+    access_requests: {
+      uid_banned: {
+        uid: "uid_banned",
+        email: "banned@gmail.com",
+        status: "PENDING",
+        expiresAtMs: 1_000,
+      },
+      uid_no_expiry: {
+        uid: "uid_no_expiry",
+        email: "noexpiry@gmail.com",
+        status: "PENDING",
+      },
+    },
+  });
+
+  const bannedHandler = createAccessRequestsHandler({
+    FieldValue: fakeFieldValue,
+    nowMs: () => 2_000_000_000_000,
+    ensureAdminInitialized: () => ({
+      db,
+      FieldValue: fakeFieldValue,
+      auth: {
+        verifyIdToken: async () => ({
+          uid: "uid_banned",
+          email: "banned@gmail.com",
+          email_verified: true,
+        }),
+        deleteUser: async (uid) => deletedAuthUids.push(uid),
+      },
+    }),
+  });
+
+  const bannedRes = createMockRes();
+  await bannedHandler(
+    { method: "POST", headers: { authorization: "Bearer tok" }, body: { action: "expire_self" } },
+    bannedRes
+  );
+  assert.equal(bannedRes.statusCode, 403);
+  assert.equal(deletedAuthUids.length, 0);
+
+  const noExpiryHandler = createAccessRequestsHandler({
+    FieldValue: fakeFieldValue,
+    nowMs: () => 2_000_000_000_000,
+    ensureAdminInitialized: () => ({
+      db,
+      FieldValue: fakeFieldValue,
+      auth: {
+        verifyIdToken: async () => ({
+          uid: "uid_no_expiry",
+          email: "noexpiry@gmail.com",
+          email_verified: true,
+        }),
+        deleteUser: async (uid) => deletedAuthUids.push(uid),
+      },
+    }),
+  });
+
+  const noExpiryRes = createMockRes();
+  await noExpiryHandler(
+    { method: "POST", headers: { authorization: "Bearer tok" }, body: { action: "expire_self" } },
+    noExpiryRes
+  );
+  assert.equal(noExpiryRes.statusCode, 403);
+  assert.equal(deletedAuthUids.length, 0);
+});
+
+test("complete-invite rejects unverified email tokens and downgrades creator_web invite role (S-09)", async () => {
+  const db = createInMemoryFirestore({
+    user_invitations: {
+      inv_unverified: {
+        email: "staff@gmail.com",
+        role: "creator_web",
+        assignedMajorId: "major_tkj",
+        assignedMajorCode: "TKJ",
+        assignedLabIds: ["TKJ1"],
+        status: "INVITED",
+        expiresAtMs: Date.now() + 60000,
+      },
+    },
+  });
+
+  const unverifiedHandler = createCompleteInviteHandler({
+    FieldValue: fakeFieldValue,
+    ensureAdminInitialized: () => ({
+      db,
+      FieldValue: fakeFieldValue,
+      auth: {
+        verifyIdToken: async () => ({
+          uid: "uid_unverified",
+          email: "staff@gmail.com",
+          email_verified: false,
+        }),
+      },
+    }),
+  });
+
+  const getRes = createMockRes();
+  await unverifiedHandler(
+    { method: "GET", headers: { authorization: "Bearer tok" }, query: { inviteId: "inv_unverified" } },
+    getRes
+  );
+  assert.equal(getRes.statusCode, 403);
+
+  const verifiedHandler = createCompleteInviteHandler({
+    FieldValue: fakeFieldValue,
+    ensureAdminInitialized: () => ({
+      db,
+      FieldValue: fakeFieldValue,
+      auth: {
+        verifyIdToken: async () => ({
+          uid: "uid_staff_verified",
+          email: "staff@gmail.com",
+          email_verified: true,
+        }),
+      },
+    }),
+  });
+
+  const postRes = createMockRes();
+  await verifiedHandler(
+    {
+      method: "POST",
+      headers: { authorization: "Bearer tok" },
+      body: { inviteId: "inv_unverified", name: "Staf Baru" },
+    },
+    postRes
+  );
+  assert.equal(postRes.statusCode, 200);
+  const saved = db._store.get("users").get("uid_staff_verified");
+  assert.equal(saved.role, "staf_lab");
+  assert.equal(saved.isSystemOwner, false);
+});
+
+
 

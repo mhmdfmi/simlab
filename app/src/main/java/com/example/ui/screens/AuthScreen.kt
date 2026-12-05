@@ -37,7 +37,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +55,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.repository.AuthRepository
 import com.example.data.repository.SystemConfigRepository
 import com.example.data.repository.SystemGeneralInfo
@@ -88,14 +88,14 @@ fun AuthScreen(
     }
     val schoolLogoBase64 by remember(systemConfigRepository) {
         systemConfigRepository?.observeSchoolLogoBase64(context) ?: flowOf(cachedLogo)
-    }.collectAsState(initial = cachedLogo)
+    }.collectAsStateWithLifecycle(initialValue = cachedLogo)
 
     val cachedGeneralInfo = remember(systemConfigRepository) {
         systemConfigRepository?.getCachedGeneralInfo(context) ?: SystemGeneralInfo()
     }
     val generalInfo by remember(systemConfigRepository) {
         systemConfigRepository?.observeGeneralInfo(context) ?: flowOf(cachedGeneralInfo)
-    }.collectAsState(initial = cachedGeneralInfo)
+    }.collectAsStateWithLifecycle(initialValue = cachedGeneralInfo)
 
     val backgroundGradient = remember {
         Brush.verticalGradient(

@@ -3,14 +3,17 @@ package com.example.data.repository
 import android.content.Context
 import android.util.Log
 import com.example.data.model.AuditLog
+import com.example.data.repository.FirestoreQueryUtils.safeFirestoreList
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -31,23 +34,31 @@ class AuditRepository(
         allowedLabIds: List<String>? = null
     ): Flow<List<AuditLog>> {
         if (!actorIdFilter.isNullOrBlank()) {
-            return auditCollection.whereEqualTo("actorId", actorIdFilter).snapshots().map { snapshot ->
-                val logs = snapshot.toObjects(AuditLog::class.java)
-                val filtered = logs.filter { log ->
-                    val matchesSelected = labIdFilter.isNullOrBlank() || labIdFilter == "ALL" ||
-                        log.labId == labIdFilter || log.labId == "ALL"
-                    val matchesScope = allowedLabIds == null || log.labId == "ALL" || log.labId in allowedLabIds
-                    matchesSelected && matchesScope
-                }
-                com.example.domain.HistoryDeduplicator.deduplicateAuditLogs(filtered)
-            }
+            return auditCollection
+                .whereEqualTo("actorId", actorIdFilter)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(MAX_AUDIT_LOGS)
+                .snapshots()
+                .map { snapshot ->
+                    val logs = snapshot.toObjects(AuditLog::class.java)
+                    val filtered = logs.filter { log ->
+                        val matchesSelected = labIdFilter.isNullOrBlank() || labIdFilter == "ALL" ||
+                            log.labId == labIdFilter || log.labId == "ALL"
+                        val matchesScope = allowedLabIds == null || log.labId == "ALL" || log.labId in allowedLabIds
+                        matchesSelected && matchesScope
+                    }
+                    com.example.domain.HistoryDeduplicator.deduplicateAuditLogs(filtered)
+                }.safeFirestoreList("AuditRepoActor")
         }
 
         if (allowedLabIds != null) {
-            val cleanAllowed = (allowedLabIds.filter { it.isNotBlank() && it != "ALL" } + "ALL").distinct()
+            val cleanAllowed = allowedLabIds.filter {
+                it.isNotBlank() && it != "ALL" && it != "GLOBAL"
+            }.distinct()
+            if (cleanAllowed.isEmpty()) return flowOf(emptyList())
             val targetLabs = if (!labIdFilter.isNullOrBlank() && labIdFilter != "ALL") {
-                if (labIdFilter !in cleanAllowed) return kotlinx.coroutines.flow.flowOf(emptyList())
-                listOf(labIdFilter, "ALL").distinct()
+                if (labIdFilter !in cleanAllowed) return flowOf(emptyList())
+                listOf(labIdFilter)
             } else {
                 cleanAllowed
             }
@@ -55,7 +66,9 @@ class AuditRepository(
                 collection = auditCollection,
                 labCodes = targetLabs,
                 mapper = { snap -> snap.toObjects(AuditLog::class.java) },
-                logTag = "AuditRepo"
+                logTag = "AuditRepo",
+                orderByDescField = "createdAt",
+                limitPerChunk = MAX_AUDIT_LOGS
             ).map { list ->
                 com.example.domain.HistoryDeduplicator.deduplicateAuditLogs(list)
             }
@@ -66,12 +79,14 @@ class AuditRepository(
         } else {
             auditCollection.whereEqualTo("labId", labIdFilter)
         }
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(MAX_AUDIT_LOGS)
 
         return query.snapshots().map { snapshot ->
             com.example.domain.HistoryDeduplicator.deduplicateAuditLogs(
                 snapshot.toObjects(AuditLog::class.java)
             )
-        }
+        }.safeFirestoreList("AuditRepo")
     }
 
     suspend fun logActivity(
@@ -205,5 +220,9 @@ class AuditRepository(
         } catch (e: Exception) {
             Log.e("AuditRepo", "Gagal seed audit logs", e)
         }
+    }
+
+    companion object {
+        private const val MAX_AUDIT_LOGS = 400L
     }
 }

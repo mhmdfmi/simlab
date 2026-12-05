@@ -6,6 +6,7 @@ import android.util.Log
 import com.example.data.model.AccessRequest
 import com.example.data.model.UserInvitation
 import com.example.data.model.UserProfile
+import com.example.data.repository.FirestoreQueryUtils.safeFirestoreList
 import com.google.firebase.Firebase
 import com.google.firebase.auth.ActionCodeSettings
 import com.google.firebase.auth.FirebaseAuthException
@@ -39,7 +40,7 @@ class UserRepository(
                     .thenByDescending { it.isSystemOwner }
                     .thenBy { it.name }
             )
-        }
+        }.safeFirestoreList("UserRepo")
     }
 
     fun observeUserInvitations(): Flow<List<UserInvitation>> {
@@ -550,7 +551,7 @@ class UserRepository(
             Firebase.auth.sendSignInLinkToEmail(trimmedEmail, actionCodeSettings).await()
             Result.success(Unit)
         } catch (authEx: Exception) {
-            Log.w("UserRepo", "Client sendSignInLinkToEmail gagal untuk $trimmedEmail: ${authEx.message}", authEx)
+            Log.w("UserRepo", "Client sendSignInLinkToEmail gagal: ${authEx.message}", authEx)
             val fallbackRes = appContext?.let { ctx ->
                 AccessBackendClient.sendInviteEmailFallback(
                     context = ctx,
@@ -560,7 +561,7 @@ class UserRepository(
                 )
             }
             if (fallbackRes != null && fallbackRes.isSuccess) {
-                Log.i("UserRepo", "Undangan ke $trimmedEmail berhasil dikirim melalui fallback server Vercel.")
+                Log.i("UserRepo", "Undangan berhasil dikirim melalui fallback server Vercel.")
                 return Result.success(Unit)
             }
             val errorCode = (authEx as? FirebaseAuthException)?.errorCode

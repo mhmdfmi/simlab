@@ -43,6 +43,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -186,7 +188,7 @@ fun CreateDamageReportDialog(
 ) {
     val lang = LocalAppLanguage.current
     val labCodes = remember(labs) { labs.map { it.code } }
-    var selectedLabCode by remember(initialAsset, defaultLabId, labCodes) {
+    var selectedLabCode by rememberSaveable(initialAsset?.labId, defaultLabId, labCodes) {
         val preferred = initialAsset?.labId?.takeIf { it in labCodes }
             ?: defaultLabId.takeIf { it.isNotBlank() && it in labCodes }
             ?: labCodes.firstOrNull().orEmpty()
@@ -198,8 +200,8 @@ fun CreateDamageReportDialog(
             .sortedBy { it.name.lowercase() }
     }
 
-    var assetSearchQuery by remember { mutableStateOf("") }
-    var selectedAssetId by remember(initialAsset) {
+    var assetSearchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedAssetId by rememberSaveable(initialAsset?.id) {
         mutableStateOf(initialAsset?.id.orEmpty())
     }
     LaunchedEffect(matchingLabAssets) {
@@ -212,12 +214,19 @@ fun CreateDamageReportDialog(
         matchingLabAssets.firstOrNull { it.id == selectedAssetId }
     }
 
-    var selectedCondition by remember { mutableStateOf(AssetCondition.HEAVY_DAMAGE) }
-    var severity by remember { mutableStateOf(AssetDamageSyncPolicy.defaultSeverityForCondition(AssetCondition.HEAVY_DAMAGE)) }
-    var affectedQty by remember { mutableIntStateOf(1) }
-    var selectedUnitLabels by remember { mutableStateOf<List<String>>(emptyList()) }
-    var unitSearchQuery by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
+    var selectedCondition by rememberSaveable { mutableStateOf(AssetCondition.HEAVY_DAMAGE) }
+    var severity by rememberSaveable { mutableStateOf(AssetDamageSyncPolicy.defaultSeverityForCondition(AssetCondition.HEAVY_DAMAGE)) }
+    var affectedQty by rememberSaveable { mutableIntStateOf(1) }
+    var selectedUnitLabels by rememberSaveable(
+        stateSaver = listSaver(
+            save = { it },
+            restore = { it }
+        )
+    ) {
+        mutableStateOf<List<String>>(emptyList())
+    }
+    var unitSearchQuery by rememberSaveable { mutableStateOf("") }
+    var description by rememberSaveable { mutableStateOf("") }
 
     val assetWorkstations = remember(sharedWorkstations, selectedLabCode, selectedAssetId) {
         if (selectedAssetId.isBlank()) emptyList()

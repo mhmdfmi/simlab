@@ -10,6 +10,7 @@ import com.example.data.model.Lab
 import com.example.data.model.LoanItem
 import com.example.data.model.LoanStatus
 import com.example.domain.AssetStockPolicy
+import com.example.data.repository.FirestoreQueryUtils.safeFirestoreList
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
@@ -29,7 +30,10 @@ data class LoanReturnAssetAssessment(
     val minorDamageQty: Int = 0,
     val heavyDamageQty: Int = 0,
     val lostQty: Int = 0,
-    val damageNotes: String = ""
+    val damageNotes: String = "",
+    val minorUnitLabels: List<String> = emptyList(),
+    val heavyUnitLabels: List<String> = emptyList(),
+    val lostUnitLabels: List<String> = emptyList()
 )
 
 class LoanRepository(private val db: FirebaseFirestore) {
@@ -39,6 +43,7 @@ class LoanRepository(private val db: FirebaseFirestore) {
     private val assetsCollection = db.collection("assets")
     private val reportsCollection = db.collection("damage_reports")
     private val labsCollection = db.collection("labs")
+    private val workstationsCollection = db.collection("asset_workstations")
 
     private fun scopedLoansFlow(labIdFilter: String?, allowedLabIds: List<String>?): Flow<List<EquipmentLoan>> {
         if (allowedLabIds != null) {
@@ -54,7 +59,9 @@ class LoanRepository(private val db: FirebaseFirestore) {
                 collection = loansCollection,
                 labCodes = targetLabs,
                 mapper = { snap -> snap.toObjects(EquipmentLoan::class.java) },
-                logTag = "LoanRepo"
+                logTag = "LoanRepo",
+                orderByDescField = "createdAt",
+                limitPerChunk = 500L
             ).map { list -> com.example.domain.HistoryDeduplicator.deduplicateAndSortLoans(list) }
         }
         val query: Query = if (labIdFilter.isNullOrBlank() || labIdFilter == "ALL") {
@@ -62,9 +69,11 @@ class LoanRepository(private val db: FirebaseFirestore) {
         } else {
             loansCollection.whereEqualTo("labId", labIdFilter)
         }
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(500L)
         return query.snapshots().map { snapshot ->
             com.example.domain.HistoryDeduplicator.deduplicateAndSortLoans(snapshot.toObjects(EquipmentLoan::class.java))
-        }
+        }.safeFirestoreList("LoanRepo")
     }
 
     fun observeActiveLoans(labIdFilter: String? = null, allowedLabIds: List<String>? = null): Flow<List<EquipmentLoan>> {
@@ -292,7 +301,7 @@ class LoanRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun deleteLoan(loanId: String, itemsToRestore: List<LoanItem> = emptyList(), restoreStock: Boolean = false): Result<Unit> {
+    suspend fun deleteLoan(loanId: String): Result<Unit> {
         return try {
             require(loanId.isNotBlank()) { "ID peminjaman tidak valid." }
             FirestoreProvider.requireOnlineForAtomicTransaction("Penghapusan peminjaman alat")
@@ -340,6 +349,18 @@ class LoanRepository(private val db: FirebaseFirestore) {
             val otherActiveLoans = loansCollection.whereEqualTo("labId", preLoan.labId).get().await()
                 .toObjects(EquipmentLoan::class.java)
                 .filter { it.id != loanId && it.status in activeStatuses }
+            val preAssetIds = preLoan.items.map { it.assetId }.filter { it.isNotBlank() }.distinct()
+            val preWorkstationsByAssetId = if (preAssetIds.isNotEmpty() && assessments.any { it.minorDamageQty + it.heavyDamageQty + it.lostQty > 0 }) {
+                workstationsCollection
+                    .whereEqualTo("labId", preLoan.labId)
+                    .get()
+                    .await()
+                    .toObjects(com.example.data.model.WorkstationUnit::class.java)
+                    .filter { it.assetId in preAssetIds && it.id.isNotBlank() }
+                    .groupBy { it.assetId }
+            } else {
+                emptyMap()
+            }
             val authUid = runCatching {
                 com.google.firebase.auth.FirebaseAuth.getInstance(db.app).currentUser?.uid.orEmpty()
             }.getOrDefault("")
@@ -363,6 +384,17 @@ class LoanRepository(private val db: FirebaseFirestore) {
                 val loadedAssets = qtyByAssetId.keys.associateWith { assetId ->
                     tx.get(assetsCollection.document(assetId)).toObject(Asset::class.java)
                 }
+                val liveOtherActiveLoans = otherActiveLoans.mapNotNull { loan ->
+                    if (loan.id.isBlank()) loan
+                    else tx.get(loansCollection.document(loan.id)).toObject(EquipmentLoan::class.java)
+                }.filter { it.id != loanId && it.status in activeStatuses }
+
+                val liveWorkstationsByAssetId = qtyByAssetId.keys.associateWith { assetId ->
+                    preWorkstationsByAssetId[assetId].orEmpty().mapNotNull { unit ->
+                        val ref = workstationsCollection.document(unit.id)
+                        tx.get(ref).toObject(com.example.data.model.WorkstationUnit::class.java)?.let { ref to it }
+                    }
+                }
 
                 val conditionInByAssetId = mutableMapOf<String, String>()
                 val effectiveReporterUid = returnedByUid.trim().ifBlank { authUid }.ifBlank { existing.createdBy }
@@ -383,7 +415,62 @@ class LoanRepository(private val db: FirebaseFirestore) {
                         "Total rincian kondisi pengembalian '${asset.name}' (${goodQty + minorQty + heavyQty + lostQty}) harus sama dengan jumlah dipinjam ($borrowedQty)."
                     }
 
-                    val otherLoanedQty = asset.activeLoanedQuantity(otherActiveLoans)
+                    val wsPairs = liveWorkstationsByAssetId[assetId].orEmpty()
+                    val wsByLabel = wsPairs.associateBy { it.second.unitLabel.trim().uppercase() }
+                    val minorLabels = assessment?.minorUnitLabels.orEmpty().map { it.trim().uppercase() }.filter { it.isNotBlank() }.distinct()
+                    val heavyLabels = assessment?.heavyUnitLabels.orEmpty().map { it.trim().uppercase() }.filter { it.isNotBlank() }.distinct()
+                    val lostLabels = assessment?.lostUnitLabels.orEmpty().map { it.trim().uppercase() }.filter { it.isNotBlank() }.distinct()
+
+                    val hasIssues = minorQty > 0 || heavyQty > 0 || lostQty > 0
+                    val anyLabelsProvided = minorLabels.isNotEmpty() || heavyLabels.isNotEmpty() || lostLabels.isNotEmpty()
+                    if (wsPairs.isNotEmpty() && hasIssues && anyLabelsProvided) {
+                        require(minorLabels.size == minorQty) {
+                            "Pilih tepat $minorQty unit workstation Rusak Ringan untuk '${asset.name}'."
+                        }
+                        require(heavyLabels.size == heavyQty) {
+                            "Pilih tepat $heavyQty unit workstation Rusak Berat untuk '${asset.name}'."
+                        }
+                        require(lostLabels.size == lostQty) {
+                            "Pilih tepat $lostQty unit workstation Hilang untuk '${asset.name}'."
+                        }
+                        val allChosen = minorLabels + heavyLabels + lostLabels
+                        require(allChosen.size == allChosen.distinct().size) {
+                            "Unit workstation yang sama tidak boleh dipilih di lebih dari satu kategori kondisi."
+                        }
+                    }
+
+                    val resolvedMinorUnits = if (wsPairs.isNotEmpty() && minorLabels.isNotEmpty()) {
+                        minorLabels.map { label ->
+                            val pair = wsByLabel[label]
+                                ?: throw IllegalStateException("Unit workstation '$label' tidak ditemukan pada '${asset.name}'.")
+                            require(com.example.domain.AssetDamageSyncPolicy.isWorkstationUnitEligible(pair.second.unitCondition, com.example.data.model.AssetCondition.MINOR_DAMAGE)) {
+                                "Unit $label tidak berstatus Baik untuk dilaporkan Rusak Ringan."
+                            }
+                            pair
+                        }
+                    } else emptyList()
+                    val resolvedHeavyUnits = if (wsPairs.isNotEmpty() && heavyLabels.isNotEmpty()) {
+                        heavyLabels.map { label ->
+                            val pair = wsByLabel[label]
+                                ?: throw IllegalStateException("Unit workstation '$label' tidak ditemukan pada '${asset.name}'.")
+                            require(com.example.domain.AssetDamageSyncPolicy.isWorkstationUnitEligible(pair.second.unitCondition, com.example.data.model.AssetCondition.HEAVY_DAMAGE)) {
+                                "Unit $label tidak dapat dilaporkan Rusak Berat."
+                            }
+                            pair
+                        }
+                    } else emptyList()
+                    val resolvedLostUnits = if (wsPairs.isNotEmpty() && lostLabels.isNotEmpty()) {
+                        lostLabels.map { label ->
+                            val pair = wsByLabel[label]
+                                ?: throw IllegalStateException("Unit workstation '$label' tidak ditemukan pada '${asset.name}'.")
+                            require(com.example.domain.AssetDamageSyncPolicy.isWorkstationUnitEligible(pair.second.unitCondition, com.example.data.model.AssetCondition.LOST)) {
+                                "Unit $label tidak dapat dilaporkan Hilang."
+                            }
+                            pair
+                        }
+                    } else emptyList()
+
+                    val otherLoanedQty = asset.activeLoanedQuantity(liveOtherActiveLoans)
                     val returnSync = com.example.domain.AssetDamageSyncPolicy.applyLoanReturnBreakdown(
                         asset = asset,
                         goodReturned = goodQty,
@@ -409,6 +496,24 @@ class LoanRepository(private val db: FirebaseFirestore) {
                         )
                     )
 
+                    fun applyWorkstationUpdates(
+                        units: List<Pair<DocumentReference, com.example.data.model.WorkstationUnit>>,
+                        cond: com.example.data.model.AssetCondition
+                    ) {
+                        units.forEach { (wsRef, _) ->
+                            tx.update(
+                                wsRef,
+                                mapOf(
+                                    "condition" to cond.code,
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                )
+                            )
+                        }
+                    }
+                    applyWorkstationUpdates(resolvedMinorUnits, com.example.data.model.AssetCondition.MINOR_DAMAGE)
+                    applyWorkstationUpdates(resolvedHeavyUnits, com.example.data.model.AssetCondition.HEAVY_DAMAGE)
+                    applyWorkstationUpdates(resolvedLostUnits, com.example.data.model.AssetCondition.LOST)
+
                     conditionInByAssetId[assetId] = when {
                         minorQty == 0 && heavyQty == 0 && lostQty == 0 -> com.example.data.model.AssetCondition.GOOD.code
                         goodQty == 0 && heavyQty == 0 && lostQty == 0 -> com.example.data.model.AssetCondition.MINOR_DAMAGE.code
@@ -422,10 +527,19 @@ class LoanRepository(private val db: FirebaseFirestore) {
                         ?.let { " Catatan: $it" }
                         .orEmpty()
 
-                    fun enqueueAutoReport(cond: com.example.data.model.AssetCondition, qty: Int, severity: com.example.data.model.DamageSeverity) {
+                    fun enqueueAutoReport(
+                        cond: com.example.data.model.AssetCondition,
+                        qty: Int,
+                        severity: com.example.data.model.DamageSeverity,
+                        affectedUnits: List<Pair<DocumentReference, com.example.data.model.WorkstationUnit>>,
+                        priorMinorDeducted: Int
+                    ) {
                         if (qty <= 0) return
                         val reportRef = reportsCollection.document()
-                        val desc = "Temuan pengembalian peminjaman oleh ${existing.borrowerName}: $qty unit ${cond.displayName}.$noteSuffix"
+                        val unitSuffix = if (affectedUnits.isNotEmpty()) {
+                            " [Unit: ${affectedUnits.joinToString(", ") { it.second.unitLabel }}]"
+                        } else ""
+                        val desc = "Temuan pengembalian peminjaman oleh ${existing.borrowerName}: $qty unit ${cond.displayName}$unitSuffix.$noteSuffix"
                         tx.set(
                             reportRef,
                             mapOf(
@@ -443,9 +557,9 @@ class LoanRepository(private val db: FirebaseFirestore) {
                                 "actionTaken" to "",
                                 "reportedCondition" to cond.code,
                                 "affectedQuantity" to qty,
-                                "targetUnitLabels" to emptyList<String>(),
-                                "priorUnitConditions" to emptyMap<String, String>(),
-                                "priorMinorDeducted" to 0,
+                                "targetUnitLabels" to affectedUnits.map { it.second.unitLabel.trim().uppercase() },
+                                "priorUnitConditions" to affectedUnits.associate { it.second.unitLabel.trim().uppercase() to it.second.unitCondition.code },
+                                "priorMinorDeducted" to priorMinorDeducted,
                                 "stockSyncState" to com.example.data.model.DamageReport.SYNC_APPLIED,
                                 "sourceLoanId" to loanId,
                                 "isDummyData" to existing.isDummyData,
@@ -455,9 +569,27 @@ class LoanRepository(private val db: FirebaseFirestore) {
                         )
                     }
 
-                    enqueueAutoReport(com.example.data.model.AssetCondition.MINOR_DAMAGE, minorQty, com.example.data.model.DamageSeverity.LOW)
-                    enqueueAutoReport(com.example.data.model.AssetCondition.HEAVY_DAMAGE, heavyQty, com.example.data.model.DamageSeverity.HIGH)
-                    enqueueAutoReport(com.example.data.model.AssetCondition.LOST, lostQty, com.example.data.model.DamageSeverity.CRITICAL)
+                    enqueueAutoReport(
+                        com.example.data.model.AssetCondition.MINOR_DAMAGE,
+                        minorQty,
+                        com.example.data.model.DamageSeverity.LOW,
+                        resolvedMinorUnits,
+                        priorMinorDeducted = 0
+                    )
+                    enqueueAutoReport(
+                        com.example.data.model.AssetCondition.HEAVY_DAMAGE,
+                        heavyQty,
+                        com.example.data.model.DamageSeverity.HIGH,
+                        resolvedHeavyUnits,
+                        priorMinorDeducted = returnSync.heavyDeductedFromMinor
+                    )
+                    enqueueAutoReport(
+                        com.example.data.model.AssetCondition.LOST,
+                        lostQty,
+                        com.example.data.model.DamageSeverity.CRITICAL,
+                        resolvedLostUnits,
+                        priorMinorDeducted = returnSync.lostDeductedFromMinor
+                    )
                 }
 
                 val updatedItems = authoritativeItems.map { item ->

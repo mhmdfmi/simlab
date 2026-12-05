@@ -71,6 +71,8 @@ class LabNotificationRepository(
         val flows = queryKeys.chunked(10).map { chunk ->
             notifCollection
                 .whereArrayContainsAny("targetKeys", chunk)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(MAX_VISIBLE_NOTIFICATIONS.toLong())
                 .snapshots()
                 .map { snap -> snap.toObjects(LabNotification::class.java) }
                 .catch { error ->

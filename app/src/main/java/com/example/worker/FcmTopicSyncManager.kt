@@ -25,6 +25,7 @@ data class FcmSyncOutcome(
     val desiredTopics: Set<String>,
     val allTopicsSynced: Boolean,
     val tokenRegistered: Boolean,
+    val registeredToken: String = "",
     val lastError: String = ""
 ) {
     val fullySynced: Boolean
@@ -93,6 +94,7 @@ object FcmTopicSyncManager {
         val outcome = performTopicAndTokenSync(
             currentSubscribed = prefs.subscribedFcmTopics,
             pendingToken = prefs.pendingFcmToken,
+            lastSubscribedToken = prefs.lastSubscribedFcmToken,
             user = user,
             labs = labs,
             gateway = gateway
@@ -101,9 +103,15 @@ object FcmTopicSyncManager {
         val nowMs = System.currentTimeMillis()
         val nextSyncPending = !outcome.fullySynced
         val nextError = if (outcome.fullySynced) "" else outcome.lastError
+        val verifiedTokenToPersist = if (outcome.fullySynced && outcome.registeredToken.isNotBlank()) {
+            outcome.registeredToken
+        } else {
+            null
+        }
         val syncStateChanged = prefs.subscribedFcmTopics != outcome.activeTopics ||
             prefs.fcmSyncPending != nextSyncPending ||
             prefs.lastFcmSyncError != nextError ||
+            (verifiedTokenToPersist != null && prefs.lastSubscribedFcmToken != verifiedTokenToPersist) ||
             (outcome.fullySynced && (prefs.lastFcmSyncAtMs <= 0L || nowMs - prefs.lastFcmSyncAtMs > SIX_HOURS_MS))
 
         if (syncStateChanged) {
@@ -111,7 +119,8 @@ object FcmTopicSyncManager {
                 subscribedTopics = outcome.activeTopics,
                 syncPending = nextSyncPending,
                 lastSyncAtMs = if (outcome.fullySynced) nowMs else null,
-                errorMessage = nextError
+                errorMessage = nextError,
+                lastSubscribedToken = verifiedTokenToPersist
             )
         }
 
@@ -131,14 +140,27 @@ object FcmTopicSyncManager {
         pendingToken: String,
         user: UserProfile?,
         labs: List<Lab>,
-        gateway: FcmGateway
+        gateway: FcmGateway,
+        lastSubscribedToken: String = ""
     ): FcmSyncOutcome {
         val desiredTopics = LabNotification.buildUserFcmTopics(user, labs)
-        val actualTopics = currentSubscribed.toMutableSet()
+        val resolvedToken = if (user != null && !user.banned) {
+            gateway.getToken().getOrNull()?.trim().orEmpty()
+                .ifBlank { pendingToken.trim() }
+        } else {
+            ""
+        }
+
+        // Topic subscriptions on FCM are bound to the registration token.
+        // Whenever the token rotates or has not yet been verified on this install, re-subscribe all topics.
+        val tokenRotatedOrUnverified = resolvedToken.length >= 20 && lastSubscribedToken != resolvedToken
+        val baselineTopics = if (tokenRotatedOrUnverified) emptySet() else currentSubscribed
+
+        val actualTopics = baselineTopics.toMutableSet()
         var topicFailure = false
         var lastError = ""
 
-        val toUnsubscribe = currentSubscribed - desiredTopics
+        val toUnsubscribe = baselineTopics - desiredTopics
         for (topic in toUnsubscribe) {
             val res = gateway.unsubscribeFromTopic(topic)
             if (res.isSuccess) {
@@ -163,8 +185,6 @@ object FcmTopicSyncManager {
         }
 
         val tokenRegistered = if (user != null && !user.banned) {
-            val resolvedToken = gateway.getToken().getOrNull()?.trim().orEmpty()
-                .ifBlank { pendingToken.trim() }
             if (resolvedToken.length >= 20) {
                 val ok = gateway.registerToken(user.id, resolvedToken, actualTopics)
                 if (!ok && lastError.isBlank()) {
@@ -186,6 +206,7 @@ object FcmTopicSyncManager {
             desiredTopics = desiredTopics,
             allTopicsSynced = !topicFailure && actualTopics == desiredTopics,
             tokenRegistered = tokenRegistered,
+            registeredToken = resolvedToken,
             lastError = lastError
         )
     }

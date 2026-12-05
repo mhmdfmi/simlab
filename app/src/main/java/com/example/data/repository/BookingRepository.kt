@@ -8,8 +8,10 @@ import com.example.data.model.LabBooking
 import com.example.domain.BookingConflictValidator
 import com.example.domain.HistoryDeduplicator
 import com.example.util.ScheduleTimeUtils
+import com.example.data.repository.FirestoreQueryUtils.safeFirestoreList
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -38,18 +40,22 @@ class BookingRepository(private val db: FirebaseFirestore) {
                 collection = bookingsCollection,
                 labCodes = targetLabs,
                 mapper = { snap -> snap.toObjects(LabBooking::class.java) },
-                logTag = "BookingRepo"
+                logTag = "BookingRepo",
+                orderByDescField = "createdAt",
+                limitPerChunk = 500L
             ).map { list -> HistoryDeduplicator.deduplicateAndSortBookings(list) }
         }
 
-        val query = if (labIdFilter.isNullOrBlank() || labIdFilter == "ALL") {
+        val query: Query = if (labIdFilter.isNullOrBlank() || labIdFilter == "ALL") {
             bookingsCollection
         } else {
             bookingsCollection.whereIn("labId", listOf(labIdFilter, "ALL"))
         }
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(500L)
         return query.snapshots().map { snapshot ->
             HistoryDeduplicator.deduplicateAndSortBookings(snapshot.toObjects(LabBooking::class.java))
-        }
+        }.safeFirestoreList("BookingRepo")
     }
 
     fun observeActiveBookings(labIdFilter: String? = null, allowedLabIds: List<String>? = null): Flow<List<LabBooking>> {

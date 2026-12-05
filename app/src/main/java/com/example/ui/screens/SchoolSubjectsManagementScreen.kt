@@ -37,7 +37,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +52,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.SchoolPersonnel
 import com.example.data.model.SchoolSubject
 import com.example.data.model.SchoolSubjectCode
@@ -88,11 +88,11 @@ fun SchoolSubjectsManagementScreen(
     val lang = LocalAppLanguage.current
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val subjects by academicRepository.observeSubjects().collectAsState(initial = emptyList())
-    val subjectCodes by academicRepository.observeSubjectCodes().collectAsState(initial = emptyList())
-    val schoolClasses by academicRepository.observeClasses().collectAsState(initial = emptyList())
-    val schoolMajors by academicRepository.observeMajors().collectAsState(initial = emptyList())
-    val personnelList by personnelRepository.observePersonnel().collectAsState(initial = emptyList())
+    val subjects by academicRepository.observeSubjects().collectAsStateWithLifecycle(initialValue = emptyList())
+    val subjectCodes by academicRepository.observeSubjectCodes().collectAsStateWithLifecycle(initialValue = emptyList())
+    val schoolClasses by academicRepository.observeClasses().collectAsStateWithLifecycle(initialValue = emptyList())
+    val schoolMajors by academicRepository.observeMajors().collectAsStateWithLifecycle(initialValue = emptyList())
+    val personnelList by personnelRepository.observePersonnel().collectAsStateWithLifecycle(initialValue = emptyList())
     val isCreator = currentUserProfile?.canManageAcademicMaster == true
 
     var activeTab by remember { mutableIntStateOf(0) }

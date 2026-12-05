@@ -54,9 +54,9 @@ object PushDispatcherClient {
         expectedDatabaseId: String = ""
     ): Result<PushBackendHealth> = withContext(Dispatchers.IO) {
         val cleanBase = PushDispatcherConfig.normalizeUrl(baseUrl)
-        if (!cleanBase.startsWith("https://", ignoreCase = true)) {
+        if (!PushDispatcherConfig.isAllowedBackendUrl(cleanBase)) {
             return@withContext Result.failure(
-                IllegalArgumentException("URL server harus diawali https:// (contoh: https://simlab-push.vercel.app)")
+                IllegalArgumentException("URL server harus memakai https:// dan termasuk domain backend resmi (*.vercel.app / *.run.app).")
             )
         }
         return@withContext try {
@@ -127,9 +127,9 @@ object PushDispatcherClient {
         } else {
             SystemConfigRepository(db).getPushDispatcherConfigFast(appContext).normalizedBaseUrl
         }
-        if (!cleanBase.startsWith("https://", ignoreCase = true)) {
+        if (!PushDispatcherConfig.isAllowedBackendUrl(cleanBase)) {
             return@withContext Result.failure(
-                IllegalArgumentException("URL server push Vercel belum valid (harus https://...).")
+                IllegalArgumentException("URL server push Vercel harus memakai https:// dan termasuk domain resmi aplikasi.")
             )
         }
 

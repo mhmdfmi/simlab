@@ -60,12 +60,26 @@ class PushDispatcherConfigAndClientTest {
     }
 
     @Test
-    fun `resolveWithBuildDefault uses configured url first and falls back to normalized build default`() {
+    fun `resolveWithBuildDefault pins host to buildDefault when set and accepts valid domain when buildDefault is blank`() {
         assertEquals(
             "https://custom-relay.vercel.app",
             PushDispatcherConfig.resolveWithBuildDefault(
                 configuredUrl = "https://custom-relay.vercel.app/api/health",
-                buildDefaultUrl = "https://default-relay.vercel.app"
+                buildDefaultUrl = ""
+            )
+        )
+        assertEquals(
+            "https://default-relay.vercel.app",
+            PushDispatcherConfig.resolveWithBuildDefault(
+                configuredUrl = "https://default-relay.vercel.app/api/health",
+                buildDefaultUrl = "https://default-relay.vercel.app/"
+            )
+        )
+        assertEquals(
+            "https://default-relay.vercel.app",
+            PushDispatcherConfig.resolveWithBuildDefault(
+                configuredUrl = "https://attacker-relay.vercel.app/api/health",
+                buildDefaultUrl = "https://default-relay.vercel.app/"
             )
         )
         assertEquals(

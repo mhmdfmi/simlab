@@ -60,14 +60,15 @@ object HistoryDeduplicator {
     }
 
     fun deduplicateAuditLogs(logs: List<AuditLog>): List<AuditLog> {
-        val byId = logs.distinctBy { it.id }
-        // Lindungi terhadap pencatatan ganda identik dalam rentang <= 3 detik (double-click safety)
+        val byId = logs.distinctBy {
+            it.id.ifBlank { "${it.actorId}|${it.action}|${it.entityType}|${it.entityId}|${it.labId}|${it.details}|${it.createdAt?.seconds}" }
+        }
         val seenTemporal = mutableSetOf<String>()
         return byId
-            .sortedByDescending { it.createdAt?.seconds ?: 0L }
+            .sortedByDescending { it.createdAt?.seconds ?: Long.MAX_VALUE }
             .filter { log ->
-                val sec = (log.createdAt?.seconds ?: 0L) / 3L
-                val key = "${log.actorId}|${log.action}|${log.entityType}|${log.entityId}|${log.labId}|$sec"
+                val sec = log.createdAt?.seconds ?: return@filter true
+                val key = "${log.actorId}|${log.action}|${log.entityType}|${log.entityId}|${log.labId}|${log.details.take(80)}|${sec / 2L}"
                 seenTemporal.add(key)
             }
     }

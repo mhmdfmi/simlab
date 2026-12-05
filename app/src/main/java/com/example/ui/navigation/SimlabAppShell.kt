@@ -602,8 +602,14 @@ fun SimlabAppShell(
 
     val activeTimelineAsset = timelineAsset
     if (activeTimelineAsset != null) {
+        val timelineAllowedLabs = remember(userProfile) {
+            if (userProfile?.isPermanentCreatorWeb == true) null else userProfile?.assignedLabIds ?: emptyList()
+        }
         val timelineAuditLogs by repositories.auditRepository
-            .observeAuditLogs(labIdFilter = activeTimelineAsset.labId)
+            .observeAuditLogs(
+                labIdFilter = activeTimelineAsset.labId,
+                allowedLabIds = timelineAllowedLabs
+            )
             .collectAsStateWithLifecycle(initialValue = emptyList())
         AssetTimelineSheet(
             asset = activeTimelineAsset,

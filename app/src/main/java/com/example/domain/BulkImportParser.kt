@@ -14,6 +14,12 @@ import java.io.InputStream
 import java.nio.charset.StandardCharsets
 import java.util.zip.ZipInputStream
 
+private const val MAX_XLSX_ENTRY_BYTES = 5 * 1024 * 1024
+private const val MAX_TOTAL_XLSX_BYTES = 12 * 1024 * 1024
+private const val MAX_ZIP_ENTRIES = 100
+private const val MAX_IMPORT_DATA_ROWS = 2000
+private const val MAX_RAW_MATRIX_ROWS = MAX_IMPORT_DATA_ROWS + 16
+
 enum class BulkImportType {
     ASSETS,
     KBM_SCHEDULES;
@@ -126,21 +132,40 @@ object BulkImportParser {
             currentRow.add(cell.toString().trim())
             if (currentRow.any { it.isNotBlank() }) rows.add(currentRow)
         }
+        if (rows.size > MAX_RAW_MATRIX_ROWS) {
+            throw IllegalArgumentException("Jumlah baris CSV melebihi batas maksimal $MAX_IMPORT_DATA_ROWS baris data.")
+        }
         return rows
     }
 
     fun parseXlsxMatrix(inputStream: InputStream): List<List<String>> {
         var sharedStringsXml: ByteArray? = null
         var sheet1Xml: ByteArray? = null
+        var entryCount = 0
+        var totalBytesRead = 0L
         ZipInputStream(inputStream).use { zip ->
             var entry = zip.nextEntry
             while (entry != null) {
+                entryCount++
+                if (entryCount > MAX_ZIP_ENTRIES) {
+                    throw IllegalArgumentException("Berkas XLSX melebihi batas aman jumlah entri ZIP ($MAX_ZIP_ENTRIES).")
+                }
                 val name = entry.name.lowercase()
-                when {
-                    name == "xl/sharedstrings.xml" -> sharedStringsXml = zip.readBytes()
-                    name == "xl/worksheets/sheet1.xml" -> sheet1Xml = zip.readBytes()
-                    sheet1Xml == null && name.startsWith("xl/worksheets/sheet") && name.endsWith(".xml") -> {
-                        sheet1Xml = zip.readBytes()
+                val shouldRead = !entry.isDirectory && (
+                    name == "xl/sharedstrings.xml" ||
+                        name == "xl/worksheets/sheet1.xml" ||
+                        (sheet1Xml == null && name.startsWith("xl/worksheets/sheet") && name.endsWith(".xml"))
+                    )
+                if (shouldRead) {
+                    val bytes = readZipEntryBounded(zip, MAX_XLSX_ENTRY_BYTES)
+                    totalBytesRead += bytes.size
+                    if (totalBytesRead > MAX_TOTAL_XLSX_BYTES) {
+                        throw IllegalArgumentException("Total ukuran XML XLSX melebihi batas aman (12 MB).")
+                    }
+                    when {
+                        name == "xl/sharedstrings.xml" -> sharedStringsXml = bytes
+                        name == "xl/worksheets/sheet1.xml" -> sheet1Xml = bytes
+                        sheet1Xml == null -> sheet1Xml = bytes
                     }
                 }
                 zip.closeEntry()
@@ -153,43 +178,77 @@ object BulkImportParser {
         return parseWorksheetXml(targetSheet, sharedStrings)
     }
 
-    private fun parseSharedStringsXml(bytes: ByteArray): List<String> {
-        val list = mutableListOf<String>()
+    private fun readZipEntryBounded(zip: ZipInputStream, maxBytes: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        var total = 0
+        while (true) {
+            val read = zip.read(buffer)
+            if (read == -1) break
+            total += read
+            if (total > maxBytes) {
+                throw IllegalArgumentException("Ukuran isi XML XLSX melebihi batas aman (5 MB).")
+            }
+            out.write(buffer, 0, read)
+        }
+        return out.toByteArray()
+    }
+
+    private fun createSafePullParser(bytes: ByteArray): XmlPullParser {
+        val xmlText = String(bytes, StandardCharsets.UTF_8)
+        if (xmlText.contains("<!DOCTYPE", ignoreCase = true) || xmlText.contains("<!ENTITY", ignoreCase = true)) {
+            throw IllegalArgumentException("Deklarasi DOCTYPE/entitas XML eksternal tidak diizinkan dalam berkas XLSX.")
+        }
         val factory = XmlPullParserFactory.newInstance()
         val parser = factory.newPullParser()
+        runCatching { parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false) }
+        runCatching { parser.setFeature("http://xml.org/sax/features/external-general-entities", false) }
+        runCatching { parser.setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+        runCatching { parser.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
         parser.setInput(ByteArrayInputStream(bytes), "UTF-8")
+        return parser
+    }
+
+    private fun parseSharedStringsXml(bytes: ByteArray): List<String> {
+        val list = mutableListOf<String>()
+        val parser = createSafePullParser(bytes)
         var inSi = false
         var inT = false
         val current = StringBuilder()
-        var event = parser.eventType
-        while (event != XmlPullParser.END_DOCUMENT) {
-            when (event) {
-                XmlPullParser.START_TAG -> when (parser.name) {
-                    "si" -> {
-                        inSi = true
-                        current.clear()
-                    }
-                    "t" -> if (inSi) inT = true
+        try {
+            var event = parser.eventType
+            while (event != XmlPullParser.END_DOCUMENT) {
+                if (event == XmlPullParser.DOCDECL) {
+                    throw IllegalArgumentException("Deklarasi DOCTYPE XML tidak diizinkan dalam berkas XLSX.")
                 }
-                XmlPullParser.TEXT -> if (inSi && inT) current.append(parser.text.orEmpty())
-                XmlPullParser.END_TAG -> when (parser.name) {
-                    "t" -> inT = false
-                    "si" -> {
-                        list.add(current.toString())
-                        inSi = false
+                when (event) {
+                    XmlPullParser.START_TAG -> when (parser.name) {
+                        "si" -> {
+                            inSi = true
+                            current.clear()
+                        }
+                        "t" -> if (inSi) inT = true
+                    }
+                    XmlPullParser.TEXT -> if (inSi && inT) current.append(parser.text.orEmpty())
+                    XmlPullParser.END_TAG -> when (parser.name) {
+                        "t" -> inT = false
+                        "si" -> {
+                            list.add(current.toString())
+                            inSi = false
+                        }
                     }
                 }
+                event = parser.next()
             }
-            event = parser.next()
+        } catch (e: org.xmlpull.v1.XmlPullParserException) {
+            throw IllegalArgumentException("Isi sharedStrings XML pada berkas XLSX tidak valid atau ditolak.", e)
         }
         return list
     }
 
     private fun parseWorksheetXml(bytes: ByteArray, sharedStrings: List<String>): List<List<String>> {
         val rows = mutableListOf<List<String>>()
-        val factory = XmlPullParserFactory.newInstance()
-        val parser = factory.newPullParser()
-        parser.setInput(ByteArrayInputStream(bytes), "UTF-8")
+        val parser = createSafePullParser(bytes)
 
         var currentRowMap = sortedMapOf<Int, String>()
         var currentColIdx = -1
@@ -198,48 +257,60 @@ object BulkImportParser {
         var inInlineTag = false
         val textBuf = StringBuilder()
 
-        var event = parser.eventType
-        while (event != XmlPullParser.END_DOCUMENT) {
-            when (event) {
-                XmlPullParser.START_TAG -> when (parser.name) {
-                    "row" -> currentRowMap = sortedMapOf()
-                    "c" -> {
-                        val ref = parser.getAttributeValue(null, "r").orEmpty()
-                        currentColIdx = if (ref.isNotBlank()) columnIndexFromRef(ref) else (currentRowMap.keys.lastOrNull()?.plus(1) ?: 0)
-                        cellType = parser.getAttributeValue(null, "t").orEmpty()
-                        textBuf.clear()
-                    }
-                    "v" -> inValueTag = true
-                    "t" -> if (cellType == "inlineStr") inInlineTag = true
+        try {
+            var event = parser.eventType
+            while (event != XmlPullParser.END_DOCUMENT) {
+                if (event == XmlPullParser.DOCDECL) {
+                    throw IllegalArgumentException("Deklarasi DOCTYPE XML tidak diizinkan dalam berkas XLSX.")
                 }
-                XmlPullParser.TEXT -> if (inValueTag || inInlineTag) textBuf.append(parser.text.orEmpty())
-                XmlPullParser.END_TAG -> when (parser.name) {
-                    "v" -> inValueTag = false
-                    "t" -> inInlineTag = false
-                    "c" -> {
-                        if (currentColIdx >= 0) {
-                            val raw = textBuf.toString().trim()
-                            val value = when (cellType) {
-                                "s" -> raw.toIntOrNull()?.let { idx -> sharedStrings.getOrElse(idx) { "" } }.orEmpty()
-                                "b" -> if (raw == "1") "TRUE" else "FALSE"
-                                else -> raw
+                when (event) {
+                    XmlPullParser.START_TAG -> when (parser.name) {
+                        "row" -> currentRowMap = sortedMapOf()
+                        "c" -> {
+                            val ref = parser.getAttributeValue(null, "r").orEmpty()
+                            currentColIdx = if (ref.isNotBlank()) columnIndexFromRef(ref) else (currentRowMap.keys.lastOrNull()?.plus(1) ?: 0)
+                            cellType = parser.getAttributeValue(null, "t").orEmpty()
+                            textBuf.clear()
+                        }
+                        "v" -> inValueTag = true
+                        "t" -> if (cellType == "inlineStr") inInlineTag = true
+                    }
+                    XmlPullParser.TEXT -> if (inValueTag || inInlineTag) textBuf.append(parser.text.orEmpty())
+                    XmlPullParser.END_TAG -> when (parser.name) {
+                        "v" -> inValueTag = false
+                        "t" -> inInlineTag = false
+                        "c" -> {
+                            if (currentColIdx >= 0) {
+                                val raw = textBuf.toString().trim()
+                                val value = when (cellType) {
+                                    "s" -> raw.toIntOrNull()?.let { idx -> sharedStrings.getOrElse(idx) { "" } }.orEmpty()
+                                    "b" -> if (raw == "1") "TRUE" else "FALSE"
+                                    else -> raw
+                                }
+                                if (value.isNotEmpty()) {
+                                    currentRowMap[currentColIdx] = value
+                                }
                             }
-                            if (value.isNotEmpty()) {
-                                currentRowMap[currentColIdx] = value
+                            currentColIdx = -1
+                        }
+                        "row" -> {
+                            if (currentRowMap.isNotEmpty()) {
+                                val maxCol = currentRowMap.keys.maxOrNull() ?: 0
+                                val rowList = (0..maxCol).map { idx -> currentRowMap[idx]?.trim().orEmpty() }
+                                if (rowList.any { it.isNotBlank() }) {
+                                    if (rows.size >= MAX_RAW_MATRIX_ROWS) {
+                                        throw IllegalArgumentException("Jumlah baris XLSX melebihi batas maksimal $MAX_IMPORT_DATA_ROWS baris data.")
+                                    }
+                                    rows.add(rowList)
+                                }
                             }
                         }
-                        currentColIdx = -1
-                    }
-                    "row" -> {
-                        if (currentRowMap.isNotEmpty()) {
-                            val maxCol = currentRowMap.keys.maxOrNull() ?: 0
-                            val rowList = (0..maxCol).map { idx -> currentRowMap[idx]?.trim().orEmpty() }
-                            if (rowList.any { it.isNotBlank() }) rows.add(rowList)
-                        }
                     }
                 }
+                event = parser.next()
             }
-            event = parser.next()
+        } catch (e: org.xmlpull.v1.XmlPullParserException) {
+            throw IllegalArgumentException("Isi worksheet XML pada berkas XLSX tidak valid atau ditolak.", e)
         }
         return rows
     }

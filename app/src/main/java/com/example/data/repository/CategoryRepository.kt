@@ -3,6 +3,7 @@ package com.example.data.repository
 import android.content.Context
 import android.util.Log
 import com.example.data.model.AssetCategory
+import com.example.data.repository.FirestoreQueryUtils.safeFirestoreList
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
@@ -70,7 +71,7 @@ class CategoryRepository(private val db: FirebaseFirestore) {
     fun observeCategories(): Flow<List<AssetCategory>> {
         return categoriesCollection.snapshots().map { snapshot ->
             sortCategories(snapshot.toObjects(AssetCategory::class.java))
-        }
+        }.safeFirestoreList("CategoryRepo")
     }
 
     suspend fun getCategoriesOnce(): List<AssetCategory> {

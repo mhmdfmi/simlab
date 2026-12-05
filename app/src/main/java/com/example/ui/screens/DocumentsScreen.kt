@@ -25,7 +25,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +37,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.DocumentFolder
 import com.example.data.model.DocumentUploadPolicy
 import com.example.data.model.Lab
@@ -114,14 +114,14 @@ fun DocumentsScreen(
     val foldersFlow = remember(documentPolicyRepository, userProfile, allowedLabIds, labs, reloadNonce) {
         documentPolicyRepository.observeAccessibleFoldersState(userProfile, allowedLabIds ?: emptyList(), labs)
     }
-    val folderState by foldersFlow.collectAsState(initial = FolderListState())
+    val folderState by foldersFlow.collectAsStateWithLifecycle(initialValue = FolderListState())
     val accessibleFolders = remember(folderState.folders, userProfile, labs) {
         MultiMajorScopePolicy.filterScopedFolders(folderState.folders, userProfile, labs)
     }
     val uploadPolicyFlow = remember(documentPolicyRepository, reloadNonce) {
         documentPolicyRepository.observeUploadPolicy()
     }
-    val uploadPolicy by uploadPolicyFlow.collectAsState(initial = DocumentUploadPolicy())
+    val uploadPolicy by uploadPolicyFlow.collectAsStateWithLifecycle(initialValue = DocumentUploadPolicy())
 
     val accessibleFolderIdsParam = remember(isPermanentCreator, accessibleFolders) {
         if (isPermanentCreator) null else accessibleFolders.map { it.id }
@@ -146,7 +146,7 @@ fun DocumentsScreen(
             userProfile = userProfile
         )
     }
-    val docState by docsFlow.collectAsState(initial = DocumentListState())
+    val docState by docsFlow.collectAsStateWithLifecycle(initialValue = DocumentListState())
 
     val docs = remember(docState.documents, userProfile, labs) {
         MultiMajorScopePolicy.filterScopedDocuments(docState.documents, userProfile, labs)

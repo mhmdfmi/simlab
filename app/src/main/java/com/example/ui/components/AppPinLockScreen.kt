@@ -1,7 +1,9 @@
 package com.example.ui.components
 
+import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -32,8 +34,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,15 +52,23 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
+import com.example.data.repository.PinVerificationResult
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.localizedText
 import com.example.ui.theme.rememberAppHaptic
 import com.example.util.BiometricLockHelper
+import kotlinx.coroutines.delay
 
 private tailrec fun Context.findFragmentActivity(): FragmentActivity? = when (this) {
     is FragmentActivity -> this
     is ContextWrapper -> baseContext.findFragmentActivity()
+    else -> null
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
     else -> null
 }
 
@@ -65,7 +77,9 @@ fun AppPinLockScreen(
     userEmail: String,
     appTitle: String = "SIMLAB",
     biometricUnlockEnabled: Boolean = false,
+    pinLockedUntilMs: Long = 0L,
     onVerifyPin: suspend (String) -> Boolean,
+    onVerifyPinDetailed: (suspend (String) -> PinVerificationResult)? = null,
     onUnlocked: () -> Unit,
     onSignOutRequested: () -> Unit
 ) {
@@ -73,6 +87,25 @@ fun AppPinLockScreen(
     val lang = LocalAppLanguage.current
     val performHaptic = rememberAppHaptic()
     val fragmentActivity = remember(context) { context.findFragmentActivity() }
+    val activityWindow = remember(context) { context.findActivity()?.window }
+
+    DisposableEffect(activityWindow) {
+        val window = activityWindow
+        val hadFlagSecure = if (window != null) {
+            (window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0
+        } else {
+            true
+        }
+        if (window != null && !hadFlagSecure) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        onDispose {
+            if (window != null && !hadFlagSecure) {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+        }
+    }
+
     val biometricReady = remember(context, biometricUnlockEnabled, fragmentActivity) {
         biometricUnlockEnabled && fragmentActivity != null && BiometricLockHelper.canUseBiometric(context)
     }
@@ -81,10 +114,26 @@ fun AppPinLockScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isVerifying by remember { mutableStateOf(false) }
     var autoBiometricLaunched by remember { mutableStateOf(false) }
+    var activeLockedUntilMs by remember(pinLockedUntilMs) { mutableLongStateOf(pinLockedUntilMs) }
+    var remainingLockoutSec by remember { mutableLongStateOf(0L) }
+
+    LaunchedEffect(activeLockedUntilMs) {
+        while (true) {
+            val remainingMs = activeLockedUntilMs - System.currentTimeMillis()
+            if (remainingMs <= 0L) {
+                remainingLockoutSec = 0L
+                break
+            }
+            remainingLockoutSec = (remainingMs + 999L) / 1000L
+            delay(500L)
+        }
+    }
+
+    val isLockedOut = remainingLockoutSec > 0L
 
     val launchBiometricPrompt = {
         val activity = fragmentActivity
-        if (activity != null && biometricReady) {
+        if (activity != null && biometricReady && !isLockedOut) {
             BiometricLockHelper.showPrompt(
                 activity = activity,
                 language = lang,
@@ -99,8 +148,8 @@ fun AppPinLockScreen(
         }
     }
 
-    LaunchedEffect(biometricReady) {
-        if (biometricReady && !autoBiometricLaunched) {
+    LaunchedEffect(biometricReady, isLockedOut) {
+        if (biometricReady && !isLockedOut && !autoBiometricLaunched) {
             autoBiometricLaunched = true
             launchBiometricPrompt()
         }
@@ -108,19 +157,55 @@ fun AppPinLockScreen(
 
     BackHandler(enabled = true) { /* Consume back press while app is locked */ }
 
-    LaunchedEffect(enteredPin, lang) {
-        if (enteredPin.length == 6 && !isVerifying) {
+    LaunchedEffect(enteredPin, lang, isLockedOut) {
+        if (enteredPin.length == 6 && !isVerifying && !isLockedOut) {
             isVerifying = true
-            val valid = onVerifyPin(enteredPin)
-            isVerifying = false
-            if (valid) {
-                errorMessage = null
-                performHaptic(HapticFeedbackType.LongPress)
-                onUnlocked()
+            val result = if (onVerifyPinDetailed != null) {
+                onVerifyPinDetailed(enteredPin)
             } else {
-                performHaptic(HapticFeedbackType.LongPress)
-                errorMessage = SimlabStrings.pick(lang, "PIN salah. Silakan coba lagi.", "Incorrect PIN. Please try again.")
-                enteredPin = ""
+                if (onVerifyPin(enteredPin)) {
+                    PinVerificationResult.Success
+                } else {
+                    PinVerificationResult.Failed(failedAttempts = 1, lockedUntilMs = 0L)
+                }
+            }
+            isVerifying = false
+            when (result) {
+                PinVerificationResult.Success -> {
+                    errorMessage = null
+                    performHaptic(HapticFeedbackType.LongPress)
+                    onUnlocked()
+                }
+                is PinVerificationResult.LockedOut -> {
+                    performHaptic(HapticFeedbackType.LongPress)
+                    activeLockedUntilMs = result.lockedUntilMs
+                    val secs = ((result.remainingMs + 999L) / 1000L).coerceAtLeast(1L)
+                    errorMessage = SimlabStrings.pick(
+                        lang,
+                        "Terlalu banyak percobaan gagal. Coba lagi dalam $secs dtk.",
+                        "Too many failed attempts. Try again in ${secs}s."
+                    )
+                    enteredPin = ""
+                }
+                is PinVerificationResult.Failed -> {
+                    performHaptic(HapticFeedbackType.LongPress)
+                    if (result.lockedUntilMs > System.currentTimeMillis()) {
+                        activeLockedUntilMs = result.lockedUntilMs
+                        val secs = ((result.lockedUntilMs - System.currentTimeMillis() + 999L) / 1000L).coerceAtLeast(1L)
+                        errorMessage = SimlabStrings.pick(
+                            lang,
+                            "PIN salah ${result.failedAttempts}x. Kunci sementara $secs dtk.",
+                            "Incorrect PIN ${result.failedAttempts}x. Temporarily locked for ${secs}s."
+                        )
+                    } else {
+                        errorMessage = SimlabStrings.pick(
+                            lang,
+                            "PIN salah. Silakan coba lagi.",
+                            "Incorrect PIN. Please try again."
+                        )
+                    }
+                    enteredPin = ""
+                }
             }
         }
     }
@@ -199,7 +284,20 @@ fun AppPinLockScreen(
                     }
                 }
 
-                if (!errorMessage.isNullOrBlank()) {
+                if (isLockedOut) {
+                    Text(
+                        text = SimlabStrings.pick(
+                            lang,
+                            "Terlalu banyak percobaan gagal. Coba lagi dalam ${remainingLockoutSec} dtk.",
+                            "Too many failed attempts. Try again in ${remainingLockoutSec}s."
+                        ),
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.testTag("text_pin_lockout_timer")
+                    )
+                } else if (!errorMessage.isNullOrBlank()) {
                     Text(
                         text = errorMessage.orEmpty(),
                         color = MaterialTheme.colorScheme.error,
@@ -228,7 +326,7 @@ fun AppPinLockScreen(
                         rowDigits.forEach { digit ->
                             PinDigitButton(
                                 digit = digit,
-                                enabled = !isVerifying && enteredPin.length < 6,
+                                enabled = !isVerifying && !isLockedOut && enteredPin.length < 6,
                                 onClick = {
                                     performHaptic(HapticFeedbackType.TextHandleMove)
                                     errorMessage = null
@@ -250,7 +348,7 @@ fun AppPinLockScreen(
                                 .clip(CircleShape)
                                 .background(primary.copy(alpha = 0.12f))
                                 .border(1.dp, primary.copy(alpha = 0.45f), CircleShape)
-                                .clickable(enabled = !isVerifying) {
+                                .clickable(enabled = !isVerifying && !isLockedOut) {
                                     performHaptic(HapticFeedbackType.TextHandleMove)
                                     launchBiometricPrompt()
                                 }
@@ -269,7 +367,7 @@ fun AppPinLockScreen(
                     }
                     PinDigitButton(
                         digit = "0",
-                        enabled = !isVerifying && enteredPin.length < 6,
+                        enabled = !isVerifying && !isLockedOut && enteredPin.length < 6,
                         onClick = {
                             performHaptic(HapticFeedbackType.TextHandleMove)
                             errorMessage = null
@@ -280,7 +378,7 @@ fun AppPinLockScreen(
                         modifier = Modifier
                             .size(64.dp)
                             .clip(CircleShape)
-                            .clickable(enabled = !isVerifying && enteredPin.isNotEmpty()) {
+                            .clickable(enabled = !isVerifying && !isLockedOut && enteredPin.isNotEmpty()) {
                                 performHaptic(HapticFeedbackType.TextHandleMove)
                                 enteredPin = enteredPin.dropLast(1)
                             }

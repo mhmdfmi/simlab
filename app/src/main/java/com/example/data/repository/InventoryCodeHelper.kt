@@ -12,7 +12,8 @@ import kotlinx.coroutines.tasks.await
 
 /**
  * Helper penomoran kode inventaris berurut per laboratorium (`AST-<LAB>-001`, `002`, ...)
- * dengan dukungan reuse celah kosong serta perapihan otomatis saat aset dihapus/dipindah.
+ * dengan dukungan reuse celah kosong. Kode aset yang sudah terbit dipertahankan permanen
+ * agar stiker QR tercetak tidak pernah berubah.
  */
 internal object InventoryCodeHelper {
 
@@ -187,6 +188,7 @@ internal object InventoryCodeHelper {
         }
     }
 
+    @Deprecated("Kode aset dipertahankan permanen agar stiker QR tercetak tetap valid.")
     suspend fun reindexLabAssetCodes(
         db: FirebaseFirestore,
         assetsCollection: CollectionReference,

@@ -19,7 +19,9 @@ data class DamageRestoreResult(
 
 data class LoanReturnBreakdownResult(
     val normalizedAsset: NormalizedAssetState,
-    val usableReturned: Int
+    val usableReturned: Int,
+    val heavyDeductedFromMinor: Int = 0,
+    val lostDeductedFromMinor: Int = 0
 )
 
 /**
@@ -214,7 +216,11 @@ object AssetDamageSyncPolicy {
         val toGood = restorable - toMinor
 
         val newGood = good + toGood
-        val newMinor = minor + toMinor
+        val newMinor = if (reportedCondition == AssetCondition.MINOR_DAMAGE) {
+            (minor - restorable).coerceAtLeast(0)
+        } else {
+            minor + toMinor
+        }
         val newHeavy = if (reportedCondition == AssetCondition.HEAVY_DAMAGE) (heavy - restorable).coerceAtLeast(0) else heavy
         val newLost = if (reportedCondition == AssetCondition.LOST) (lost - restorable).coerceAtLeast(0) else lost
 
@@ -281,6 +287,22 @@ object AssetDamageSyncPolicy {
         newHeavy += addedHeavy
         newLost += addedLost
 
+        // Track how many converted unusable units came from existing MINOR_DAMAGE pool
+        // so rejecting auto-generated damage reports can restore exact split cleanly.
+        val heavyDeductedFromMinor: Int
+        val lostDeductedFromMinor: Int
+        if (takeMinorForUnusable > 0 && (addedHeavy + addedLost) > 0) {
+            val fromGoodRemaining = takeGoodForUnusable
+            val heavyFromGood = minOf(addedHeavy, fromGoodRemaining)
+            val heavyFromMinor = (addedHeavy - heavyFromGood).coerceAtMost(takeMinorForUnusable)
+            val minorAfterHeavy = (takeMinorForUnusable - heavyFromMinor).coerceAtLeast(0)
+            heavyDeductedFromMinor = heavyFromMinor
+            lostDeductedFromMinor = minOf(addedLost, minorAfterHeavy)
+        } else {
+            heavyDeductedFromMinor = 0
+            lostDeductedFromMinor = 0
+        }
+
         // Minor damage returned shifts from GOOD -> MINOR_DAMAGE (capped by remaining GOOD)
         val shiftToMinor = minOf(remGood, minorReturned)
         remGood -= shiftToMinor
@@ -307,7 +329,9 @@ object AssetDamageSyncPolicy {
 
         return LoanReturnBreakdownResult(
             normalizedAsset = normalized,
-            usableReturned = usableReturned
+            usableReturned = usableReturned,
+            heavyDeductedFromMinor = heavyDeductedFromMinor,
+            lostDeductedFromMinor = lostDeductedFromMinor
         )
     }
 }

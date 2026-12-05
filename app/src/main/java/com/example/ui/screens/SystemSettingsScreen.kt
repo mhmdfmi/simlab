@@ -61,7 +61,6 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,6 +76,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.model.UserProfile
 import com.example.data.repository.AuditRepository
@@ -131,7 +131,7 @@ fun SystemSettingsScreen(
     val cachedLogo = remember { systemConfigRepository.getCachedSchoolLogoBase64(context) }
     val schoolLogoBase64 by systemConfigRepository
         .observeSchoolLogoBase64(context)
-        .collectAsState(initial = cachedLogo)
+        .collectAsStateWithLifecycle(initialValue = cachedLogo)
 
     var pendingLogoBase64 by remember { mutableStateOf<String?>(null) }
     var isProcessingLogo by remember { mutableStateOf(false) }

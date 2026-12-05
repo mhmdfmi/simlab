@@ -274,6 +274,158 @@ function parseWebClientConfigFromEnv(env = process.env, fallbackProjectId = "") 
   };
 }
 
+function sanitizeTopicSegment(raw) {
+  return String(raw || "")
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
+
+function buildFcmTopic(labCode, departmentCode) {
+  const cleanLab = sanitizeTopicSegment(labCode) || "UMUM";
+  const cleanDept = sanitizeTopicSegment(departmentCode) || "UMUM";
+  return `LAB_${cleanLab}_${cleanDept}`;
+}
+
+function hasActorLabScope(actorData, actorEmail, labId, labData) {
+  if (isPermanentCreatorEmail(actorEmail)) return true;
+  if (!actorData || actorData.banned === true || actorData.status !== "ACTIVE") {
+    return false;
+  }
+  const role = String(actorData.role || "").trim().toLowerCase();
+  if (role === "creator_web") return true;
+  const cleanLab = sanitizeTopicSegment(labId);
+  if (!cleanLab || cleanLab === "ALL" || cleanLab === "GLOBAL") {
+    return false;
+  }
+  const assignedLabs = Array.isArray(actorData.assignedLabIds)
+    ? actorData.assignedLabIds.map((l) => sanitizeTopicSegment(l)).filter(Boolean)
+    : [];
+  if (assignedLabs.includes(cleanLab)) return true;
+
+  const isShared =
+    Boolean(labData && (labData.isSharedRoom || labData.majorId === "ALL_MAJORS"));
+  if (isShared && assignedLabs.length > 0) return true;
+
+  const actorMajor = sanitizeTopicSegment(actorData.assignedMajorCode);
+  const labMajor = sanitizeTopicSegment(labData && labData.majorCode);
+  return Boolean(actorMajor && labMajor && actorMajor === labMajor);
+}
+
+async function resolveServerNotificationTargets({ db, actorUid, actorEmail, rawPayload }) {
+  const cleanActorId = String(actorUid || "").trim();
+  const payload = rawPayload || {};
+  const entityType = String(payload.entityType || "DATA").trim().toUpperCase().slice(0, 60);
+  const entityId = String(payload.entityId || "").trim().slice(0, 128);
+  const cleanLab = sanitizeTopicSegment(payload.labId);
+  const isCreatorCaller = isPermanentCreatorEmail(actorEmail);
+
+  const actorSnap = await db.collection("users").doc(cleanActorId).get().catch(() => null);
+  const actorData = actorSnap && actorSnap.exists ? actorSnap.data() || {} : null;
+
+  if (!isCreatorCaller) {
+    if (!actorData || actorData.banned === true || actorData.status !== "ACTIVE") {
+      return { allowed: false, reason: "Akun pengirim tidak aktif atau dinonaktifkan." };
+    }
+  }
+
+  const authoritativeRole = isCreatorCaller
+    ? "creator_web"
+    : String((actorData && actorData.role) || "staf_lab").trim().toLowerCase();
+
+  const isPersonalUserMutation =
+    entityType === "USER" &&
+    entityId.length > 0 &&
+    !entityId.includes("@") &&
+    !entityId.includes("/");
+
+  if (
+    !cleanLab ||
+    cleanLab === "ALL" ||
+    (cleanLab === "GLOBAL" && (!isPersonalUserMutation || authoritativeRole !== "creator_web"))
+  ) {
+    return { allowed: false, reason: "Scope labId notifikasi tidak diizinkan." };
+  }
+
+  let labData = null;
+  if (cleanLab !== "GLOBAL") {
+    const labSnap = await db.collection("labs").doc(cleanLab).get().catch(() => null);
+    labData = labSnap && labSnap.exists ? labSnap.data() || {} : null;
+    if (!hasActorLabScope(actorData, actorEmail, cleanLab, labData)) {
+      return { allowed: false, reason: "Pengirim tidak memiliki akses pada laboratorium ini." };
+    }
+  }
+
+  const targetUserIds = [];
+  if (isPersonalUserMutation && authoritativeRole === "creator_web" && entityId !== cleanActorId) {
+    const targetSnap = await db.collection("users").doc(entityId).get().catch(() => null);
+    if (!targetSnap || !targetSnap.exists || targetSnap.get("banned") !== true) {
+      targetUserIds.push(entityId);
+    }
+  }
+
+  const personalTopics = targetUserIds
+    .map((uid) => `USER_${uid}`)
+    .filter((t) => FCM_TOPIC_REGEX.test(t));
+
+  let primaryTopic = "SIMLAB_ALL_CREATOR";
+  let topics = [];
+  if (cleanLab === "GLOBAL" && isPersonalUserMutation) {
+    primaryTopic = personalTopics[0] || "SIMLAB_ALL_CREATOR";
+    topics = Array.from(new Set([...personalTopics, "SIMLAB_ALL_CREATOR"])).slice(0, 16);
+  } else {
+    const labDept =
+      sanitizeTopicSegment(labData && labData.majorCode) ||
+      sanitizeTopicSegment(String((labData && labData.majorId) || "").replace(/^major_/i, ""));
+    const actorDept =
+      sanitizeTopicSegment(actorData && actorData.assignedMajorCode) ||
+      sanitizeTopicSegment(String((actorData && actorData.assignedMajorId) || "").replace(/^major_/i, ""));
+    const isSharedLab =
+      Boolean(labData && (labData.isSharedRoom || labData.majorId === "ALL_MAJORS")) ||
+      labDept === "UMUM";
+
+    const resolvedDept = isSharedLab
+      ? "UMUM"
+      : labDept && labDept !== "ALL"
+      ? labDept
+      : actorDept && actorDept !== "UMUM" && actorDept !== "ALL"
+      ? actorDept
+      : "UMUM";
+
+    primaryTopic = buildFcmTopic(cleanLab, resolvedDept);
+    topics = Array.from(new Set([primaryTopic, "SIMLAB_ALL_CREATOR", ...personalTopics]))
+      .filter((t) => FCM_TOPIC_REGEX.test(t))
+      .slice(0, 16);
+  }
+
+  return {
+    allowed: true,
+    authoritativeRole,
+    authoritativeActorName: String(
+      (actorData && actorData.name) || payload.actorName || "Pengelola Lab"
+    )
+      .trim()
+      .slice(0, 100),
+    authoritativeLabId: cleanLab,
+    authoritativeLabName: String(
+      cleanLab === "GLOBAL"
+        ? "Administrasi Akun"
+        : (labData && labData.name) || cleanLab
+    )
+      .trim()
+      .slice(0, 100),
+    authoritativeMajorCode: String(
+      (labData && labData.majorCode) || (actorData && actorData.assignedMajorCode) || ""
+    )
+      .trim()
+      .slice(0, 20),
+    primaryTopic,
+    topics,
+    targetUserIds: targetUserIds.slice(0, 20),
+  };
+}
+
 module.exports = {
   DATABASE_ID,
   FCM_TOPIC_REGEX,
@@ -290,4 +442,8 @@ module.exports = {
   ensureAdminInitialized,
   probeFirestoreAccess,
   sanitizeControlCharsInsideJsonStrings,
+  sanitizeTopicSegment,
+  buildFcmTopic,
+  hasActorLabScope,
+  resolveServerNotificationTargets,
 };

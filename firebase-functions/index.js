@@ -13,40 +13,70 @@ const STALE_TOKEN_ERROR_CODES = new Set([
   "messaging/invalid-registration-token",
 ]);
 
-function buildFcmDataPayload(notifId, payload) {
-  const action = String(payload.action || "UPDATE").toUpperCase();
+const PERMANENT_CREATOR_EMAILS = new Set([
+  "muhamadfahmi3240@gmail.com",
+  "who.am.i1636@gmail.com",
+]);
+
+function sanitizeTopicSegment(raw) {
+  return String(raw || "")
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
+
+function buildFcmTopic(labCode, departmentCode) {
+  const cleanLab = sanitizeTopicSegment(labCode) || "UMUM";
+  const cleanDept = sanitizeTopicSegment(departmentCode) || "UMUM";
+  return `LAB_${cleanLab}_${cleanDept}`;
+}
+
+function hasActorLabScope(actorData, labId, labData) {
+  if (!actorData || actorData.banned === true || actorData.status !== "ACTIVE") return false;
+  const email = String(actorData.email || "").trim().toLowerCase();
+  const role = String(actorData.role || "").trim().toLowerCase();
+  if (PERMANENT_CREATOR_EMAILS.has(email) || role === "creator_web") return true;
+  const cleanLab = sanitizeTopicSegment(labId);
+  if (!cleanLab || cleanLab === "ALL" || cleanLab === "GLOBAL") return false;
+  const assignedLabs = Array.isArray(actorData.assignedLabIds)
+    ? actorData.assignedLabIds.map((l) => sanitizeTopicSegment(l)).filter(Boolean)
+    : [];
+  if (assignedLabs.includes(cleanLab)) return true;
+  const isShared = Boolean(labData && (labData.isSharedRoom || labData.majorId === "ALL_MAJORS"));
+  if (isShared && assignedLabs.length > 0) return true;
+  const actorMajor = sanitizeTopicSegment(actorData.assignedMajorCode);
+  const labMajor = sanitizeTopicSegment(labData && labData.majorCode);
+  return Boolean(actorMajor && labMajor && actorMajor === labMajor);
+}
+
+function buildFcmDataPayload(notifId, payload, serverMeta = {}) {
+  const action = String(payload.action || "UPDATE").toUpperCase().slice(0, 24);
   const actionLabel =
     action === "CREATE" ? "Tambah" : action === "DELETE" ? "Hapus" : "Ubah";
 
   return {
-    notifId: String(notifId || ""),
-    actorId: String(payload.actorId || ""),
-    actorName: String(payload.actorName || "Pengelola Lab"),
-    actorRole: String(payload.actorRole || "staf_lab"),
+    notifId: String(notifId || "").slice(0, 128),
+    actorId: String(payload.actorId || "").slice(0, 128),
+    actorName: String(serverMeta.actorName || payload.actorName || "Pengelola Lab").slice(0, 100),
+    actorRole: String(serverMeta.actorRole || "staf_lab").slice(0, 32),
     action,
     actionLabel,
-    entityType: String(payload.entityType || "DATA"),
-    entityId: String(payload.entityId || ""),
-    entityTitle: String(payload.entityTitle || ""),
-    summary: String(payload.summary || ""),
-    labId: String(payload.labId || ""),
-    labName: String(payload.labName || payload.labId || "Lab"),
-    majorCode: String(payload.majorCode || ""),
-    topicKey: String(payload.topicKey || ""),
-    targetUserIds: Array.isArray(payload.targetUserIds)
-      ? payload.targetUserIds.map((id) => String(id || "").trim()).filter(Boolean).join(",")
+    entityType: String(payload.entityType || "DATA").slice(0, 60),
+    entityId: String(payload.entityId || "").slice(0, 128),
+    entityTitle: String(payload.entityTitle || "").slice(0, 100),
+    summary: String(payload.summary || "").slice(0, 240),
+    labId: String(serverMeta.labId || payload.labId || "").slice(0, 64),
+    labName: String(serverMeta.labName || payload.labName || payload.labId || "Lab").slice(0, 100),
+    majorCode: String(serverMeta.majorCode || payload.majorCode || "").slice(0, 20),
+    topicKey: String(serverMeta.primaryTopic || "").slice(0, 128),
+    targetUserIds: Array.isArray(serverMeta.targetUserIds)
+      ? serverMeta.targetUserIds.map((id) => String(id || "").trim()).filter(Boolean).join(",")
       : "",
     timestampMs: String(Date.now()),
   };
 }
 
-/**
- * Mengirim pesan FCM data-only berprioritas tinggi secara real-time saat dokumen
- * baru dibuat di koleksi lab_notifications.
- * Mendukung fan-out ke topik lab/jurusan/shared-room dan token perangkat langsung
- * (untuk notifikasi spesifik akun seperti perubahan hak akses/penugasan),
- * serta membersihkan token usang secara otomatis.
- */
 exports.dispatchLabNotificationFcm = onDocumentCreated(
   {
     database: DATABASE_ID,
@@ -60,31 +90,81 @@ exports.dispatchLabNotificationFcm = onDocumentCreated(
 
     const notifId = String(event.params.notifId || "");
     const payload = snap.data() || {};
-    const topics = Array.from(
-      new Set(
-        [
-          ...(Array.isArray(payload.targetKeys) ? payload.targetKeys : []),
-          payload.topicKey,
-        ]
-          .map((t) => String(t || "").trim())
-          .filter((t) => FCM_TOPIC_REGEX.test(t))
-      )
-    );
+    const db = getFirestore(DATABASE_ID);
+    const cleanActorId = String(payload.actorId || "").trim();
+    const entityType = String(payload.entityType || "DATA").trim().toUpperCase().slice(0, 60);
+    const entityId = String(payload.entityId || "").trim().slice(0, 128);
+    const cleanLab = sanitizeTopicSegment(payload.labId);
 
-    const targetUserIds = Array.from(
-      new Set(
-        (Array.isArray(payload.targetUserIds) ? payload.targetUserIds : [])
-          .map((u) => String(u || "").trim())
-          .filter((u) => u && u !== String(payload.actorId || "").trim())
-      )
-    );
+    const actorSnap = cleanActorId
+      ? await db.collection("users").doc(cleanActorId).get().catch(() => null)
+      : null;
+    const actorData = actorSnap && actorSnap.exists ? actorSnap.data() || {} : null;
+    if (!actorData || actorData.banned === true || actorData.status !== "ACTIVE") {
+      logger.warn("Lewati dispatch FCM: pengirim tidak aktif", { notifId, cleanActorId });
+      return;
+    }
+
+    const actorEmail = String(actorData.email || "").trim().toLowerCase();
+    const isCreator = PERMANENT_CREATOR_EMAILS.has(actorEmail) || String(actorData.role || "") === "creator_web";
+    const authoritativeRole = isCreator ? "creator_web" : String(actorData.role || "staf_lab").toLowerCase();
+    const isPersonalUserMutation =
+      entityType === "USER" && entityId.length > 0 && !entityId.includes("@") && !entityId.includes("/");
+
+    if (!cleanLab || cleanLab === "ALL" || (cleanLab === "GLOBAL" && (!isPersonalUserMutation || !isCreator))) {
+      logger.warn("Lewati dispatch FCM: labId tidak diizinkan", { notifId, cleanLab });
+      return;
+    }
+
+    let labData = null;
+    if (cleanLab !== "GLOBAL") {
+      const labSnap = await db.collection("labs").doc(cleanLab).get().catch(() => null);
+      labData = labSnap && labSnap.exists ? labSnap.data() || {} : null;
+      if (!hasActorLabScope(actorData, cleanLab, labData)) {
+        logger.warn("Lewati dispatch FCM: pelanggaran scope lab", { notifId, cleanActorId, cleanLab });
+        return;
+      }
+    }
+
+    const targetUserIds = [];
+    if (isPersonalUserMutation && isCreator && entityId !== cleanActorId) {
+      const targetSnap = await db.collection("users").doc(entityId).get().catch(() => null);
+      if (!targetSnap || !targetSnap.exists || targetSnap.get("banned") !== true) {
+        targetUserIds.push(entityId);
+      }
+    }
+    const personalTopics = targetUserIds.map((uid) => `USER_${uid}`).filter((t) => FCM_TOPIC_REGEX.test(t));
+
+    let primaryTopic = "SIMLAB_ALL_CREATOR";
+    let topics = [];
+    if (cleanLab === "GLOBAL" && isPersonalUserMutation) {
+      primaryTopic = personalTopics[0] || "SIMLAB_ALL_CREATOR";
+      topics = Array.from(new Set([...personalTopics, "SIMLAB_ALL_CREATOR"])).slice(0, 16);
+    } else {
+      const labDept = sanitizeTopicSegment(labData && labData.majorCode);
+      const actorDept = sanitizeTopicSegment(actorData.assignedMajorCode);
+      const isShared = Boolean(labData && (labData.isSharedRoom || labData.majorId === "ALL_MAJORS")) || labDept === "UMUM";
+      const resolvedDept = isShared ? "UMUM" : labDept || actorDept || "UMUM";
+      primaryTopic = buildFcmTopic(cleanLab, resolvedDept);
+      topics = Array.from(new Set([primaryTopic, "SIMLAB_ALL_CREATOR", ...personalTopics]))
+        .filter((t) => FCM_TOPIC_REGEX.test(t))
+        .slice(0, 16);
+    }
 
     if (topics.length === 0 && targetUserIds.length === 0) {
       logger.debug("Lewati dispatch FCM: tidak ada topik atau targetUserIds valid", { notifId });
       return;
     }
 
-    const data = buildFcmDataPayload(notifId, payload);
+    const data = buildFcmDataPayload(notifId, payload, {
+      actorName: actorData.name || payload.actorName,
+      actorRole: authoritativeRole,
+      labId: cleanLab,
+      labName: cleanLab === "GLOBAL" ? "Administrasi Akun" : (labData && labData.name) || cleanLab,
+      majorCode: (labData && labData.majorCode) || actorData.assignedMajorCode || "",
+      primaryTopic,
+      targetUserIds: targetUserIds.slice(0, 20),
+    });
     const messaging = getMessaging();
     const androidConfig = {
       priority: "high",

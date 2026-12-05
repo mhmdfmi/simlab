@@ -21,6 +21,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,9 +29,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 import java.net.InetSocketAddress
+import java.security.MessageDigest
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [34])
 class AppUpdaterTest {
 
     @get:Rule
@@ -38,10 +40,20 @@ class AppUpdaterTest {
 
     private var server: HttpServer? = null
 
+    @Before
+    fun resetFileProviderCache() {
+        runCatching {
+            val field = androidx.core.content.FileProvider::class.java.getDeclaredField("sCache")
+            field.isAccessible = true
+            (field.get(null) as? MutableMap<*, *>)?.clear()
+        }
+    }
+
     @After
     fun tearDown() {
         server?.stop(0)
         server = null
+        resetFileProviderCache()
     }
 
     @Test
@@ -131,6 +143,9 @@ class AppUpdaterTest {
     fun checkForUpdateAndDownloadApk_overwritesExistingFileAndCreatesInstallIntent() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val fakeApkBytes = ByteArray(32 * 1024) { (it % 127).toByte() }
+        val apkSha256 = MessageDigest.getInstance("SHA-256")
+            .digest(fakeApkBytes)
+            .joinToString("") { "%02x".format(it) }
 
         val httpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server = httpServer
@@ -146,6 +161,11 @@ class AppUpdaterTest {
                   "prerelease": false,
                   "assets": [
                     {
+                      "name": "SHA256SUMS.txt",
+                      "size": 128,
+                      "browser_download_url": "http://127.0.0.1:$port/download/SHA256SUMS.txt"
+                    },
+                    {
                       "name": "simlab-v3.5.0-release.apk",
                       "size": ${fakeApkBytes.size},
                       "browser_download_url": "http://127.0.0.1:$port/download/simlab-v3.5.0-release.apk"
@@ -156,6 +176,13 @@ class AppUpdaterTest {
             exchange.responseHeaders.add("Content-Type", "application/json")
             exchange.sendResponseHeaders(200, payload.size.toLong())
             exchange.responseBody.use { it.write(payload) }
+        }
+
+        httpServer.createContext("/download/SHA256SUMS.txt") { exchange ->
+            val sums = "$apkSha256  simlab-v3.5.0-release.apk\n".toByteArray()
+            exchange.responseHeaders.add("Content-Type", "text/plain")
+            exchange.sendResponseHeaders(200, sums.size.toLong())
+            exchange.responseBody.use { it.write(sums) }
         }
 
         httpServer.createContext("/download/simlab-v3.5.0-release.apk") { exchange ->
@@ -186,7 +213,9 @@ class AppUpdaterTest {
         val downloaded = updater.downloadApk(
             context = context,
             downloadUrl = release.apkDownloadUrl,
-            expectedTotalBytes = release.apkSizeBytes
+            expectedTotalBytes = release.apkSizeBytes,
+            sha256SumsUrl = release.sha256SumsUrl,
+            apkFileName = release.apkFileName
         ) { progress ->
             progressSamples += progress.percent
         }
@@ -197,8 +226,37 @@ class AppUpdaterTest {
         assertEquals(fakeApkBytes.size.toLong(), downloadedFile.length())
         assertTrue(progressSamples.contains(100))
 
+        // Verify SHA-256 mismatch is rejected
+        val mismatchRes = updater.downloadApk(
+            context = context,
+            downloadUrl = release.apkDownloadUrl,
+            expectedTotalBytes = release.apkSizeBytes,
+            expectedSha256Hex = "0".repeat(64)
+        ) {}
+        assertTrue(mismatchRes.isFailure)
+
+        // Verify missing SHA256SUMS.txt fails closed
+        val missingSumsRes = updater.downloadApk(
+            context = context,
+            downloadUrl = release.apkDownloadUrl,
+            expectedTotalBytes = release.apkSizeBytes,
+            sha256SumsUrl = "",
+            apkFileName = release.apkFileName
+        ) {}
+        assertTrue(missingSumsRes.isFailure)
+
+        // Verify non-allowlisted host / non-HTTPS is rejected
+        val prodUpdater = AppUpdater()
+        assertFalse(prodUpdater.isAllowedUpdateUrl("https://evil.example.com/update.apk"))
+        assertFalse(prodUpdater.isAllowedUpdateUrl("http://github.com/mhmdfmi/simlab/releases/download/v1.0/app.apk"))
+        assertTrue(prodUpdater.isAllowedUpdateUrl("https://github.com/mhmdfmi/simlab/releases/download/v1.0/app.apk"))
+        assertTrue(prodUpdater.isAllowedUpdateUrl("https://objects.githubusercontent.com/github-production-release-asset/foo.apk"))
+
         val intentResult = updater.buildInstallApkIntent(context, downloadedFile)
-        assertTrue(intentResult.isSuccess)
+        assertTrue(
+            "buildInstallApkIntent failed: ${intentResult.exceptionOrNull()?.stackTraceToString()}",
+            intentResult.isSuccess
+        )
         val installIntent = intentResult.getOrThrow()
         assertEquals(Intent.ACTION_VIEW, installIntent.action)
         assertEquals(AppUpdater.APK_MIME_TYPE, installIntent.type)

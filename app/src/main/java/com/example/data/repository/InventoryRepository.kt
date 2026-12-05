@@ -11,6 +11,7 @@ import com.example.data.model.EquipmentLoan
 import com.example.data.model.Lab
 import com.example.data.model.LoanStatus
 import com.example.domain.AssetStockPolicy
+import com.example.data.repository.FirestoreQueryUtils.safeFirestoreList
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -74,7 +75,7 @@ class InventoryRepository(private val db: FirebaseFirestore) {
 
         return query.snapshots().map { snapshot ->
             snapshot.toObjects(Asset::class.java).distinctBy { it.id }.sortedBy { it.name }
-        }
+        }.safeFirestoreList("InventoryRepo")
     }
 
     suspend fun getNextAssetCode(labId: String, prefix: String = "AST"): String {
@@ -137,51 +138,63 @@ class InventoryRepository(private val db: FirebaseFirestore) {
             require(normalizedCode.isNotBlank()) { "Kode aset wajib diisi." }
             require(normalizedName.isNotBlank()) { "Nama aset wajib diisi." }
             val normalized = AssetStockPolicy.normalizeForSave(asset, loanedQuantity = 0)
-            val existingLabDocs = assetsCollection.whereEqualTo("labId", asset.labId).get().await().documents
-            val existingWithCode = existingLabDocs.any {
-                it.getString("code").equals(normalizedCode, ignoreCase = true)
-            }
-            if (existingWithCode) {
-                return Result.failure(IllegalStateException("Kode aset '$normalizedCode' sudah terdaftar di ${asset.labId}."))
+            val preExistingDocs = try {
+                assetsCollection.whereEqualTo("labId", asset.labId).get(Source.SERVER).await().documents
+            } catch (_: Exception) {
+                assetsCollection.whereEqualTo("labId", asset.labId).get().await().documents
             }
             val candidateIdentity = AssetStockPolicy.assetIdentityKey(normalizedName, asset.brand, asset.model)
-            val existingWithIdentity = existingLabDocs.any {
-                AssetStockPolicy.assetIdentityKey(
-                    it.getString("name").orEmpty(),
-                    it.getString("brand").orEmpty(),
-                    it.getString("model").orEmpty()
-                ) == candidateIdentity
-            }
-            if (existingWithIdentity) {
-                return Result.failure(
-                    IllegalStateException("Aset dengan nama, merek, dan model yang sama ('$normalizedName') sudah terdaftar di ${asset.labId}.")
-                )
-            }
-
             val docRef = assetsCollection.document()
-            val payload = mapOf(
-                "labId" to asset.labId,
-                "majorId" to asset.majorId.ifBlank { scopeMeta.majorId },
-                "majorCode" to asset.majorCode.ifBlank { scopeMeta.majorCode },
-                "categoryId" to asset.categoryId,
-                "categoryName" to asset.categoryName.trim(),
-                "code" to normalizedCode,
-                "name" to normalizedName,
-                "brand" to asset.brand.trim(),
-                "model" to asset.model.trim(),
-                "condition" to normalized.summaryCondition,
-                "status" to normalized.resolvedStatus,
-                "totalStock" to normalized.totalStock,
-                "availableStock" to normalized.availableStock,
-                "goodCount" to normalized.goodCount,
-                "minorDamageCount" to normalized.minorDamageCount,
-                "heavyDamageCount" to normalized.heavyDamageCount,
-                "lostCount" to normalized.lostCount,
-                "notes" to asset.notes.trim(),
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            docRef.set(payload).await()
+
+            db.runTransaction { tx ->
+                val verifiedExisting = preExistingDocs.mapNotNull { snap ->
+                    val liveSnap = tx.get(snap.reference)
+                    if (liveSnap.exists()) liveSnap else null
+                }
+                val existingWithCode = verifiedExisting.any {
+                    it.getString("code").equals(normalizedCode, ignoreCase = true)
+                }
+                if (existingWithCode) {
+                    throw IllegalStateException("Kode aset '$normalizedCode' sudah terdaftar di ${asset.labId}.")
+                }
+                val existingWithIdentity = verifiedExisting.any {
+                    AssetStockPolicy.assetIdentityKey(
+                        it.getString("name").orEmpty(),
+                        it.getString("brand").orEmpty(),
+                        it.getString("model").orEmpty()
+                    ) == candidateIdentity
+                }
+                if (existingWithIdentity) {
+                    throw IllegalStateException(
+                        "Aset dengan nama, merek, dan model yang sama ('$normalizedName') sudah terdaftar di ${asset.labId}."
+                    )
+                }
+
+                val payload = mapOf(
+                    "labId" to asset.labId,
+                    "majorId" to asset.majorId.ifBlank { scopeMeta.majorId },
+                    "majorCode" to asset.majorCode.ifBlank { scopeMeta.majorCode },
+                    "categoryId" to asset.categoryId,
+                    "categoryName" to asset.categoryName.trim(),
+                    "code" to normalizedCode,
+                    "name" to normalizedName,
+                    "brand" to asset.brand.trim(),
+                    "model" to asset.model.trim(),
+                    "condition" to normalized.summaryCondition,
+                    "status" to normalized.resolvedStatus,
+                    "totalStock" to normalized.totalStock,
+                    "availableStock" to normalized.availableStock,
+                    "goodCount" to normalized.goodCount,
+                    "minorDamageCount" to normalized.minorDamageCount,
+                    "heavyDamageCount" to normalized.heavyDamageCount,
+                    "lostCount" to normalized.lostCount,
+                    "notes" to asset.notes.trim(),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                tx.set(docRef, payload)
+                null
+            }.await()
             Result.success(docRef.id)
         } catch (e: Exception) {
             Log.e("InventoryRepo", "Gagal menambah aset", e)
@@ -200,107 +213,144 @@ class InventoryRepository(private val db: FirebaseFirestore) {
             require(asset.totalStock >= 0) { "Total stok tidak boleh negatif." }
 
             val docRef = assetsCollection.document(asset.id)
-            val currentAsset = docRef.get().await().toObject(Asset::class.java)
+            val preAsset = docRef.get().await().toObject(Asset::class.java)
                 ?: return Result.failure(IllegalStateException("Data aset tidak ditemukan."))
 
-            val targetLabDocs = assetsCollection.whereEqualTo("labId", asset.labId).get().await().documents
-            val codeConflicts = targetLabDocs.any {
-                it.id != asset.id && it.getString("code").equals(normalizedCode, ignoreCase = true)
+            val preTargetLabDocs = assetsCollection.whereEqualTo("labId", asset.labId).get().await().documents
+            val preActiveLoans = getActiveLoansForAsset(asset.id, preAsset.name, preAsset.labId)
+            val linkedWorkstations = if (!asset.labId.equals(preAsset.labId, ignoreCase = true)) {
+                workstationsCollection
+                    .whereEqualTo("labId", preAsset.labId)
+                    .whereEqualTo("assetId", asset.id)
+                    .get()
+                    .await()
+                    .documents
+            } else {
+                emptyList()
             }
-            if (codeConflicts) {
-                return Result.failure(IllegalStateException("Kode aset '$normalizedCode' sudah digunakan oleh aset lain di ${asset.labId}."))
-            }
-            val candidateIdentity = AssetStockPolicy.assetIdentityKey(normalizedName, asset.brand, asset.model)
-            val identityConflicts = targetLabDocs.any {
-                it.id != asset.id &&
-                    AssetStockPolicy.assetIdentityKey(
-                        it.getString("name").orEmpty(),
-                        it.getString("brand").orEmpty(),
-                        it.getString("model").orEmpty()
-                    ) == candidateIdentity
-            }
-            if (identityConflicts) {
-                return Result.failure(
-                    IllegalStateException("Aset dengan nama, merek, dan model yang sama ('$normalizedName') sudah terdaftar di ${asset.labId}.")
-                )
-            }
-
-            val activeLoans = getActiveLoansForAsset(asset.id, currentAsset.name, currentAsset.labId)
-            val loanedQty = countLoanedQuantity(activeLoans, asset.id, currentAsset.name)
-            if (loanedQty > 0) {
-                if (asset.labId != currentAsset.labId) {
-                    return Result.failure(IllegalStateException("Aset yang sedang dipinjam ($loanedQty unit) tidak dapat dipindahkan ke lab lain."))
-                }
-                if (asset.totalStock < loanedQty) {
-                    return Result.failure(IllegalStateException("Total stok tidak boleh kurang dari jumlah yang sedang dipinjam ($loanedQty unit)."))
-                }
-            }
-
-            val linkedWorkstations = workstationsCollection
-                .whereEqualTo("labId", currentAsset.labId)
-                .whereEqualTo("assetId", asset.id)
-                .get()
-                .await()
-                .documents
-            if (asset.labId != currentAsset.labId && linkedWorkstations.isNotEmpty()) {
-                return Result.failure(
-                    IllegalStateException(
-                        "Aset '${currentAsset.name}' masih memiliki ${linkedWorkstations.size} unit workstation terdaftar di ${currentAsset.labId}. Hapus unit workstation terlebih dahulu sebelum memindahkan Ruang Lab."
-                    )
-                )
-            }
-
-            if (asset.labId != currentAsset.labId) {
-                val openReportStatuses = setOf(
-                    DamageReportStatus.PENDING.code,
-                    DamageReportStatus.VERIFIED.code,
-                    DamageReportStatus.IN_REPAIR.code
-                )
-                val unresolvedReports = reportsCollection.whereEqualTo("labId", currentAsset.labId).get().await()
-                    .toObjects(DamageReport::class.java)
-                    .filter { it.assetId == asset.id && it.status in openReportStatuses }
-                if (unresolvedReports.isNotEmpty()) {
-                    return Result.failure(
-                        IllegalStateException(
-                            "Aset '${currentAsset.name}' masih memiliki ${unresolvedReports.size} laporan kerusakan aktif di ${currentAsset.labId} sehingga tidak dapat dipindahkan ke Ruang Lab lain."
-                        )
-                    )
-                }
-            }
-
-            val normalized = AssetStockPolicy.normalizeForSave(asset, loanedQuantity = loanedQty)
-
-            val payload = mapOf(
-                "labId" to asset.labId,
-                "majorId" to asset.majorId.ifBlank { scopeMeta.majorId },
-                "majorCode" to asset.majorCode.ifBlank { scopeMeta.majorCode },
-                "categoryId" to asset.categoryId,
-                "categoryName" to asset.categoryName.trim(),
-                "code" to normalizedCode,
-                "name" to normalizedName,
-                "brand" to asset.brand.trim(),
-                "model" to asset.model.trim(),
-                "condition" to normalized.summaryCondition,
-                "status" to normalized.resolvedStatus,
-                "totalStock" to normalized.totalStock,
-                "availableStock" to normalized.availableStock,
-                "goodCount" to normalized.goodCount,
-                "minorDamageCount" to normalized.minorDamageCount,
-                "heavyDamageCount" to normalized.heavyDamageCount,
-                "lostCount" to normalized.lostCount,
-                "notes" to asset.notes.trim(),
-                "updatedAt" to FieldValue.serverTimestamp()
+            val openReportStatuses = setOf(
+                DamageReportStatus.PENDING.code,
+                DamageReportStatus.VERIFIED.code,
+                DamageReportStatus.IN_REPAIR.code
             )
-            docRef.set(payload, SetOptions.merge()).await()
-            if (normalizedCode != currentAsset.code || normalizedName != currentAsset.name) {
+            val unresolvedReportRefs = if (!asset.labId.equals(preAsset.labId, ignoreCase = true)) {
+                reportsCollection.whereEqualTo("labId", preAsset.labId).get().await()
+                    .toObjects(DamageReport::class.java)
+                    .filter { it.assetId == asset.id && it.status in openReportStatuses && it.id.isNotBlank() }
+                    .map { reportsCollection.document(it.id) }
+            } else {
+                emptyList()
+            }
+
+            val candidateIdentity = AssetStockPolicy.assetIdentityKey(normalizedName, asset.brand, asset.model)
+            var previousCode = preAsset.code
+            var previousName = preAsset.name
+
+            db.runTransaction { tx ->
+                val latestSnap = tx.get(docRef)
+                val currentAsset = latestSnap.toObject(Asset::class.java)
+                    ?: throw IllegalStateException("Data aset tidak ditemukan.")
+                previousCode = currentAsset.code
+                previousName = currentAsset.name
+
+                if (asset.updatedAt != null &&
+                    currentAsset.updatedAt != null &&
+                    asset.updatedAt != currentAsset.updatedAt
+                ) {
+                    throw IllegalStateException(
+                        "Data aset telah diubah oleh transaksi lain (seperti peminjaman atau laporan kerusakan). Muat ulang lalu coba lagi."
+                    )
+                }
+
+                val liveTargetLabDocs = preTargetLabDocs
+                    .filter { it.id != asset.id }
+                    .mapNotNull { snap -> tx.get(snap.reference).takeIf { it.exists() } }
+                if (liveTargetLabDocs.any { it.getString("code").equals(normalizedCode, ignoreCase = true) }) {
+                    throw IllegalStateException("Kode aset '$normalizedCode' sudah digunakan oleh aset lain di ${asset.labId}.")
+                }
+                if (liveTargetLabDocs.any {
+                        AssetStockPolicy.assetIdentityKey(
+                            it.getString("name").orEmpty(),
+                            it.getString("brand").orEmpty(),
+                            it.getString("model").orEmpty()
+                        ) == candidateIdentity
+                    }
+                ) {
+                    throw IllegalStateException(
+                        "Aset dengan nama, merek, dan model yang sama ('$normalizedName') sudah terdaftar di ${asset.labId}."
+                    )
+                }
+
+                val liveActiveLoans = preActiveLoans.mapNotNull { loan ->
+                    if (loan.id.isBlank()) loan
+                    else tx.get(loansCollection.document(loan.id)).toObject(EquipmentLoan::class.java)
+                }.filter {
+                    it.status in setOf(
+                        LoanStatus.BORROWED.code,
+                        LoanStatus.OVERDUE.code,
+                        LoanStatus.PARTIALLY_RETURNED.code
+                    )
+                }
+                val loanedQty = countLoanedQuantity(liveActiveLoans, asset.id, currentAsset.name)
+                if (loanedQty > 0) {
+                    if (!asset.labId.equals(currentAsset.labId, ignoreCase = true)) {
+                        throw IllegalStateException("Aset yang sedang dipinjam ($loanedQty unit) tidak dapat dipindahkan ke lab lain.")
+                    }
+                    if (asset.totalStock < loanedQty) {
+                        throw IllegalStateException("Total stok tidak boleh kurang dari jumlah yang sedang dipinjam ($loanedQty unit).")
+                    }
+                }
+
+                if (!asset.labId.equals(currentAsset.labId, ignoreCase = true)) {
+                    val liveWsCount = linkedWorkstations.count { tx.get(it.reference).exists() }
+                    if (liveWsCount > 0) {
+                        throw IllegalStateException(
+                            "Aset '${currentAsset.name}' masih memiliki $liveWsCount unit workstation terdaftar di ${currentAsset.labId}. Hapus unit workstation terlebih dahulu sebelum memindahkan Ruang Lab."
+                        )
+                    }
+                    val liveOpenReports = unresolvedReportRefs.count { ref ->
+                        val rep = tx.get(ref).toObject(DamageReport::class.java)
+                        rep != null && rep.status in openReportStatuses
+                    }
+                    if (liveOpenReports > 0) {
+                        throw IllegalStateException(
+                            "Aset '${currentAsset.name}' masih memiliki $liveOpenReports laporan kerusakan aktif di ${currentAsset.labId} sehingga tidak dapat dipindahkan ke Ruang Lab lain."
+                        )
+                    }
+                }
+
+                val normalized = AssetStockPolicy.normalizeForSave(asset, loanedQuantity = loanedQty)
+                val payload = mapOf(
+                    "labId" to asset.labId,
+                    "majorId" to asset.majorId.ifBlank { scopeMeta.majorId },
+                    "majorCode" to asset.majorCode.ifBlank { scopeMeta.majorCode },
+                    "categoryId" to asset.categoryId,
+                    "categoryName" to asset.categoryName.trim(),
+                    "code" to normalizedCode,
+                    "name" to normalizedName,
+                    "brand" to asset.brand.trim(),
+                    "model" to asset.model.trim(),
+                    "condition" to normalized.summaryCondition,
+                    "status" to normalized.resolvedStatus,
+                    "totalStock" to normalized.totalStock,
+                    "availableStock" to normalized.availableStock,
+                    "goodCount" to normalized.goodCount,
+                    "minorDamageCount" to normalized.minorDamageCount,
+                    "heavyDamageCount" to normalized.heavyDamageCount,
+                    "lostCount" to normalized.lostCount,
+                    "notes" to asset.notes.trim(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                tx.update(docRef, payload)
+                null
+            }.await()
+
+            if (normalizedCode != previousCode || normalizedName != previousName) {
                 InventoryCodeHelper.syncAssetReferences(
                     db = db,
                     labId = asset.labId,
                     updatesByAssetId = mapOf(asset.id to (normalizedCode to normalizedName))
                 )
-            }
-            if (!currentAsset.labId.equals(asset.labId, ignoreCase = true)) {
-                InventoryCodeHelper.reindexLabAssetCodes(db, assetsCollection, currentAsset.labId)
             }
             Result.success(Unit)
         } catch (e: Exception) {
@@ -355,7 +405,6 @@ class InventoryRepository(private val db: FirebaseFirestore) {
             }
 
             assetsCollection.document(assetId).delete().await()
-            InventoryCodeHelper.reindexLabAssetCodes(db, assetsCollection, asset.labId)
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("InventoryRepo", "Gagal menghapus aset", e)
@@ -372,52 +421,67 @@ class InventoryRepository(private val db: FirebaseFirestore) {
     ): Result<Unit> {
         return try {
             require(assetId.isNotBlank()) { "Asset ID tidak boleh kosong" }
-            val assetSnap = assetsCollection.document(assetId).get().await()
-            val asset = assetSnap.toObject(Asset::class.java)
+            val assetRef = assetsCollection.document(assetId)
+            val preAsset = assetRef.get().await().toObject(Asset::class.java)
                 ?: return Result.failure(IllegalStateException("Data aset tidak ditemukan."))
 
-            val activeLoans = getActiveLoansForAsset(assetId, asset.name, asset.labId)
-            val loanedQty = countLoanedQuantity(activeLoans, assetId, asset.name)
-            val conditionChanged = !condition.equals(asset.condition, ignoreCase = true)
-            val candidate = if (conditionChanged) {
-                asset.copy(
-                    condition = condition,
-                    status = status,
-                    goodCount = 0,
-                    minorDamageCount = 0,
-                    heavyDamageCount = 0,
-                    lostCount = 0
-                )
-            } else {
-                asset.copy(condition = condition, status = status)
-            }
-            val maxAvail = AssetStockPolicy.maxAvailableStock(candidate, loanedQty)
-            val desiredAvail = (availableStockAdjustment ?: asset.availableStock).coerceIn(0, maxAvail)
-            if (availableStockAdjustment != null) {
-                require(availableStockAdjustment in 0..maxAvail) {
-                    "Stok tersedia harus berada di antara 0 dan $maxAvail unit siap pakai."
+            val preActiveLoans = getActiveLoansForAsset(assetId, preAsset.name, preAsset.labId)
+            db.runTransaction { tx ->
+                val asset = tx.get(assetRef).toObject(Asset::class.java)
+                    ?: throw IllegalStateException("Data aset tidak ditemukan.")
+                val liveLoans = preActiveLoans.mapNotNull { loan ->
+                    if (loan.id.isBlank()) loan
+                    else tx.get(loansCollection.document(loan.id)).toObject(EquipmentLoan::class.java)
+                }.filter {
+                    it.status in setOf(
+                        LoanStatus.BORROWED.code,
+                        LoanStatus.OVERDUE.code,
+                        LoanStatus.PARTIALLY_RETURNED.code
+                    )
                 }
-            }
-            val normalized = AssetStockPolicy.normalizeForSave(
-                asset = candidate,
-                loanedQuantity = loanedQty,
-                desiredAvailableStock = desiredAvail
-            )
+                val loanedQty = countLoanedQuantity(liveLoans, assetId, asset.name)
+                val conditionChanged = !condition.equals(asset.condition, ignoreCase = true)
+                val candidate = if (conditionChanged) {
+                    asset.copy(
+                        condition = condition,
+                        status = status,
+                        goodCount = 0,
+                        minorDamageCount = 0,
+                        heavyDamageCount = 0,
+                        lostCount = 0
+                    )
+                } else {
+                    asset.copy(condition = condition, status = status)
+                }
+                val maxAvail = AssetStockPolicy.maxAvailableStock(candidate, loanedQty)
+                val desiredAvail = (availableStockAdjustment ?: asset.availableStock).coerceIn(0, maxAvail)
+                if (availableStockAdjustment != null) {
+                    require(availableStockAdjustment in 0..maxAvail) {
+                        "Stok tersedia harus berada di antara 0 dan $maxAvail unit siap pakai."
+                    }
+                }
+                val normalized = AssetStockPolicy.normalizeForSave(
+                    asset = candidate,
+                    loanedQuantity = loanedQty,
+                    desiredAvailableStock = desiredAvail
+                )
 
-            val updates = mutableMapOf<String, Any>(
-                "condition" to normalized.summaryCondition,
-                "status" to normalized.resolvedStatus,
-                "availableStock" to normalized.availableStock,
-                "goodCount" to normalized.goodCount,
-                "minorDamageCount" to normalized.minorDamageCount,
-                "heavyDamageCount" to normalized.heavyDamageCount,
-                "lostCount" to normalized.lostCount,
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            if (!notes.isNullOrBlank()) {
-                updates["notes"] = notes
-            }
-            assetsCollection.document(assetId).set(updates, SetOptions.merge()).await()
+                val updates = mutableMapOf<String, Any>(
+                    "condition" to normalized.summaryCondition,
+                    "status" to normalized.resolvedStatus,
+                    "availableStock" to normalized.availableStock,
+                    "goodCount" to normalized.goodCount,
+                    "minorDamageCount" to normalized.minorDamageCount,
+                    "heavyDamageCount" to normalized.heavyDamageCount,
+                    "lostCount" to normalized.lostCount,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                if (!notes.isNullOrBlank()) {
+                    updates["notes"] = notes
+                }
+                tx.update(assetRef, updates)
+                null
+            }.await()
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("InventoryRepo", "Gagal memperbarui status/kondisi aset", e)

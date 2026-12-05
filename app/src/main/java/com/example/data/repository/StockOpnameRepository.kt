@@ -11,6 +11,7 @@ import com.example.data.model.OpnameSessionStatus
 import com.example.data.model.StockOpnameItem
 import com.example.data.model.StockOpnameSession
 import com.example.domain.AssetStockPolicy
+import com.example.data.repository.FirestoreQueryUtils.safeFirestoreList
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
@@ -69,7 +70,7 @@ class StockOpnameRepository(private val db: FirebaseFirestore) {
             snapshot.toObjects(StockOpnameSession::class.java)
                 .distinctBy { it.id }
                 .sortedByDescending { it.createdAt?.seconds ?: 0L }
-        }
+        }.safeFirestoreList("StockOpnameRepo")
     }
 
     fun observeSessionItems(sessionId: String): Flow<List<StockOpnameItem>> {
@@ -82,6 +83,7 @@ class StockOpnameRepository(private val db: FirebaseFirestore) {
                     .distinctBy { it.id }
                     .sortedBy { it.assetCode.ifBlank { it.assetName } }
             }
+            .safeFirestoreList("StockOpnameItemsRepo")
     }
 
     suspend fun createSession(

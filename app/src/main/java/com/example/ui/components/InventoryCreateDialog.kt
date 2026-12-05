@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -130,9 +131,9 @@ fun AddAssetDialog(
         assetCodePrefix.trim().uppercase().replace(Regex("[^A-Z0-9]"), "").take(8).ifBlank { "AST" }
     }
     val fallbackLab = defaultLabId.ifBlank { labs.firstOrNull()?.code.orEmpty() }
-    var labId by remember { mutableStateOf(fallbackLab) }
-    var isAutoCode by remember { mutableStateOf(true) }
-    var code by remember {
+    var labId by rememberSaveable { mutableStateOf(fallbackLab) }
+    var isAutoCode by rememberSaveable { mutableStateOf(true) }
+    var code by rememberSaveable {
         mutableStateOf(
             if (fallbackLab.isNotBlank()) {
                 InventoryRepository.computeNextAssetCode(
@@ -145,17 +146,17 @@ fun AddAssetDialog(
             }
         )
     }
-    var name by remember { mutableStateOf("") }
-    var brand by remember { mutableStateOf("") }
-    var model by remember { mutableStateOf("") }
-    var selectedCategoryId by remember { mutableStateOf(categories.firstOrNull()?.id ?: "") }
-    var categoryName by remember { mutableStateOf(categories.firstOrNull()?.name ?: "PERANGKAT") }
-    var totalStockStr by remember { mutableStateOf("1") }
-    var goodCountStr by remember { mutableStateOf("1") }
-    var minorCountStr by remember { mutableStateOf("0") }
-    var heavyCountStr by remember { mutableStateOf("0") }
-    var lostCountStr by remember { mutableStateOf("0") }
-    var notes by remember { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf("") }
+    var brand by rememberSaveable { mutableStateOf("") }
+    var model by rememberSaveable { mutableStateOf("") }
+    var selectedCategoryId by rememberSaveable { mutableStateOf(categories.firstOrNull()?.id ?: "") }
+    var categoryName by rememberSaveable { mutableStateOf(categories.firstOrNull()?.name ?: "PERANGKAT") }
+    var totalStockStr by rememberSaveable { mutableStateOf("1") }
+    var goodCountStr by rememberSaveable { mutableStateOf("1") }
+    var minorCountStr by rememberSaveable { mutableStateOf("0") }
+    var heavyCountStr by rememberSaveable { mutableStateOf("0") }
+    var lostCountStr by rememberSaveable { mutableStateOf("0") }
+    var notes by rememberSaveable { mutableStateOf("") }
     var validationError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(labId, isAutoCode, cleanPrefix) {

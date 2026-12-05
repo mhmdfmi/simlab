@@ -108,9 +108,15 @@ fun InventoryDialogHost(
     var workstationRegistryAsset by remember { mutableStateOf<Asset?>(null) }
     var timelineAsset by remember { mutableStateOf<Asset?>(null) }
 
-    val timelineAuditFlow = remember(timelineAsset?.id, timelineAsset?.labId, auditRepository) {
+    val timelineAllowedLabs = remember(userProfile) {
+        if (userProfile?.isPermanentCreatorWeb == true) null else userProfile?.assignedLabIds ?: emptyList()
+    }
+    val timelineAuditFlow = remember(timelineAsset?.id, timelineAsset?.labId, timelineAllowedLabs, auditRepository) {
         val target = timelineAsset
-        if (target == null) emptyFlow() else auditRepository.observeAuditLogs(labIdFilter = target.labId)
+        if (target == null) emptyFlow() else auditRepository.observeAuditLogs(
+            labIdFilter = target.labId,
+            allowedLabIds = timelineAllowedLabs
+        )
     }
     val timelineAuditLogs by timelineAuditFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 

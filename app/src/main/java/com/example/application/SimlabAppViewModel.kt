@@ -32,6 +32,8 @@ import com.example.data.repository.CloudSyncMonitor
 import com.example.data.repository.CloudSyncStatus
 import com.example.data.repository.ConsumableRepository
 import com.example.data.repository.DamageReportRepository
+import com.example.data.repository.FirestoreQueryUtils.safeFirestoreList
+import com.example.data.repository.FirestoreQueryUtils.safeObserve
 import com.example.data.repository.GlobalAnnouncementRepository
 import com.example.data.repository.InventoryRepository
 import com.example.data.repository.LabNotificationRepository
@@ -195,19 +197,26 @@ class SimlabAppViewModel(
     private val analyticsMajorFilterState = MutableStateFlow("ALL")
 
     private val labsFlow = labRepository.observeLabs()
+        .safeFirestoreList("VM_Labs")
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     private val majorsFlow = schoolAcademicRepository.observeMajors()
+        .safeFirestoreList("VM_Majors")
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     private val classesFlow = schoolAcademicRepository.observeClasses()
+        .safeFirestoreList("VM_Classes")
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     private val subjectsFlow = schoolAcademicRepository.observeSubjects()
+        .safeFirestoreList("VM_Subjects")
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     private val personnelFlow = schoolPersonnelRepository.observePersonnel()
+        .safeFirestoreList("VM_Personnel")
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     private val categoriesFlow = categoryRepository.observeCategories()
+        .safeFirestoreList("VM_Categories")
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     private val appStateFlow = systemConfigRepository.observeAppState()
         .map<SystemAppState, SystemAppState?> { it }
+        .safeObserve<SystemAppState?>(null, "VM_AppState")
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     private val generalInfoFlow = systemConfigRepository.observeGeneralInfo(appContext)
         .stateIn(
@@ -273,22 +282,27 @@ class SimlabAppViewModel(
         if (profile == null || profile.banned) {
             flowOf(ScopedOperationalBundle())
         } else {
-            val historyFlow = securitySessionRepository?.observeRecentLoginHistory(profile.id, limit = 5)
-                ?: flowOf(emptyList())
-            val sessionsFlow = securitySessionRepository?.observeSessions(profile.id)
-                ?: flowOf(emptyList())
-            val opnameFlow = stockOpnameRepository?.observeSessions(labIdFilter = "ALL", allowedLabIds = allowedLabCodes)
-                ?: flowOf(emptyList())
-            val maintenanceFlow = maintenanceRepository?.observeTasks(labIdFilter = "ALL", allowedLabIds = allowedLabCodes)
-                ?: flowOf(emptyList())
+            val historyFlow = (securitySessionRepository?.observeRecentLoginHistory(profile.id, limit = 5)
+                ?: flowOf(emptyList())).safeFirestoreList("VM_LoginHistory")
+            val sessionsFlow = (securitySessionRepository?.observeSessions(profile.id)
+                ?: flowOf(emptyList())).safeFirestoreList("VM_Sessions")
+            val opnameFlow = (stockOpnameRepository?.observeSessions(labIdFilter = "ALL", allowedLabIds = allowedLabCodes)
+                ?: flowOf(emptyList())).safeFirestoreList("VM_Opname")
+            val maintenanceFlow = (maintenanceRepository?.observeTasks(labIdFilter = "ALL", allowedLabIds = allowedLabCodes)
+                ?: flowOf(emptyList())).safeFirestoreList("VM_Maintenance")
             combine(
-                inventoryRepository.observeAssets(labIdFilter = "ALL", allowedLabIds = allowedLabCodes),
-                bookingRepository.observeAllBookings(labIdFilter = "ALL", allowedLabIds = allowedLabCodes),
-                loanRepository.observeAllLoans(labIdFilter = "ALL", allowedLabIds = allowedLabCodes),
-                damageReportRepository.observeReports(labIdFilter = "ALL", allowedLabIds = allowedLabCodes),
+                inventoryRepository.observeAssets(labIdFilter = "ALL", allowedLabIds = allowedLabCodes)
+                    .safeFirestoreList("VM_Assets"),
+                bookingRepository.observeAllBookings(labIdFilter = "ALL", allowedLabIds = allowedLabCodes)
+                    .safeFirestoreList("VM_Bookings"),
+                loanRepository.observeAllLoans(labIdFilter = "ALL", allowedLabIds = allowedLabCodes)
+                    .safeFirestoreList("VM_Loans"),
+                damageReportRepository.observeReports(labIdFilter = "ALL", allowedLabIds = allowedLabCodes)
+                    .safeFirestoreList("VM_Reports"),
                 opnameFlow,
                 maintenanceFlow,
-                labNotificationRepository.observeTeamNotifications(profile, labs),
+                labNotificationRepository.observeTeamNotifications(profile, labs)
+                    .safeFirestoreList("VM_TeamNotifs"),
                 historyFlow,
                 sessionsFlow
             ) { values ->
@@ -306,7 +320,8 @@ class SimlabAppViewModel(
                 )
             }
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ScopedOperationalBundle())
+    }.safeObserve(ScopedOperationalBundle(), "VM_ScopedBundle")
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ScopedOperationalBundle())
 
     private val labOpsExtraFlow: StateFlow<LabOperationsExtraBundle> = combine(
         userProfileFlow,
@@ -317,20 +332,22 @@ class SimlabAppViewModel(
         if (profile == null || profile.banned) {
             flowOf(LabOperationsExtraBundle())
         } else {
-            val wsFlow = workstationRepository?.observeWorkstations(labIdFilter = "ALL", allowedLabIds = allowedLabCodes)
-                ?: flowOf(emptyList())
-            val consFlow = consumableRepository?.observeConsumables(labIdFilter = "ALL", allowedLabIds = allowedLabCodes)
-                ?: flowOf(emptyList())
-            val consLogsFlow = consumableRepository?.observeConsumableLogs(labIdFilter = "ALL", allowedLabIds = allowedLabCodes)
-                ?: flowOf(emptyList())
-            val shiftFlow = labShiftLogRepository?.observeShiftLogs(labIdFilter = "ALL", allowedLabIds = allowedLabCodes)
-                ?: flowOf(emptyList())
+            val wsFlow = (workstationRepository?.observeWorkstations(labIdFilter = "ALL", allowedLabIds = allowedLabCodes)
+                ?: flowOf(emptyList())).safeFirestoreList("VM_Workstations")
+            val consFlow = (consumableRepository?.observeConsumables(labIdFilter = "ALL", allowedLabIds = allowedLabCodes)
+                ?: flowOf(emptyList())).safeFirestoreList("VM_Consumables")
+            val consLogsFlow = (consumableRepository?.observeConsumableLogs(labIdFilter = "ALL", allowedLabIds = allowedLabCodes)
+                ?: flowOf(emptyList())).safeFirestoreList("VM_ConsumableLogs")
+            val shiftFlow = (labShiftLogRepository?.observeShiftLogs(labIdFilter = "ALL", allowedLabIds = allowedLabCodes)
+                ?: flowOf(emptyList())).safeFirestoreList("VM_ShiftLogs")
             val annFlow = if (profile.isPermanentCreatorWeb) {
-                globalAnnouncementRepository?.observeAllAnnouncements() ?: flowOf(emptyList())
+                (globalAnnouncementRepository?.observeAllAnnouncements() ?: flowOf(emptyList()))
+                    .safeFirestoreList("VM_AnnouncementsAll")
             } else {
                 val allowedSet = MultiMajorScopePolicy.scopedLabsForUser(profile, labs).map { it.code }.toSet()
                 (globalAnnouncementRepository?.observeActiveAnnouncements() ?: flowOf(emptyList()))
                     .map { list -> list.filter { it.isVisibleToUser(profile, allowedSet) } }
+                    .safeFirestoreList("VM_AnnouncementsActive")
             }
             combine(wsFlow, consFlow, consLogsFlow, shiftFlow, annFlow) { ws, cons, logs, shifts, anns ->
                 LabOperationsExtraBundle(
@@ -342,7 +359,8 @@ class SimlabAppViewModel(
                 )
             }
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LabOperationsExtraBundle())
+    }.safeObserve(LabOperationsExtraBundle(), "VM_LabOpsExtra")
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LabOperationsExtraBundle())
 
     private val masterMetadataFlow = combine(
         userProfileFlow,

@@ -42,7 +42,9 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
         val repo = InventoryRepository(firestore)
         var captured: Exception? = null
         try {
-            withTimeout(FLOW_TIMEOUT_MS) { repo.observeAssets("ALL").first() }
+            withTimeout(DEFAULT_TIMEOUT_MS) {
+                firestore.collection("assets").get().await()
+            }
         } catch (e: Exception) {
             captured = e
         }
@@ -51,6 +53,10 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
             "Expected nested FirebaseFirestoreException, got $captured"
         }
         assertEquals(FirebaseFirestoreException.Code.PERMISSION_DENIED, firestoreEx.code)
+
+        // T-03: Repository listener gracefully degrades to emptyList instead of crashing ViewModel
+        val safeList = withTimeout(FLOW_TIMEOUT_MS) { repo.observeAssets("ALL").first() }
+        assertTrue("Safe listener must return emptyList on permission error", safeList.isEmpty())
     }
 
     @Test
@@ -641,10 +647,12 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
         assertEquals(1, loadedAssetA.effectiveHeavyDamageCount())
         assertFalse(scopedAssets.any { it.id == assetBId })
 
-        // Staf CANNOT observe Lab B assets directly
+        // Staf CANNOT query Lab B assets directly (blocked by rules), while repository listener degrades safely
         var crossLabEx: Exception? = null
         try {
-            withTimeout(FLOW_TIMEOUT_MS) { invRepo.observeAssets(labB, allowedLabIds = null).first() }
+            withTimeout(DEFAULT_TIMEOUT_MS) {
+                firestore.collection("assets").whereEqualTo("labId", labB).get().await()
+            }
         } catch (e: Exception) {
             crossLabEx = e
         }
@@ -652,6 +660,10 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
         assertEquals(
             FirebaseFirestoreException.Code.PERMISSION_DENIED,
             checkNotNull(crossLabEx!!.unwrapFirestoreException()).code
+        )
+        assertTrue(
+            "T-03 safe listener must emit emptyList rather than crashing",
+            withTimeout(FLOW_TIMEOUT_MS) { invRepo.observeAssets(labB, allowedLabIds = null).first() }.isEmpty()
         )
 
         // Staf CAN swap class on KBM_TETAP in Lab A
@@ -704,17 +716,30 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
         }
         assertTrue(ownLogs.all { it.actorId == stafUid })
 
-        // Staf CANNOT query unfiltered audit logs (another user's audit privacy enforced by rules)
+        // S-06: Staf CAN read assigned Lab A audit logs (even created by another operator in Lab A)
+        val labALogs = withTimeout(FLOW_TIMEOUT_MS) {
+            auditRepo.observeAuditLogs("ALL", actorIdFilter = null, allowedLabIds = stafProfile.assignedLabIds)
+                .first { logs -> logs.any { it.actorId == stafUid } && logs.any { it.actorId == permUid && it.labId == labA } }
+        }
+        assertTrue(labALogs.all { it.labId == labA || it.actorId == stafUid })
+
+        // Staf CANNOT query unfiltered audit logs across unassigned labs directly
         var auditPrivacyEx: Exception? = null
         try {
-            withTimeout(FLOW_TIMEOUT_MS) { auditRepo.observeAuditLogs("ALL", actorIdFilter = null).first() }
+            withTimeout(DEFAULT_TIMEOUT_MS) {
+                firestore.collection("audit_logs").get().await()
+            }
         } catch (e: Exception) {
             auditPrivacyEx = e
         }
-        assertNotNull("Expected PERMISSION_DENIED when non-creator reads all audit logs", auditPrivacyEx)
+        assertNotNull("Expected PERMISSION_DENIED when non-creator queries all audit logs", auditPrivacyEx)
         assertEquals(
             FirebaseFirestoreException.Code.PERMISSION_DENIED,
             checkNotNull(auditPrivacyEx!!.unwrapFirestoreException()).code
+        )
+        assertTrue(
+            "T-03 safe listener must degrade to emptyList on permission error",
+            withTimeout(FLOW_TIMEOUT_MS) { auditRepo.observeAuditLogs("ALL", actorIdFilter = null).first() }.isEmpty()
         )
     }
 
@@ -2198,7 +2223,7 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
     }
 
     @Test
-    fun deleteAsset_compactsRemainingSequentialAssetCodesAndReusesNextCode() = runBlocking {
+    fun deleteAsset_keepsPermanentAssetCodesAndAdvancesNextCode() = runBlocking {
         val permUid = signInTestUser(PERM_CREATOR_EMAIL)
         val authRepo = AuthRepository(firestore)
         val labRepo = LabRepository(firestore)
@@ -2208,7 +2233,7 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
         val suffix = UUID.randomUUID().toString().take(5).uppercase()
         val labCode = "RE$suffix"
         withTimeout(DEFAULT_TIMEOUT_MS) {
-            labRepo.addLab(Lab(id = labCode, code = labCode, name = "Lab Compact $suffix", capacity = 24, isActive = true)).getOrThrow()
+            labRepo.addLab(Lab(id = labCode, code = labCode, name = "Lab Permanent $suffix", capacity = 24, isActive = true)).getOrThrow()
         }
 
         val id1 = withTimeout(DEFAULT_TIMEOUT_MS) {
@@ -2232,18 +2257,27 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
 
         assertEquals("AST-$labCode-004", withTimeout(DEFAULT_TIMEOUT_MS) { invRepo.getNextAssetCode(labCode) })
 
-        // Delete 001 -> 002 becomes 001, 003 becomes 002, and next new asset gets 003
+        // S-15: Delete 001 -> printed QR/labels for 002 & 003 stay permanent (no compaction),
+        // getNextAssetCode offers the freed slot 001 without altering 002/003, then advances to 004.
         assertTrue(withTimeout(DEFAULT_TIMEOUT_MS) { invRepo.deleteAsset(id1) }.isSuccess)
-        val compactedAssets = withTimeout(FLOW_TIMEOUT_MS) {
+        val remainingAssets = withTimeout(FLOW_TIMEOUT_MS) {
             invRepo.observeAssets(labCode).first { list ->
                 list.size == 2 &&
-                    list.firstOrNull { it.id == id2 }?.code == "AST-$labCode-001" &&
-                    list.firstOrNull { it.id == id3 }?.code == "AST-$labCode-002"
+                    list.firstOrNull { it.id == id2 }?.code == "AST-$labCode-002" &&
+                    list.firstOrNull { it.id == id3 }?.code == "AST-$labCode-003"
             }
         }
-        assertEquals("AST-$labCode-001", compactedAssets.first { it.id == id2 }.code)
-        assertEquals("AST-$labCode-002", compactedAssets.first { it.id == id3 }.code)
-        assertEquals("AST-$labCode-003", withTimeout(DEFAULT_TIMEOUT_MS) { invRepo.getNextAssetCode(labCode) })
+        assertEquals("AST-$labCode-002", remainingAssets.first { it.id == id2 }.code)
+        assertEquals("AST-$labCode-003", remainingAssets.first { it.id == id3 }.code)
+        assertEquals("AST-$labCode-001", withTimeout(DEFAULT_TIMEOUT_MS) { invRepo.getNextAssetCode(labCode) })
+
+        withTimeout(DEFAULT_TIMEOUT_MS) {
+            invRepo.addAsset(
+                Asset(labId = labCode, code = "AST-$labCode-001", name = "Aset Pengganti", totalStock = 2, availableStock = 2),
+                actorName = profile.name
+            ).getOrThrow()
+        }
+        assertEquals("AST-$labCode-004", withTimeout(DEFAULT_TIMEOUT_MS) { invRepo.getNextAssetCode(labCode) })
 
         assertTrue(permUid.isNotBlank())
     }

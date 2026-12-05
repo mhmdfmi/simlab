@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: "Tag rilis GitHub (kosongkan untuk memakai v<versionName>, mis. v3.3)"
+        description: "Tag rilis GitHub (kosongkan untuk memakai v<versionName>, mis. v3.4)"
         required: false
         default: ""
       prerelease:
@@ -27,11 +27,11 @@ on:
         type: boolean
         required: false
         default: false
-      require_release_keystore:
-        description: "Wajibkan secret RELEASE_KEYSTORE_BASE64 (gagalkan build jika memakai fallback debug)"
+      publish_release:
+        description: "Terbitkan GitHub Release setelah build & verifikasi selesai"
         type: boolean
         required: false
-        default: false
+        default: true
 
 permissions:
   contents: write
@@ -47,25 +47,25 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@99b1ab1d9bc5ad3784013235cc5199ffc5bc173d # v4.4.3
         with:
           distribution: temurin
           java-version: "21"
 
       - name: Set up Gradle 9.3.1
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@9e9926993f452b490ea4bca48ce11732bbf92918 # v4.3.0
         with:
           gradle-version: "9.3.1"
 
-      - name: Set up Node.js 22
-        uses: actions/setup-node@v4
+      - name: Set up Node.js 24
+        uses: actions/setup-node@1d0ff469b7ec7b3cb9d8673fde0c81c44821de2a # v4.0.2
         with:
-          node-version: "22"
+          node-version: "24"
 
       - name: Prepare google-services.json (Prefer GitHub Secret)
         env:
@@ -120,23 +120,20 @@ jobs:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
           SKIP_SHA1_CHECK: ${{ inputs.skip_firebase_sha1_check || 'false' }}
-          REQUIRE_RELEASE_KEYSTORE: ${{ inputs.require_release_keystore || 'false' }}
-          GITHUB_REF_NAME_VAL: ${{ github.ref }}
         run: |
           if [ -n "$STORE_PASSWORD" ]; then echo "::add-mask::$STORE_PASSWORD"; fi
           if [ -n "$KEY_PASSWORD" ]; then echo "::add-mask::$KEY_PASSWORD"; fi
 
+          if [ -z "$RELEASE_KEYSTORE_BASE64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Build rilis mewajibkan secret RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, dan KEY_PASSWORD di GitHub Repository Secrets (fallback debug keystore dinonaktifkan)."
+            exit 1
+          fi
+
           KEYSTORE_TMP="$RUNNER_TEMP/simlab-release-upload.jks"
           rm -f "$KEYSTORE_TMP"
 
-          if [ -n "$RELEASE_KEYSTORE_BASE64" ]; then
-            if [ -z "$STORE_PASSWORD" ]; then
-              echo "::error::RELEASE_KEYSTORE_BASE64 terisi, tetapi secret STORE_PASSWORD belum diisi di GitHub Actions Secrets."
-              exit 1
-            fi
-            python3 - "$KEYSTORE_TMP" <<'PY'
+          python3 - "$KEYSTORE_TMP" <<'PY'
           import base64, os, sys
 
           out_path = sys.argv[1]
@@ -151,50 +148,10 @@ jobs:
           with open(out_path, "wb") as f:
               f.write(data)
           PY
-            chmod 600 "$KEYSTORE_TMP"
-            ACTIVE_STORE_PASS="$STORE_PASSWORD"
-            ACTIVE_KEY_PASS="${KEY_PASSWORD:-$STORE_PASSWORD}"
-            SOURCE_DESC="GitHub Secret RELEASE_KEYSTORE_BASE64"
-          else
-            if [ "$REQUIRE_RELEASE_KEYSTORE" = "true" ] || [[ "$GITHUB_REF_NAME_VAL" == refs/tags/v* ]]; then
-              echo "::error::Tag rilis atau mode strict mewajibkan secret RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, dan KEY_PASSWORD di GitHub Repository Secrets!"
-              exit 1
-            fi
-
-            if [ -f keystore/my-upload-keystore.jks ]; then
-              echo "::warning::File keystore/my-upload-keystore.jks masih terdeteksi di repo GitHub. Segera hapus file .jks dari repo dan pindahkan ke secret RELEASE_KEYSTORE_BASE64."
-              if [ -n "$STORE_PASSWORD" ]; then
-                cp keystore/my-upload-keystore.jks "$KEYSTORE_TMP"
-                chmod 600 "$KEYSTORE_TMP"
-                ACTIVE_STORE_PASS="$STORE_PASSWORD"
-                ACTIVE_KEY_PASS="${KEY_PASSWORD:-$STORE_PASSWORD}"
-                SOURCE_DESC="Legacy repo keystore/my-upload-keystore.jks (migrasi ke RELEASE_KEYSTORE_BASE64 disarankan)"
-              fi
-            fi
-
-            if [ ! -f "$KEYSTORE_TMP" ]; then
-              SOURCE_B64=""
-              if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
-                SOURCE_B64=$(printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]')
-              elif [ -f debug.keystore.base64 ]; then
-                SOURCE_B64=$(tr -d '[:space:]' < debug.keystore.base64)
-              fi
-              if [ -z "$SOURCE_B64" ]; then
-                echo "::error::RELEASE_KEYSTORE_BASE64 belum diisi di GitHub Secrets! Silakan tambahkan RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, dan KEY_PASSWORD."
-                exit 1
-              fi
-              echo "::warning::Secret RELEASE_KEYSTORE_BASE64 belum diisi — memakai fallback keystore debug. Tambahkan RELEASE_KEYSTORE_BASE64 + STORE_PASSWORD + KEY_PASSWORD untuk tanda tangan rilis produksi."
-              python3 - "$KEYSTORE_TMP" "$SOURCE_B64" <<'PY'
-          import base64, sys
-          with open(sys.argv[1], "wb") as f:
-              f.write(base64.b64decode("".join(sys.argv[2].split())))
-          PY
-              chmod 600 "$KEYSTORE_TMP"
-              ACTIVE_STORE_PASS="android"
-              ACTIVE_KEY_PASS="android"
-              SOURCE_DESC="Fallback debug keystore (RELEASE_KEYSTORE_BASE64 belum diset)"
-            fi
-          fi
+          chmod 600 "$KEYSTORE_TMP"
+          ACTIVE_STORE_PASS="$STORE_PASSWORD"
+          ACTIVE_KEY_PASS="$KEY_PASSWORD"
+          SOURCE_DESC="GitHub Secret RELEASE_KEYSTORE_BASE64"
 
           echo "Using keystore source: $SOURCE_DESC"
 
@@ -270,24 +227,40 @@ jobs:
           echo "CERT_SHA256_COLON=$SHA256_COLON" >> "$GITHUB_ENV"
           echo "RELEASE_CERT_SHA256=$SHA256_HEX" >> "$GITHUB_ENV"
 
-      - name: Run Non-Emulator Unit, Worker & Robolectric Tests
+      - name: Run All Backend & Non-Emulator Android Tests
         env:
           VERCEL_BACKEND_URL: ${{ secrets.VERCEL_BACKEND_URL }}
           RELEASE_CERT_SHA256: ${{ env.RELEASE_CERT_SHA256 }}
         run: |
-          node -c vercel-push-backend/api/*.js vercel-push-backend/lib/*.js
-          node --test vercel-push-backend/tests/*.test.js
+          npm ci --prefix vercel-push-backend
+          node -c vercel-push-backend/api/*.js vercel-push-backend/lib/*.js firebase-functions/index.js
+          npm test --prefix vercel-push-backend
           gradle :app:testDebugUnitTest --no-daemon \
             --tests "com.example.ExampleUnitTest" \
             --tests "com.example.ExampleRobolectricTest" \
             --tests "com.example.domain.*" \
             --tests "com.example.util.*" \
-            --tests "com.example.data.model.UserAccessPolicyTest" \
-            --tests "com.example.ui.PendingApprovalScreenTest" \
+            --tests "com.example.data.model.*" \
+            --tests "com.example.data.repository.AppPreferencesRepositoryTest" \
             --tests "com.example.data.repository.InventoryCodeHelperTest" \
-            --tests "com.example.worker.PushDispatcherConfigAndClientTest" \
-            --tests "com.example.worker.FcmTopicSyncManagerTest" \
-            --tests "com.example.worker.LabNotificationPolicyTest"
+            --tests "com.example.data.repository.SystemGeneralInfoTest" \
+            --tests "com.example.data.repository.SystemPoliciesModelTest" \
+            --tests "com.example.data.repository.UserInvitationErrorFormattingTest" \
+            --tests "com.example.ui.NotificationSettingsCardTest" \
+            --tests "com.example.ui.PendingApprovalScreenTest" \
+            --tests "com.example.worker.*"
+
+      - name: Run Firestore Rules & Emulator Integration Tests
+        env:
+          RELEASE_CERT_SHA256: ${{ env.RELEASE_CERT_SHA256 }}
+        run: |
+          RULES_TOOLS_DIR="$RUNNER_TEMP/firebase-rules-tools"
+          npm install --prefix "$RULES_TOOLS_DIR" --no-save --no-audit --no-fund firebase-tools @firebase/rules-unit-testing
+          export NODE_PATH="$RULES_TOOLS_DIR/node_modules"
+          "$RULES_TOOLS_DIR/node_modules/.bin/firebase" emulators:exec \
+            --project demo-no-project \
+            --only auth,firestore \
+            "node --test firestore.test.js && gradle :app:testDebugUnitTest --no-daemon --tests 'com.example.ui.screens.ScreensComposeRenderTest' --tests 'com.example.data.repository.SimlabRulesAndIntegrityRuleTest'"
 
       - name: Build Signed Release APK & AAB
         env:
@@ -300,6 +273,10 @@ jobs:
 
       - name: Verify Signed Release APK (Non-Debug & Valid Signature)
         id: verify_apk
+        env:
+          INPUT_TAG_NAME: ${{ inputs.tag_name }}
+          GITHUB_REF_VAL: ${{ github.ref }}
+          GITHUB_REF_NAME_VAL: ${{ github.ref_name }}
         run: |
           APK_PATH="app/build/outputs/apk/release/app-release.apk"
           AAB_PATH="app/build/outputs/bundle/release/app-release.aab"
@@ -329,13 +306,17 @@ jobs:
           VERSION_CODE=$(printf '%s\n' "$BADGING" | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" | head -n 1)
           [ -n "$VERSION_NAME" ] || VERSION_NAME="release"
 
-          TAG_NAME="${{ inputs.tag_name }}"
+          TAG_NAME="$INPUT_TAG_NAME"
           if [ -z "$TAG_NAME" ]; then
-            if [[ "${{ github.ref }}" == refs/tags/* ]]; then
-              TAG_NAME="${{ github.ref_name }}"
+            if [[ "$GITHUB_REF_VAL" == refs/tags/* ]]; then
+              TAG_NAME="$GITHUB_REF_NAME_VAL"
             else
               TAG_NAME="v${VERSION_NAME}"
             fi
+          fi
+          if [[ ! "$TAG_NAME" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::TAG_NAME mengandung karakter tidak valid: $TAG_NAME"
+            exit 1
           fi
 
           mkdir -p dist-release
@@ -356,8 +337,57 @@ jobs:
           echo "sha256=${SHA256_NAMED}" >> "$GITHUB_OUTPUT"
           echo "file_size=${FILE_SIZE}" >> "$GITHUB_OUTPUT"
 
+      - name: Create Release Notes Summary
+        env:
+          TAG_NAME: ${{ steps.verify_apk.outputs.tag_name }}
+          VERSION_NAME: ${{ steps.verify_apk.outputs.version_name }}
+          VERSION_CODE: ${{ steps.verify_apk.outputs.version_code }}
+          NAMED_APK: ${{ steps.verify_apk.outputs.named_apk }}
+          FILE_SIZE: ${{ steps.verify_apk.outputs.file_size }}
+          APK_SHA256: ${{ steps.verify_apk.outputs.sha256 }}
+        run: |
+          python3 - <<'PY'
+          import os, re
+
+          tag_name = os.environ["TAG_NAME"].strip()
+          version_name = os.environ["VERSION_NAME"].strip()
+          candidates = {tag_name.lower(), f"v{version_name}".lower(), version_name.lower()}
+
+          changelog_section = ""
+          if os.path.exists("RELEASE_NOTES.md"):
+              with open("RELEASE_NOTES.md", "r", encoding="utf-8") as rf:
+                  raw = rf.read()
+              sections = re.split(r"(?m)^(?=##\s+)", raw)
+              version_sections = [s.strip() for s in sections if s.lstrip().startswith("## ")]
+              for sec in version_sections:
+                  first_line = sec.splitlines()[0].lstrip("#").strip().lower()
+                  if first_line in candidates or any(first_line.startswith(c + " ") for c in candidates):
+                      changelog_section = sec
+                      break
+              if not changelog_section and version_sections:
+                  changelog_section = version_sections[0]
+
+          meta_lines = [
+              f"### SIMLAB Android Release {tag_name}",
+              f"- **Versi:** {version_name} (`versionCode = {os.environ['VERSION_CODE']}`)",
+              "- **Package Name:** `com.aistudio.simlabtkj.wzqpfx`",
+              "- **Mode Build:** Release (non-debuggable, R8 enabled, signed with Firebase-registered release certificate)",
+              f"- **Sertifikat SHA-1:** `{os.environ['CERT_SHA1_COLON']}`",
+              f"- **Sertifikat SHA-256:** `{os.environ['CERT_SHA256_COLON']}`",
+              f"- **Ukuran APK:** {os.environ['FILE_SIZE']} bytes",
+              f"- **SHA-256 (`{os.environ['NAMED_APK']}`):** `{os.environ['APK_SHA256']}`",
+          ]
+
+          content_parts = ["\n".join(meta_lines)]
+          if changelog_section:
+              content_parts.append("---\n\n" + changelog_section)
+
+          with open("dist-release/RELEASE_NOTES.md", "w", encoding="utf-8") as f:
+              f.write("\n\n".join(content_parts) + "\n")
+          PY
+
       - name: Upload Release Artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
         with:
           name: simlab-${{ steps.verify_apk.outputs.tag_name }}-release
           path: |
@@ -365,33 +395,23 @@ jobs:
             dist-release/app-release.apk
             dist-release/${{ steps.verify_apk.outputs.named_aab }}
             dist-release/SHA256SUMS.txt
-
-      - name: Create Release Notes Summary
-        run: |
-          cat <<EOF > dist-release/RELEASE_NOTES.md
-          ### SIMLAB Android Release ${{ steps.verify_apk.outputs.tag_name }}
-          - **Versi:** ${{ steps.verify_apk.outputs.version_name }} (`versionCode = ${{ steps.verify_apk.outputs.version_code }}`)
-          - **Package Name:** `com.aistudio.simlabtkj.wzqpfx`
-          - **Mode Build:** Release (non-debuggable, signed with Firebase-registered certificate)
-          - **Sertifikat SHA-1:** `${{ env.CERT_SHA1_COLON }}`
-          - **Sertifikat SHA-256:** `${{ env.CERT_SHA256_COLON }}`
-          - **Ukuran APK:** ${{ steps.verify_apk.outputs.file_size }} bytes
-          - **SHA-256 (`${{ steps.verify_apk.outputs.named_apk }}`):** `${{ steps.verify_apk.outputs.sha256 }}`
-          EOF
+            dist-release/RELEASE_NOTES.md
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release != false)
+        uses: softprops/action-gh-release@c9599fed8ef93342588fefbb51e368da0afd7e13 # v2.2.1
         with:
           tag_name: ${{ steps.verify_apk.outputs.tag_name }}
           name: SIMLAB ${{ steps.verify_apk.outputs.tag_name }} (Signed Release)
           body_path: dist-release/RELEASE_NOTES.md
-          generate_release_notes: true
+          generate_release_notes: false
           prerelease: ${{ inputs.prerelease || false }}
           files: |
             dist-release/${{ steps.verify_apk.outputs.named_apk }}
             dist-release/app-release.apk
             dist-release/${{ steps.verify_apk.outputs.named_aab }}
             dist-release/SHA256SUMS.txt
+            dist-release/RELEASE_NOTES.md
 
       - name: Cleanup temporary credentials
         if: always()

@@ -9,6 +9,7 @@ import com.example.data.model.DamageSeverity
 import com.example.data.model.EquipmentLoan
 import com.example.data.model.LoanStatus
 import com.example.domain.AssetStockPolicy
+import com.example.data.repository.FirestoreQueryUtils.safeFirestoreList
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
@@ -49,7 +50,9 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
                 collection = reportsCollection,
                 labCodes = targetLabs,
                 mapper = { snap -> snap.toObjects(DamageReport::class.java) },
-                logTag = "DamageRepo"
+                logTag = "DamageRepo",
+                orderByDescField = "createdAt",
+                limitPerChunk = 500L
             ).map { list ->
                 com.example.domain.HistoryDeduplicator.deduplicateReports(list)
             }
@@ -60,12 +63,14 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
         } else {
             reportsCollection.whereEqualTo("labId", labIdFilter)
         }
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(500L)
 
         return query.snapshots().map { snapshot ->
             com.example.domain.HistoryDeduplicator.deduplicateReports(
                 snapshot.toObjects(DamageReport::class.java)
             )
-        }
+        }.safeFirestoreList("DamageRepo")
     }
 
     suspend fun createReport(report: DamageReport): Result<String> {
@@ -111,6 +116,11 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
                     throw IllegalStateException("Aset '${asset.name}' berada di ${asset.labId}, bukan di ${report.labId}.")
                 }
 
+                val liveActiveLoans = activeLoans.mapNotNull { loan ->
+                    if (loan.id.isBlank()) loan
+                    else tx.get(loansCollection.document(loan.id)).toObject(EquipmentLoan::class.java)
+                }.filter { it.status in activeLoanStatuses }
+
                 val wsPairs = assetWorkstations
                     .filter { it.id.isNotBlank() }
                     .mapNotNull { unit ->
@@ -146,7 +156,7 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
                 val priorUnitConditions = matchedWs.associate { (_, unit) ->
                     unit.unitLabel.trim().uppercase() to unit.unitCondition.code
                 }
-                val loanedQty = asset.activeLoanedQuantity(activeLoans)
+                val loanedQty = asset.activeLoanedQuantity(liveActiveLoans)
                 val applyRes = com.example.domain.AssetDamageSyncPolicy.applyDamage(
                     asset = asset,
                     reportedCondition = targetCondition,
@@ -265,6 +275,14 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
 
                 val assetRef = if (restoreCondition != null) assetsCollection.document(report.assetId) else null
                 val asset = assetRef?.let { tx.get(it).toObject(Asset::class.java) }
+                val liveActiveLoans = if (restoreCondition != null && asset != null) {
+                    activeLoans.mapNotNull { loan ->
+                        if (loan.id.isBlank()) loan
+                        else tx.get(loansCollection.document(loan.id)).toObject(EquipmentLoan::class.java)
+                    }.filter { it.status in activeLoanStatuses }
+                } else {
+                    emptyList()
+                }
                 val wsPairs = if (restoreCondition != null) {
                     candidateWorkstations
                         .filter { it.id.isNotBlank() }
@@ -279,7 +297,7 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
                 var nextSyncState = report.stockSyncState
                 if (restoreCondition != null) {
                     if (assetRef != null && asset != null) {
-                        val loanedQty = asset.activeLoanedQuantity(activeLoans)
+                        val loanedQty = asset.activeLoanedQuantity(liveActiveLoans)
                         val restoreRes = com.example.domain.AssetDamageSyncPolicy.restoreDamage(
                             asset = asset,
                             reportedCondition = restoreCondition,
@@ -383,9 +401,17 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
                     updatedGood != null && updatedMinor != null && updatedHeavy != null && updatedLost != null
                 val assetRef = if (shouldSyncAsset) assetsCollection.document(report.assetId) else null
                 val asset = assetRef?.let { tx.get(it).toObject(Asset::class.java) }
+                val liveActiveLoans = if (assetRef != null && asset != null) {
+                    activeLoans.mapNotNull { loan ->
+                        if (loan.id.isBlank()) loan
+                        else tx.get(loansCollection.document(loan.id)).toObject(EquipmentLoan::class.java)
+                    }.filter { it.status in activeLoanStatuses }
+                } else {
+                    emptyList()
+                }
 
                 if (assetRef != null && asset != null) {
-                    val loanedQty = asset.activeLoanedQuantity(activeLoans)
+                    val loanedQty = asset.activeLoanedQuantity(liveActiveLoans)
                     val candidate = asset.copy(
                         goodCount = updatedGood!!.coerceAtLeast(0),
                         minorDamageCount = updatedMinor!!.coerceAtLeast(0),
@@ -489,6 +515,14 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
 
                 val assetRef = if (restoreCondition != null) assetsCollection.document(report.assetId) else null
                 val asset = assetRef?.let { tx.get(it).toObject(Asset::class.java) }
+                val liveActiveLoans = if (restoreCondition != null && asset != null) {
+                    activeLoans.mapNotNull { loan ->
+                        if (loan.id.isBlank()) loan
+                        else tx.get(loansCollection.document(loan.id)).toObject(EquipmentLoan::class.java)
+                    }.filter { it.status in activeLoanStatuses }
+                } else {
+                    emptyList()
+                }
                 val wsPairs = if (restoreCondition != null) {
                     candidateWorkstations
                         .filter { it.id.isNotBlank() }
@@ -502,7 +536,7 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
 
                 if (restoreCondition != null) {
                     if (assetRef != null && asset != null) {
-                        val loanedQty = asset.activeLoanedQuantity(activeLoans)
+                        val loanedQty = asset.activeLoanedQuantity(liveActiveLoans)
                         val restoreRes = com.example.domain.AssetDamageSyncPolicy.restoreDamage(
                             asset = asset,
                             reportedCondition = restoreCondition,

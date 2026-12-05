@@ -169,9 +169,9 @@ object AccessBackendClient {
         payload: JSONObject
     ): Result<JSONObject> = withContext(Dispatchers.IO) {
         val baseUrl = resolveBackendBaseUrl(context, db)
-        if (!baseUrl.startsWith("https://", ignoreCase = true)) {
+        if (!PushDispatcherConfig.isAllowedBackendUrl(baseUrl)) {
             return@withContext Result.failure(
-                IllegalStateException("URL server Vercel belum dikonfigurasi. Atur di Pengaturan Sistem.")
+                IllegalStateException("URL server Vercel belum dikonfigurasi atau tidak masuk daftar domain backend resmi.")
             )
         }
 

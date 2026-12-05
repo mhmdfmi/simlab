@@ -56,6 +56,7 @@ fun EquipmentLoanDialogHost(
     showExportCategoryDialog: Boolean,
     initialAsset: Asset? = null,
     operationalPolicy: SystemOperationalPolicy = SystemOperationalPolicy(),
+    sharedWorkstations: List<com.example.data.model.WorkstationUnit> = emptyList(),
     onDismissCreate: () -> Unit,
     onDismissDetail: () -> Unit,
     onDismissEdit: () -> Unit,
@@ -219,6 +220,7 @@ fun EquipmentLoanDialogHost(
         ReturnLoanDialog(
             loan = loan,
             allSystemAssets = allSystemAssets,
+            sharedWorkstations = sharedWorkstations,
             onDismiss = onDismissReturn,
             onConfirm = { assessments ->
                 onDismissReturn()

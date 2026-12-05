@@ -74,9 +74,11 @@ data class PushDispatcherConfig(
         get() = normalizeUrl(endpointUrl)
 
     val isConfigured: Boolean
-        get() = enabled && normalizedBaseUrl.startsWith("https://", ignoreCase = true)
+        get() = enabled && isAllowedBackendUrl(normalizedBaseUrl)
 
     companion object {
+        private val IPV4_REGEX = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$")
+
         fun normalizeUrl(raw: String): String {
             var clean = raw.trim().trimEnd('/')
             val suffixes = listOf(
@@ -92,12 +94,39 @@ data class PushDispatcherConfig(
             return clean
         }
 
+        fun isAllowedBackendUrl(
+            rawUrl: String,
+            buildDefaultUrl: String = BuildConfig.DEFAULT_VERCEL_BACKEND_URL
+        ): Boolean {
+            val clean = normalizeUrl(rawUrl)
+            if (clean.isBlank() || clean.length > 300) return false
+            val uri = runCatching { java.net.URI(clean) }.getOrNull() ?: return false
+            if (!uri.scheme.equals("https", ignoreCase = true)) return false
+            if (uri.userInfo != null || uri.rawQuery != null || uri.rawFragment != null) return false
+            if (uri.port != -1 && uri.port != 443) return false
+            val host = uri.host?.trim()?.lowercase()?.trimEnd('.') ?: return false
+            if (host.isBlank() || host == "localhost" || host.endsWith(".local") || host.endsWith(".internal")) {
+                return false
+            }
+            if (IPV4_REGEX.matches(host) || host.contains(":")) return false
+
+            val defaultNormalized = normalizeUrl(buildDefaultUrl)
+            if (defaultNormalized.isNotBlank()) {
+                val defaultHost = runCatching { java.net.URI(defaultNormalized).host?.trim()?.lowercase()?.trimEnd('.') }
+                    .getOrNull()
+                if (!defaultHost.isNullOrBlank()) {
+                    return host == defaultHost
+                }
+            }
+            return host.endsWith(".vercel.app") || host.endsWith(".run.app") || host.endsWith(".cloudfunctions.net")
+        }
+
         fun resolveWithBuildDefault(
             configuredUrl: String,
             buildDefaultUrl: String = BuildConfig.DEFAULT_VERCEL_BACKEND_URL
         ): String {
             val primary = normalizeUrl(configuredUrl)
-            if (primary.isNotBlank()) return primary
+            if (primary.isNotBlank() && isAllowedBackendUrl(primary, buildDefaultUrl)) return primary
             return normalizeUrl(buildDefaultUrl)
         }
     }
@@ -414,9 +443,9 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
     ): Result<PushDispatcherConfig> {
         return try {
             val cleanUrl = PushDispatcherConfig.normalizeUrl(endpointUrl)
-            if (cleanUrl.isNotEmpty() && !cleanUrl.startsWith("https://", ignoreCase = true)) {
+            if (cleanUrl.isNotEmpty() && !PushDispatcherConfig.isAllowedBackendUrl(cleanUrl)) {
                 return Result.failure(
-                    IllegalArgumentException("URL server push harus diawali https:// (contoh: https://simlab-push.vercel.app)")
+                    IllegalArgumentException("URL server push tidak diizinkan. Gunakan domain HTTPS resmi Vercel/Cloud Run (*.vercel.app / *.run.app) yang sesuai konfigurasi.")
                 )
             }
             if (cleanUrl.length > 300) {

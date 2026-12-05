@@ -138,6 +138,7 @@ async function purgeUserRecordAndAuth({ admin, db, uid, email, reason, actorId, 
     majorId: "ALL",
     majorCode: "ALL",
     details: `${reason} (${cleanEmail || cleanUid})`,
+    createdAt: fieldValue.serverTimestamp(),
     timestamp: fieldValue.serverTimestamp(),
   });
 
@@ -179,8 +180,8 @@ async function handleCleanup({ admin, deps, actorId, actorName, nowMs = Date.now
       if (outcome.deleted) {
         deletedCount += 1;
       }
-    } catch (err) {
-      errors.push({ uid: doc.id, error: err && err.message ? err.message : String(err) });
+    } catch {
+      errors.push({ uid: doc.id, error: "Cleanup failed" });
     }
   }
 
@@ -344,21 +345,27 @@ async function handleExpireSelf({ decodedToken, admin, deps, nowMs = Date.now(),
   const reqSnap = await db.collection("access_requests").doc(uid).get().catch(() => null);
   const userSnap = await db.collection("users").doc(uid).get().catch(() => null);
 
-  if (userSnap && userSnap.exists && userSnap.get("status") === "ACTIVE" && userSnap.get("banned") !== true) {
+  if (userSnap && userSnap.exists && userSnap.get("banned") === true) {
+    return res.status(403).json({ ok: false, error: "Akun Anda dinonaktifkan dan tidak dapat dihapus mandiri." });
+  }
+  if (userSnap && userSnap.exists && userSnap.get("status") === "ACTIVE") {
     return res.status(409).json({ ok: false, error: "Akun sudah aktif disetujui." });
+  }
+  if (!reqSnap || !reqSnap.exists || reqSnap.get("status") !== "PENDING") {
+    return res.status(403).json({ ok: false, error: "Permintaan akses tertunda tidak ditemukan." });
   }
 
   const expiresAtMs = Number(
-    (reqSnap && reqSnap.exists ? reqSnap.get("expiresAtMs") : 0) ||
+    reqSnap.get("expiresAtMs") ||
     (userSnap && userSnap.exists ? userSnap.get("expiresAtMs") : 0) ||
     0
   );
 
-  if (expiresAtMs > 0 && nowMs < expiresAtMs) {
+  if (expiresAtMs <= 0 || nowMs < expiresAtMs) {
     return res.status(403).json({
       ok: false,
       error: "Masa tunggu 24 jam belum berakhir.",
-      remainingMs: expiresAtMs - nowMs,
+      remainingMs: expiresAtMs > 0 ? Math.max(0, expiresAtMs - nowMs) : 0,
     });
   }
 
@@ -593,10 +600,10 @@ function createHandler(deps = {}) {
       }
 
       return res.status(400).json({ ok: false, error: "Aksi tidak dikenali." });
-    } catch (err) {
+    } catch {
       return res.status(500).json({
         ok: false,
-        error: err && err.message ? err.message : "Server error",
+        error: "Terjadi kesalahan pada server.",
       });
     }
   };

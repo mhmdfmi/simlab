@@ -5,6 +5,7 @@ import android.util.Log
 import com.example.data.model.ConsumableItem
 import com.example.data.model.ConsumableTransaction
 import com.example.data.model.ConsumableTxType
+import com.example.data.repository.FirestoreQueryUtils.safeFirestoreList
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
@@ -79,10 +80,12 @@ class ConsumableRepository(private val db: FirebaseFirestore) {
                 collection = logsCol,
                 labCodes = targetLabs,
                 mapper = { snap -> snap.toObjects(ConsumableTransaction::class.java) },
-                logTag = "ConsumableLogsRepo"
+                logTag = "ConsumableLogsRepo",
+                orderByDescField = "createdAt",
+                limitPerChunk = 300L
             ).map { list ->
                 list.distinctBy { it.id }.sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
-            }.catch { emit(emptyList()) }
+            }
         }
 
         val query: Query = if (labIdFilter.isNullOrBlank() || labIdFilter == "ALL") {
@@ -90,16 +93,15 @@ class ConsumableRepository(private val db: FirebaseFirestore) {
         } else {
             logsCol.whereEqualTo("labId", labIdFilter)
         }
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(300L)
         return query.snapshots()
             .map { snap ->
                 snap.toObjects(ConsumableTransaction::class.java)
                     .distinctBy { it.id }
                     .sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
             }
-            .catch { error ->
-                Log.w("ConsumableRepo", "Failed observing consumable logs: ${error.message}")
-                emit(emptyList())
-            }
+            .safeFirestoreList("ConsumableLogsRepo")
     }
 
     suspend fun saveConsumable(item: ConsumableItem, actorName: String = ""): Result<String> {

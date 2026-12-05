@@ -39,34 +39,33 @@ class SimlabFirebaseMessagingService : FirebaseMessagingService() {
         if (cleanToken.isBlank()) return
 
         runBlocking(Dispatchers.IO) {
-            try {
-                val prefsRepo = ReminderPreferencesRepository(applicationContext)
-                prefsRepo.savePendingFcmToken(cleanToken)
-                val prefs = prefsRepo.getPreferencesOnce()
-                val uid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
-                    ?.takeIf { it.isNotBlank() }
-                    ?: prefs.activeUserId.takeIf { it.isNotBlank() }
+            withTimeoutOrNull(9_000L) {
+                try {
+                    val prefsRepo = ReminderPreferencesRepository(applicationContext)
+                    prefsRepo.resetFcmTopicCacheOnTokenChange(cleanToken)
+                    val prefs = prefsRepo.getPreferencesOnce()
+                    val uid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
+                        ?.takeIf { it.isNotBlank() }
+                        ?: prefs.activeUserId.takeIf { it.isNotBlank() }
 
-                if (uid.isNullOrBlank()) {
-                    return@runBlocking
-                }
+                    if (uid.isNullOrBlank()) {
+                        return@withTimeoutOrNull
+                    }
 
-                val db = FirestoreProvider.getFirestore(applicationContext)
-                val saved = LabNotificationRepository(db, applicationContext).registerFcmToken(
-                    userId = uid,
-                    token = cleanToken,
-                    subscribedTopics = prefs.subscribedFcmTopics
-                )
-                if (saved) {
-                    prefsRepo.clearPendingFcmTokenIfMatches(cleanToken)
+                    val db = FirestoreProvider.getFirestore(applicationContext)
+                    val saved = LabNotificationRepository(db, applicationContext).registerFcmToken(
+                        userId = uid,
+                        token = cleanToken,
+                        subscribedTopics = emptySet()
+                    )
+                    if (!saved) {
+                        prefsRepo.markFcmSyncPending("Gagal mendaftarkan token FCM baru")
+                    }
                     ReminderSyncCoordinator.scheduleFcmTopicSync(applicationContext)
-                } else {
-                    prefsRepo.markFcmSyncPending("Gagal mendaftarkan token FCM baru")
+                } catch (e: Exception) {
+                    Log.w(TAG, "Gagal memproses onNewToken: ${e.message}")
                     ReminderSyncCoordinator.scheduleFcmTopicSync(applicationContext)
                 }
-            } catch (e: Exception) {
-                Log.w(TAG, "Gagal memproses onNewToken: ${e.message}")
-                ReminderSyncCoordinator.scheduleFcmTopicSync(applicationContext)
             }
         }
     }
@@ -79,132 +78,139 @@ class SimlabFirebaseMessagingService : FirebaseMessagingService() {
         if (data.isEmpty() && notifTitle.isBlank() && notifBody.isBlank()) return
 
         runBlocking(Dispatchers.IO) {
-            try {
-                val prefsRepo = ReminderPreferencesRepository(applicationContext)
-                val prefs = prefsRepo.getPreferencesOnce()
-                val currentUid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
-                    ?.takeIf { it.isNotBlank() }
-                    ?: prefs.activeUserId.takeIf { it.isNotBlank() }
-                    .orEmpty()
-                if (currentUid.isBlank()) return@runBlocking
+            withTimeoutOrNull(9_000L) {
+                try {
+                    val prefsRepo = ReminderPreferencesRepository(applicationContext)
+                    val prefs = prefsRepo.getPreferencesOnce()
+                    val currentUid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
+                        ?.takeIf { it.isNotBlank() }
+                        ?: prefs.activeUserId.takeIf { it.isNotBlank() }
+                        .orEmpty()
+                    if (currentUid.isBlank()) return@withTimeoutOrNull
 
-                val rawAction = data["action"].orEmpty().ifBlank { LabNotification.ACTION_UPDATE }
-                val isTestPush = data["isTest"].equals("true", ignoreCase = true) ||
-                    rawAction.equals("TEST_PUSH", ignoreCase = true)
+                    val rawAction = data["action"].orEmpty().ifBlank { LabNotification.ACTION_UPDATE }
+                    val isTestPush = data["isTest"].equals("true", ignoreCase = true) ||
+                        rawAction.equals("TEST_PUSH", ignoreCase = true)
 
-                val actorId = data["actorId"].orEmpty().trim()
-                if (!isTestPush && actorId.isNotBlank() && actorId == currentUid) {
-                    return@runBlocking
-                }
-
-                val notifId = data["notifId"].orEmpty().trim()
-                var fetchedDoc: LabNotification? = null
-                if (!isTestPush && notifId.isNotBlank() && data["summary"].isNullOrBlank()) {
-                    fetchedDoc = withTimeoutOrNull(3_500L) {
-                        runCatching {
-                            val db = FirestoreProvider.getFirestore(applicationContext)
-                            db.collection("lab_notifications")
-                                .document(notifId)
-                                .get(Source.SERVER)
-                                .await()
-                                .toObject(LabNotification::class.java)
-                        }.getOrNull()
+                    val actorId = data["actorId"].orEmpty().trim()
+                    if (!isTestPush && actorId.isNotBlank() && actorId == currentUid) {
+                        return@withTimeoutOrNull
                     }
-                }
 
-                val effectiveAction = fetchedDoc?.action?.ifBlank { rawAction } ?: rawAction
-                val actionLabel = data["actionLabel"].orEmpty().ifBlank {
-                    when (effectiveAction.uppercase()) {
-                        "TEST_PUSH" -> "Uji FCM"
-                        LabNotification.ACTION_CREATE -> "Tambah"
-                        LabNotification.ACTION_DELETE -> "Hapus"
-                        else -> "Ubah"
+                    val notifId = data["notifId"].orEmpty().trim()
+                    var fetchedDoc: LabNotification? = null
+                    if (!isTestPush && notifId.isNotBlank() && data["summary"].isNullOrBlank()) {
+                        fetchedDoc = withTimeoutOrNull(3_500L) {
+                            runCatching {
+                                val db = FirestoreProvider.getFirestore(applicationContext)
+                                db.collection("lab_notifications")
+                                    .document(notifId)
+                                    .get(Source.SERVER)
+                                    .await()
+                                    .toObject(LabNotification::class.java)
+                            }.getOrNull()
+                        }
                     }
-                }
-                val entityType = fetchedDoc?.entityType?.ifBlank { null } ?: data["entityType"].orEmpty()
-                val entityLabel = data["entityLabel"].orEmpty().ifBlank {
-                    when {
-                        isTestPush -> "Koneksi Vercel -> FCM"
-                        else -> LabNotification(entityType = entityType).entityLabel
+
+                    val effectiveAction = fetchedDoc?.action?.ifBlank { rawAction } ?: rawAction
+                    val actionLabel = data["actionLabel"].orEmpty().ifBlank {
+                        when (effectiveAction.uppercase()) {
+                            "TEST_PUSH" -> "Uji FCM"
+                            LabNotification.ACTION_CREATE -> "Tambah"
+                            LabNotification.ACTION_DELETE -> "Hapus"
+                            else -> "Ubah"
+                        }
                     }
-                }
-                val actorName = fetchedDoc?.actorName?.ifBlank { null }
-                    ?: data["actorName"].orEmpty().ifBlank { "Pengelola Lab" }
-                val actorRoleLabel = data["actorRoleLabel"].orEmpty().ifBlank {
-                    UserRole.fromCode(fetchedDoc?.actorRole?.ifBlank { null } ?: data["actorRole"].orEmpty()).shortName
-                }
-                val labLabel = fetchedDoc?.labName?.ifBlank { null }
-                    ?: fetchedDoc?.labId?.ifBlank { null }
-                    ?: data["labName"].orEmpty().ifBlank { data["labId"].orEmpty() }.ifBlank { "Lab" }
-                val summary = fetchedDoc?.summary?.ifBlank { null }
-                    ?: data["summary"].orEmpty()
-                        .ifBlank { notifBody }
-                        .ifBlank { notifTitle }
-                        .ifBlank { "$actionLabel $entityLabel" }
+                    val entityType = fetchedDoc?.entityType?.ifBlank { null } ?: data["entityType"].orEmpty()
+                    val entityLabel = data["entityLabel"].orEmpty().ifBlank {
+                        when {
+                            isTestPush -> "Koneksi Vercel -> FCM"
+                            else -> LabNotification(entityType = entityType).entityLabel
+                        }
+                    }
+                    val actorName = fetchedDoc?.actorName?.ifBlank { null }
+                        ?: data["actorName"].orEmpty().ifBlank { "Pengelola Lab" }
+                    val actorRoleLabel = data["actorRoleLabel"].orEmpty().ifBlank {
+                        UserRole.fromCode(fetchedDoc?.actorRole?.ifBlank { null } ?: data["actorRole"].orEmpty()).shortName
+                    }
+                    val labLabel = fetchedDoc?.labName?.ifBlank { null }
+                        ?: fetchedDoc?.labId?.ifBlank { null }
+                        ?: data["labName"].orEmpty().ifBlank { data["labId"].orEmpty() }.ifBlank { "Lab" }
+                    val summary = fetchedDoc?.summary?.ifBlank { null }
+                        ?: data["summary"].orEmpty()
+                            .ifBlank { notifBody }
+                            .ifBlank { notifTitle }
+                            .ifBlank { "$actionLabel $entityLabel" }
 
-                val dedupeKey = notifId.ifBlank {
-                    "fcm_${actorId}_${data["labId"].orEmpty()}_${effectiveAction}_${summary.hashCode()}"
-                }
+                    val dedupeKey = notifId.ifBlank {
+                        "fcm_${actorId}_${data["labId"].orEmpty()}_${effectiveAction}_${summary.hashCode()}"
+                    }
 
-                val categoryAllowed = when (entityType.uppercase()) {
-                    "DAMAGE_REPORT" -> prefs.damageReportReminderEnabled
-                    "CONSUMABLE", "CONSUMABLE_TX" -> prefs.consumableStockReminderEnabled
-                    "EQUIPMENT_LOAN" -> prefs.loanReminderEnabled
-                    "LAB_BOOKING" -> prefs.kbmReminderEnabled
-                    "MAINTENANCE_TASK" -> prefs.maintenanceReminderEnabled
-                    else -> true
-                }
-                val isCriticalSecurityAlert = entityType.uppercase().contains("SECURITY") ||
-                    effectiveAction.uppercase() in setOf("BAN", "REVOKE", "SECURITY_ALERT")
-                val cachedOpPolicy = SystemPoliciesRepository.getCachedOperationalPolicyStatic(applicationContext)
-                val cachedInfo = SystemConfigRepository.getCachedGeneralInfoStatic(applicationContext)
-                val blockedByQuiet = QuietHoursPolicy.shouldSuppressNotification(
-                    preferences = prefs,
-                    holidays = cachedOpPolicy.holidays,
-                    isCriticalSecurityAlert = isCriticalSecurityAlert,
-                    timeZoneId = cachedInfo.timeZoneId
-                )
-
-                val shouldDispatch = if (isTestPush) {
-                    true
-                } else {
-                    prefs.remindersEnabled &&
-                        prefs.teamActivityEnabled &&
-                        categoryAllowed &&
-                        !blockedByQuiet &&
-                        dedupeKey !in prefs.dispatchedNotificationKeys &&
-                        (notifId.isBlank() || notifId !in prefs.readNotificationIds)
-                }
-
-                if (shouldDispatch) {
-                    val posted = LabReminderNotificationDispatcher.dispatchTeamActivityNotification(
-                        context = applicationContext,
-                        notificationKey = dedupeKey,
-                        actorName = actorName,
-                        actorRoleLabel = actorRoleLabel,
-                        actionLabel = actionLabel,
-                        entityLabel = entityLabel,
-                        summary = summary,
-                        labLabel = labLabel,
+                    val categoryAllowed = when (entityType.uppercase()) {
+                        "DAMAGE_REPORT" -> prefs.damageReportReminderEnabled
+                        "CONSUMABLE", "CONSUMABLE_TX" -> prefs.consumableStockReminderEnabled
+                        "EQUIPMENT_LOAN" -> prefs.loanReminderEnabled
+                        "LAB_BOOKING" -> prefs.kbmReminderEnabled
+                        "MAINTENANCE_TASK" -> prefs.maintenanceReminderEnabled
+                        else -> true
+                    }
+                    val isCriticalSecurityAlert = entityType.uppercase().contains("SECURITY") ||
+                        effectiveAction.uppercase() in setOf("BAN", "REVOKE", "SECURITY_ALERT")
+                    val cachedOpPolicy = SystemPoliciesRepository.getCachedOperationalPolicyStatic(applicationContext)
+                    val cachedInfo = SystemConfigRepository.getCachedGeneralInfoStatic(applicationContext)
+                    val blockedByQuiet = QuietHoursPolicy.shouldSuppressNotification(
                         preferences = prefs,
-                        entityType = entityType,
-                        bypassPreferencesGate = isTestPush
+                        holidays = cachedOpPolicy.holidays,
+                        isCriticalSecurityAlert = isCriticalSecurityAlert,
+                        timeZoneId = cachedInfo.timeZoneId
                     )
-                    if (posted && !isTestPush) {
-                        prefsRepo.markNotificationDispatched(dedupeKey)
-                    }
-                }
 
-                // Trigger background data download & missed-notification sweep when FCM wakes the app
-                if (!isTestPush) {
-                    ReminderSyncCoordinator.runImmediateCheck(
-                        context = applicationContext,
-                        fromFcmSync = true,
-                        expedited = true
-                    )
+                    if (!isTestPush && blockedByQuiet) {
+                        Log.i(TAG, "Push notifikasi '$entityLabel' ditekan oleh Jam Tenang/Libur.")
+                        prefsRepo.recordQuietHoursSuppression("$entityLabel: $summary")
+                    }
+
+                    val shouldDispatch = if (isTestPush) {
+                        true
+                    } else {
+                        prefs.remindersEnabled &&
+                            prefs.teamActivityEnabled &&
+                            categoryAllowed &&
+                            !blockedByQuiet &&
+                            dedupeKey !in prefs.dispatchedNotificationKeys &&
+                            (notifId.isBlank() || notifId !in prefs.readNotificationIds)
+                    }
+
+                    if (shouldDispatch) {
+                        val posted = LabReminderNotificationDispatcher.dispatchTeamActivityNotification(
+                            context = applicationContext,
+                            notificationKey = dedupeKey,
+                            actorName = actorName,
+                            actorRoleLabel = actorRoleLabel,
+                            actionLabel = actionLabel,
+                            entityLabel = entityLabel,
+                            summary = summary,
+                            labLabel = labLabel,
+                            preferences = prefs,
+                            entityType = entityType,
+                            bypassPreferencesGate = isTestPush
+                        )
+                        if (posted && !isTestPush) {
+                            prefsRepo.markNotificationDispatched(dedupeKey)
+                        }
+                    }
+
+                    // Trigger background data download & missed-notification sweep when FCM wakes the app
+                    if (!isTestPush) {
+                        ReminderSyncCoordinator.runImmediateCheck(
+                            context = applicationContext,
+                            fromFcmSync = true,
+                            expedited = true
+                        )
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "Gagal memproses pesan FCM: ${e.message}")
                 }
-            } catch (e: Exception) {
-                Log.w(TAG, "Gagal memproses pesan FCM: ${e.message}")
             }
         }
     }

@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.map
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.UUID
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 
 private val Context.appPreferencesDataStore: DataStore<Preferences> by preferencesDataStore(name = "simlab_app_prefs")
 
@@ -130,14 +132,25 @@ data class AppPreferences(
     val defaultViewMode: DefaultListViewMode = DefaultListViewMode.TABLE,
     val reduceMotionEnabled: Boolean = false,
     val hapticFeedbackEnabled: Boolean = true,
-    val deviceSessionId: String = ""
+    val deviceSessionId: String = "",
+    val pinFailedAttempts: Int = 0,
+    val pinLockedUntilMs: Long = 0L
 ) {
     val hasConfiguredPin: Boolean
         get() = appPinEnabled && appPinHash.isNotBlank() && appPinSalt.isNotBlank()
 }
 
+sealed interface PinVerificationResult {
+    data object Success : PinVerificationResult
+    data class Failed(val failedAttempts: Int, val lockedUntilMs: Long) : PinVerificationResult
+    data class LockedOut(val lockedUntilMs: Long, val remainingMs: Long) : PinVerificationResult
+}
+
 object PinCryptoHelper {
     private val HEX_CHARS = "0123456789abcdef".toCharArray()
+    internal const val PBKDF2_PREFIX = "pbkdf2_v2:"
+    private const val PBKDF2_ITERATIONS = 100_000
+    private const val PBKDF2_KEY_BITS = 256
 
     fun generateSaltHex(byteCount: Int = 16): String {
         val bytes = ByteArray(byteCount)
@@ -146,18 +159,49 @@ object PinCryptoHelper {
     }
 
     fun hashPin(pin: String, saltHex: String): String {
+        val saltBytes = hexToBytesOrUtf8(saltHex)
+        val spec = PBEKeySpec(pin.toCharArray(), saltBytes, PBKDF2_ITERATIONS, PBKDF2_KEY_BITS)
+        val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+        return try {
+            val encoded = factory.generateSecret(spec).encoded
+            "$PBKDF2_PREFIX${encoded.toHex()}"
+        } finally {
+            spec.clearPassword()
+        }
+    }
+
+    internal fun hashLegacySha256(pin: String, saltHex: String): String {
         val digest = MessageDigest.getInstance("SHA-256")
         val input = "$saltHex:$pin".toByteArray(Charsets.UTF_8)
         return digest.digest(input).toHex()
     }
 
+    internal fun isLegacyHash(expectedHash: String): Boolean =
+        expectedHash.isNotBlank() && !expectedHash.startsWith(PBKDF2_PREFIX)
+
     fun verifyPin(candidatePin: String, saltHex: String, expectedHash: String): Boolean {
         if (candidatePin.isBlank() || saltHex.isBlank() || expectedHash.isBlank()) return false
-        val actual = hashPin(candidatePin, saltHex)
+        val actual = if (expectedHash.startsWith(PBKDF2_PREFIX)) {
+            hashPin(candidatePin, saltHex)
+        } else {
+            hashLegacySha256(candidatePin, saltHex)
+        }
         return MessageDigest.isEqual(
             actual.toByteArray(Charsets.UTF_8),
             expectedHash.toByteArray(Charsets.UTF_8)
         )
+    }
+
+    private fun hexToBytesOrUtf8(hex: String): ByteArray {
+        val clean = hex.trim()
+        if (clean.length >= 2 && clean.length % 2 == 0 && clean.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) {
+            val out = ByteArray(clean.length / 2)
+            for (i in out.indices) {
+                out[i] = clean.substring(i * 2, i * 2 + 2).toInt(16).toByte()
+            }
+            return out
+        }
+        return clean.toByteArray(Charsets.UTF_8)
     }
 
     private fun ByteArray.toHex(): String {
@@ -305,6 +349,8 @@ class AppPreferencesRepository(private val context: Context) {
             prefs[KEY_PIN_ENABLED] = true
             prefs[KEY_PIN_SALT] = salt
             prefs[KEY_PIN_HASH] = hash
+            prefs[KEY_PIN_FAILED_ATTEMPTS] = 0
+            prefs[KEY_PIN_LOCKED_UNTIL_MS] = 0L
         }
         return Result.success(Unit)
     }
@@ -316,14 +362,55 @@ class AppPreferencesRepository(private val context: Context) {
             prefs[KEY_PIN_HASH] = ""
             prefs[KEY_BIOMETRIC_UNLOCK_ENABLED] = false
             prefs[KEY_LAST_BACKGROUND_AT_MS] = 0L
+            prefs[KEY_PIN_FAILED_ATTEMPTS] = 0
+            prefs[KEY_PIN_LOCKED_UNTIL_MS] = 0L
         }
         return Result.success(Unit)
     }
 
-    suspend fun verifyPin(candidatePin: String): Boolean {
+    suspend fun verifyPin(candidatePin: String): Boolean =
+        verifyPinDetailed(candidatePin) is PinVerificationResult.Success
+
+    suspend fun verifyPinDetailed(
+        candidatePin: String,
+        nowMs: Long = System.currentTimeMillis()
+    ): PinVerificationResult {
         val prefs = getPreferencesOnce()
-        if (!prefs.hasConfiguredPin) return true
-        return PinCryptoHelper.verifyPin(candidatePin.trim(), prefs.appPinSalt, prefs.appPinHash)
+        if (!prefs.hasConfiguredPin) return PinVerificationResult.Success
+        if (prefs.pinLockedUntilMs > nowMs) {
+            return PinVerificationResult.LockedOut(
+                lockedUntilMs = prefs.pinLockedUntilMs,
+                remainingMs = (prefs.pinLockedUntilMs - nowMs).coerceAtLeast(0L)
+            )
+        }
+        val clean = candidatePin.trim()
+        val matched = PinCryptoHelper.verifyPin(clean, prefs.appPinSalt, prefs.appPinHash)
+        if (matched) {
+            val shouldUpgradeHash = PinCryptoHelper.isLegacyHash(prefs.appPinHash)
+            val newSalt = if (shouldUpgradeHash) PinCryptoHelper.generateSaltHex() else null
+            val newHash = if (shouldUpgradeHash && newSalt != null) PinCryptoHelper.hashPin(clean, newSalt) else null
+            context.appPreferencesDataStore.edit { store ->
+                store[KEY_PIN_FAILED_ATTEMPTS] = 0
+                store[KEY_PIN_LOCKED_UNTIL_MS] = 0L
+                if (newSalt != null && newHash != null) {
+                    store[KEY_PIN_SALT] = newSalt
+                    store[KEY_PIN_HASH] = newHash
+                }
+            }
+            return PinVerificationResult.Success
+        }
+
+        val nextAttempts = prefs.pinFailedAttempts + 1
+        val cooldownMs = computeLockoutCooldownMs(nextAttempts)
+        val lockedUntilMs = if (cooldownMs > 0L) nowMs + cooldownMs else 0L
+        context.appPreferencesDataStore.edit { store ->
+            store[KEY_PIN_FAILED_ATTEMPTS] = nextAttempts
+            store[KEY_PIN_LOCKED_UNTIL_MS] = lockedUntilMs
+        }
+        return PinVerificationResult.Failed(
+            failedAttempts = nextAttempts,
+            lockedUntilMs = lockedUntilMs
+        )
     }
 
     private fun Preferences.toAppPreferences(): AppPreferences {
@@ -349,7 +436,9 @@ class AppPreferencesRepository(private val context: Context) {
             defaultViewMode = DefaultListViewMode.fromCode(this[KEY_DEFAULT_VIEW_MODE]),
             reduceMotionEnabled = this[KEY_REDUCE_MOTION_ENABLED] ?: false,
             hapticFeedbackEnabled = this[KEY_HAPTIC_FEEDBACK_ENABLED] ?: true,
-            deviceSessionId = this[KEY_DEVICE_SESSION_ID].orEmpty()
+            deviceSessionId = this[KEY_DEVICE_SESSION_ID].orEmpty(),
+            pinFailedAttempts = (this[KEY_PIN_FAILED_ATTEMPTS] ?: 0).coerceAtLeast(0),
+            pinLockedUntilMs = (this[KEY_PIN_LOCKED_UNTIL_MS] ?: 0L).coerceAtLeast(0L)
         )
     }
 
@@ -373,6 +462,16 @@ class AppPreferencesRepository(private val context: Context) {
         private val KEY_REDUCE_MOTION_ENABLED = booleanPreferencesKey("reduce_motion_enabled")
         private val KEY_HAPTIC_FEEDBACK_ENABLED = booleanPreferencesKey("haptic_feedback_enabled")
         private val KEY_DEVICE_SESSION_ID = stringPreferencesKey("device_session_id")
+        private val KEY_PIN_FAILED_ATTEMPTS = intPreferencesKey("app_pin_failed_attempts")
+        private val KEY_PIN_LOCKED_UNTIL_MS = longPreferencesKey("app_pin_locked_until_ms")
+
+        internal fun computeLockoutCooldownMs(failedAttempts: Int): Long = when {
+            failedAttempts < 3 -> 0L
+            failedAttempts == 3 -> 15_000L
+            failedAttempts == 4 -> 30_000L
+            failedAttempts == 5 -> 60_000L
+            else -> 300_000L
+        }
 
         fun cacheLanguageStatic(context: Context, language: AppLanguage) {
             runCatching {

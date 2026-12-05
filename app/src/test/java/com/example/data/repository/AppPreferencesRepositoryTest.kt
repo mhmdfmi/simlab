@@ -17,19 +17,27 @@ import org.robolectric.annotation.Config
 class AppPreferencesRepositoryTest {
 
     @Test
-    fun pinCryptoHelper_generatesSaltedHashAndVerifiesCorrectly() {
+    fun pinCryptoHelper_generatesSaltedPbkdf2HashAndVerifiesLegacySha256() {
         val saltA = PinCryptoHelper.generateSaltHex()
         val saltB = PinCryptoHelper.generateSaltHex()
         assertEquals(32, saltA.length)
         assertNotEquals(saltA, saltB)
 
         val hash = PinCryptoHelper.hashPin("482910", saltA)
-        assertEquals(64, hash.length)
+        assertTrue(hash.startsWith(PinCryptoHelper.PBKDF2_PREFIX))
+        assertEquals(PinCryptoHelper.PBKDF2_PREFIX.length + 64, hash.length)
+        assertFalse(PinCryptoHelper.isLegacyHash(hash))
         assertTrue(PinCryptoHelper.verifyPin("482910", saltA, hash))
         assertFalse(PinCryptoHelper.verifyPin("482911", saltA, hash))
         assertFalse(PinCryptoHelper.verifyPin("", saltA, hash))
         assertFalse(PinCryptoHelper.verifyPin("482910", "", hash))
         assertFalse(PinCryptoHelper.verifyPin("482910", saltA, ""))
+
+        val legacyHash = PinCryptoHelper.hashLegacySha256("482910", saltA)
+        assertEquals(64, legacyHash.length)
+        assertTrue(PinCryptoHelper.isLegacyHash(legacyHash))
+        assertTrue(PinCryptoHelper.verifyPin("482910", saltA, legacyHash))
+        assertFalse(PinCryptoHelper.verifyPin("000000", saltA, legacyHash))
     }
 
     @Test
@@ -48,7 +56,7 @@ class AppPreferencesRepositoryTest {
     }
 
     @Test
-    fun repository_validatesSixDigitPinAndPersistsPreferences() = runBlocking {
+    fun repository_validatesSixDigitPinPersistsPreferencesAndEnforcesLockout() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val repo = AppPreferencesRepository(context)
 
@@ -58,8 +66,33 @@ class AppPreferencesRepositoryTest {
 
         val configured = repo.getPreferencesOnce()
         assertTrue(configured.hasConfiguredPin)
+        assertTrue(configured.appPinHash.startsWith(PinCryptoHelper.PBKDF2_PREFIX))
         assertTrue(repo.verifyPin("123456"))
-        assertFalse(repo.verifyPin("654321"))
+
+        // Verify exponential lockout kicks in on 3rd failed attempt
+        val t0 = 1_700_000_000_000L
+        val fail1 = repo.verifyPinDetailed("654321", nowMs = t0) as PinVerificationResult.Failed
+        assertEquals(1, fail1.failedAttempts)
+        assertEquals(0L, fail1.lockedUntilMs)
+
+        val fail2 = repo.verifyPinDetailed("654321", nowMs = t0 + 100L) as PinVerificationResult.Failed
+        assertEquals(2, fail2.failedAttempts)
+        assertEquals(0L, fail2.lockedUntilMs)
+
+        val fail3 = repo.verifyPinDetailed("654321", nowMs = t0 + 200L) as PinVerificationResult.Failed
+        assertEquals(3, fail3.failedAttempts)
+        assertEquals(t0 + 200L + 15_000L, fail3.lockedUntilMs)
+
+        // Even the correct PIN is rejected while locked out
+        val duringLockout = repo.verifyPinDetailed("123456", nowMs = t0 + 5_000L)
+        assertTrue(duringLockout is PinVerificationResult.LockedOut)
+
+        // Once lockout expires, valid PIN succeeds and resets failure counters
+        val afterLockout = repo.verifyPinDetailed("123456", nowMs = t0 + 20_000L)
+        assertTrue(afterLockout is PinVerificationResult.Success)
+        val resetPrefs = repo.getPreferencesOnce()
+        assertEquals(0, resetPrefs.pinFailedAttempts)
+        assertEquals(0L, resetPrefs.pinLockedUntilMs)
 
         repo.setThemeMode(AppThemeMode.DARK)
         repo.setColorPalette(AppColorPalette.VIOLET)

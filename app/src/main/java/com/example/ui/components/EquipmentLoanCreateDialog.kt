@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -174,7 +175,7 @@ fun CreateLoanDialog(
 ) {
     val lang = LocalAppLanguage.current
     val labCodes = remember(labs) { labs.map { it.code }.distinct() }
-    var selectedLabCode by remember(initialAsset, defaultLabId, labCodes) {
+    var selectedLabCode by rememberSaveable(initialAsset?.labId, defaultLabId, labCodes) {
         val preferredLab = initialAsset?.labId?.takeIf { it in labCodes }
             ?: defaultLabId.takeIf { it.isNotBlank() && it in labCodes }
             ?: labCodes.firstOrNull().orEmpty()
@@ -197,30 +198,30 @@ fun CreateLoanDialog(
         buildClassMajorDropdownOptions(scopedClasses, scopedMajors, lang)
     }
 
-    var borrowerName by remember { mutableStateOf("") }
-    var isOtherBorrowerName by remember { mutableStateOf(false) }
-    var borrowerClass by remember { mutableStateOf("") }
-    var isOtherBorrowerClass by remember { mutableStateOf(false) }
+    var borrowerName by rememberSaveable { mutableStateOf("") }
+    var isOtherBorrowerName by rememberSaveable { mutableStateOf(false) }
+    var borrowerClass by rememberSaveable { mutableStateOf("") }
+    var isOtherBorrowerClass by rememberSaveable { mutableStateOf(false) }
     var selectedAsset by remember(selectedLabCode, labAssets, initialAsset) {
         val preselected = initialAsset?.let { target ->
             labAssets.firstOrNull { it.id == target.id || it.code == target.code }
         }
         mutableStateOf(preselected ?: labAssets.firstOrNull())
     }
-    var quantityStr by remember { mutableStateOf("1") }
-    var notes by remember { mutableStateOf("") }
-    val initialBorrowMillis = remember { System.currentTimeMillis() }
+    var quantityStr by rememberSaveable { mutableStateOf("1") }
+    var notes by rememberSaveable { mutableStateOf("") }
+    val initialBorrowMillis = rememberSaveable { System.currentTimeMillis() }
     val defaultDays = remember(operationalPolicy.maxLoanDurationDays) {
         operationalPolicy.maxLoanDurationDays.coerceIn(1, 3)
     }
-    val initialReturnMillis = remember(defaultDays, initialBorrowMillis) {
+    val initialReturnMillis = rememberSaveable(defaultDays, initialBorrowMillis) {
         Calendar.getInstance().apply {
             timeInMillis = initialBorrowMillis
             add(Calendar.DAY_OF_YEAR, defaultDays)
         }.timeInMillis
     }
-    var borrowTimeMillis by remember { mutableLongStateOf(initialBorrowMillis) }
-    var returnTimeMillis by remember { mutableLongStateOf(initialReturnMillis) }
+    var borrowTimeMillis by rememberSaveable { mutableLongStateOf(initialBorrowMillis) }
+    var returnTimeMillis by rememberSaveable { mutableLongStateOf(initialReturnMillis) }
     var proofPhotoBase64 by remember { mutableStateOf("") }
     var proofPhotoCapturedAt by remember { mutableStateOf("") }
     var validationError by remember { mutableStateOf<String?>(null) }
