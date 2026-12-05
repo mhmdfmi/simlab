@@ -52,13 +52,13 @@ jobs:
           fetch-depth: 0
 
       - name: Set up JDK 21
-        uses: actions/setup-java@99b1ab1d9bc5ad3784013235cc5199ffc5bc173d # v4.4.3
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
         with:
           distribution: temurin
           java-version: "21"
 
       - name: Set up Gradle 9.3.1
-        uses: gradle/actions/setup-gradle@9e9926993f452b490ea4bca48ce11732bbf92918 # v4.3.0
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
         with:
           gradle-version: "9.3.1"
 
@@ -399,7 +399,7 @@ jobs:
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release != false)
-        uses: softprops/action-gh-release@c9599fed8ef93342588fefbb51e368da0afd7e13 # v2.2.1
+        uses: softprops/action-gh-release@b4309332981a82ec1c5618f44dd2e27cc8bfbfda # v3.0.0
         with:
           tag_name: ${{ steps.verify_apk.outputs.tag_name }}
           name: SIMLAB ${{ steps.verify_apk.outputs.tag_name }} (Signed Release)
