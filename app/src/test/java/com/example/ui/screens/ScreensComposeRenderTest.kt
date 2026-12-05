@@ -879,7 +879,10 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
             assignedLabIds = listOf("TKJ1")
         )
         val showAsCreator = mutableStateOf(false)
-        val pushCfg = PushDispatcherConfig(endpointUrl = "https://simlab-push.vercel.app", enabled = true)
+        val pushCfg = PushDispatcherConfig(
+            endpointUrl = PushDispatcherConfig.resolveWithBuildDefault("https://simlab-push.vercel.app"),
+            enabled = true
+        )
 
         composeRule.setContent {
             SimlabTheme {

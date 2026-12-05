@@ -12,11 +12,12 @@ class PushDispatcherConfigAndClientTest {
 
     @Test
     fun `pushDispatcherConfig normalizes trailing slash and enforces https and enabled flag`() {
+        val baseUrl = PushDispatcherConfig.resolveWithBuildDefault("https://simlab-push.vercel.app")
         val active = PushDispatcherConfig(
-            endpointUrl = "  https://simlab-push.vercel.app/  ",
+            endpointUrl = "  $baseUrl/  ",
             enabled = true
         )
-        assertEquals("https://simlab-push.vercel.app", active.normalizedBaseUrl)
+        assertEquals(baseUrl, active.normalizedBaseUrl)
         assertTrue(active.isConfigured)
 
         val disabled = active.copy(enabled = false)

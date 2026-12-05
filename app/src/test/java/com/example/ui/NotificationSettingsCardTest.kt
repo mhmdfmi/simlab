@@ -38,11 +38,12 @@ class NotificationSettingsCardTest {
                         .width(380.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
+                    val testEndpoint = PushDispatcherConfig.resolveWithBuildDefault("https://simlab-push.vercel.app")
                     NotificationSettingsCard(
                         preferences = ReminderPreferences(remindersEnabled = true),
                         hasNotificationPermission = true,
                         pushConfig = PushDispatcherConfig(
-                            endpointUrl = "https://simlab-push.vercel.app",
+                            endpointUrl = testEndpoint,
                             enabled = true
                         ),
                         onRequestNotificationPermission = {},
