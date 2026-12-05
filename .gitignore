@@ -29,7 +29,7 @@ vercel-push-backend/.vercel
 vercel-push-backend/node_modules
 dist-release/
 /release/
-release/
+!/app/src/release/
 *.apk
 *-debug.log
 .aistudio/

@@ -17,6 +17,7 @@
 -keepnames class com.google.firebase.firestore.PropertyName
 -keepnames class com.google.firebase.firestore.DocumentId
 -keepnames class com.google.firebase.firestore.ServerTimestamp
+-dontwarn com.google.firebase.appcheck.debug.**
 
 # Retrofit & OkHttp
 -dontwarn retrofit2.**
