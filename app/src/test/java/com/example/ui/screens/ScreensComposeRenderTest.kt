@@ -642,6 +642,7 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
                 ).getOrThrow()
             }
             signInTestUser(nonPermEmail)
+            kotlinx.coroutines.delay(50)
             withTimeout(10_000L) { authRepo.syncUserProfile() }!!
         }
 
@@ -1370,7 +1371,7 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
         val deadline = System.currentTimeMillis() + timeoutMs + 1_000L
         while (!deferred.isCompleted && System.currentTimeMillis() < deadline) {
             Shadows.shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(15)
+            Thread.sleep(3)
         }
         Shadows.shadowOf(Looper.getMainLooper()).idle()
         return runBlocking { deferred.await() }

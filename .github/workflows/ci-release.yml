@@ -257,10 +257,16 @@ jobs:
           RULES_TOOLS_DIR="$RUNNER_TEMP/firebase-rules-tools"
           npm install --prefix "$RULES_TOOLS_DIR" --no-save --no-audit --no-fund firebase-tools @firebase/rules-unit-testing
           export NODE_PATH="$RULES_TOOLS_DIR/node_modules"
+          rm -f firestore-debug.log auth-debug.log ui-debug.log firebase-debug.log
           "$RULES_TOOLS_DIR/node_modules/.bin/firebase" emulators:exec \
             --project demo-no-project \
             --only auth,firestore \
             "node --test firestore.test.js && gradle :app:testDebugUnitTest --no-daemon --tests 'com.example.ui.screens.ScreensComposeRenderTest' --tests 'com.example.data.repository.SimlabRulesAndIntegrityRuleTest'"
+          if [ -f firestore-debug.log ] && grep -q "maximum of 1000 expressions" firestore-debug.log; then
+            echo "::error::Firestore Security Rules melebihi batas evaluasi 1000 ekspresi pada firestore-debug.log!"
+            grep -n "maximum of 1000 expressions" firestore-debug.log | head -n 20
+            exit 1
+          fi
 
       - name: Build Signed Release APK & AAB
         env:

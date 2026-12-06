@@ -19,15 +19,19 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -69,18 +73,77 @@ class AuthRepository(
     }
 
     suspend fun syncUserProfile(): UserProfile? = withContext(Dispatchers.IO + NonCancellable) {
-        val user = auth.currentUser ?: return@withContext null
-        try {
-            val docRef = usersCollection.document(user.uid)
-            val snapshot = try {
-                docRef.get(com.google.firebase.firestore.Source.SERVER).await()
-            } catch (e: Exception) {
-                docRef.get().await()
+        val initialUser = auth.currentUser ?: return@withContext null
+        if (!initialUser.isEmailVerified) {
+            runCatching { initialUser.reload().await() }
+        }
+        val maxAttempts = 3
+        for (attempt in 1..maxAttempts) {
+            val user = auth.currentUser ?: return@withContext null
+            if (user.uid != initialUser.uid) {
+                Log.w("AuthRepo", "Sesi Firebase berubah saat sinkronisasi profil; membatalkan sinkronisasi lama.")
+                return@withContext null
             }
+            try {
+                return@withContext executeSyncUserProfile(user)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val fsEx = unwrapFirestoreException(e)
+                val isTransientAuthOrNetwork = fsEx?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED ||
+                    fsEx?.code == FirebaseFirestoreException.Code.UNAUTHENTICATED ||
+                    fsEx?.code == FirebaseFirestoreException.Code.ABORTED ||
+                    fsEx?.code == FirebaseFirestoreException.Code.UNAVAILABLE
+                if (attempt < maxAttempts && isTransientAuthOrNetwork) {
+                    Log.w(
+                        "AuthRepo",
+                        "Sinkronisasi profil percobaan $attempt gagal (${fsEx?.code}), menyegarkan token autentikasi...",
+                        e
+                    )
+                    runCatching { user.reload().await() }
+                    runCatching { user.getIdToken(true).await() }
+                    delay(if (attempt == 1) 60L else 180L)
+                    continue
+                }
+                Log.e("AuthRepo", "Gagal sinkronisasi user profile (percobaan $attempt/$maxAttempts)", e)
+                return@withContext null
+            }
+        }
+        null
+    }
 
-            val creatorEmails = setOf("muhamadfahmi3240@gmail.com", "who.am.i1636@gmail.com")
-            val normalizedEmail = user.email?.trim()?.lowercase() ?: ""
-            val isCreatorEmail = creatorEmails.any { it.equals(normalizedEmail, ignoreCase = true) }
+    private fun unwrapFirestoreException(error: Throwable): FirebaseFirestoreException? {
+        var current: Throwable? = error
+        while (current != null) {
+            if (current is FirebaseFirestoreException) return current
+            current = current.cause
+        }
+        return null
+    }
+
+    private suspend fun getDocumentServerPreferred(
+        docRef: com.google.firebase.firestore.DocumentReference
+    ): com.google.firebase.firestore.DocumentSnapshot {
+        return try {
+            docRef.get(Source.SERVER).await()
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            val fsEx = unwrapFirestoreException(e)
+            if (fsEx?.code == FirebaseFirestoreException.Code.UNAVAILABLE) {
+                docRef.get().await()
+            } else {
+                throw e
+            }
+        }
+    }
+
+    private suspend fun executeSyncUserProfile(user: FirebaseUser): UserProfile {
+        val docRef = usersCollection.document(user.uid)
+        val snapshot = getDocumentServerPreferred(docRef)
+
+        val creatorEmails = setOf("muhamadfahmi3240@gmail.com", "who.am.i1636@gmail.com")
+        val normalizedEmail = user.email?.trim()?.lowercase() ?: ""
+        val isCreatorEmail = creatorEmails.any { it.equals(normalizedEmail, ignoreCase = true) }
 
             val profile: UserProfile
             if (snapshot.exists()) {
@@ -173,22 +236,21 @@ class AuthRepository(
                     false
                 }
                 if (claimed) {
-                    val claimedSnap = runCatching {
-                        docRef.get(com.google.firebase.firestore.Source.SERVER).await()
-                    }.getOrElse { docRef.get().await() }
+                    val claimedSnap = getDocumentServerPreferred(docRef)
                     val claimedProfile = claimedSnap.toObject(UserProfile::class.java)
                     if (claimedProfile != null) {
                         _currentUserProfile.value = claimedProfile
-                        return@withContext claimedProfile
+                        return claimedProfile
                     }
                 }
 
-                // Cek dokumen legacy pre-registered dengan docId = normalizedEmail (jika dibuat oleh Creator sebelum sistem undangan)
+                // Cek dokumen legacy pre-registered dengan docId = normalizedEmail (jika dibuat oleh Creator sebelum sistem undangan).
+                // Jangan menelan PERMISSION_DENIED/UNAUTHENTICATED agar retry token propagation dapat berjalan dengan benar.
                 val legacyPreDoc = if (normalizedEmail.isNotBlank()) {
-                    runCatching {
-                        val snapById = usersCollection.document(normalizedEmail.replace("/", "_")).get().await()
-                        if (snapById.exists()) snapById else null
-                    }.getOrNull()
+                    val snapById = getDocumentServerPreferred(
+                        usersCollection.document(normalizedEmail.replace("/", "_"))
+                    )
+                    if (snapById.exists()) snapById else null
                 } else null
                 val legacyProfile = legacyPreDoc?.toObject(UserProfile::class.java)
                 val isLegacyApproved = legacyProfile != null &&
@@ -285,11 +347,9 @@ class AuthRepository(
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
 
-                    val existingReqSnap = runCatching {
-                        accessRequestsCollection.document(user.uid).get().await()
-                    }.getOrNull()
+                    val existingReqSnap = getDocumentServerPreferred(accessRequestsCollection.document(user.uid))
 
-                    if (existingReqSnap != null && existingReqSnap.exists()) {
+                    if (existingReqSnap.exists()) {
                         docRef.set(userPayload).await()
                     } else {
                         val batch = db.batch()
@@ -300,13 +360,7 @@ class AuthRepository(
                 }
             }
             _currentUserProfile.value = profile
-            profile
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e("AuthRepo", "Gagal sinkronisasi user profile", e)
-            null
-        }
+            return profile
     }
 
     private suspend fun ensurePendingAccessRequestExists(

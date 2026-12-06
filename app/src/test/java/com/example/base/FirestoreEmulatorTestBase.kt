@@ -87,8 +87,8 @@ abstract class FirestoreEmulatorTestBase {
             if (!user.isEmailVerified) {
                 markEmailVerifiedInEmulator(user.uid)
                 user.reload().await()
-                user.getIdToken(true).await()
             }
+            user.getIdToken(true).await()
             user.uid
         }
     }

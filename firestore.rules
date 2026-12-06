@@ -15,23 +15,26 @@ service cloud.firestore {
 
     function callerEmail() {
       return request.auth != null &&
+        'email' in request.auth.token &&
         request.auth.token.email is string &&
-        request.auth.token.email_verified == true
+        request.auth.token.get('email_verified', false) == true
         ? request.auth.token.email.lower()
         : '';
     }
 
-    function isPermanentCreatorEmail() {
-      let em = callerEmail();
+    function isPermEmail(em) {
       return em == 'muhamadfahmi3240@gmail.com' || em == 'who.am.i1636@gmail.com';
+    }
+
+    function isPermanentCreatorEmail() {
+      return isPermEmail(callerEmail());
     }
 
     function isTargetPermanentCreator(docData) {
       return docData != null &&
-        docData.email is string && (
-          docData.email.lower() == 'muhamadfahmi3240@gmail.com' ||
-          docData.email.lower() == 'who.am.i1636@gmail.com'
-        );
+        'email' in docData &&
+        docData.email is string &&
+        isPermEmail(docData.email.lower());
     }
 
     function userExists() {
@@ -44,16 +47,16 @@ service cloud.firestore {
     }
 
     function isUserRecordActiveApproved(u) {
-      return u != null &&
-        u.get('banned', false) != true && (
-          u.get('status', '') == 'ACTIVE' || (
-            u.get('status', '') == '' &&
-            u.get('role', '') != 'pending' && (
-              u.get('assignedMajorId', '') != '' ||
-              u.get('assignedLabIds', []).size() > 0
-            )
+      let st = u.get('status', '');
+      return u.get('banned', false) != true && (
+        st == 'ACTIVE' || (
+          st == '' &&
+          u.get('role', '') != 'pending' && (
+            u.get('assignedMajorId', '') != '' ||
+            u.get('assignedLabIds', []).size() > 0
           )
-        );
+        )
+      );
     }
 
     function isNotBanned() {
@@ -63,68 +66,35 @@ service cloud.firestore {
       );
     }
 
+    function isMaintenanceDocLocked(m) {
+      return m != null &&
+        m.get('enabled', false) == true &&
+        m.get('readOnlyForNonCreator', false) == true;
+    }
+
+    function isNonPermMaintenanceReadOnly() {
+      return exists(/databases/$(database)/documents/system_config/maintenance_mode) &&
+        isMaintenanceDocLocked(get(/databases/$(database)/documents/system_config/maintenance_mode).data);
+    }
+
     function isMaintenanceReadOnly() {
-      return !isPermanentCreatorEmail() &&
-        exists(/databases/$(database)/documents/system_config/maintenance_mode) &&
-        get(/databases/$(database)/documents/system_config/maintenance_mode).data.get('enabled', false) == true &&
-        get(/databases/$(database)/documents/system_config/maintenance_mode).data.get('readOnlyForNonCreator', false) == true;
-    }
-
-    function isUserKaprog(u) {
-      return isUserRecordActiveApproved(u) && u.get('role', '') == 'kaprog';
-    }
-
-    function isStafLab() {
-      return userExists() && isUserStaf(callerUserData());
+      return !isPermanentCreatorEmail() && isNonPermMaintenanceReadOnly();
     }
 
     function isUserStaf(u) {
       return isUserRecordActiveApproved(u) && u.get('role', '') == 'staf_lab';
     }
 
-    function labExists(labId) {
-      return labId is string &&
-        labId != '' &&
-        labId != 'ALL' &&
-        exists(/databases/$(database)/documents/labs/$(labId));
-    }
-
-    function labData(labId) {
-      return get(/databases/$(database)/documents/labs/$(labId)).data;
-    }
-
-    function labMajorId(labId) {
-      return labExists(labId) ? labData(labId).get('majorId', '') : '';
-    }
-
-    function labIsShared(labId) {
-      return labExists(labId) && (
-        labData(labId).get('isSharedRoom', false) == true ||
-        labData(labId).get('majorId', '') == 'UMUM'
-      );
-    }
-
-    function hasLabScope(labId) {
-      return isPermanentCreatorEmail() || (
-        userExists() &&
-        userHasLabScope(callerUserData(), labId)
-      );
-    }
-
     function labMatchesUserMajor(labId, userMajor) {
       let ld = get(/databases/$(database)/documents/labs/$(labId)).data;
-      let lMajor = ld.get('majorId', '');
       return ld.get('isSharedRoom', false) == true ||
-        lMajor == '' ||
-        lMajor == 'UMUM' ||
-        lMajor == userMajor;
+        ld.get('majorId', '') in ['', 'UMUM', userMajor];
     }
 
-    function userHasLabScope(u, labId) {
+    function userLabAllowed(u, labId) {
       let labs = u.get('assignedLabIds', []);
       let userMajor = u.get('assignedMajorId', '');
-      return isUserRecordActiveApproved(u) &&
-        labId is string &&
+      return labId is string &&
         labId != '' &&
         labId != 'ALL' &&
         labs is list &&
@@ -135,6 +105,48 @@ service cloud.firestore {
         );
     }
 
+    function userTwoLabsAllowed(u, lab1, lab2) {
+      let labs = u.get('assignedLabIds', []);
+      let userMajor = u.get('assignedMajorId', '');
+      return lab1 is string &&
+        lab1 != '' &&
+        lab1 != 'ALL' &&
+        lab2 != 'ALL' &&
+        labs is list &&
+        lab1 in labs &&
+        (lab2 == lab1 || lab2 in labs) && (
+          userMajor == '' || (
+            (!exists(/databases/$(database)/documents/labs/$(lab1)) || labMatchesUserMajor(lab1, userMajor)) &&
+            (lab2 == lab1 || !exists(/databases/$(database)/documents/labs/$(lab2)) || labMatchesUserMajor(lab2, userMajor))
+          )
+        );
+    }
+
+    function userHasLabScope(u, labId) {
+      return isUserRecordActiveApproved(u) && userLabAllowed(u, labId);
+    }
+
+    function hasLabScope(labId) {
+      return isPermanentCreatorEmail() || (
+        userExists() &&
+        userHasLabScope(callerUserData(), labId)
+      );
+    }
+
+    function userHasAdminRole(u) {
+      let role = u.get('role', '');
+      return role == 'kaprog' ||
+        role == 'creator_web' ||
+        u.get('isSystemOwner', false) == true ||
+        role == 'kepala_lab_tik';
+    }
+
+    function userCanAdminLab(u, labId) {
+      return isUserRecordActiveApproved(u) &&
+        userHasAdminRole(u) &&
+        userLabAllowed(u, labId);
+    }
+
     function canAdminLab(labId) {
       return isPermanentCreatorEmail() || (
         userExists() &&
@@ -142,34 +154,86 @@ service cloud.firestore {
       );
     }
 
-    function userCanAdminLab(u, labId) {
-      let role = u.get('role', '');
+    function canNonPermWriteScopedLab(u, labId, requireAdminOrOwner, ownerUid) {
       return isUserRecordActiveApproved(u) &&
-        userHasLabScope(u, labId) && (
-          role == 'kaprog' ||
-          role == 'creator_web' ||
-          u.get('isSystemOwner', false) == true ||
-          role == 'kepala_lab_tik'
+        userLabAllowed(u, labId) && (
+          !requireAdminOrOwner ||
+          userHasAdminRole(u) ||
+          ownerUid == request.auth.uid
         );
+    }
+
+    function canCallerWriteScopedLab(labId, requireAdminOrOwner, ownerUid) {
+      let em = callerEmail();
+      return isPermEmail(em) || (
+        !isNonPermMaintenanceReadOnly() &&
+        userExists() &&
+        canNonPermWriteScopedLabCaller(labId, requireAdminOrOwner, ownerUid)
+      );
+    }
+
+    function canNonPermWriteScopedLabCaller(labId, requireAdminOrOwner, ownerUid) {
+      let u = callerUserData();
+      return canNonPermWriteScopedLab(u, labId, requireAdminOrOwner, ownerUid);
+    }
+
+    function canNonPermUpdateScopedLab(u, oldLabId, newLabId) {
+      return isUserRecordActiveApproved(u) &&
+        userLabAllowed(u, oldLabId) &&
+        (newLabId == oldLabId || userLabAllowed(u, newLabId));
+    }
+
+    function canNonPermUpdateScopedLabCaller(oldLabId, newLabId) {
+      let u = callerUserData();
+      return canNonPermUpdateScopedLab(u, oldLabId, newLabId);
+    }
+
+    function canCallerUpdateScopedLab(oldLabId, newLabId) {
+      let em = callerEmail();
+      return isPermEmail(em) || (
+        !isNonPermMaintenanceReadOnly() &&
+        userExists() &&
+        canNonPermUpdateScopedLabCaller(oldLabId, newLabId)
+      );
     }
 
     function canAccessAllLabScope(u, data) {
       let sc = data.get('scopeType', '');
       let docMajor = data.get('majorId', '');
       let userMajor = u.get('assignedMajorId', '');
-      return isUserRecordActiveApproved(u) && (
-        sc == 'SHARED_GLOBAL' ||
+      return sc == 'SHARED_GLOBAL' ||
         (sc == '' && (docMajor == '' || docMajor == 'UMUM')) ||
         (docMajor != '' && userMajor != '' && docMajor == userMajor) ||
-        (userMajor == '' && docMajor == '')
-      );
-    }
-
-    function canWriteAllLabBooking(u, data) {
-      return false;
+        (userMajor == '' && docMajor == '');
     }
 
     // --- USERS (Zero-Trust Gatekeeper: hanya Creator / ACTIVE approved user yang boleh masuk) ---
+    function legacyEmailDocMatchesMigration(leg, newData) {
+      return isUserRecordActiveApproved(leg) &&
+        newData.get('role', '') == leg.get('role', '') &&
+        newData.get('status', 'ACTIVE') == 'ACTIVE' &&
+        newData.get('isSystemOwner', false) == leg.get('isSystemOwner', false) &&
+        newData.get('banned', true) == false &&
+        newData.get('assignedMajorId', '') == leg.get('assignedMajorId', '') &&
+        newData.get('assignedLabIds', []) == leg.get('assignedLabIds', []);
+    }
+
+    function canSelfUpdateUserProfile(oldData, newData) {
+      return isNotBanned() &&
+        newData.diff(oldData).affectedKeys().hasOnly([
+          'name', 'phone', 'position', 'nipNim', 'username', 'address', 'avatarBase64', 'lastLoginAtMs', 'lastLoginDevice', 'updatedAt'
+        ]) &&
+        (!('name' in newData) || (newData.name is string && newData.name.size() >= 1 && newData.name.size() <= 120)) &&
+        (!('phone' in newData) || (newData.phone is string && newData.phone.size() <= 30)) &&
+        (!('position' in newData) || (newData.position is string && newData.position.size() <= 100)) &&
+        (!('nipNim' in newData) || (newData.nipNim is string && newData.nipNim.size() <= 50)) &&
+        (!('username' in newData) || (newData.username is string && newData.username.size() <= 60)) &&
+        (!('address' in newData) || (newData.address is string && newData.address.size() <= 300)) &&
+        (!('avatarBase64' in newData) || (newData.avatarBase64 is string && newData.avatarBase64.size() <= 60000)) &&
+        (!('lastLoginAtMs' in newData) || newData.lastLoginAtMs is int) &&
+        (!('lastLoginDevice' in newData) || (newData.lastLoginDevice is string && newData.lastLoginDevice.size() <= 160));
+    }
+
     match /users/{userId} {
       allow get: if isSignedIn() && (
         request.auth.uid == userId ||
@@ -182,85 +246,77 @@ service cloud.firestore {
         isNotBanned() && callerUserData().get('role', '') == 'creator_web'
       );
 
-      allow create: if (
-        isPermanentCreatorEmail() &&
-        !isTargetPermanentCreator(request.resource.data) &&
-        request.resource.data.role in ['creator_web', 'kaprog', 'kepala_lab_tik', 'staf_lab'] &&
-        request.resource.data.get('status', 'ACTIVE') == 'ACTIVE'
-      ) || (
-        isSignedIn() &&
-        request.auth.uid == userId &&
-        callerEmail() != '' &&
-        request.resource.data.email is string &&
-        request.resource.data.email.lower() == callerEmail() && (
-          (
-            isPermanentCreatorEmail() &&
-            request.resource.data.role == 'creator_web' &&
-            request.resource.data.get('status', 'ACTIVE') == 'ACTIVE' &&
-            request.resource.data.isSystemOwner == true &&
-            request.resource.data.banned == false
-          ) || (
-            exists(/databases/$(database)/documents/users/$(callerEmail())) &&
-            isUserRecordActiveApproved(get(/databases/$(database)/documents/users/$(callerEmail())).data) &&
-            request.resource.data.role == get(/databases/$(database)/documents/users/$(callerEmail())).data.role &&
-            request.resource.data.get('status', 'ACTIVE') == 'ACTIVE' &&
-            request.resource.data.isSystemOwner == get(/databases/$(database)/documents/users/$(callerEmail())).data.isSystemOwner &&
-            request.resource.data.banned == false &&
-            request.resource.data.get('assignedMajorId', '') == get(/databases/$(database)/documents/users/$(callerEmail())).data.get('assignedMajorId', '') &&
-            request.resource.data.get('assignedLabIds', []) == get(/databases/$(database)/documents/users/$(callerEmail())).data.get('assignedLabIds', [])
-          ) || (
-            request.resource.data.role == 'pending' &&
-            request.resource.data.status == 'PENDING_APPROVAL' &&
-            request.resource.data.isSystemOwner == false &&
-            request.resource.data.banned == false &&
-            request.resource.data.get('assignedMajorId', '') == '' &&
-            request.resource.data.get('assignedLabIds', []).size() == 0 &&
-            request.resource.data.requestedAtMs is int &&
-            request.resource.data.expiresAtMs is int &&
-            request.resource.data.expiresAtMs > request.resource.data.requestedAtMs &&
-            request.resource.data.expiresAtMs <= request.resource.data.requestedAtMs + 86400000 + 60000
+      allow create: if isSignedIn() && (
+        (
+          isPermanentCreatorEmail() &&
+          !isTargetPermanentCreator(request.resource.data) &&
+          request.resource.data.get('role', '') in ['creator_web', 'kaprog', 'kepala_lab_tik', 'staf_lab'] &&
+          request.resource.data.get('status', 'ACTIVE') == 'ACTIVE'
+        ) || (
+          request.auth.uid == userId &&
+          callerEmail() != '' &&
+          'email' in request.resource.data &&
+          request.resource.data.email is string &&
+          request.resource.data.email.lower() == callerEmail() && (
+            (
+              isPermanentCreatorEmail() &&
+              request.resource.data.get('role', '') == 'creator_web' &&
+              request.resource.data.get('status', 'ACTIVE') == 'ACTIVE' &&
+              request.resource.data.get('isSystemOwner', false) == true &&
+              request.resource.data.get('banned', true) == false
+            ) || (
+              exists(/databases/$(database)/documents/users/$(callerEmail())) &&
+              legacyEmailDocMatchesMigration(
+                get(/databases/$(database)/documents/users/$(callerEmail())).data,
+                request.resource.data
+              )
+            ) || (
+              request.resource.data.get('role', '') == 'pending' &&
+              request.resource.data.get('status', '') == 'PENDING_APPROVAL' &&
+              request.resource.data.get('isSystemOwner', true) == false &&
+              request.resource.data.get('banned', true) == false &&
+              request.resource.data.get('assignedMajorId', '') == '' &&
+              request.resource.data.get('assignedLabIds', []).size() == 0 &&
+              request.resource.data.get('requestedAtMs', null) is int &&
+              request.resource.data.get('expiresAtMs', null) is int &&
+              request.resource.data.expiresAtMs > request.resource.data.requestedAtMs &&
+              request.resource.data.expiresAtMs <= request.resource.data.requestedAtMs + 86400000 + 60000
+            )
           )
         )
       );
 
-      allow update: if (
-        isTargetPermanentCreator(resource.data) &&
-        request.auth.uid == userId &&
-        isPermanentCreatorEmail() &&
-        request.resource.data.email == resource.data.email &&
-        request.resource.data.role == 'creator_web' &&
-        request.resource.data.get('status', 'ACTIVE') == 'ACTIVE' &&
-        request.resource.data.isSystemOwner == true &&
-        request.resource.data.banned == false
-      ) || (
-        !isTargetPermanentCreator(resource.data) &&
-        isNotBanned() &&
-        request.auth.uid == userId &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'name', 'phone', 'position', 'nipNim', 'username', 'address', 'avatarBase64', 'lastLoginAtMs', 'lastLoginDevice', 'updatedAt'
-        ]) &&
-        (!('name' in request.resource.data) || (request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 120)) &&
-        (!('phone' in request.resource.data) || (request.resource.data.phone is string && request.resource.data.phone.size() <= 30)) &&
-        (!('position' in request.resource.data) || (request.resource.data.position is string && request.resource.data.position.size() <= 100)) &&
-        (!('nipNim' in request.resource.data) || (request.resource.data.nipNim is string && request.resource.data.nipNim.size() <= 50)) &&
-        (!('username' in request.resource.data) || (request.resource.data.username is string && request.resource.data.username.size() <= 60)) &&
-        (!('address' in request.resource.data) || (request.resource.data.address is string && request.resource.data.address.size() <= 300)) &&
-        (!('avatarBase64' in request.resource.data) || (request.resource.data.avatarBase64 is string && request.resource.data.avatarBase64.size() <= 60000)) &&
-        (!('lastLoginAtMs' in request.resource.data) || request.resource.data.lastLoginAtMs is int) &&
-        (!('lastLoginDevice' in request.resource.data) || (request.resource.data.lastLoginDevice is string && request.resource.data.lastLoginDevice.size() <= 160))
-      ) || (
-        !isTargetPermanentCreator(resource.data) &&
-        !isTargetPermanentCreator(request.resource.data) &&
-        isPermanentCreatorEmail() &&
-        request.auth.uid != userId &&
-        request.resource.data.email == resource.data.email
+      allow update: if resource != null && isSignedIn() && (
+        (
+          request.auth.uid == userId &&
+          isTargetPermanentCreator(resource.data) &&
+          isPermanentCreatorEmail() &&
+          request.resource.data.get('email', '') == resource.data.get('email', '') &&
+          request.resource.data.get('role', '') == 'creator_web' &&
+          request.resource.data.get('status', 'ACTIVE') == 'ACTIVE' &&
+          request.resource.data.get('isSystemOwner', false) == true &&
+          request.resource.data.get('banned', true) == false
+        ) || (
+          request.auth.uid == userId &&
+          !isTargetPermanentCreator(resource.data) &&
+          canSelfUpdateUserProfile(resource.data, request.resource.data)
+        ) || (
+          request.auth.uid != userId &&
+          isPermanentCreatorEmail() &&
+          !isTargetPermanentCreator(resource.data) &&
+          !isTargetPermanentCreator(request.resource.data) &&
+          request.resource.data.get('email', '') == resource.data.get('email', '')
+        )
       );
 
-      allow delete: if !isTargetPermanentCreator(resource.data) &&
+      allow delete: if resource != null &&
+        isSignedIn() &&
+        !isTargetPermanentCreator(resource.data) &&
         request.auth.uid != userId && (
           isPermanentCreatorEmail() || (
             callerEmail() != '' &&
             userId == callerEmail() &&
+            'email' in resource.data &&
             resource.data.email is string &&
             resource.data.email.lower() == callerEmail()
           )
@@ -270,15 +326,15 @@ service cloud.firestore {
         allow read: if isSignedIn() && request.auth.uid == userId;
         allow create, update: if isSignedIn() &&
           request.auth.uid == userId &&
-          isNotBanned() &&
-          request.resource.data.token is string &&
+          request.resource.data.get('token', null) is string &&
           request.resource.data.token.size() >= 20 &&
           request.resource.data.token.size() <= 4096 &&
           request.resource.data.get('platform', 'android') == 'android' &&
           (!('topics' in request.resource.data) || (
             request.resource.data.topics is list &&
             request.resource.data.topics.size() <= 32
-          ));
+          )) &&
+          isNotBanned();
         allow delete: if isSignedIn() && request.auth.uid == userId;
       }
 
@@ -590,17 +646,18 @@ service cloud.firestore {
 
     // --- SCHOOL CLASSES ---
     function isValidSchoolClass(data) {
-      return data.name is string &&
+      return data.get('name', null) is string &&
         data.name.size() >= 3 &&
         data.name.size() <= 40 &&
-        data.gradeLevel in ['X', 'XI', 'XII'] &&
-        data.majorId is string &&
+        data.get('gradeLevel', '') in ['X', 'XI', 'XII'] &&
+        data.get('majorId', null) is string &&
         data.majorId.size() >= 1 &&
         data.majorId.size() <= 128 &&
-        data.majorCode is string &&
+        !data.majorId.matches('.*[/].*') &&
+        data.get('majorCode', null) is string &&
         data.majorCode.size() >= 1 &&
         data.majorCode.size() <= 20 &&
-        data.section is string &&
+        data.get('section', null) is string &&
         data.section.matches('^[A-Z0-9]{1,5}$') &&
         (
           data.section in ['A', 'B', 'C'] ||
@@ -706,28 +763,30 @@ service cloud.firestore {
     // --- ASSETS ---
     function isValidAsset(data) {
       let hasBreakdown = ('goodCount' in data) || ('minorDamageCount' in data) || ('heavyDamageCount' in data) || ('lostCount' in data);
-      let good = data.get('goodCount', data.totalStock);
+      let total = data.get('totalStock', -1);
+      let avail = data.get('availableStock', -1);
+      let good = data.get('goodCount', total);
       let minor = data.get('minorDamageCount', 0);
       let heavy = data.get('heavyDamageCount', 0);
       let lost = data.get('lostCount', 0);
-      return data.labId is string &&
+      return data.get('labId', null) is string &&
         data.labId.size() >= 1 &&
         data.labId.size() <= 30 &&
         data.labId != 'ALL' &&
-        data.code is string &&
+        data.get('code', null) is string &&
         data.code.size() >= 1 &&
         data.code.size() <= 50 &&
-        data.name is string &&
+        data.get('name', null) is string &&
         data.name.size() >= 1 &&
         data.name.size() <= 160 &&
-        data.condition in ['GOOD', 'MINOR_DAMAGE', 'HEAVY_DAMAGE', 'LOST'] &&
-        data.status in ['AVAILABLE', 'IN_USE', 'UNDER_REPAIR', 'DISPOSED'] &&
-        data.totalStock is int &&
-        data.totalStock >= 0 &&
-        data.totalStock <= 100000 &&
-        data.availableStock is int &&
-        data.availableStock >= 0 &&
-        data.availableStock <= data.totalStock &&
+        data.get('condition', '') in ['GOOD', 'MINOR_DAMAGE', 'HEAVY_DAMAGE', 'LOST'] &&
+        data.get('status', '') in ['AVAILABLE', 'IN_USE', 'UNDER_REPAIR', 'DISPOSED'] &&
+        total is int &&
+        total >= 0 &&
+        total <= 100000 &&
+        avail is int &&
+        avail >= 0 &&
+        avail <= total &&
         good is int && good >= 0 &&
         minor is int && minor >= 0 &&
         heavy is int && heavy >= 0 &&
@@ -735,45 +794,50 @@ service cloud.firestore {
         (
           !hasBreakdown ||
           (
-            good + minor + heavy + lost == data.totalStock &&
-            data.availableStock <= good + minor
+            good + minor + heavy + lost == total &&
+            avail <= good + minor
           )
         );
     }
 
     match /assets/{assetId} {
       allow read: if hasLabScope(resource.data.labId);
-      allow create: if !isMaintenanceReadOnly() &&
-        hasLabScope(request.resource.data.labId) &&
-        isValidAsset(request.resource.data);
-      allow update: if !isMaintenanceReadOnly() &&
-        hasLabScope(resource.data.labId) &&
-        hasLabScope(request.resource.data.labId) &&
-        isValidAsset(request.resource.data);
-      allow delete: if !isMaintenanceReadOnly() && (
-        (isPermanentCreatorEmail() && (resource.data.isDummyData == true || resource.data.createdBy == 'system-seed')) ||
-        canAdminLab(resource.data.labId)
+      allow create: if isValidAsset(request.resource.data) &&
+        canCallerWriteScopedLab(request.resource.data.labId, false, '');
+      allow update: if resource != null &&
+        isValidAsset(request.resource.data) &&
+        canCallerUpdateScopedLab(resource.data.get('labId', ''), request.resource.data.labId);
+      allow delete: if resource != null && (
+        (isPermanentCreatorEmail() && (resource.data.get('isDummyData', false) == true || resource.data.get('createdBy', '') == 'system-seed')) ||
+        (!isMaintenanceReadOnly() && canAdminLab(resource.data.get('labId', '')))
       );
     }
 
     // --- LAB BOOKINGS & SCHEDULES ---
     function canReadBooking(data) {
-      return isPermanentCreatorEmail() || (
-        userExists() && (
-          hasLabScope(data.labId) ||
-          (data.labId == 'ALL' && canAccessAllLabScope(callerUserData(), data))
-        )
+      let em = callerEmail();
+      return isPermEmail(em) || (
+        userExists() &&
+        canUserReadBookingData(callerUserData(), data)
+      );
+    }
+
+    function canUserReadBookingData(u, data) {
+      let lId = data.get('labId', '');
+      return isUserRecordActiveApproved(u) && (
+        (lId == 'ALL' && canAccessAllLabScope(u, data)) ||
+        (lId != 'ALL' && userLabAllowed(u, lId))
       );
     }
 
     function isValidLabBooking(data) {
-      return data.labId is string &&
+      return data.get('labId', null) is string &&
         data.labId.size() >= 1 &&
         data.labId.size() <= 30 &&
-        data.borrowerName is string &&
+        data.get('borrowerName', null) is string &&
         data.borrowerName.size() <= 120 &&
-        data.borrowerType in ['TEACHER', 'STUDENT'] &&
-        data.status in ['PENDING', 'APPROVED', 'REJECTED', 'COMPLETED', 'CANCELLED'] &&
+        data.get('borrowerType', '') in ['TEACHER', 'STUDENT'] &&
+        data.get('status', '') in ['PENDING', 'APPROVED', 'REJECTED', 'COMPLETED', 'CANCELLED'] &&
         data.get('bookingType', 'REGULAR') in ['', 'REGULAR', 'KBM_TETAP', 'EVENT'] &&
         data.get('scopeType', 'LAB') in ['', 'LAB', 'MAJOR_ALL', 'SHARED_GLOBAL'] &&
         data.get('transitionMinutes', 0) is int &&
@@ -781,71 +845,116 @@ service cloud.firestore {
         data.get('transitionMinutes', 0) <= 180;
     }
 
+    function canNonPermCreateBooking(u, newData) {
+      let labId = newData.labId;
+      return isUserRecordActiveApproved(u) &&
+        newData.get('createdBy', '') == request.auth.uid &&
+        labId != 'ALL' &&
+        userLabAllowed(u, labId) && (
+          userHasAdminRole(u) ||
+          newData.get('bookingType', 'REGULAR') != 'KBM_TETAP'
+        );
+    }
+
+    function canNonPermCreateBookingCaller(newData) {
+      let u = callerUserData();
+      return canNonPermCreateBooking(u, newData);
+    }
+
+    function canCallerCreateBooking(newData) {
+      let em = callerEmail();
+      return (
+        isPermEmail(em) &&
+        (newData.get('createdBy', '') == request.auth.uid || newData.get('createdBy', '') == 'system-seed')
+      ) || (
+        !isNonPermMaintenanceReadOnly() &&
+        userExists() &&
+        canNonPermCreateBookingCaller(newData)
+      );
+    }
+
+    function canNonPermUpdateBooking(u, oldData, newData) {
+      let oldLab = oldData.get('labId', '');
+      let newLab = newData.labId;
+      let nonKbm = oldData.get('bookingType', 'REGULAR') != 'KBM_TETAP' &&
+        newData.get('bookingType', 'REGULAR') != 'KBM_TETAP';
+      return isUserRecordActiveApproved(u) &&
+        oldLab != 'ALL' &&
+        newLab != 'ALL' &&
+        userLabAllowed(u, oldLab) &&
+        (newLab == oldLab || userLabAllowed(u, newLab)) && (
+          userHasAdminRole(u) ||
+          nonKbm ||
+          (
+            u.get('role', '') == 'staf_lab' &&
+            newData.diff(oldData).affectedKeys().hasOnly(['borrowerClass', 'updatedAt'])
+          )
+        );
+    }
+
+    function canNonPermUpdateBookingCaller(oldData, newData) {
+      let u = callerUserData();
+      return canNonPermUpdateBooking(u, oldData, newData);
+    }
+
+    function canCallerUpdateBooking(oldData, newData) {
+      let em = callerEmail();
+      return isPermEmail(em) || (
+        !isNonPermMaintenanceReadOnly() &&
+        userExists() &&
+        canNonPermUpdateBookingCaller(oldData, newData)
+      );
+    }
+
+    function canNonPermDeleteBooking(u, oldData) {
+      let oldLab = oldData.get('labId', '');
+      return isUserRecordActiveApproved(u) &&
+        oldLab != 'ALL' &&
+        userLabAllowed(u, oldLab) && (
+          userHasAdminRole(u) || (
+            u.get('role', '') == 'staf_lab' &&
+            oldData.get('bookingType', 'REGULAR') != 'KBM_TETAP' &&
+            oldData.get('createdBy', '') == request.auth.uid
+          )
+        );
+    }
+
+    function canNonPermDeleteBookingCaller(oldData) {
+      let u = callerUserData();
+      return canNonPermDeleteBooking(u, oldData);
+    }
+
+    function canCallerDeleteBooking(oldData) {
+      let em = callerEmail();
+      return isPermEmail(em) || (
+        !isNonPermMaintenanceReadOnly() &&
+        userExists() &&
+        canNonPermDeleteBookingCaller(oldData)
+      );
+    }
+
     match /lab_bookings/{bookingId} {
       allow read: if canReadBooking(resource.data);
-      allow create: if !isMaintenanceReadOnly() &&
-        isValidLabBooking(request.resource.data) && (
-        isPermanentCreatorEmail() || (
-          userExists() && (
-            hasLabScope(request.resource.data.labId) ||
-            (request.resource.data.labId == 'ALL' && canWriteAllLabBooking(callerUserData(), request.resource.data))
-          ) &&
-          (
-            canAdminLab(request.resource.data.labId) ||
-            request.resource.data.labId == 'ALL' ||
-            request.resource.data.bookingType != 'KBM_TETAP'
-          )
-        )
-      ) && (
-        request.resource.data.createdBy == request.auth.uid ||
-        (isPermanentCreatorEmail() && request.resource.data.createdBy == 'system-seed')
-      );
-      allow update: if !isMaintenanceReadOnly() &&
-        isValidLabBooking(request.resource.data) && (
-        isPermanentCreatorEmail() || (
-          userExists() &&
-          (
-            (hasLabScope(resource.data.labId) && hasLabScope(request.resource.data.labId)) ||
-            (resource.data.labId == 'ALL' && request.resource.data.labId == 'ALL' && canWriteAllLabBooking(callerUserData(), request.resource.data))
-          ) && (
-            canAdminLab(request.resource.data.labId) ||
-            (resource.data.labId == 'ALL' && canWriteAllLabBooking(callerUserData(), request.resource.data)) || (
-              resource.data.bookingType != 'KBM_TETAP' &&
-              request.resource.data.bookingType != 'KBM_TETAP'
-            ) || (
-              isStafLab() &&
-              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['borrowerClass', 'updatedAt'])
-            )
-          )
-        )
-      );
-      allow delete: if !isMaintenanceReadOnly() && (
-        (isPermanentCreatorEmail() && (resource.data.isDummyData == true || resource.data.createdBy == 'system-seed')) ||
-        canAdminLab(resource.data.labId) || (
-          resource.data.labId == 'ALL' &&
-          userExists() &&
-          canWriteAllLabBooking(callerUserData(), resource.data)
-        ) || (
-          isStafLab() &&
-          hasLabScope(resource.data.labId) &&
-          resource.data.bookingType != 'KBM_TETAP' &&
-          resource.data.createdBy == request.auth.uid
-        )
-      );
+      allow create: if isValidLabBooking(request.resource.data) &&
+        canCallerCreateBooking(request.resource.data);
+      allow update: if resource != null &&
+        isValidLabBooking(request.resource.data) &&
+        canCallerUpdateBooking(resource.data, request.resource.data);
+      allow delete: if resource != null && canCallerDeleteBooking(resource.data);
     }
 
     // --- EQUIPMENT LOANS ---
     function isValidEquipmentLoan(data) {
-      return data.labId is string &&
+      return data.get('labId', null) is string &&
         data.labId.size() >= 1 &&
         data.labId.size() <= 30 &&
         data.labId != 'ALL' &&
-        data.borrowerName is string &&
+        data.get('borrowerName', null) is string &&
         data.borrowerName.size() >= 1 &&
         data.borrowerName.size() <= 120 &&
-        data.borrowerType in ['TEACHER', 'STUDENT'] &&
-        data.status in ['BORROWED', 'RETURNED', 'OVERDUE', 'PARTIALLY_RETURNED'] &&
-        data.items is list &&
+        data.get('borrowerType', '') in ['TEACHER', 'STUDENT'] &&
+        data.get('status', '') in ['BORROWED', 'RETURNED', 'OVERDUE', 'PARTIALLY_RETURNED'] &&
+        data.get('items', null) is list &&
         data.items.size() >= 1 &&
         data.items.size() <= 50 &&
         data.get('notes', '') is string &&
@@ -855,123 +964,109 @@ service cloud.firestore {
 
     match /equipment_loans/{loanId} {
       allow read: if hasLabScope(resource.data.labId);
-      allow create: if !isMaintenanceReadOnly() &&
-        hasLabScope(request.resource.data.labId) &&
+      allow create: if isValidEquipmentLoan(request.resource.data) && (
+        (isPermanentCreatorEmail() && (request.resource.data.get('createdBy', '') == request.auth.uid || request.resource.data.get('createdBy', '') == 'system-seed')) || (
+          request.resource.data.get('createdBy', '') == request.auth.uid &&
+          canCallerWriteScopedLab(request.resource.data.labId, false, '')
+        )
+      );
+      allow update: if resource != null &&
         isValidEquipmentLoan(request.resource.data) &&
-        (
-          request.resource.data.createdBy == request.auth.uid ||
-          (isPermanentCreatorEmail() && request.resource.data.createdBy == 'system-seed')
-        );
-      allow update: if !isMaintenanceReadOnly() &&
-        hasLabScope(resource.data.labId) &&
-        hasLabScope(request.resource.data.labId) &&
-        isValidEquipmentLoan(request.resource.data);
-      allow delete: if !isMaintenanceReadOnly() && (
-        (isPermanentCreatorEmail() && (resource.data.isDummyData == true || resource.data.createdBy == 'system-seed')) ||
-        (canAdminLab(resource.data.labId) && resource.data.status == 'RETURNED')
+        canCallerUpdateScopedLab(resource.data.get('labId', ''), request.resource.data.labId);
+      allow delete: if resource != null && !isMaintenanceReadOnly() && (
+        (isPermanentCreatorEmail() && (resource.data.get('isDummyData', false) == true || resource.data.get('createdBy', '') == 'system-seed')) ||
+        (canAdminLab(resource.data.get('labId', '')) && resource.data.get('status', '') == 'RETURNED')
       );
     }
 
     // --- DAMAGE REPORTS ---
     function isValidDamageReport(data) {
-      return data.labId is string &&
+      let qty = data.get('affectedQuantity', 1);
+      let priorMinor = data.get('priorMinorDeducted', 0);
+      return data.get('labId', null) is string &&
         data.labId.size() >= 1 &&
         data.labId.size() <= 30 &&
         data.labId != 'ALL' &&
-        data.assetId is string &&
+        data.get('assetId', null) is string &&
         data.assetId.size() <= 128 &&
         (
           data.assetId.size() >= 1 ||
           (isPermanentCreatorEmail() && data.get('reportedBy', '') == 'system-seed')
         ) &&
-        data.description is string &&
+        data.get('description', null) is string &&
         data.description.size() >= 1 &&
         data.description.size() <= 1000 &&
-        data.severity in ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] &&
-        data.status in ['PENDING', 'VERIFIED', 'IN_REPAIR', 'RESOLVED', 'REJECTED'] &&
+        data.get('severity', '') in ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] &&
+        data.get('status', '') in ['PENDING', 'VERIFIED', 'IN_REPAIR', 'RESOLVED', 'REJECTED'] &&
         data.get('reportedCondition', 'MINOR_DAMAGE') in ['', 'GOOD', 'MINOR_DAMAGE', 'HEAVY_DAMAGE', 'LOST'] &&
-        data.get('affectedQuantity', 1) is int &&
-        data.get('affectedQuantity', 1) >= 1 &&
-        data.get('affectedQuantity', 1) <= 100000 &&
-        data.get('priorMinorDeducted', 0) is int &&
-        data.get('priorMinorDeducted', 0) >= 0 &&
-        data.get('priorMinorDeducted', 0) <= data.get('affectedQuantity', 1) &&
+        qty is int &&
+        qty >= 1 &&
+        qty <= 100000 &&
+        priorMinor is int &&
+        priorMinor >= 0 &&
+        priorMinor <= qty &&
         data.get('stockSyncState', 'NONE') in ['', 'NONE', 'APPLIED', 'RESTORED', 'KEPT_DAMAGED'] &&
         (!('targetUnitLabels' in data) || (data.targetUnitLabels is list && data.targetUnitLabels.size() <= 100));
     }
 
     match /damage_reports/{reportId} {
       allow read: if hasLabScope(resource.data.labId);
-      allow create: if !isMaintenanceReadOnly() &&
-        hasLabScope(request.resource.data.labId) &&
-        isValidDamageReport(request.resource.data) &&
-        (
-          request.resource.data.reportedBy == request.auth.uid ||
-          (isPermanentCreatorEmail() && request.resource.data.reportedBy == 'system-seed')
-        );
-      allow update: if !isMaintenanceReadOnly() &&
-        hasLabScope(resource.data.labId) &&
-        hasLabScope(request.resource.data.labId) &&
-        isValidDamageReport(request.resource.data);
-      allow delete: if !isMaintenanceReadOnly() && (
-        (isPermanentCreatorEmail() && (resource.data.isDummyData == true || resource.data.reportedBy == 'system-seed')) ||
-        canAdminLab(resource.data.labId) || (
-          isStafLab() &&
-          hasLabScope(resource.data.labId) &&
-          resource.data.reportedBy == request.auth.uid
+      allow create: if isValidDamageReport(request.resource.data) && (
+        (isPermanentCreatorEmail() && (request.resource.data.get('reportedBy', '') == request.auth.uid || request.resource.data.get('reportedBy', '') == 'system-seed')) || (
+          request.resource.data.get('reportedBy', '') == request.auth.uid &&
+          canCallerWriteScopedLab(request.resource.data.labId, false, '')
         )
+      );
+      allow update: if resource != null &&
+        isValidDamageReport(request.resource.data) &&
+        canCallerUpdateScopedLab(resource.data.get('labId', ''), request.resource.data.labId);
+      allow delete: if resource != null && (
+        (isPermanentCreatorEmail() && (resource.data.get('isDummyData', false) == true || resource.data.get('reportedBy', '') == 'system-seed')) ||
+        canCallerWriteScopedLab(resource.data.get('labId', ''), true, resource.data.get('reportedBy', ''))
       );
     }
 
     // --- DOCUMENT FOLDERS (ISOLATED MULTI-JURUSAN + ACL + OWNER-ONLY UPDATE/DELETE) ---
     function isValidFolder(data) {
-      let folderCat = data.get('category', 'ALL');
-      return data.name is string &&
+      return data.get('name', null) is string &&
         data.name.size() >= 1 &&
         data.name.size() <= 80 &&
         (!('description' in data) || (data.description is string && data.description.size() <= 500)) &&
-        data.labId is string &&
+        data.get('labId', null) is string &&
         data.labId.size() >= 1 &&
         data.labId.size() <= 30 &&
-        folderCat is string &&
-        folderCat in ['ALL', 'SOP', 'BERITA_ACARA', 'PANDUAN', 'TATA_TERTIB'] &&
+        data.get('category', 'ALL') in ['ALL', 'SOP', 'BERITA_ACARA', 'PANDUAN', 'TATA_TERTIB'] &&
         (!('majorId' in data) || (data.majorId is string && data.majorId.size() <= 128)) &&
         (!('majorCode' in data) || (data.majorCode is string && data.majorCode.size() <= 20)) &&
         (!('scopeType' in data) || data.scopeType in ['LAB', 'MAJOR_ALL', 'SHARED_GLOBAL']) &&
-        (!('parentFolderId' in data) || (data.parentFolderId is string && data.parentFolderId.size() <= 128)) &&
+        (!('parentFolderId' in data) || (data.parentFolderId is string && data.parentFolderId.size() <= 128 && !data.parentFolderId.matches('.*[/].*'))) &&
         (!('parentFolderName' in data) || (data.parentFolderName is string && data.parentFolderName.size() <= 100)) &&
-        data.allowedRoles is list &&
+        data.get('allowedRoles', null) is list &&
         data.allowedRoles.size() <= 20 &&
         (!('allowedUserIds' in data) || (data.allowedUserIds is list && data.allowedUserIds.size() <= 150)) &&
-        data.accessKeys is list &&
+        data.get('accessKeys', null) is list &&
         data.accessKeys.size() <= 200;
     }
 
-    function expectedFolderUserKey(folderData, userOrEmail) {
-      let fLab = folderData.get('labId', 'ALL').upper();
+    function folderKeySuffix(folderData) {
+      let fLab = folderData.get('labId', 'ALL');
       let fMajor = folderData.get('majorId', '');
-      let fScope = folderData.get('scopeType', '');
-      return fLab != 'ALL'
-        ? ('USER:' + userOrEmail + ':' + fLab)
-        : (
-            (fScope == 'MAJOR_ALL' && fMajor != '' && fMajor != 'UMUM')
-              ? ('USER:' + userOrEmail + ':MAJOR:' + fMajor)
-              : ('USER:' + userOrEmail + ':ALL')
-          );
+      return fLab is string && fLab != 'ALL'
+        ? fLab.upper()
+        : ((folderData.get('scopeType', '') == 'MAJOR_ALL' && fMajor is string && !(fMajor in ['', 'UMUM']))
+            ? ('MAJOR:' + fMajor)
+            : 'ALL');
+    }
+
+    function folderKeysForLabCode(labCodeUp, role, uid, em) {
+      return em != ''
+        ? ['ROLE:' + role + ':' + labCodeUp, 'USER:' + uid + ':' + labCodeUp, 'USER:' + em + ':' + labCodeUp]
+        : ['ROLE:' + role + ':' + labCodeUp, 'USER:' + uid + ':' + labCodeUp];
     }
 
     function folderKeysForLabAt(labs, idx, role, uid, em) {
       return (labs is list && labs.size() > idx && labs[idx] is string && labs[idx] != '')
-        ? (em != ''
-            ? [
-                'ROLE:' + role + ':' + labs[idx].upper(),
-                'USER:' + uid + ':' + labs[idx].upper(),
-                'USER:' + em + ':' + labs[idx].upper()
-              ]
-            : [
-                'ROLE:' + role + ':' + labs[idx].upper(),
-                'USER:' + uid + ':' + labs[idx].upper()
-              ])
+        ? folderKeysForLabCode(labs[idx].upper(), role, uid, em)
         : [];
     }
 
@@ -988,15 +1083,8 @@ service cloud.firestore {
       let emailBaseKeys = em != '' ? ['USER:' + em + ':ALL'] : [];
       let majorKeys = userMajor != ''
         ? (em != ''
-            ? [
-                'MAJOR:' + userMajor + ':' + role,
-                'USER:' + request.auth.uid + ':MAJOR:' + userMajor,
-                'USER:' + em + ':MAJOR:' + userMajor
-              ]
-            : [
-                'MAJOR:' + userMajor + ':' + role,
-                'USER:' + request.auth.uid + ':MAJOR:' + userMajor
-              ])
+            ? ['MAJOR:' + userMajor + ':' + role, 'USER:' + request.auth.uid + ':MAJOR:' + userMajor, 'USER:' + em + ':MAJOR:' + userMajor]
+            : ['MAJOR:' + userMajor + ':' + role, 'USER:' + request.auth.uid + ':MAJOR:' + userMajor])
         : [];
       return baseKeys
         .concat(emailBaseKeys)
@@ -1019,28 +1107,34 @@ service cloud.firestore {
         .concat(folderKeysForLabAt(labs, 15, role, request.auth.uid, em));
     }
 
-    function canUserReadFolder(folderData, u) {
-      let em = callerEmail();
+    function folderPrincipalMatches(folderData, u, em) {
       let role = u.get('role', '');
-      let folderLab = folderData.get('labId', 'ALL');
       let keys = folderData.get('accessKeys', []);
       let roles = folderData.get('allowedRoles', []);
       let uidAllowed = folderData.get('allowedUserIds', []);
-      return isUserRecordActiveApproved(u) && (
-        (folderLab == 'ALL' && canAccessAllLabScope(u, folderData)) ||
-        (folderLab != 'ALL' && userHasLabScope(u, folderLab))
-      ) && (
-        folderData.get('createdBy', '') == request.auth.uid ||
+      let suffix = folderKeySuffix(folderData);
+      return folderData.get('createdBy', '') == request.auth.uid ||
         (uidAllowed is list && (
           request.auth.uid in uidAllowed ||
           (em != '' && em in uidAllowed)
         )) ||
         (keys is list && (
-          expectedFolderUserKey(folderData, request.auth.uid) in keys ||
-          (em != '' && expectedFolderUserKey(folderData, em) in keys)
+          ('USER:' + request.auth.uid + ':' + suffix) in keys ||
+          (em != '' && ('USER:' + em + ':' + suffix) in keys)
         )) ||
-        (roles is list && role in roles)
-      );
+        (roles is list && role in roles);
+    }
+
+    function canUserReadFolderActive(folderData, u, em) {
+      let folderLab = folderData.get('labId', 'ALL');
+      return (
+        (folderLab == 'ALL' && canAccessAllLabScope(u, folderData)) ||
+        (folderLab != 'ALL' && userLabAllowed(u, folderLab))
+      ) && folderPrincipalMatches(folderData, u, em);
+    }
+
+    function canUserReadFolder(folderData, u) {
+      return isUserRecordActiveApproved(u) && canUserReadFolderActive(folderData, u, callerEmail());
     }
 
     function canListFolderAsCaller() {
@@ -1050,262 +1144,359 @@ service cloud.firestore {
     }
 
     function canReadFolderData(folderData) {
-      return isPermanentCreatorEmail() || (
+      let em = callerEmail();
+      return isPermEmail(em) || (
         userExists() &&
-        canUserReadFolder(folderData, callerUserData())
+        canReadFolderNonPerm(folderData)
       );
     }
 
-    function checkParentCompatibleById(parentFolderId, newLabId, newCategory) {
-      let pData = get(/databases/$(database)/documents/document_folders/$(parentFolderId)).data;
+    function canReadFolderNonPerm(folderData) {
+      let u = callerUserData();
+      return canUserReadFolder(folderData, u);
+    }
+
+    function permCheckParentFolderDoc(pData, newLabId, newCategory) {
+      let pLab = pData.get('labId', '');
       let pCat = pData.get('category', 'ALL');
-      return (pData.labId == 'ALL' || pData.labId == newLabId) &&
+      return (pLab == 'ALL' || pLab == newLabId) &&
         (pCat == 'ALL' || pCat == newCategory);
     }
 
-    function isParentFolderCompatible(parentFolderId, newLabId, newCategory) {
-      return parentFolderId == null || parentFolderId == '' || (
+    function permParentFolderCompatible(parentFolderId, newLabId, newCategory) {
+      return parentFolderId == '' || (
         exists(/databases/$(database)/documents/document_folders/$(parentFolderId)) &&
-        checkParentCompatibleById(parentFolderId, newLabId, newCategory)
+        permParentFolderCompatibleById(parentFolderId, newLabId, newCategory)
       );
     }
 
-    function checkParentCreateAsUser(u, parentFolderId, newLabId, newCategory) {
+    function permParentFolderCompatibleById(parentFolderId, newLabId, newCategory) {
       let pData = get(/databases/$(database)/documents/document_folders/$(parentFolderId)).data;
-      let pCat = pData.get('category', 'ALL');
-      return (pData.labId == 'ALL' || pData.labId == newLabId) &&
-        (pCat == 'ALL' || pCat == newCategory) &&
-        canUserReadFolder(pData, u);
+      return permCheckParentFolderDoc(pData, newLabId, newCategory);
     }
 
-    function canUserCreateChildInParent(u, parentFolderId, newLabId, newCategory) {
-      return parentFolderId == null || parentFolderId == '' || (
+    function nonPermCheckParentFolderDoc(pData, newLabId, newCategory, u, em) {
+      let pLab = pData.get('labId', '');
+      let pCat = pData.get('category', 'ALL');
+      return (pLab == 'ALL' || pLab == newLabId) &&
+        (pCat == 'ALL' || pCat == newCategory) &&
+        (pLab != 'ALL' || canAccessAllLabScope(u, pData)) &&
+        folderPrincipalMatches(pData, u, em);
+    }
+
+    function nonPermParentFolderCompatible(parentFolderId, newLabId, newCategory, u, em) {
+      return parentFolderId == '' || (
         exists(/databases/$(database)/documents/document_folders/$(parentFolderId)) &&
-        checkParentCreateAsUser(u, parentFolderId, newLabId, newCategory)
+        nonPermParentFolderCompatibleById(parentFolderId, newLabId, newCategory, u, em)
       );
     }
 
-    function canNonPermCreateFolder() {
+    function nonPermParentFolderCompatibleById(parentFolderId, newLabId, newCategory, u, em) {
+      let pData = get(/databases/$(database)/documents/document_folders/$(parentFolderId)).data;
+      return nonPermCheckParentFolderDoc(pData, newLabId, newCategory, u, em);
+    }
+
+    function canNonPermCreateFolder(em, newData) {
       let u = callerUserData();
-      let newData = request.resource.data;
       let fLab = newData.labId;
-      let fCat = newData.get('category', 'ALL');
-      let pId = newData.get('parentFolderId', '');
       return isUserRecordActiveApproved(u) &&
         fLab != 'ALL' &&
-        userHasLabScope(u, fLab) &&
+        userLabAllowed(u, fLab) &&
         newData.get('createdBy', '') == request.auth.uid &&
         newData.get('isSystemDefault', false) != true &&
-        expectedFolderUserKey(newData, request.auth.uid) in newData.accessKeys &&
-        canUserCreateChildInParent(u, pId, fLab, fCat);
+        ('USER:' + request.auth.uid + ':' + fLab.upper()) in newData.accessKeys &&
+        nonPermParentFolderCompatible(newData.get('parentFolderId', ''), fLab, newData.get('category', 'ALL'), u, em);
     }
 
-    function canNonPermUpdateFolder(folderId) {
+    function canCallerCreateFolder(newData) {
+      let em = callerEmail();
+      return isPermEmail(em)
+        ? permParentFolderCompatible(newData.get('parentFolderId', ''), newData.labId, newData.get('category', 'ALL'))
+        : (
+            !isNonPermMaintenanceReadOnly() &&
+            userExists() &&
+            canNonPermCreateFolder(em, newData)
+          );
+    }
+
+    function canNonPermUpdateFolder(em, folderId, oldData, newData) {
       let u = callerUserData();
-      let oldData = resource.data;
-      let newData = request.resource.data;
-      let oldLab = oldData.labId;
+      let oldLab = oldData.get('labId', '');
       let newLab = newData.labId;
-      let fCat = newData.get('category', 'ALL');
       let pId = newData.get('parentFolderId', '');
       return isUserRecordActiveApproved(u) &&
         oldData.get('createdBy', '') == request.auth.uid &&
-        newData.get('createdBy', '') == oldData.get('createdBy', '') &&
+        newData.get('createdBy', '') == request.auth.uid &&
         oldData.get('isSystemDefault', false) != true &&
         newData.get('isSystemDefault', false) != true &&
-        oldLab != 'ALL' &&
-        newLab != 'ALL' &&
-        userHasLabScope(u, oldLab) &&
-        (newLab == oldLab || userHasLabScope(u, newLab)) &&
+        userTwoLabsAllowed(u, oldLab, newLab) &&
         pId != folderId &&
-        expectedFolderUserKey(newData, request.auth.uid) in newData.accessKeys &&
-        canUserCreateChildInParent(u, pId, newLab, fCat);
+        ('USER:' + request.auth.uid + ':' + newLab.upper()) in newData.accessKeys &&
+        nonPermParentFolderCompatible(pId, newLab, newData.get('category', 'ALL'), u, em);
     }
 
-    function canNonPermDeleteFolder() {
+    function canCallerUpdateFolder(folderId, oldData, newData) {
+      let em = callerEmail();
+      return isPermEmail(em)
+        ? permParentFolderCompatible(newData.get('parentFolderId', ''), newData.labId, newData.get('category', 'ALL'))
+        : (
+            !isNonPermMaintenanceReadOnly() &&
+            userExists() &&
+            canNonPermUpdateFolder(em, folderId, oldData, newData)
+          );
+    }
+
+    function canNonPermDeleteFolder(oldData) {
       let u = callerUserData();
-      let oldData = resource.data;
+      let oldLab = oldData.get('labId', '');
       return isUserRecordActiveApproved(u) &&
         oldData.get('createdBy', '') == request.auth.uid &&
         oldData.get('isSystemDefault', false) != true && (
-          (oldData.labId != 'ALL' && userHasLabScope(u, oldData.labId)) ||
-          (oldData.labId == 'ALL' && canAccessAllLabScope(u, oldData))
+          (oldLab != 'ALL' && userLabAllowed(u, oldLab)) ||
+          (oldLab == 'ALL' && canAccessAllLabScope(u, oldData))
         );
+    }
+
+    function canCallerDeleteFolder(oldData) {
+      let em = callerEmail();
+      return isPermEmail(em) || (
+        !isNonPermMaintenanceReadOnly() &&
+        userExists() &&
+        canNonPermDeleteFolder(oldData)
+      );
     }
 
     match /document_folders/{folderId} {
       allow get: if resource != null && canReadFolderData(resource.data);
       allow list: if isPermanentCreatorEmail() || (userExists() && canListFolderAsCaller());
-
-      allow create: if !isMaintenanceReadOnly() &&
-        isValidFolder(request.resource.data) && (
-        (
-          isPermanentCreatorEmail() &&
-          isParentFolderCompatible(
-            request.resource.data.get('parentFolderId', ''),
-            request.resource.data.labId,
-            request.resource.data.get('category', 'ALL')
-          )
-        ) || (
-          userExists() &&
-          canNonPermCreateFolder()
-        )
-      );
-
-      allow update: if !isMaintenanceReadOnly() &&
-        isValidFolder(request.resource.data) && (
-        (
-          isPermanentCreatorEmail() &&
-          isParentFolderCompatible(
-            request.resource.data.get('parentFolderId', ''),
-            request.resource.data.labId,
-            request.resource.data.get('category', 'ALL')
-          )
-        ) || (
-          userExists() &&
-          canNonPermUpdateFolder(folderId)
-        )
-      );
-
-      allow delete: if !isMaintenanceReadOnly() && (
-        isPermanentCreatorEmail() || (
-          userExists() &&
-          canNonPermDeleteFolder()
-        )
-      );
+      allow create: if isValidFolder(request.resource.data) &&
+        canCallerCreateFolder(request.resource.data);
+      allow update: if resource != null &&
+        isValidFolder(request.resource.data) &&
+        canCallerUpdateFolder(folderId, resource.data, request.resource.data);
+      allow delete: if resource != null && canCallerDeleteFolder(resource.data);
     }
 
     // --- DOCUMENTS ---
-    function checkExistingFolderReadById(folderId, u) {
-      let fData = get(/databases/$(database)/documents/document_folders/$(folderId)).data;
-      return canUserReadFolder(fData, u);
-    }
-
-    function canUserAccessFolderId(folderId, u) {
+    function canUserReadFolderIdActive(folderId, u, em) {
       return folderId == null || folderId == '' || (
         exists(/databases/$(database)/documents/document_folders/$(folderId)) &&
-        checkExistingFolderReadById(folderId, u)
+        canUserReadFolderById(folderId, u, em)
       );
     }
 
-    function isFolderLabCompatible(folderId, docLabId) {
-      return folderId == null || folderId == '' || (
-        exists(/databases/$(database)/documents/document_folders/$(folderId)) && (
-          get(/databases/$(database)/documents/document_folders/$(folderId)).data.labId == 'ALL' ||
-          get(/databases/$(database)/documents/document_folders/$(folderId)).data.labId == docLabId
-        )
+    function canUserReadFolderById(folderId, u, em) {
+      let fData = get(/databases/$(database)/documents/document_folders/$(folderId)).data;
+      return canUserReadFolderActive(fData, u, em);
+    }
+
+    function oldFolderAllowsMove(oldFolderId, oldLab, u, em) {
+      return oldFolderId == null || oldFolderId == '' || (
+        exists(/databases/$(database)/documents/document_folders/$(oldFolderId)) &&
+        oldFolderAllowsMoveById(oldFolderId, oldLab, u, em)
       );
     }
 
-    function isFolderCategoryCompatible(folderId, docCategory) {
-      return folderId == null || folderId == '' || (
-        exists(/databases/$(database)/documents/document_folders/$(folderId)) && (
-          get(/databases/$(database)/documents/document_folders/$(folderId)).data.get('category', 'ALL') == 'ALL' ||
-          get(/databases/$(database)/documents/document_folders/$(folderId)).data.get('category', 'ALL') == docCategory
-        )
+    function oldFolderAllowsMoveById(oldFolderId, oldLab, u, em) {
+      let fData = get(/databases/$(database)/documents/document_folders/$(oldFolderId)).data;
+      let fLab = fData.get('labId', '');
+      return (
+        fLab == oldLab ||
+        fLab == 'ALL'
+      ) && folderPrincipalMatches(fData, u, em);
+    }
+
+    function permCheckFolderDocWrite(fData, docLabId, docCategory) {
+      let fLab = fData.get('labId', '');
+      let fCat = fData.get('category', 'ALL');
+      return (fLab == 'ALL' || fLab == docLabId) &&
+        (fCat == 'ALL' || fCat == docCategory);
+    }
+
+    function permFolderAllowsDocWriteById(folderId, docLabId, docCategory) {
+      let fData = get(/databases/$(database)/documents/document_folders/$(folderId)).data;
+      return permCheckFolderDocWrite(fData, docLabId, docCategory);
+    }
+
+    function permFolderAllowsDocWrite(folderId, docLabId, docCategory) {
+      return folderId == '' || (
+        exists(/databases/$(database)/documents/document_folders/$(folderId)) &&
+        permFolderAllowsDocWriteById(folderId, docLabId, docCategory)
+      );
+    }
+
+    function nonPermCheckFolderDocWrite(fData, docLabId, docCategory, u, em) {
+      let fLab = fData.get('labId', '');
+      let fCat = fData.get('category', 'ALL');
+      return (fLab == 'ALL' || fLab == docLabId) &&
+        (fCat == 'ALL' || fCat == docCategory) &&
+        (fLab != 'ALL' || canAccessAllLabScope(u, fData)) &&
+        folderPrincipalMatches(fData, u, em);
+    }
+
+    function nonPermFolderAllowsDocWriteById(folderId, docLabId, docCategory, u, em) {
+      let fData = get(/databases/$(database)/documents/document_folders/$(folderId)).data;
+      return nonPermCheckFolderDocWrite(fData, docLabId, docCategory, u, em);
+    }
+
+    function nonPermFolderAllowsDocWrite(folderId, docLabId, docCategory, u, em) {
+      return folderId == '' || (
+        exists(/databases/$(database)/documents/document_folders/$(folderId)) &&
+        nonPermFolderAllowsDocWriteById(folderId, docLabId, docCategory, u, em)
       );
     }
 
     function canUserReadDocData(u, docData) {
-      let labId = docData.labId;
+      let labId = docData.get('labId', '');
       let folderId = docData.get('folderId', '');
       return isUserRecordActiveApproved(u) && (
         (labId == 'ALL' && canAccessAllLabScope(u, docData)) ||
-        (labId != 'ALL' && userHasLabScope(u, labId))
-      ) && canUserAccessFolderId(folderId, u);
+        (labId != 'ALL' && userLabAllowed(u, labId))
+      ) && canUserReadFolderIdActive(folderId, u, callerEmail());
     }
 
     function canCallerReadDocData(docData) {
       return isPermanentCreatorEmail() || (
         userExists() &&
-        canUserReadDocData(callerUserData(), docData)
+        canCallerReadDocNonPerm(docData)
       );
     }
 
-    function canUserCreateDoc(u, labId, folderId, uploadedBy, isDummy) {
+    function canCallerReadDocNonPerm(docData) {
+      let u = callerUserData();
+      return canUserReadDocData(u, docData);
+    }
+
+    function canNonPermCreateDoc(em, newData) {
+      let u = callerUserData();
+      let labId = newData.labId;
       return isUserRecordActiveApproved(u) &&
         labId != 'ALL' &&
-        userHasLabScope(u, labId) &&
-        uploadedBy == request.auth.uid &&
-        isDummy != true &&
-        canUserAccessFolderId(folderId, u);
+        userLabAllowed(u, labId) &&
+        newData.get('uploadedBy', '') == request.auth.uid &&
+        newData.get('isDummyData', false) != true &&
+        nonPermFolderAllowsDocWrite(newData.get('folderId', ''), labId, newData.get('category', 'SOP'), u, em);
     }
 
-    function canCallerCreateDoc(labId, folderId, uploadedBy, isDummy, docCategory) {
-      return isFolderLabCompatible(folderId, labId) &&
-        isFolderCategoryCompatible(folderId, docCategory) && (
-          isPermanentCreatorEmail() || (
+    function canCallerCreateDoc(newData) {
+      let em = callerEmail();
+      return isPermEmail(em)
+        ? permFolderAllowsDocWrite(newData.get('folderId', ''), newData.labId, newData.get('category', 'SOP'))
+        : (
+            !isNonPermMaintenanceReadOnly() &&
             userExists() &&
-            canUserCreateDoc(callerUserData(), labId, folderId, uploadedBy, isDummy)
-          )
-        );
+            canNonPermCreateDoc(em, newData)
+          );
     }
 
-    function canUserUpdateDoc(u, oldLab, newLab, oldFolderId, newFolderId, oldUploadedBy, newUploadedBy) {
+    function canNonPermUpdateDoc(em, oldData, newData) {
+      let u = callerUserData();
+      let oldLab = oldData.get('labId', '');
+      let newLab = newData.labId;
+      let oldFolderId = oldData.get('folderId', '');
+      let newFolderId = newData.get('folderId', '');
+      let oldUploadedBy = oldData.get('uploadedBy', '');
       return isUserRecordActiveApproved(u) &&
         oldUploadedBy == request.auth.uid &&
-        newUploadedBy == oldUploadedBy &&
-        newLab != 'ALL' &&
-        userHasLabScope(u, oldLab) &&
-        userHasLabScope(u, newLab) &&
-        canUserAccessFolderId(oldFolderId, u) &&
-        (newFolderId == oldFolderId || canUserAccessFolderId(newFolderId, u));
+        newData.get('uploadedBy', '') == oldUploadedBy &&
+        userTwoLabsAllowed(u, oldLab, newLab) &&
+        nonPermFolderAllowsDocWrite(newFolderId, newLab, newData.get('category', 'SOP'), u, em) &&
+        (oldFolderId == newFolderId || oldFolderAllowsMove(oldFolderId, oldLab, u, em));
     }
 
-    function canCallerUpdateDoc(oldLab, newLab, oldFolderId, newFolderId, oldUploadedBy, newUploadedBy, docCategory) {
-      return isFolderLabCompatible(newFolderId, newLab) &&
-        isFolderCategoryCompatible(newFolderId, docCategory) && (
-          isPermanentCreatorEmail() || (
+    function canCallerUpdateDoc(oldData, newData) {
+      let em = callerEmail();
+      return isPermEmail(em)
+        ? permFolderAllowsDocWrite(newData.get('folderId', ''), newData.labId, newData.get('category', 'SOP'))
+        : (
+            !isNonPermMaintenanceReadOnly() &&
             userExists() &&
-            canUserUpdateDoc(callerUserData(), oldLab, newLab, oldFolderId, newFolderId, oldUploadedBy, newUploadedBy)
-          )
-        );
+            canNonPermUpdateDoc(em, oldData, newData)
+          );
     }
 
-    function canUserDeleteDoc(u, labId, folderId, uploadedBy) {
+    function canNonPermDeleteDoc(em, oldData) {
+      let u = callerUserData();
+      let labId = oldData.get('labId', '');
+      let folderId = oldData.get('folderId', '');
       return isUserRecordActiveApproved(u) &&
-        uploadedBy == request.auth.uid &&
-        userHasLabScope(u, labId) &&
-        canUserAccessFolderId(folderId, u);
+        oldData.get('uploadedBy', '') == request.auth.uid &&
+        userLabAllowed(u, labId) &&
+        canUserReadFolderIdActive(folderId, u, em);
     }
 
-    function canCallerDeleteDoc(labId, folderId, uploadedBy) {
-      return isPermanentCreatorEmail() || (
+    function canCallerDeleteDoc(oldData) {
+      let em = callerEmail();
+      return isPermEmail(em) || (
+        !isNonPermMaintenanceReadOnly() &&
         userExists() &&
-        canUserDeleteDoc(callerUserData(), labId, folderId, uploadedBy)
+        canNonPermDeleteDoc(em, oldData)
       );
     }
 
-    function validDocSize() {
-      return !('fileSizeBytes' in request.resource.data) || (
-        request.resource.data.fileSizeBytes is int &&
-        request.resource.data.fileSizeBytes >= 0 &&
-        request.resource.data.fileSizeBytes <= 8388608
+    function canNonPermWriteChunk(em, pData) {
+      let u = callerUserData();
+      let pLab = pData.get('labId', '');
+      let pFolderId = pData.get('folderId', '');
+      let pCategory = pData.get('category', 'SOP');
+      return isUserRecordActiveApproved(u) &&
+        pData.get('uploadedBy', '') == request.auth.uid &&
+        pLab != 'ALL' &&
+        userLabAllowed(u, pLab) &&
+        nonPermFolderAllowsDocWrite(pFolderId, pLab, pCategory, u, em);
+    }
+
+    function canCallerWriteChunk(docId, chunkData) {
+      let pData = get(/databases/$(database)/documents/documents/$(docId)).data;
+      let em = callerEmail();
+      return isValidDocChunk(chunkData, pData) && (
+        isPermEmail(em)
+          ? permFolderAllowsDocWrite(pData.get('folderId', ''), pData.get('labId', ''), pData.get('category', 'SOP'))
+          : (
+              !isNonPermMaintenanceReadOnly() &&
+              userExists() &&
+              canNonPermWriteChunk(em, pData)
+            )
       );
     }
 
-    function validDocMeta() {
-      return request.resource.data.title is string &&
-        request.resource.data.title.size() >= 1 &&
-        request.resource.data.title.size() <= 200 &&
-        request.resource.data.labId is string &&
-        request.resource.data.labId.size() >= 1 &&
-        request.resource.data.labId.size() <= 30 &&
-        (!('folderId' in request.resource.data) || (request.resource.data.folderId is string && request.resource.data.folderId.size() <= 128)) &&
-        (!('accessKeys' in request.resource.data) || (request.resource.data.accessKeys is list && request.resource.data.accessKeys.size() <= 200)) &&
-        (!('chunkCount' in request.resource.data) || (
-          request.resource.data.chunkCount is int &&
-          request.resource.data.chunkCount >= 0 &&
-          request.resource.data.chunkCount <= 40
+    function canCallerReadChunk(docId) {
+      let pData = get(/databases/$(database)/documents/documents/$(docId)).data;
+      return canCallerReadDocData(pData);
+    }
+
+    function canCallerDeleteChunk(docId) {
+      let pData = get(/databases/$(database)/documents/documents/$(docId)).data;
+      return canCallerDeleteDoc(pData);
+    }
+
+    function isValidDocumentWrite(data) {
+      return data.get('title', null) is string &&
+        data.title.size() >= 1 &&
+        data.title.size() <= 200 &&
+        data.get('labId', null) is string &&
+        data.labId.size() >= 1 &&
+        data.labId.size() <= 30 &&
+        (!('folderId' in data) || (data.folderId is string && data.folderId.size() <= 128 && !data.folderId.matches('.*[/].*'))) &&
+        (!('accessKeys' in data) || (data.accessKeys is list && data.accessKeys.size() <= 200)) &&
+        (!('chunkCount' in data) || (
+          data.chunkCount is int &&
+          data.chunkCount >= 0 &&
+          data.chunkCount <= 40
+        )) &&
+        (!('fileSizeBytes' in data) || (
+          data.fileSizeBytes is int &&
+          data.fileSizeBytes >= 0 &&
+          data.fileSizeBytes <= 8388608
         ));
     }
 
     function isValidDocChunk(data, parentData) {
-      return data.labId == parentData.labId &&
-        data.index is int &&
+      return data.get('labId', '') == parentData.get('labId', '') &&
+        data.get('index', -1) is int &&
         data.index >= 0 &&
         data.index <= 40 &&
-        data.data is string &&
+        data.get('data', null) is string &&
         data.data.size() >= 1 &&
         data.data.size() <= 360000;
     }
@@ -1319,78 +1510,33 @@ service cloud.firestore {
     match /documents/{docId} {
       allow get: if resource != null && canCallerReadDocData(resource.data);
       allow list: if isPermanentCreatorEmail() || (userExists() && canListDocAsCaller());
-      allow create: if !isMaintenanceReadOnly() &&
-        validDocMeta() &&
-        validDocSize() &&
-        canCallerCreateDoc(
-          request.resource.data.labId,
-          request.resource.data.get('folderId', ''),
-          request.resource.data.get('uploadedBy', ''),
-          request.resource.data.get('isDummyData', false),
-          request.resource.data.get('category', 'SOP')
-        );
-      allow update: if !isMaintenanceReadOnly() &&
-        validDocMeta() &&
-        validDocSize() &&
-        canCallerUpdateDoc(
-          resource.data.labId,
-          request.resource.data.labId,
-          resource.data.get('folderId', ''),
-          request.resource.data.get('folderId', ''),
-          resource.data.get('uploadedBy', ''),
-          request.resource.data.get('uploadedBy', ''),
-          request.resource.data.get('category', 'SOP')
-        );
-      allow delete: if !isMaintenanceReadOnly() && (
-        (isPermanentCreatorEmail() && (resource.data.isDummyData == true || resource.data.uploadedBy == 'system-seed')) ||
-        canCallerDeleteDoc(
-          resource.data.labId,
-          resource.data.get('folderId', ''),
-          resource.data.get('uploadedBy', '')
-        )
-      );
+      allow create: if isValidDocumentWrite(request.resource.data) &&
+        canCallerCreateDoc(request.resource.data);
+      allow update: if resource != null &&
+        isValidDocumentWrite(request.resource.data) &&
+        canCallerUpdateDoc(resource.data, request.resource.data);
+      allow delete: if resource != null && canCallerDeleteDoc(resource.data);
 
       match /chunks/{chunkId} {
         allow read: if exists(/databases/$(database)/documents/documents/$(docId)) &&
-          canCallerReadDocData(get(/databases/$(database)/documents/documents/$(docId)).data);
-        allow create, update: if !isMaintenanceReadOnly() &&
-          exists(/databases/$(database)/documents/documents/$(docId)) &&
-          isValidDocChunk(
-            request.resource.data,
-            get(/databases/$(database)/documents/documents/$(docId)).data
-          ) &&
-          canCallerUpdateDoc(
-            get(/databases/$(database)/documents/documents/$(docId)).data.labId,
-            request.resource.data.labId,
-            get(/databases/$(database)/documents/documents/$(docId)).data.get('folderId', ''),
-            get(/databases/$(database)/documents/documents/$(docId)).data.get('folderId', ''),
-            get(/databases/$(database)/documents/documents/$(docId)).data.get('uploadedBy', ''),
-            get(/databases/$(database)/documents/documents/$(docId)).data.get('uploadedBy', ''),
-            get(/databases/$(database)/documents/documents/$(docId)).data.get('category', 'SOP')
-          );
-        allow delete: if !isMaintenanceReadOnly() &&
-          exists(/databases/$(database)/documents/documents/$(docId)) &&
-          canCallerDeleteDoc(
-            get(/databases/$(database)/documents/documents/$(docId)).data.labId,
-            get(/databases/$(database)/documents/documents/$(docId)).data.get('folderId', ''),
-            get(/databases/$(database)/documents/documents/$(docId)).data.get('uploadedBy', '')
-          );
+          canCallerReadChunk(docId);
+        allow create, update: if exists(/databases/$(database)/documents/documents/$(docId)) &&
+          canCallerWriteChunk(docId, request.resource.data);
+        allow delete: if exists(/databases/$(database)/documents/documents/$(docId)) &&
+          canCallerDeleteChunk(docId);
       }
     }
 
     // --- LAB NOTIFICATIONS (Push & Real-Time Scoped per Lab + Jurusan) ---
+    function notifKeysForLabSlug(labSlug, userDept) {
+      return userDept != '' && userDept != 'ALL'
+        ? ['LAB_' + labSlug + '_' + userDept, 'LAB_' + labSlug + '_UMUM']
+        : ['LAB_' + labSlug + '_UMUM'];
+    }
+
     function notifKeysForLabAt(labs, idx, userDept) {
       return (labs is list && labs.size() > idx && labs[idx] is string && labs[idx] != '')
-        ? (
-            userDept != '' && userDept != 'ALL'
-              ? [
-                  'LAB_' + labs[idx].upper().replace('[^A-Z0-9]+', '_') + '_' + userDept,
-                  'LAB_' + labs[idx].upper().replace('[^A-Z0-9]+', '_') + '_UMUM'
-                ]
-              : [
-                  'LAB_' + labs[idx].upper().replace('[^A-Z0-9]+', '_') + '_UMUM'
-                ]
-          )
+        ? notifKeysForLabSlug(labs[idx].upper().replace('[^A-Z0-9]+', '_'), userDept)
         : [];
     }
 
@@ -1457,44 +1603,61 @@ service cloud.firestore {
         notifTargetKeysValidAt(keys, 15, labId, entityType);
     }
 
-    function isValidLabNotification(data) {
-      return data.actorId is string &&
+    function isValidLabNotification(data, isPerm, callerRole) {
+      let labId = data.get('labId', '');
+      let entityType = data.get('entityType', '');
+      return data.get('actorId', '') is string &&
         data.actorId == request.auth.uid &&
-        data.actorName is string &&
+        data.get('actorName', null) is string &&
         data.actorName.size() >= 1 &&
         data.actorName.size() <= 100 &&
-        data.actorRole is string &&
+        data.get('actorRole', null) is string &&
         data.actorRole.size() <= 40 &&
-        (
-          isPermanentCreatorEmail() ||
-          data.actorRole == callerUserData().get('role', '')
-        ) &&
-        data.action in ['CREATE', 'UPDATE', 'DELETE'] &&
-        data.entityType is string &&
-        data.entityType.size() >= 1 &&
-        data.entityType.size() <= 60 &&
+        (isPerm || data.actorRole == callerRole) &&
+        data.get('action', '') in ['CREATE', 'UPDATE', 'DELETE'] &&
+        entityType is string &&
+        entityType.size() >= 1 &&
+        entityType.size() <= 60 &&
         (!('entityTitle' in data) || (data.entityTitle is string && data.entityTitle.size() <= 150)) &&
-        data.summary is string &&
+        data.get('summary', null) is string &&
         data.summary.size() >= 1 &&
         data.summary.size() <= 300 &&
-        data.labId is string &&
-        data.labId.size() >= 1 &&
-        data.labId.size() <= 30 &&
-        data.labId != 'ALL' &&
-        (data.labId != 'GLOBAL' || (isPermanentCreatorEmail() && data.entityType == 'USER')) &&
-        (!('topicKey' in data) || (data.topicKey is string && validNotifTargetKey(data.topicKey, data.labId, data.entityType))) &&
+        labId is string &&
+        labId.size() >= 1 &&
+        labId.size() <= 30 &&
+        labId != 'ALL' &&
+        (labId != 'GLOBAL' || (isPerm && entityType == 'USER')) &&
+        (!('topicKey' in data) || (data.topicKey is string && validNotifTargetKey(data.topicKey, labId, entityType))) &&
         (!('targetUserIds' in data) || (
           data.targetUserIds is list &&
           data.targetUserIds.size() <= 20 &&
           (
             data.targetUserIds.size() == 0 ||
-            (isPermanentCreatorEmail() && data.entityType == 'USER')
+            (isPerm && entityType == 'USER')
           )
         )) &&
-        data.targetKeys is list &&
+        data.get('targetKeys', null) is list &&
         data.targetKeys.size() >= 1 &&
         data.targetKeys.size() <= 16 &&
-        allNotifTargetKeysValid(data.targetKeys, data.labId, data.entityType);
+        allNotifTargetKeysValid(data.targetKeys, labId, entityType);
+    }
+
+    function canNonPermCreateLabNotif(data) {
+      let u = callerUserData();
+      let labId = data.get('labId', '');
+      return isUserRecordActiveApproved(u) &&
+        isValidLabNotification(data, false, u.get('role', '')) &&
+        userLabAllowed(u, labId);
+    }
+
+    function canCallerCreateLabNotif(data) {
+      let em = callerEmail();
+      return isPermEmail(em)
+        ? isValidLabNotification(data, true, '')
+        : (
+            userExists() &&
+            canNonPermCreateLabNotif(data)
+          );
     }
 
     function canListLabNotificationAsCaller() {
@@ -1508,7 +1671,7 @@ service cloud.firestore {
       return isUserRecordActiveApproved(u) &&
         resource.data.targetKeys.hasAny(userAllowedNotificationKeys(u)) && (
           ('USER_' + request.auth.uid) in resource.data.targetKeys ||
-          (resource.data.labId != 'GLOBAL' && userHasLabScope(u, resource.data.labId))
+          (resource.data.labId != 'GLOBAL' && userLabAllowed(u, resource.data.labId))
         );
     }
 
@@ -1520,39 +1683,56 @@ service cloud.firestore {
       allow list: if isPermanentCreatorEmail() || (
         userExists() && canListLabNotificationAsCaller()
       );
-      allow create: if isNotBanned() &&
-        isValidLabNotification(request.resource.data) && (
-          hasLabScope(request.resource.data.labId) ||
-          (isPermanentCreatorEmail() && request.resource.data.entityType == 'USER' && request.resource.data.labId == 'GLOBAL')
-        );
+      allow create: if isSignedIn() && canCallerCreateLabNotif(request.resource.data);
       allow update: if false;
       allow delete: if isPermanentCreatorEmail();
     }
 
     // --- AUDIT LOGS ---
-    function isValidAuditLog(data) {
-      return data.actorId is string &&
+    function isValidAuditLog(data, isPerm, callerRole) {
+      return data.get('actorId', null) is string &&
         data.actorId.size() >= 1 &&
         data.actorId.size() <= 128 &&
-        data.actorName is string &&
+        data.get('actorName', null) is string &&
         data.actorName.size() <= 120 &&
-        data.actorRole is string &&
+        data.get('actorRole', null) is string &&
         data.actorRole.size() <= 40 &&
-        data.action is string &&
+        data.get('action', null) is string &&
         data.action.size() >= 1 &&
         data.action.size() <= 80 &&
-        data.entityType is string &&
+        data.get('entityType', null) is string &&
         data.entityType.size() >= 1 &&
         data.entityType.size() <= 60 &&
         (!('entityId' in data) || (data.entityId is string && data.entityId.size() <= 128)) &&
-        data.labId is string &&
+        data.get('labId', null) is string &&
         data.labId.size() >= 1 &&
         data.labId.size() <= 30 &&
         (!('details' in data) || (data.details is string && data.details.size() <= 1000)) &&
-        (
-          isPermanentCreatorEmail() ||
-          data.actorRole == callerUserData().get('role', '')
+        (isPerm || data.actorRole == callerRole);
+    }
+
+    function canNonPermCreateAuditLog(data) {
+      let u = callerUserData();
+      let lId = data.get('labId', '');
+      return isUserRecordActiveApproved(u) &&
+        isValidAuditLog(data, false, u.get('role', '')) &&
+        data.actorId == request.auth.uid && (
+          lId in ['ALL', 'GLOBAL'] ||
+          userLabAllowed(u, lId)
         );
+    }
+
+    function canCallerCreateAuditLog(data) {
+      let em = callerEmail();
+      return isPermEmail(em)
+        ? (
+            isValidAuditLog(data, true, '') &&
+            (data.actorId == request.auth.uid || data.actorId == 'system-seed')
+          )
+        : (
+            userExists() &&
+            canNonPermCreateAuditLog(data)
+          );
     }
 
     match /audit_logs/{logId} {
@@ -1565,333 +1745,313 @@ service cloud.firestore {
           )
         )
       );
-      allow create: if isNotBanned() &&
-        isValidAuditLog(request.resource.data) && (
-          request.resource.data.actorId == request.auth.uid ||
-          (isPermanentCreatorEmail() && request.resource.data.actorId == 'system-seed')
-        ) && (
-          request.resource.data.labId in ['ALL', 'GLOBAL'] ||
-          hasLabScope(request.resource.data.labId)
-        );
+      allow create: if isSignedIn() && canCallerCreateAuditLog(request.resource.data);
       allow update: if false;
-      allow delete: if isPermanentCreatorEmail() && resource.data.actorId == 'system-seed';
+      allow delete: if resource != null && isPermanentCreatorEmail() && resource.data.get('actorId', '') == 'system-seed';
     }
 
     // --- STOCK OPNAME SESSIONS & ITEMS ---
     function isValidStockOpnameSession(data) {
-      return data.labId is string &&
+      let total = data.get('totalItems', -1);
+      let checked = data.get('checkedItems', -1);
+      let discrep = data.get('discrepancyItems', -1);
+      return data.get('labId', null) is string &&
         data.labId.size() >= 1 &&
         data.labId.size() <= 30 &&
         data.labId != 'ALL' &&
-        data.title is string &&
+        data.get('title', null) is string &&
         data.title.size() >= 1 &&
         data.title.size() <= 120 &&
-        data.status in ['DRAFT', 'FINALIZED'] &&
-        data.totalItems is int &&
-        data.totalItems >= 0 &&
-        data.checkedItems is int &&
-        data.checkedItems >= 0 &&
-        data.checkedItems <= data.totalItems &&
-        data.discrepancyItems is int &&
-        data.discrepancyItems >= 0 &&
-        data.discrepancyItems <= data.totalItems;
+        data.get('status', '') in ['DRAFT', 'FINALIZED'] &&
+        total is int &&
+        total >= 0 &&
+        checked is int &&
+        checked >= 0 &&
+        checked <= total &&
+        discrep is int &&
+        discrep >= 0 &&
+        discrep <= total;
     }
 
     function isValidOpnameItem(data) {
-      return data.assetId is string &&
+      return data.get('assetId', null) is string &&
         data.assetId.size() >= 1 &&
-        data.labId is string &&
+        data.get('labId', null) is string &&
         data.labId.size() >= 1 &&
-        data.physicalGoodCount is int &&
+        data.get('physicalGoodCount', -1) is int &&
         data.physicalGoodCount >= 0 &&
-        data.physicalMinorCount is int &&
+        data.get('physicalMinorCount', -1) is int &&
         data.physicalMinorCount >= 0 &&
-        data.physicalHeavyCount is int &&
+        data.get('physicalHeavyCount', -1) is int &&
         data.physicalHeavyCount >= 0 &&
-        data.physicalLostCount is int &&
+        data.get('physicalLostCount', -1) is int &&
         data.physicalLostCount >= 0 &&
-        data.checkStatus in ['PENDING', 'MATCH', 'ADJUSTED'];
+        data.get('checkStatus', '') in ['PENDING', 'MATCH', 'ADJUSTED'];
     }
 
     function parentOpnameData(sessionId) {
       return get(/databases/$(database)/documents/stock_opname_sessions/$(sessionId)).data;
     }
 
+    function canWriteOpnameItemWithParent(p, newData, oldData, isUpdate) {
+      let pLab = p.get('labId', '');
+      return p.get('status', '') == 'DRAFT' &&
+        newData.get('labId', '') == (isUpdate ? oldData.get('labId', '') : pLab) &&
+        isValidOpnameItem(newData) &&
+        canCallerWriteScopedLab(pLab, false, '');
+    }
+
+    function canDeleteOpnameItemWithParent(p) {
+      return p.get('status', '') == 'DRAFT' &&
+        canCallerWriteScopedLab(p.get('labId', ''), true, p.get('createdBy', ''));
+    }
+
     match /stock_opname_sessions/{sessionId} {
       allow read: if hasLabScope(resource.data.labId);
-      allow create: if !isMaintenanceReadOnly() &&
-        hasLabScope(request.resource.data.labId) &&
+      allow create: if request.resource.data.get('status', '') == 'DRAFT' &&
+        request.resource.data.get('createdBy', '') == request.auth.uid &&
         isValidStockOpnameSession(request.resource.data) &&
-        request.resource.data.status == 'DRAFT' &&
-        request.resource.data.createdBy == request.auth.uid;
-      allow update: if !isMaintenanceReadOnly() &&
-        hasLabScope(resource.data.labId) &&
-        request.resource.data.labId == resource.data.labId &&
-        resource.data.status == 'DRAFT' &&
-        isValidStockOpnameSession(request.resource.data);
-      allow delete: if !isMaintenanceReadOnly() &&
-        resource.data.status == 'DRAFT' && (
-        canAdminLab(resource.data.labId) ||
-        (hasLabScope(resource.data.labId) && resource.data.createdBy == request.auth.uid)
-      );
+        canCallerWriteScopedLab(request.resource.data.labId, false, '');
+      allow update: if resource != null &&
+        resource.data.get('status', '') == 'DRAFT' &&
+        request.resource.data.get('labId', '') == resource.data.get('labId', '') &&
+        isValidStockOpnameSession(request.resource.data) &&
+        canCallerWriteScopedLab(resource.data.get('labId', ''), false, '');
+      allow delete: if resource != null &&
+        resource.data.get('status', '') == 'DRAFT' &&
+        canCallerWriteScopedLab(resource.data.get('labId', ''), true, resource.data.get('createdBy', ''));
 
       match /items/{itemId} {
         allow read: if exists(/databases/$(database)/documents/stock_opname_sessions/$(sessionId)) &&
           hasLabScope(parentOpnameData(sessionId).labId);
-        allow create: if !isMaintenanceReadOnly() &&
+        allow create: if exists(/databases/$(database)/documents/stock_opname_sessions/$(sessionId)) &&
+          canWriteOpnameItemWithParent(parentOpnameData(sessionId), request.resource.data, {}, false);
+        allow update: if resource != null &&
           exists(/databases/$(database)/documents/stock_opname_sessions/$(sessionId)) &&
-          hasLabScope(parentOpnameData(sessionId).labId) &&
-          parentOpnameData(sessionId).status == 'DRAFT' &&
-          request.resource.data.labId == parentOpnameData(sessionId).labId &&
-          isValidOpnameItem(request.resource.data);
-        allow update: if !isMaintenanceReadOnly() &&
+          canWriteOpnameItemWithParent(parentOpnameData(sessionId), request.resource.data, resource.data, true);
+        allow delete: if resource != null &&
           exists(/databases/$(database)/documents/stock_opname_sessions/$(sessionId)) &&
-          hasLabScope(parentOpnameData(sessionId).labId) &&
-          parentOpnameData(sessionId).status == 'DRAFT' &&
-          request.resource.data.labId == resource.data.labId &&
-          isValidOpnameItem(request.resource.data);
-        allow delete: if !isMaintenanceReadOnly() &&
-          exists(/databases/$(database)/documents/stock_opname_sessions/$(sessionId)) &&
-          parentOpnameData(sessionId).status == 'DRAFT' && (
-            canAdminLab(parentOpnameData(sessionId).labId) ||
-            (hasLabScope(parentOpnameData(sessionId).labId) && parentOpnameData(sessionId).createdBy == request.auth.uid)
-          );
+          canDeleteOpnameItemWithParent(parentOpnameData(sessionId));
       }
     }
 
     // --- PREVENTIVE MAINTENANCE & CALIBRATION TASKS ---
     function isValidMaintenanceTask(data) {
-      return data.labId is string &&
+      return data.get('labId', null) is string &&
         data.labId.size() >= 1 &&
         data.labId.size() <= 30 &&
         data.labId != 'ALL' &&
-        data.title is string &&
+        data.get('title', null) is string &&
         data.title.size() >= 1 &&
         data.title.size() <= 150 &&
-        data.scopeType in ['ALL_UNITS', 'SPECIFIC_UNITS', 'LAB_WIDE'] &&
-        data.status in ['SCHEDULED', 'OVERDUE', 'COMPLETED', 'CANCELLED'] &&
-        data.scheduledAtMs is int &&
+        data.get('scopeType', '') in ['ALL_UNITS', 'SPECIFIC_UNITS', 'LAB_WIDE'] &&
+        data.get('status', '') in ['SCHEDULED', 'OVERDUE', 'COMPLETED', 'CANCELLED'] &&
+        data.get('scheduledAtMs', -1) is int &&
         data.scheduledAtMs > 0 &&
-        data.intervalDays is int &&
+        data.get('intervalDays', -1) is int &&
         data.intervalDays >= 0 &&
         data.intervalDays <= 730 &&
-        data.targetUnitLabels is list &&
+        data.get('targetUnitLabels', null) is list &&
         data.targetUnitLabels.size() <= 100 &&
         (data.scopeType != 'SPECIFIC_UNITS' || data.targetUnitLabels.size() >= 1);
     }
 
     match /maintenance_tasks/{taskId} {
       allow read: if hasLabScope(resource.data.labId);
-      allow create: if !isMaintenanceReadOnly() &&
-        hasLabScope(request.resource.data.labId) &&
+      allow create: if isValidMaintenanceTask(request.resource.data) &&
+        request.resource.data.get('createdBy', '') == request.auth.uid &&
+        canCallerWriteScopedLab(request.resource.data.labId, false, '');
+      allow update: if resource != null &&
         isValidMaintenanceTask(request.resource.data) &&
-        request.resource.data.createdBy == request.auth.uid;
-      allow update: if !isMaintenanceReadOnly() &&
-        hasLabScope(resource.data.labId) &&
-        hasLabScope(request.resource.data.labId) &&
-        isValidMaintenanceTask(request.resource.data);
-      allow delete: if !isMaintenanceReadOnly() && (
-        canAdminLab(resource.data.labId) ||
-        (hasLabScope(resource.data.labId) && resource.data.createdBy == request.auth.uid)
-      );
+        canCallerUpdateScopedLab(resource.data.get('labId', ''), request.resource.data.labId);
+      allow delete: if resource != null &&
+        canCallerWriteScopedLab(resource.data.get('labId', ''), true, resource.data.get('createdBy', ''));
     }
 
     // --- ASSET WORKSTATIONS (Unit Individual per PC / Perangkat) ---
     function isValidWorkstationUnit(data) {
-      return data.assetId is string &&
+      return data.get('assetId', null) is string &&
         data.assetId.size() >= 1 &&
         data.assetId.size() <= 128 &&
         (!('assetCode' in data) || (data.assetCode is string && data.assetCode.size() <= 50)) &&
-        data.assetName is string &&
+        data.get('assetName', null) is string &&
         data.assetName.size() >= 1 &&
         data.assetName.size() <= 150 &&
-        data.labId is string &&
+        data.get('labId', null) is string &&
         data.labId.size() >= 1 &&
         data.labId.size() <= 30 &&
         data.labId != 'ALL' &&
         (!('majorId' in data) || (data.majorId is string && data.majorId.size() <= 128)) &&
         (!('majorCode' in data) || (data.majorCode is string && data.majorCode.size() <= 20)) &&
-        data.unitLabel is string &&
+        data.get('unitLabel', null) is string &&
         data.unitLabel.size() >= 1 &&
         data.unitLabel.size() <= 40 &&
         (!('serialNumber' in data) || (data.serialNumber is string && data.serialNumber.size() <= 80)) &&
         (!('specsSummary' in data) || (data.specsSummary is string && data.specsSummary.size() <= 200)) &&
-        data.condition in ['GOOD', 'MINOR_DAMAGE', 'HEAVY_DAMAGE', 'LOST'] &&
+        data.get('condition', '') in ['GOOD', 'MINOR_DAMAGE', 'HEAVY_DAMAGE', 'LOST'] &&
         (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
         (!('lastMaintenanceAtMs' in data) || (data.lastMaintenanceAtMs is int && data.lastMaintenanceAtMs >= 0)) &&
-        data.createdBy is string &&
+        data.get('createdBy', null) is string &&
         data.createdBy.size() >= 1 &&
         data.createdBy.size() <= 128;
     }
 
     match /asset_workstations/{unitId} {
       allow read: if hasLabScope(resource.data.labId);
-      allow create: if !isMaintenanceReadOnly() &&
-        isValidId(unitId) &&
-        hasLabScope(request.resource.data.labId) &&
+      allow create: if isValidId(unitId) &&
         isValidWorkstationUnit(request.resource.data) &&
-        request.resource.data.createdBy == request.auth.uid;
-      allow update: if !isMaintenanceReadOnly() &&
+        request.resource.data.createdBy == request.auth.uid &&
+        canCallerWriteScopedLab(request.resource.data.labId, false, '');
+      allow update: if resource != null &&
         isValidId(unitId) &&
-        hasLabScope(resource.data.labId) &&
-        hasLabScope(request.resource.data.labId) &&
-        request.resource.data.labId == resource.data.labId &&
-        request.resource.data.assetId == resource.data.assetId &&
-        request.resource.data.createdBy == resource.data.createdBy &&
-        isValidWorkstationUnit(request.resource.data);
-      allow delete: if !isMaintenanceReadOnly() &&
-        isValidId(unitId) && (
-        canAdminLab(resource.data.labId) ||
-        (hasLabScope(resource.data.labId) && resource.data.createdBy == request.auth.uid)
-      );
+        request.resource.data.get('labId', '') == resource.data.get('labId', '') &&
+        request.resource.data.get('assetId', '') == resource.data.get('assetId', '') &&
+        request.resource.data.get('createdBy', '') == resource.data.get('createdBy', '') &&
+        isValidWorkstationUnit(request.resource.data) &&
+        canCallerWriteScopedLab(resource.data.get('labId', ''), false, '');
+      allow delete: if resource != null &&
+        isValidId(unitId) &&
+        canCallerWriteScopedLab(resource.data.get('labId', ''), true, resource.data.get('createdBy', ''));
     }
 
     // --- CONSUMABLES (Bahan Habis Pakai & Mutasi Stok) ---
     function isValidConsumableItem(data) {
-      return data.labId is string &&
+      return data.get('labId', null) is string &&
         data.labId.size() >= 1 &&
         data.labId.size() <= 30 &&
         data.labId != 'ALL' &&
         (!('majorId' in data) || (data.majorId is string && data.majorId.size() <= 128)) &&
         (!('majorCode' in data) || (data.majorCode is string && data.majorCode.size() <= 20)) &&
-        data.code is string &&
+        data.get('code', null) is string &&
         data.code.size() >= 1 &&
         data.code.size() <= 50 &&
-        data.name is string &&
+        data.get('name', null) is string &&
         data.name.size() >= 1 &&
         data.name.size() <= 120 &&
-        data.category is string &&
+        data.get('category', null) is string &&
         data.category.size() >= 1 &&
         data.category.size() <= 60 &&
-        data.unit is string &&
+        data.get('unit', null) is string &&
         data.unit.size() >= 1 &&
         data.unit.size() <= 24 &&
-        data.currentStock is int &&
+        data.get('currentStock', -1) is int &&
         data.currentStock >= 0 &&
         data.currentStock <= 1000000 &&
-        data.minStock is int &&
+        data.get('minStock', -1) is int &&
         data.minStock >= 0 &&
         data.minStock <= 1000000 &&
         (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
-        data.createdBy is string &&
+        data.get('createdBy', null) is string &&
         data.createdBy.size() >= 1 &&
         data.createdBy.size() <= 128;
     }
 
     match /consumables/{itemId} {
       allow read: if hasLabScope(resource.data.labId);
-      allow create: if !isMaintenanceReadOnly() &&
-        isValidId(itemId) &&
-        hasLabScope(request.resource.data.labId) &&
+      allow create: if isValidId(itemId) &&
         isValidConsumableItem(request.resource.data) &&
-        request.resource.data.createdBy == request.auth.uid;
-      allow update: if !isMaintenanceReadOnly() &&
+        request.resource.data.createdBy == request.auth.uid &&
+        canCallerWriteScopedLab(request.resource.data.labId, false, '');
+      allow update: if resource != null &&
         isValidId(itemId) &&
-        hasLabScope(resource.data.labId) &&
-        hasLabScope(request.resource.data.labId) &&
-        request.resource.data.labId == resource.data.labId &&
-        request.resource.data.createdBy == resource.data.createdBy &&
-        isValidConsumableItem(request.resource.data);
-      allow delete: if !isMaintenanceReadOnly() &&
+        request.resource.data.get('labId', '') == resource.data.get('labId', '') &&
+        request.resource.data.get('createdBy', '') == resource.data.get('createdBy', '') &&
+        isValidConsumableItem(request.resource.data) &&
+        canCallerWriteScopedLab(resource.data.get('labId', ''), false, '');
+      allow delete: if resource != null &&
         isValidId(itemId) &&
-        canAdminLab(resource.data.labId);
+        !isMaintenanceReadOnly() &&
+        canAdminLab(resource.data.get('labId', ''));
     }
 
     function isValidConsumableLog(data) {
-      return data.consumableId is string &&
+      return data.get('consumableId', null) is string &&
         data.consumableId.size() >= 1 &&
         data.consumableId.size() <= 128 &&
-        data.consumableName is string &&
+        data.get('consumableName', null) is string &&
         data.consumableName.size() >= 1 &&
         data.consumableName.size() <= 120 &&
-        data.labId is string &&
+        data.get('labId', null) is string &&
         data.labId.size() >= 1 &&
         data.labId.size() <= 30 &&
         data.labId != 'ALL' &&
         (!('majorId' in data) || (data.majorId is string && data.majorId.size() <= 128)) &&
         (!('majorCode' in data) || (data.majorCode is string && data.majorCode.size() <= 20)) &&
-        data.txType in ['IN', 'OUT'] &&
-        data.quantity is int &&
+        data.get('txType', '') in ['IN', 'OUT'] &&
+        data.get('quantity', 0) is int &&
         data.quantity > 0 &&
         data.quantity <= 1000000 &&
-        data.beforeStock is int &&
+        data.get('beforeStock', -1) is int &&
         data.beforeStock >= 0 &&
-        data.afterStock is int &&
+        data.get('afterStock', -1) is int &&
         data.afterStock >= 0 &&
         (!('purposeOrSource' in data) || (data.purposeOrSource is string && data.purposeOrSource.size() <= 240)) &&
-        data.actorId is string &&
+        data.get('actorId', null) is string &&
         data.actorId.size() >= 1 &&
         data.actorId.size() <= 128 &&
-        data.actorName is string &&
+        data.get('actorName', null) is string &&
         data.actorName.size() >= 1 &&
         data.actorName.size() <= 120;
     }
 
     match /consumable_logs/{logId} {
       allow read: if hasLabScope(resource.data.labId);
-      allow create: if !isMaintenanceReadOnly() &&
-        isValidId(logId) &&
-        hasLabScope(request.resource.data.labId) &&
+      allow create: if isValidId(logId) &&
         isValidConsumableLog(request.resource.data) &&
-        request.resource.data.actorId == request.auth.uid;
+        request.resource.data.actorId == request.auth.uid &&
+        canCallerWriteScopedLab(request.resource.data.labId, false, '');
       allow update: if false;
-      allow delete: if !isMaintenanceReadOnly() &&
+      allow delete: if resource != null &&
         isValidId(logId) &&
-        canAdminLab(resource.data.labId);
+        !isMaintenanceReadOnly() &&
+        canAdminLab(resource.data.get('labId', ''));
     }
 
     // --- LAB DAILY SHIFT LOGBOOK (Buku Log Harian & Serah Terima Shift) ---
     function isValidLabShiftLog(data) {
-      return data.labId is string &&
+      return data.get('labId', null) is string &&
         data.labId.size() >= 1 &&
         data.labId.size() <= 30 &&
         data.labId != 'ALL' &&
         (!('labName' in data) || (data.labName is string && data.labName.size() <= 120)) &&
         (!('majorId' in data) || (data.majorId is string && data.majorId.size() <= 128)) &&
         (!('majorCode' in data) || (data.majorCode is string && data.majorCode.size() <= 20)) &&
-        data.dateString is string &&
+        data.get('dateString', null) is string &&
         data.dateString.size() >= 8 &&
         data.dateString.size() <= 20 &&
-        data.shiftPeriod in ['MORNING', 'AFTERNOON', 'EVENING'] &&
-        data.powerOk is bool &&
-        data.networkOk is bool &&
-        data.acOk is bool &&
-        data.cleanlinessOk is bool &&
-        data.securityLockOk is bool &&
-        data.summaryNotes is string &&
+        data.get('shiftPeriod', '') in ['MORNING', 'AFTERNOON', 'EVENING'] &&
+        data.get('powerOk', null) is bool &&
+        data.get('networkOk', null) is bool &&
+        data.get('acOk', null) is bool &&
+        data.get('cleanlinessOk', null) is bool &&
+        data.get('securityLockOk', null) is bool &&
+        data.get('summaryNotes', null) is string &&
         data.summaryNotes.size() >= 1 &&
         data.summaryNotes.size() <= 500 &&
         (!('handoverNotes' in data) || (data.handoverNotes is string && data.handoverNotes.size() <= 500)) &&
-        data.createdBy is string &&
+        data.get('createdBy', null) is string &&
         data.createdBy.size() >= 1 &&
         data.createdBy.size() <= 128 &&
-        data.createdByName is string &&
+        data.get('createdByName', null) is string &&
         data.createdByName.size() >= 1 &&
         data.createdByName.size() <= 120;
     }
 
     match /lab_shift_logs/{logId} {
       allow read: if hasLabScope(resource.data.labId);
-      allow create: if !isMaintenanceReadOnly() &&
-        isValidId(logId) &&
-        hasLabScope(request.resource.data.labId) &&
+      allow create: if isValidId(logId) &&
         isValidLabShiftLog(request.resource.data) &&
-        request.resource.data.createdBy == request.auth.uid;
-      allow update: if !isMaintenanceReadOnly() &&
+        request.resource.data.createdBy == request.auth.uid &&
+        canCallerWriteScopedLab(request.resource.data.labId, false, '');
+      allow update: if resource != null &&
         isValidId(logId) &&
-        hasLabScope(resource.data.labId) &&
-        hasLabScope(request.resource.data.labId) &&
-        request.resource.data.labId == resource.data.labId &&
-        request.resource.data.createdBy == resource.data.createdBy &&
-        isValidLabShiftLog(request.resource.data) && (
-          canAdminLab(resource.data.labId) ||
-          resource.data.createdBy == request.auth.uid
-        );
-      allow delete: if !isMaintenanceReadOnly() &&
-        isValidId(logId) && (
-        canAdminLab(resource.data.labId) ||
-        (hasLabScope(resource.data.labId) && resource.data.createdBy == request.auth.uid)
-      );
+        request.resource.data.get('labId', '') == resource.data.get('labId', '') &&
+        request.resource.data.get('createdBy', '') == resource.data.get('createdBy', '') &&
+        isValidLabShiftLog(request.resource.data) &&
+        canCallerWriteScopedLab(resource.data.get('labId', ''), true, resource.data.get('createdBy', ''));
+      allow delete: if resource != null &&
+        isValidId(logId) &&
+        canCallerWriteScopedLab(resource.data.get('labId', ''), true, resource.data.get('createdBy', ''));
     }
 
     // --- GLOBAL ANNOUNCEMENTS (Eksklusif Dikelola Creator Web Permanen) ---
