@@ -420,11 +420,8 @@ jobs:
           NAMED_APK="simlab-${TAG_NAME}-release.apk"
           NAMED_AAB="simlab-${TAG_NAME}-release.aab"
           cp "$APK_PATH" "dist-release/${NAMED_APK}"
-          cp "$APK_PATH" "dist-release/app-release.apk"
           cp "$AAB_PATH" "dist-release/${NAMED_AAB}"
-          cp "$MAPPING_PATH" "dist-release/mapping.txt"
-          cp "$CONFIG_PATH" "dist-release/configuration.txt"
-          (cd dist-release && sha256sum "${NAMED_APK}" "app-release.apk" "${NAMED_AAB}" "mapping.txt" "configuration.txt" > SHA256SUMS.txt)
+          (cd dist-release && sha256sum "${NAMED_APK}" "${NAMED_AAB}" > SHA256SUMS.txt)
           SHA256_NAMED=$(sha256sum "dist-release/${NAMED_APK}" | awk '{print $1}')
           FILE_SIZE=$(wc -c < "dist-release/${NAMED_APK}")
 
@@ -453,7 +450,7 @@ jobs:
               echo "### Smoke Test Emulator APK Rilis DILEWATI"
               echo "- **Alasan:** Runner CI ini tidak memiliki akselerasi perangkat keras \`/dev/kvm\`."
               echo "- **Dampak:** APK release dengan R8 telah dikompilasi dan ditandatangani, namun **belum diuji menyala** di emulator/perangkat oleh CI."
-              echo "- **Cara uji manual:** Unduh \`app-release.apk\` dari artefak lalu jalankan \`bash scripts/ci-smoke-release.sh app-release.apk hasil-smoke\` (lihat \`docs/SMOKE_TEST_MANUAL.md\`)."
+              echo "- **Cara uji manual:** Unduh \`simlab-<tag>-release.apk\` dari artefak lalu jalankan \`bash scripts/ci-smoke-release.sh simlab-<tag>-release.apk hasil-smoke\` (lihat \`docs/SMOKE_TEST_MANUAL.md\`)."
             } >> "$GITHUB_STEP_SUMMARY"
             if [ "$REQUIRE_SMOKE" = "true" ]; then
               echo "::error title=Smoke test emulator wajib::/dev/kvm tidak tersedia pada runner CI ini sehingga smoke test emulator tidak dapat dijalankan dan require_emulator_smoke=true aktif."
@@ -549,12 +546,8 @@ jobs:
           name: simlab-${{ steps.verify_apk.outputs.tag_name }}-release
           path: |
             dist-release/${{ steps.verify_apk.outputs.named_apk }}
-            dist-release/app-release.apk
             dist-release/${{ steps.verify_apk.outputs.named_aab }}
-            dist-release/mapping.txt
-            dist-release/configuration.txt
             dist-release/SHA256SUMS.txt
-            dist-release/RELEASE_NOTES.md
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release != false)
@@ -567,12 +560,8 @@ jobs:
           prerelease: ${{ inputs.prerelease || false }}
           files: |
             dist-release/${{ steps.verify_apk.outputs.named_apk }}
-            dist-release/app-release.apk
             dist-release/${{ steps.verify_apk.outputs.named_aab }}
-            dist-release/mapping.txt
-            dist-release/configuration.txt
             dist-release/SHA256SUMS.txt
-            dist-release/RELEASE_NOTES.md
 
       - name: Cleanup temporary credentials
         if: always()
