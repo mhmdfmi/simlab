@@ -32,6 +32,11 @@ on:
         type: boolean
         required: false
         default: true
+      require_emulator_smoke:
+        description: "Gagalkan build bila smoke test emulator tidak bisa dijalankan (runner tanpa KVM). Biarkan mati kecuali runner Anda memang punya KVM."
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -430,8 +435,35 @@ jobs:
           echo "sha256=${SHA256_NAMED}" >> "$GITHUB_OUTPUT"
           echo "file_size=${FILE_SIZE}" >> "$GITHUB_OUTPUT"
 
+      - name: Detect KVM (hardware acceleration) for emulator
+        id: kvm
+        env:
+          REQUIRE_SMOKE: ${{ inputs.require_emulator_smoke == true }}
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            echo "KVM terdeteksi (/dev/kvm tersedia); emulator smoke test akan dijalankan."
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Smoke Test Emulator APK Rilis DILEWATI"
+              echo "- **Alasan:** Runner CI ini tidak memiliki akselerasi perangkat keras \`/dev/kvm\`."
+              echo "- **Dampak:** APK release dengan R8 telah dikompilasi dan ditandatangani, namun **belum diuji menyala** di emulator/perangkat oleh CI."
+              echo "- **Cara uji manual:** Unduh \`app-release.apk\` dari artefak lalu jalankan \`bash scripts/ci-smoke-release.sh app-release.apk hasil-smoke\` (lihat \`docs/SMOKE_TEST_MANUAL.md\`)."
+            } >> "$GITHUB_STEP_SUMMARY"
+            if [ "$REQUIRE_SMOKE" = "true" ]; then
+              echo "::error title=Smoke test emulator wajib::/dev/kvm tidak tersedia pada runner CI ini sehingga smoke test emulator tidak dapat dijalankan dan require_emulator_smoke=true aktif."
+              exit 1
+            fi
+            echo "::warning title=Smoke test emulator DILEWATI::Runner CI tidak memiliki /dev/kvm; APK R8 belum diuji menyala di perangkat oleh CI. Lihat docs/SMOKE_TEST_MANUAL.md untuk uji manual."
+          fi
+
       - name: Emulator Release APK Smoke Test (API 34 x86_64)
         id: smoke_test
+        if: steps.kvm.outputs.available == 'true'
         uses: reactivecircus/android-emulator-runner@5d6e86df22ab11632167a1a6b0c9ab0dc3469586 # v2.36.0
         with:
           api-level: 34
@@ -461,6 +493,7 @@ jobs:
           NAMED_APK: ${{ steps.verify_apk.outputs.named_apk }}
           FILE_SIZE: ${{ steps.verify_apk.outputs.file_size }}
           APK_SHA256: ${{ steps.verify_apk.outputs.sha256 }}
+          SMOKE_OUTCOME: ${{ steps.smoke_test.outcome }}
         run: |
           python3 - <<'PY'
           import os, re
@@ -483,11 +516,18 @@ jobs:
               if not changelog_section and version_sections:
                   changelog_section = version_sections[0]
 
+          smoke_line = (
+              "- **Smoke test emulator:** LULUS (API 34, install + launch + tanpa crash)"
+              if os.environ.get("SMOKE_OUTCOME", "") == "success"
+              else "- **Smoke test emulator:** DILEWATI (runner CI tanpa KVM) - belum diuji menyala di perangkat oleh CI"
+          )
+
           meta_lines = [
               f"### SIMLAB Android Release {tag_name}",
               f"- **Versi:** {version_name} (`versionCode = {os.environ['VERSION_CODE']}`)",
               "- **Package Name:** `com.aistudio.simlabtkj.wzqpfx`",
-              "- **Mode Build:** Release (non-debuggable, R8 enabled, signed with release certificate, emulator smoke-tested on API 34)",
+              "- **Mode Build:** Release (non-debuggable, R8 enabled, signed with release certificate)",
+              smoke_line,
               f"- **Sertifikat SHA-1:** `{os.environ['CERT_SHA1_COLON']}`",
               f"- **Sertifikat SHA-256:** `{os.environ['CERT_SHA256_COLON']}`",
               f"- **Ukuran APK:** {os.environ['FILE_SIZE']} bytes",
