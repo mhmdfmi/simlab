@@ -16,6 +16,8 @@ private const val DEBUG_SECRET_KEY = "com.google.firebase.appcheck.debug.DEBUG_S
 private const val DEBUG_FACTORY_CLASS = "com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory"
 
 fun configureAppCheck(context: Context, intent: Intent?) {
+    val mode = if (BuildConfig.DEBUG) "DEBUG" else "PLAY_INTEGRITY"
+    StartupBreadcrumbs.record("AppCheck.init.start(mode=$mode)")
     try {
         if (FirebaseApp.getApps(context).isEmpty()) {
             FirebaseApp.initializeApp(context)
@@ -29,8 +31,10 @@ fun configureAppCheck(context: Context, intent: Intent?) {
             )
             Log.d(TAG, "PlayIntegrityAppCheckProviderFactory installed.")
         }
+        StartupBreadcrumbs.record("AppCheck.init.ok(mode=$mode)")
     } catch (e: Exception) {
         Log.e(TAG, "Failed to initialize Firebase App Check", e)
+        StartupBreadcrumbs.record("AppCheck.init.error(${e::class.java.simpleName})")
     }
 }
 

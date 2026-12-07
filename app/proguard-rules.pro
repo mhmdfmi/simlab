@@ -1,9 +1,16 @@
-# Keep debuggable stack-trace metadata
--keepattributes SourceFile,LineNumberTable
--keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,Exceptions
+# Keep debuggable stack-trace & reflection metadata
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,Exceptions,SourceFile,LineNumberTable
+-printconfiguration build/outputs/mapping/release/configuration.txt
 
 # Keep Kotlin Metadata & Firestore model classes serialized via reflection
 -keep class kotlin.Metadata { *; }
+
+# TEMPORARY SAFETY GUARD (Hotfix v3.4.1):
+# Keep all classes and members in com.example.** while CI release APK emulator smoke test
+# and granular R8 keep rules for Moshi KotlinJsonAdapterFactory, Firestore models, and Compose stabilize.
+-keep class com.example.** { *; }
+-keepclassmembers class com.example.** { *; }
+
 -keep class com.example.data.model.** { *; }
 -keepclassmembers class com.example.data.model.** { *; }
 -keep class com.example.data.repository.** { *; }

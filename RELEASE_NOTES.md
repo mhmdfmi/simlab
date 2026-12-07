@@ -1,5 +1,29 @@
 # Catatan Rilis SIMLAB Android
 
+## v3.4.1
+- **Versi:** 3.4.1 (`versionCode = 16`)
+- **Tanggal:** 2026-12-06
+
+### Ringkasan Hotfix
+Rilis **v3.4.1** adalah perbaikan darurat produksi untuk mengatasi *force close* pada APK rilis `v3.4`, menambahkan smoke test emulator pada APK rilis di CI, memulihkan diagnostik startup dan sinkronisasi akun, serta menyediakan mekanisme kebijakan versi klien dan panduan rollout rules yang aman.
+
+### Perbaikan Stabilitas Rilis & R8
+- **Pengaman R8 & DTO Backup/Restore:** Menambahkan penjaga sementara `-keep class com.example.**` beserta anggota kelas dan atribut refleksi penuh (`*Annotation*,Signature,InnerClasses,EnclosingMethod,Exceptions,SourceFile,LineNumberTable`) agar kelas `Backup*Dto` (`Moshi` + `KotlinJsonAdapterFactory`), model Firestore, dan rute Compose tidak terpotong oleh R8.
+- **Artefak R8 (`mapping.txt` & `configuration.txt`):** Pipeline rilis CI kini menyertakan `mapping.txt` dan `configuration.txt` untuk investigasi crash rilis.
+- **Smoke Test Emulator APK Rilis di CI:** Menambahkan eksekusi APK rilis bertanda tangan di emulator Android API 34 (`x86_64`, `google_apis`) selama 25 detik dan menggagalkan rilis jika proses mati atau terdapat `FATAL EXCEPTION`, sekaligus mengunggah `logcat.txt` dan `crash.txt` saat gagal.
+
+### Diagnostik Crash Lokal, Startup & Sinkronisasi Profil
+- **Perekam Crash Lokal Tanpa Ketergantungan Jaringan:** Menambahkan `LocalCrashRecorder` + buffer 50 *startup breadcrumbs* (`StartupBreadcrumbs`) yang menyimpan stack trace penuh ke penyimpanan lokal perangkat dan menampilkan layar **Aplikasi berhenti tiba-tiba** (Salin laporan, Bagikan, Lanjutkan) pada peluncuran berikutnya.
+- **Menghilangkan Layar Muat Macet & False-Rejected:** Memperbarui `AuthRepository.syncUserProfileWithResult()` dengan batas waktu 12 detik tanpa membungkus I/O jaringan di `NonCancellable`, serta menampilkan layar **AuthSyncDiagnosticsScreen** (UID, email, status verifikasi, database ID, status jaringan, kode error terakhir, Coba lagi, Salin diagnostik, Keluar akun).
+- **Detail Integritas Tanda Tangan:** `AppIntegrityGuard` dan `TamperedAppScreen` kini membedakan penyebab **Sertifikat rilis tidak dikonfigurasi saat build** vs **Tanda tangan tidak cocok** dan menampilkan 12 karakter awal SHA-256 diharapkan serta terpasang.
+
+### Kebijakan Versi Klien, Kompatibilitas Rules & Kontinuitas Signing
+- **Kebijakan Versi Minimum (`system_config/client_policy`):** Penambahan dokumen konfigurasi versi minimum klien yang dapat dibaca sebelum login (timeout 5 detik + cache lokal, tidak memblokir startup saat offline) dengan layar **Perbarui aplikasi** serta menu editor khusus Permanent Creator Web di Pengaturan Sistem.
+- **Pencegahan Error Pra-Login:** `AuthScreen` kini tidak lagi membuka listener ke `system_config/general_info` sebelum login dan hanya memakai cache lokal + dokumen publik `system_config/branding`.
+- **Penjaga Kontinuitas Signing & VersionCode CI:** CI memeriksa `EXPECTED_RELEASE_CERT_SHA256` (jika dikonfigurasi), memastikan `versionCode` selalu lebih besar dari rilis sebelumnya, serta menambahkan dokumentasi `/docs/ROLLOUT_RULES.md` dan `/docs/UPGRADE_NOTES.md`.
+
+---
+
 ## v3.4
 - **Versi:** 3.4 (`versionCode = 15`)
 - **Tanggal:** 2026-12-05

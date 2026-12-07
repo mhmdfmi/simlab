@@ -1,0 +1,330 @@
+package com.example.domain
+
+import com.example.data.model.Asset
+import com.example.data.model.AssetCategory
+import com.example.data.model.ConsumableItem
+import com.example.data.model.ConsumableTransaction
+import com.example.data.model.DamageReport
+import com.example.data.model.EquipmentLoan
+import com.example.data.model.GlobalAnnouncement
+import com.example.data.model.Lab
+import com.example.data.model.LabBooking
+import com.example.data.model.LabShiftLog
+import com.example.data.model.LoanItem
+import com.example.data.model.MaintenanceTask
+import com.example.data.model.SchoolClass
+import com.example.data.model.SchoolMajor
+import com.example.data.model.SchoolPersonnel
+import com.example.data.model.SchoolSubject
+import com.example.data.model.WorkstationUnit
+import com.google.firebase.Timestamp
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Date
+
+class BackupSerializerRoundTripTest {
+
+    @Test
+    fun buildToJsonAndFromJson_roundTripsAll16DtoCollections() {
+        val now = Timestamp(Date(1_760_000_000_000L))
+        val bundle = BackupSerializer.buildBundle(
+            exportedBy = "creator@smk.sch.id",
+            labs = listOf(
+                Lab(
+                    id = "TKJ1",
+                    code = "TKJ1",
+                    name = "Lab TKJ 1",
+                    majorId = "MAJOR_TKJ",
+                    majorCode = "TKJ",
+                    isSharedRoom = false,
+                    capacity = 36,
+                    location = "Gedung B",
+                    isActive = true,
+                    picName = "Pak Budi",
+                    picUserId = "uid_pic_1"
+                )
+            ),
+            categories = listOf(
+                AssetCategory(id = "cat_net", name = "Jaringan", description = "Router & Switch")
+            ),
+            majors = listOf(
+                SchoolMajor(id = "MAJOR_TKJ", code = "TKJ", name = "Teknik Komputer dan Jaringan", description = "Prodi TKJ")
+            ),
+            classes = listOf(
+                SchoolClass(id = "cls_11_tkj_a", name = "XI TKJ A", gradeLevel = "XI", majorId = "MAJOR_TKJ", majorCode = "TKJ", section = "A")
+            ),
+            subjects = listOf(
+                SchoolSubject(
+                    id = "subj_asj",
+                    subjectCodeId = "sc_asj",
+                    code = "ASJ",
+                    name = "Administrasi Sistem Jaringan",
+                    description = "Praktik Linux Server",
+                    isGeneralSubject = false,
+                    targetGradeLevels = listOf("XI"),
+                    targetClassIds = listOf("cls_11_tkj_a"),
+                    targetClassNames = listOf("XI TKJ A")
+                )
+            ),
+            personnel = listOf(
+                SchoolPersonnel(
+                    id = "pers_1",
+                    type = "GURU",
+                    name = "Budi Santoso, S.Kom",
+                    nip = "198501012010011001",
+                    subjectIds = listOf("subj_asj"),
+                    subjectNames = listOf("ASJ"),
+                    homeroomClassId = "cls_11_tkj_a",
+                    homeroomClassName = "XI TKJ A"
+                )
+            ),
+            assets = listOf(
+                Asset(
+                    id = "ast_1",
+                    labId = "TKJ1",
+                    majorId = "MAJOR_TKJ",
+                    majorCode = "TKJ",
+                    categoryId = "cat_net",
+                    categoryName = "Jaringan",
+                    code = "AST-TKJ1-001",
+                    name = "MikroTik RB750Gr3",
+                    brand = "MikroTik",
+                    model = "RB750Gr3",
+                    condition = "GOOD",
+                    status = "AVAILABLE",
+                    totalStock = 12,
+                    availableStock = 10,
+                    goodCount = 11,
+                    minorDamageCount = 1,
+                    heavyDamageCount = 0,
+                    lostCount = 0,
+                    notes = "Siap uji UKK",
+                    createdBy = "uid_creator"
+                )
+            ),
+            workstations = listOf(
+                WorkstationUnit(
+                    id = "ws_1",
+                    assetId = "ast_1",
+                    assetCode = "AST-TKJ1-001",
+                    assetName = "PC Praktik",
+                    labId = "TKJ1",
+                    majorId = "MAJOR_TKJ",
+                    majorCode = "TKJ",
+                    unitLabel = "PC-01",
+                    serialNumber = "SN-001-XYZ",
+                    specsSummary = "i5 / 16GB / 512GB SSD",
+                    condition = "GOOD",
+                    notes = "Normal",
+                    lastMaintenanceAtMs = 1_759_000_000_000L,
+                    createdBy = "uid_creator"
+                )
+            ),
+            consumables = listOf(
+                ConsumableItem(
+                    id = "cons_1",
+                    labId = "TKJ1",
+                    majorId = "MAJOR_TKJ",
+                    majorCode = "TKJ",
+                    code = "BHP-UTP-01",
+                    name = "Konektor RJ45",
+                    category = "Kabel & Konektor",
+                    unit = "pcs",
+                    currentStock = 80,
+                    minStock = 20,
+                    notes = "Cat6",
+                    createdBy = "uid_creator"
+                )
+            ),
+            consumableLogs = listOf(
+                ConsumableTransaction(
+                    id = "clog_1",
+                    consumableId = "cons_1",
+                    consumableName = "Konektor RJ45",
+                    labId = "TKJ1",
+                    majorId = "MAJOR_TKJ",
+                    majorCode = "TKJ",
+                    txType = "OUT",
+                    quantity = 20,
+                    beforeStock = 100,
+                    afterStock = 80,
+                    purposeOrSource = "Praktikum Crimping",
+                    actorId = "uid_creator",
+                    actorName = "Creator"
+                )
+            ),
+            bookings = listOf(
+                LabBooking(
+                    id = "bkg_1",
+                    labId = "TKJ1",
+                    labName = "Lab TKJ 1",
+                    majorId = "MAJOR_TKJ",
+                    majorCode = "TKJ",
+                    scopeType = LabBooking.SCOPE_LAB,
+                    borrowerType = "TEACHER",
+                    borrowerName = "Budi Santoso",
+                    borrowerClass = "XI TKJ A",
+                    purpose = "Praktik Routing",
+                    bookingType = "REGULAR",
+                    dayOfWeek = "SENIN",
+                    dateString = "2026-12-07",
+                    lessonHour = "1-3",
+                    subjectName = "ASJ",
+                    teacherName = "Budi Santoso",
+                    isRecurringKBM = false,
+                    isFullDay = false,
+                    startTime = now,
+                    endTime = now,
+                    status = "APPROVED",
+                    createdBy = "uid_creator",
+                    createdByName = "Creator"
+                )
+            ),
+            loans = listOf(
+                EquipmentLoan(
+                    id = "loan_1",
+                    labId = "TKJ1",
+                    labName = "Lab TKJ 1",
+                    majorId = "MAJOR_TKJ",
+                    majorCode = "TKJ",
+                    borrowerType = "STUDENT",
+                    borrowerName = "Andi Pratama",
+                    borrowerClass = "XI TKJ A",
+                    loanDate = now,
+                    dueDate = now,
+                    returnedAt = null,
+                    status = "BORROWED",
+                    items = listOf(
+                        LoanItem(
+                            assetId = "ast_1",
+                            assetName = "MikroTik RB750Gr3",
+                            quantity = 2,
+                            conditionOut = "GOOD",
+                            conditionIn = "GOOD"
+                        )
+                    ),
+                    notes = "Untuk lomba LKS",
+                    createdBy = "uid_creator",
+                    createdByName = "Creator"
+                )
+            ),
+            damageReports = listOf(
+                DamageReport(
+                    id = "dmg_1",
+                    labId = "TKJ1",
+                    labName = "Lab TKJ 1",
+                    majorId = "MAJOR_TKJ",
+                    majorCode = "TKJ",
+                    assetId = "ast_1",
+                    assetName = "MikroTik RB750Gr3",
+                    reporterName = "Budi Santoso",
+                    description = "Port ether4 longgar",
+                    severity = "LOW",
+                    status = "PENDING",
+                    reportedBy = "uid_creator",
+                    actionTaken = ""
+                )
+            ),
+            maintenanceTasks = listOf(
+                MaintenanceTask(
+                    id = "mnt_1",
+                    labId = "TKJ1",
+                    labName = "Lab TKJ 1",
+                    majorId = "MAJOR_TKJ",
+                    majorCode = "TKJ",
+                    assetId = "ast_1",
+                    assetCode = "AST-TKJ1-001",
+                    assetName = "MikroTik RB750Gr3",
+                    scopeType = "SPECIFIC_UNITS",
+                    targetUnitLabels = listOf("PC-01", "PC-02"),
+                    title = "Pembersihan Berkala",
+                    taskType = "CLEANING",
+                    intervalDays = 30,
+                    recurring = true,
+                    scheduledAtMs = 1_760_100_000_000L,
+                    completedAtMs = 0L,
+                    status = "SCHEDULED",
+                    technicianNotes = "Siapkan kuas dan blower",
+                    createdBy = "uid_creator",
+                    createdByName = "Creator"
+                )
+            ),
+            shiftLogs = listOf(
+                LabShiftLog(
+                    id = "shf_1",
+                    labId = "TKJ1",
+                    labName = "Lab TKJ 1",
+                    majorId = "MAJOR_TKJ",
+                    majorCode = "TKJ",
+                    dateString = "2026-12-06",
+                    shiftPeriod = "MORNING",
+                    powerOk = true,
+                    networkOk = true,
+                    acOk = true,
+                    cleanlinessOk = true,
+                    securityLockOk = true,
+                    summaryNotes = "Semua perangkat aman",
+                    handoverNotes = "Lanjut shift siang",
+                    createdBy = "uid_creator",
+                    createdByName = "Creator"
+                )
+            ),
+            announcements = listOf(
+                GlobalAnnouncement(
+                    id = "ann_1",
+                    title = "Jadwal UKK",
+                    message = "Pastikan perangkat siap dipakai.",
+                    priority = "URGENT",
+                    targetScope = "ALL",
+                    targetId = "",
+                    targetLabel = "Semua Lab",
+                    isPinned = true,
+                    isActive = true,
+                    expiresAtMs = 1_761_000_000_000L,
+                    createdBy = "uid_creator",
+                    createdByName = "Creator"
+                )
+            )
+        )
+
+        val json = BackupSerializer.toJson(bundle)
+        assertTrue(json.contains("\"MikroTik RB750Gr3\""))
+
+        val decodedResult = BackupSerializer.fromJson(json)
+        assertTrue(decodedResult.isSuccess)
+        val decoded = decodedResult.getOrThrow()
+
+        assertEquals(16, decoded.totalRecordCount)
+        assertEquals("creator@smk.sch.id", decoded.exportedBy)
+        assertEquals("Lab TKJ 1", decoded.labs.single().name)
+        assertEquals("Jaringan", decoded.categories.single().name)
+        assertEquals("TKJ", decoded.majors.single().code)
+        assertEquals("XI TKJ A", decoded.classes.single().name)
+        assertEquals(listOf("XI TKJ A"), decoded.subjects.single().targetClassNames)
+        assertEquals("Budi Santoso, S.Kom", decoded.personnel.single().name)
+        assertEquals(11, decoded.assets.single().goodCount)
+        assertEquals("PC-01", decoded.workstations.single().unitLabel)
+        assertEquals(80, decoded.consumables.single().currentStock)
+        assertEquals(20, decoded.consumableLogs.single().quantity)
+        assertEquals(1_760_000_000_000L, decoded.bookings.single().startTimeMs)
+        assertEquals(2, decoded.loans.single().items.single().quantity)
+        assertEquals("MikroTik RB750Gr3", decoded.loans.single().items.single().assetName)
+        assertEquals("Port ether4 longgar", decoded.damageReports.single().description)
+        assertEquals(listOf("PC-01", "PC-02"), decoded.maintenanceTasks.single().targetUnitLabels)
+        assertEquals("Semua perangkat aman", decoded.shiftLogs.single().summaryNotes)
+        assertEquals("Jadwal UKK", decoded.announcements.single().title)
+    }
+
+    @Test
+    fun fromJson_rejectsInvalidAppTagUnsupportedSchemaOrMalformedJson() {
+        val wrongAppJson = """{"schemaVersion":1,"appTag":"OTHER_APP"}"""
+        assertTrue(BackupSerializer.fromJson(wrongAppJson).isFailure)
+
+        val wrongVersionJson = """{"schemaVersion":99,"appTag":"SIMLAB"}"""
+        assertTrue(BackupSerializer.fromJson(wrongVersionJson).isFailure)
+
+        assertTrue(BackupSerializer.fromJson("").isFailure)
+        assertTrue(BackupSerializer.fromJson("{not-valid-json").isFailure)
+    }
+}

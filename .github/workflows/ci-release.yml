@@ -121,6 +121,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           SKIP_SHA1_CHECK: ${{ inputs.skip_firebase_sha1_check || 'false' }}
+          EXPECTED_RELEASE_CERT_SHA256: ${{ vars.EXPECTED_RELEASE_CERT_SHA256 }}
         run: |
           if [ -n "$STORE_PASSWORD" ]; then echo "::add-mask::$STORE_PASSWORD"; fi
           if [ -n "$KEY_PASSWORD" ]; then echo "::add-mask::$KEY_PASSWORD"; fi
@@ -179,14 +180,30 @@ jobs:
           SHA1_HEX=$(printf '%s' "$SHA1_COLON" | tr -d ':' | tr '[:upper:]' '[:lower:]')
           SHA256_COLON=$(printf '%s\n' "$CERT_INFO" | awk -F': ' '/SHA256:/{print $2; exit}' | tr -d '[:space:]')
           SHA256_HEX=$(printf '%s' "$SHA256_COLON" | tr -d ':' | tr '[:upper:]' '[:lower:]')
-          if [ -z "$SHA1_HEX" ]; then
-            echo "::error::Gagal membaca fingerprint SHA-1 dari keystore release."
+          if [ -z "$SHA1_HEX" ] || [ -z "$SHA256_HEX" ]; then
+            echo "::error::Gagal membaca fingerprint SHA-1 / SHA-256 dari keystore release."
             exit 1
           fi
           echo "Keystore SHA-1: $SHA1_COLON"
-          if [ -n "$SHA256_COLON" ]; then
-            echo "Keystore SHA-256: $SHA256_COLON"
+          echo "Keystore SHA-256 (colon): $SHA256_COLON"
+          echo "Keystore SHA-256 (hex): $SHA256_HEX"
+
+          EXPECTED_HEX=$(printf '%s' "$EXPECTED_RELEASE_CERT_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+          if [ -n "$EXPECTED_HEX" ] && [ "$SHA256_HEX" != "$EXPECTED_HEX" ]; then
+            echo "::error::SHA-256 sertifikat rilis ($SHA256_HEX) TIDAK cocok dengan EXPECTED_RELEASE_CERT_SHA256 ($EXPECTED_HEX)! Memutus build untuk menjaga kontinuitas tanda tangan upgrade APK."
+            exit 1
           fi
+
+          {
+            echo "### Sertifikat Penandatanganan Rilis"
+            echo "- **SHA-1:** \`${SHA1_COLON}\`"
+            echo "- **SHA-256:** \`${SHA256_COLON}\`"
+            if [ -n "$EXPECTED_HEX" ]; then
+              echo "- **Verifikasi EXPECTED_RELEASE_CERT_SHA256:** Cocok (\`${EXPECTED_HEX:0:12}...\`) ✅"
+            else
+              echo "- **Verifikasi EXPECTED_RELEASE_CERT_SHA256:** Variabel repo belum disetel (opsional, disarankan disetel untuk menjaga kontinuitas upgrade)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
           python3 - "$SHA1_HEX" "$SKIP_SHA1_CHECK" <<'PY'
           import json, sys
@@ -246,8 +263,11 @@ jobs:
             --tests "com.example.data.repository.SystemGeneralInfoTest" \
             --tests "com.example.data.repository.SystemPoliciesModelTest" \
             --tests "com.example.data.repository.UserInvitationErrorFormattingTest" \
+            --tests "com.example.data.repository.AuthProfileSyncResultTest" \
+            --tests "com.example.data.repository.ClientVersionPolicyTest" \
             --tests "com.example.ui.NotificationSettingsCardTest" \
             --tests "com.example.ui.PendingApprovalScreenTest" \
+            --tests "com.example.ui.DiagnosticGateScreensTest" \
             --tests "com.example.worker.*"
 
       - name: Run Firestore Rules & Emulator Integration Tests
@@ -277,21 +297,32 @@ jobs:
           RELEASE_CERT_SHA256: ${{ env.RELEASE_CERT_SHA256 }}
         run: gradle :app:assembleRelease :app:bundleRelease --no-daemon
 
-      - name: Verify Signed Release APK (Non-Debug & Valid Signature)
+      - name: Verify Signed Release APK (Non-Debug, Valid Signature & Version Guard)
         id: verify_apk
         env:
           INPUT_TAG_NAME: ${{ inputs.tag_name }}
           GITHUB_REF_VAL: ${{ github.ref }}
           GITHUB_REF_NAME_VAL: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           APK_PATH="app/build/outputs/apk/release/app-release.apk"
           AAB_PATH="app/build/outputs/bundle/release/app-release.aab"
+          MAPPING_PATH="app/build/outputs/mapping/release/mapping.txt"
+          CONFIG_PATH="app/build/outputs/mapping/release/configuration.txt"
           if [ ! -f "$APK_PATH" ]; then
             echo "::error::APK release tidak ditemukan di $APK_PATH"
             exit 1
           fi
           if [ ! -f "$AAB_PATH" ]; then
             echo "::error::AAB release tidak ditemukan di $AAB_PATH"
+            exit 1
+          fi
+          if [ ! -f "$MAPPING_PATH" ]; then
+            echo "::error::R8 mapping.txt tidak ditemukan di $MAPPING_PATH"
+            exit 1
+          fi
+          if [ ! -f "$CONFIG_PATH" ]; then
+            echo "::error::R8 configuration.txt tidak ditemukan di $CONFIG_PATH"
             exit 1
           fi
 
@@ -325,13 +356,69 @@ jobs:
             exit 1
           fi
 
+          python3 - "$VERSION_CODE" "$TAG_NAME" <<'PY'
+          import json, re, subprocess, sys
+
+          current_code = int(sys.argv[1])
+          current_tag = sys.argv[2]
+
+          try:
+              out = subprocess.check_output(
+                  ["gh", "release", "list", "--limit", "10", "--json", "tagName,isDraft"],
+                  stderr=subprocess.STDOUT,
+                  text=True,
+                  timeout=20,
+              )
+              releases = json.loads(out)
+          except Exception as exc:
+              print(f"::warning::Tidak dapat memeriksa rilis sebelumnya via gh CLI ({exc}); melewati pemeriksaan monoton versionCode.")
+              sys.exit(0)
+
+          prev_tag = None
+          for rel in releases:
+              tag = rel.get("tagName", "")
+              if tag and tag != current_tag and not rel.get("isDraft", False):
+                  prev_tag = tag
+                  break
+
+          if not prev_tag:
+              print("Belum ada GitHub Release sebelumnya untuk dibandingkan.")
+              sys.exit(0)
+
+          try:
+              body = subprocess.check_output(
+                  ["gh", "release", "view", prev_tag, "--json", "body", "--jq", ".body"],
+                  stderr=subprocess.STDOUT,
+                  text=True,
+                  timeout=20,
+              )
+          except Exception as exc:
+              print(f"::warning::Gagal membaca detail rilis {prev_tag} ({exc}); melewati perbandingan versionCode.")
+              sys.exit(0)
+
+          match = re.search(r"versionCode\s*=\s*(\d+)", body)
+          if not match:
+              print(f"::warning::Rilis sebelumnya ({prev_tag}) tidak mencantumkan versionCode di catatan rilis.")
+              sys.exit(0)
+
+          prev_code = int(match.group(1))
+          print(f"Previous release {prev_tag} versionCode={prev_code}; current APK versionCode={current_code}")
+          if current_code <= prev_code:
+              print(
+                  f"::error::versionCode APK saat ini ({current_code}) harus lebih besar dari rilis sebelumnya ({prev_tag}: versionCode={prev_code}) agar upgrade in-place di Android tidak gagal."
+              )
+              sys.exit(1)
+          PY
+
           mkdir -p dist-release
           NAMED_APK="simlab-${TAG_NAME}-release.apk"
           NAMED_AAB="simlab-${TAG_NAME}-release.aab"
           cp "$APK_PATH" "dist-release/${NAMED_APK}"
           cp "$APK_PATH" "dist-release/app-release.apk"
           cp "$AAB_PATH" "dist-release/${NAMED_AAB}"
-          (cd dist-release && sha256sum "${NAMED_APK}" "app-release.apk" "${NAMED_AAB}" > SHA256SUMS.txt)
+          cp "$MAPPING_PATH" "dist-release/mapping.txt"
+          cp "$CONFIG_PATH" "dist-release/configuration.txt"
+          (cd dist-release && sha256sum "${NAMED_APK}" "app-release.apk" "${NAMED_AAB}" "mapping.txt" "configuration.txt" > SHA256SUMS.txt)
           SHA256_NAMED=$(sha256sum "dist-release/${NAMED_APK}" | awk '{print $1}')
           FILE_SIZE=$(wc -c < "dist-release/${NAMED_APK}")
 
@@ -342,6 +429,61 @@ jobs:
           echo "named_aab=${NAMED_AAB}" >> "$GITHUB_OUTPUT"
           echo "sha256=${SHA256_NAMED}" >> "$GITHUB_OUTPUT"
           echo "file_size=${FILE_SIZE}" >> "$GITHUB_OUTPUT"
+
+      - name: Emulator Release APK Smoke Test (API 34 x86_64)
+        id: smoke_test
+        uses: reactivecircus/android-emulator-runner@v2.36.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            mkdir -p dist-smoke
+            adb logcat -c
+            adb install -r app/build/outputs/apk/release/app-release.apk
+            adb shell am start -W -n com.aistudio.simlabtkj.wzqpfx/com.example.MainActivity
+            sleep 25
+            PID="$(adb shell pidof com.aistudio.simlabtkj.wzqpfx | tr -d '\r\n' || true)"
+            adb logcat -d -b crash > dist-smoke/crash.txt || true
+            adb logcat -d -v time > dist-smoke/logcat.txt || true
+            echo "SIMLAB release PID after 25s: '${PID}'"
+            if [ -z "$PID" ]; then
+              echo "::error::Proses com.aistudio.simlabtkj.wzqpfx tidak aktif setelah 25 detik!"
+              exit 1
+            fi
+            if [ -s dist-smoke/crash.txt ]; then
+              echo "::error::Buffer crash logcat tidak kosong setelah peluncuran APK rilis!"
+              cat dist-smoke/crash.txt
+              exit 1
+            fi
+            python3 - <<'PY'
+            import sys
+            with open("dist-smoke/logcat.txt", "r", encoding="utf-8", errors="replace") as f:
+                lines = f.readlines()
+            pkg = "com.aistudio.simlabtkj.wzqpfx"
+            for idx, line in enumerate(lines):
+                if "FATAL EXCEPTION" in line:
+                    window = "".join(lines[idx:idx + 8])
+                    if pkg in window:
+                        print("::error::Ditemukan FATAL EXCEPTION untuk package SIMLAB di logcat:")
+                        print(window)
+                        sys.exit(1)
+            print("Smoke test emulator APK rilis lulus: proses hidup & bebas FATAL EXCEPTION.")
+            PY
+
+      - name: Upload Emulator Smoke Test Logs on Failure
+        if: always() && (steps.smoke_test.outcome == 'failure' || failure())
+        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        with:
+          name: simlab-${{ steps.verify_apk.outputs.tag_name }}-smoke-failure-logs
+          if-no-files-found: ignore
+          path: |
+            dist-smoke/logcat.txt
+            dist-smoke/crash.txt
 
       - name: Create Release Notes Summary
         env:
@@ -377,7 +519,7 @@ jobs:
               f"### SIMLAB Android Release {tag_name}",
               f"- **Versi:** {version_name} (`versionCode = {os.environ['VERSION_CODE']}`)",
               "- **Package Name:** `com.aistudio.simlabtkj.wzqpfx`",
-              "- **Mode Build:** Release (non-debuggable, R8 enabled, signed with Firebase-registered release certificate)",
+              "- **Mode Build:** Release (non-debuggable, R8 enabled, signed with release certificate, emulator smoke-tested on API 34)",
               f"- **Sertifikat SHA-1:** `{os.environ['CERT_SHA1_COLON']}`",
               f"- **Sertifikat SHA-256:** `{os.environ['CERT_SHA256_COLON']}`",
               f"- **Ukuran APK:** {os.environ['FILE_SIZE']} bytes",
@@ -400,6 +542,8 @@ jobs:
             dist-release/${{ steps.verify_apk.outputs.named_apk }}
             dist-release/app-release.apk
             dist-release/${{ steps.verify_apk.outputs.named_aab }}
+            dist-release/mapping.txt
+            dist-release/configuration.txt
             dist-release/SHA256SUMS.txt
             dist-release/RELEASE_NOTES.md
 
@@ -416,6 +560,8 @@ jobs:
             dist-release/${{ steps.verify_apk.outputs.named_apk }}
             dist-release/app-release.apk
             dist-release/${{ steps.verify_apk.outputs.named_aab }}
+            dist-release/mapping.txt
+            dist-release/configuration.txt
             dist-release/SHA256SUMS.txt
             dist-release/RELEASE_NOTES.md
 

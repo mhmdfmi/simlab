@@ -7,50 +7,95 @@ import android.util.Log
 import com.example.BuildConfig
 import java.security.MessageDigest
 
+enum class AppIntegrityFailureReason {
+    NONE,
+    MISSING_BUILD_CERTIFICATE,
+    MISSING_PACKAGE_SIGNATURE,
+    SIGNATURE_MISMATCH
+}
+
 data class AppIntegrityStatus(
     val isTrusted: Boolean,
-    val reason: String = ""
+    val reason: String = "",
+    val failureReason: AppIntegrityFailureReason = AppIntegrityFailureReason.NONE,
+    val expectedSha256Prefix: String = "",
+    val installedSha256Prefix: String = ""
 )
 
 object AppIntegrityGuard {
     private const val TAG = "AppIntegrityGuard"
+    private const val PREFIX_LENGTH = 12
 
     fun verifyAppSigningIntegrity(context: Context): AppIntegrityStatus {
         if (BuildConfig.DEBUG) {
             return AppIntegrityStatus(isTrusted = true)
         }
-        val expectedSha256 = BuildConfig.RELEASE_CERT_SHA256
-            .trim()
-            .replace(":", "")
-            .lowercase()
+        val installedCerts = getSigningCertSha256List(context)
+        return verifyHashes(
+            isDebug = false,
+            expectedSha256Raw = BuildConfig.RELEASE_CERT_SHA256,
+            installedCerts = installedCerts
+        )
+    }
+
+    internal fun verifyHashes(
+        isDebug: Boolean,
+        expectedSha256Raw: String,
+        installedCerts: List<String>
+    ): AppIntegrityStatus {
+        if (isDebug) {
+            return AppIntegrityStatus(isTrusted = true)
+        }
+
+        val expectedSha256 = normalizeSha256(expectedSha256Raw)
+        val normalizedInstalled = installedCerts.map(::normalizeSha256).filter { it.isNotBlank() }
+        val expectedPrefix = expectedSha256.take(PREFIX_LENGTH)
+        val installedPrefix = normalizedInstalled.firstOrNull()?.take(PREFIX_LENGTH).orEmpty()
+
         if (expectedSha256.isBlank()) {
             Log.e(TAG, "RELEASE_CERT_SHA256 tidak terkonfigurasi pada build release.")
             return AppIntegrityStatus(
                 isTrusted = false,
-                reason = "Sertifikat rilis resmi tidak terkonfigurasi pada aplikasi ini."
+                reason = "Sertifikat rilis tidak dikonfigurasi saat build.",
+                failureReason = AppIntegrityFailureReason.MISSING_BUILD_CERTIFICATE,
+                expectedSha256Prefix = "",
+                installedSha256Prefix = installedPrefix
             )
         }
 
-        val installedCerts = getSigningCertSha256List(context)
-        if (installedCerts.isEmpty()) {
+        if (normalizedInstalled.isEmpty()) {
             Log.e(TAG, "Tidak dapat membaca sertifikat penandatanganan APK.")
             return AppIntegrityStatus(
                 isTrusted = false,
-                reason = "Integritas tanda tangan aplikasi tidak dapat diverifikasi."
+                reason = "Tanda tangan APK tidak ditemukan pada paket aplikasi.",
+                failureReason = AppIntegrityFailureReason.MISSING_PACKAGE_SIGNATURE,
+                expectedSha256Prefix = expectedPrefix,
+                installedSha256Prefix = ""
             )
         }
 
-        val matched = installedCerts.any { it.equals(expectedSha256, ignoreCase = true) }
+        val matched = normalizedInstalled.any { it.equals(expectedSha256, ignoreCase = true) }
         return if (matched) {
-            AppIntegrityStatus(isTrusted = true)
+            AppIntegrityStatus(
+                isTrusted = true,
+                failureReason = AppIntegrityFailureReason.NONE,
+                expectedSha256Prefix = expectedPrefix,
+                installedSha256Prefix = expectedPrefix
+            )
         } else {
-            Log.e(TAG, "APK signing certificate mismatch! Expected=$expectedSha256, Actual=$installedCerts")
+            Log.e(TAG, "APK signing certificate mismatch! Expected=$expectedSha256, Actual=$normalizedInstalled")
             AppIntegrityStatus(
                 isTrusted = false,
-                reason = "Aplikasi ini bukan rilis resmi SIMLAB atau telah dimodifikasi ulang."
+                reason = "Tanda tangan tidak cocok. Aplikasi ini bukan rilis resmi SIMLAB atau ditandatangani dengan kunci berbeda.",
+                failureReason = AppIntegrityFailureReason.SIGNATURE_MISMATCH,
+                expectedSha256Prefix = expectedPrefix,
+                installedSha256Prefix = installedPrefix
             )
         }
     }
+
+    internal fun normalizeSha256(raw: String): String =
+        raw.trim().replace(":", "").replace(" ", "").lowercase()
 
     @Suppress("DEPRECATION")
     private fun getSigningCertSha256List(context: Context): List<String> {

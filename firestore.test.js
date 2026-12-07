@@ -1186,7 +1186,144 @@ test("Audit V2 Hardening (S-01..S-06, T-02): field validators, maintenance lock,
   );
 });
 
+test("Client Version Policy (system_config/client_policy): unauthenticated get allowed, general_info stays protected, Creator-only strict write", async () => {
+  await seedLabAndUsers();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const creatorDb = testEnv
+    .authenticatedContext(CREATOR_UID, {
+      email: CREATOR_EMAIL,
+      email_verified: true,
+    })
+    .firestore();
+  const stafDb = testEnv
+    .authenticatedContext(STAF_UID, {
+      email: STAF_EMAIL,
+      email_verified: true,
+    })
+    .firestore();
 
+  // Creator sets valid client_policy
+  await assertSucceeds(
+    creatorDb.collection("system_config").doc("client_policy").set({
+      minSupportedVersionCode: 16,
+      latestVersionCode: 16,
+      message: "Versi 3.3 sudah usang, perbarui ke v3.4.1.",
+      updateUrl: "https://github.com/fahmi/simlab/releases",
+      updatedBy: CREATOR_UID,
+      updatedByName: "Creator Web",
+    })
+  );
 
+  // Unauthenticated client can get client_policy before login, while general_info stays protected
+  await assertSucceeds(unauthDb.collection("system_config").doc("client_policy").get());
+  await assertFails(unauthDb.collection("system_config").doc("general_info").get());
+  await assertFails(unauthDb.collection("system_config").get());
 
+  // Non-creator cannot write client_policy
+  await assertFails(
+    stafDb.collection("system_config").doc("client_policy").set({
+      minSupportedVersionCode: 1,
+      latestVersionCode: 1,
+      message: "Spoof",
+      updateUrl: "https://github.com/fahmi/simlab/releases",
+    })
+  );
+
+  // Invalid client_policy payloads are rejected even for Creator
+  await assertFails(
+    creatorDb.collection("system_config").doc("client_policy").set({
+      minSupportedVersionCode: 0,
+      latestVersionCode: 16,
+      message: "Invalid min version",
+      updateUrl: "https://github.com/fahmi/simlab/releases",
+    })
+  );
+  await assertFails(
+    creatorDb.collection("system_config").doc("client_policy").set({
+      minSupportedVersionCode: 17,
+      latestVersionCode: 16,
+      message: "latest < min",
+      updateUrl: "https://github.com/fahmi/simlab/releases",
+    })
+  );
+  await assertFails(
+    creatorDb.collection("system_config").doc("client_policy").set({
+      minSupportedVersionCode: 16,
+      latestVersionCode: 16,
+      message: "Insecure HTTP",
+      updateUrl: "http://github.com/fahmi/simlab/releases",
+    })
+  );
+  await assertFails(
+    creatorDb.collection("system_config").doc("client_policy").set({
+      minSupportedVersionCode: 16,
+      latestVersionCode: 16,
+      message: "M".repeat(301),
+      updateUrl: "https://github.com/fahmi/simlab/releases",
+    })
+  );
+});
+
+test("v3.4 Rules Compatibility: existing scoped staf_lab & creator_web workflows remain functional", async () => {
+  await seedLabAndUsers();
+  const stafDb = testEnv
+    .authenticatedContext(STAF_UID, {
+      email: STAF_EMAIL,
+      email_verified: true,
+    })
+    .firestore();
+  const now = new Date(Date.now() - 1000);
+
+  // Self profile get remains fast and permitted
+  await assertSucceeds(stafDb.collection("users").doc(STAF_UID).get());
+  await assertSucceeds(stafDb.collection("labs").doc("TKJ1").get());
+
+  // Legacy booking / loan create in assigned TKJ1 lab works as in v3.4
+  await assertSucceeds(
+    stafDb.collection("lab_bookings").doc("compat_bkg_1").set({
+      labId: "TKJ1",
+      labName: "Lab TKJ 1",
+      majorId: "MAJOR_TKJ",
+      majorCode: "TKJ",
+      scopeType: "LAB",
+      borrowerName: "Guru TKJ",
+      purpose: "Praktikum Jaringan",
+      dateString: "2026-12-08",
+      status: "APPROVED",
+      createdBy: STAF_UID,
+      createdByName: "Staf TKJ 1",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    stafDb.collection("equipment_loans").doc("compat_loan_1").set({
+      labId: "TKJ1",
+      labName: "Lab TKJ 1",
+      majorId: "MAJOR_TKJ",
+      majorCode: "TKJ",
+      borrowerName: "Siswa TKJ",
+      status: "BORROWED",
+      createdBy: STAF_UID,
+      createdByName: "Staf TKJ 1",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Cross-lab booking in TKR1 remains denied
+  await assertFails(
+    stafDb.collection("lab_bookings").doc("compat_bkg_tkr").set({
+      labId: "TKR1",
+      majorId: "MAJOR_TKR",
+      majorCode: "TKR",
+      borrowerName: "Guru TKJ",
+      purpose: "Cross lab blocked",
+      dateString: "2026-12-08",
+      status: "PENDING",
+      createdBy: STAF_UID,
+      createdByName: "Staf TKJ 1",
+    })
+  );
+});
 

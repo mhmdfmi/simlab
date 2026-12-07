@@ -77,9 +77,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.ui.text.input.KeyboardType
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.model.UserProfile
 import com.example.data.repository.AuditRepository
+import com.example.data.repository.ClientVersionPolicy
 import com.example.data.repository.PushDispatcherClient
 import com.example.data.repository.PushDispatcherConfig
 import com.example.data.repository.ReminderPreferences
@@ -143,6 +148,25 @@ fun SystemSettingsScreen(
     var isTestingPushHealth by remember { mutableStateOf(false) }
     var isTestingSelfFcm by remember { mutableStateOf(false) }
     var pushHealthDiagnostic by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+
+    val cachedClientPolicy = remember { systemConfigRepository.getCachedClientPolicy(context) }
+    val clientPolicy by systemConfigRepository
+        .observeClientPolicy(context)
+        .collectAsStateWithLifecycle(initialValue = cachedClientPolicy)
+    var showClientPolicyDialog by remember { mutableStateOf(false) }
+    var minVersionInput by remember(clientPolicy.minSupportedVersionCode) {
+        mutableStateOf(clientPolicy.minSupportedVersionCode.toString())
+    }
+    var latestVersionInput by remember(clientPolicy.latestVersionCode) {
+        mutableStateOf(maxOf(clientPolicy.latestVersionCode, BuildConfig.VERSION_CODE).toString())
+    }
+    var clientPolicyMessageInput by remember(clientPolicy.message) {
+        mutableStateOf(clientPolicy.message)
+    }
+    var clientPolicyUrlInput by remember(clientPolicy.updateUrl) {
+        mutableStateOf(clientPolicy.updateUrl.ifBlank { ClientVersionPolicy.DEFAULT_UPDATE_URL })
+    }
+    var isSavingClientPolicy by remember { mutableStateOf(false) }
 
     // Zero-permission Android Photo Picker (Play Policy compliant)
     val logoPickerLauncher = rememberLauncherForActivityResult(
@@ -738,6 +762,25 @@ fun SystemSettingsScreen(
                     testTag = "btn_sys_security_audit_radar",
                     onClick = onNavigateToSecurityAuditRadar
                 )
+
+                SettingsMenuCard(
+                    title = localizedText("Kebijakan Versi Minimum Aplikasi", "Minimum App Version Policy"),
+                    subtitle = localizedText(
+                        "Kelola versi minimum APK yang diizinkan server (system_config/client_policy)",
+                        "Manage minimum APK version allowed by server (system_config/client_policy)"
+                    ),
+                    badgeText = "min ${clientPolicy.minSupportedVersionCode}",
+                    icon = Icons.Default.SystemUpdate,
+                    accentColor = Color(0xFF0E7490),
+                    testTag = "btn_sys_client_policy",
+                    onClick = {
+                        minVersionInput = clientPolicy.minSupportedVersionCode.toString()
+                        latestVersionInput = maxOf(clientPolicy.latestVersionCode, BuildConfig.VERSION_CODE).toString()
+                        clientPolicyMessageInput = clientPolicy.message
+                        clientPolicyUrlInput = clientPolicy.updateUrl.ifBlank { ClientVersionPolicy.DEFAULT_UPDATE_URL }
+                        showClientPolicyDialog = true
+                    }
+                )
             }
         }
 
@@ -886,6 +929,139 @@ fun SystemSettingsScreen(
                             Toast.LENGTH_LONG
                         ).show()
                     }
+                }
+            }
+        )
+    }
+
+    if (showClientPolicyDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!isSavingClientPolicy) showClientPolicyDialog = false },
+            title = {
+                Text(
+                    localizedText("Kebijakan Versi Minimum Aplikasi", "Minimum App Version Policy"),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = localizedText(
+                            "Versi terpasang saat ini: v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE}). Klien dengan versionCode di bawah batas minimum akan diminta memperbarui aplikasi sebelum masuk.",
+                            "Installed version: v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE}). Clients below minSupportedVersionCode will be prompted to update before signing in."
+                        ),
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = minVersionInput,
+                        onValueChange = { minVersionInput = it.filter { ch -> ch.isDigit() } },
+                        label = { Text(localizedText("minSupportedVersionCode *", "minSupportedVersionCode *"), fontSize = 12.sp) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("input_client_policy_min_version")
+                    )
+                    OutlinedTextField(
+                        value = latestVersionInput,
+                        onValueChange = { latestVersionInput = it.filter { ch -> ch.isDigit() } },
+                        label = { Text(localizedText("latestVersionCode *", "latestVersionCode *"), fontSize = 12.sp) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("input_client_policy_latest_version")
+                    )
+                    OutlinedTextField(
+                        value = clientPolicyMessageInput,
+                        onValueChange = { if (it.length <= 300) clientPolicyMessageInput = it },
+                        label = { Text(localizedText("Pesan Pembaruan (maks 300)", "Update Message (max 300)"), fontSize = 12.sp) },
+                        minLines = 2,
+                        maxLines = 3,
+                        modifier = Modifier.fillMaxWidth().testTag("input_client_policy_message")
+                    )
+                    OutlinedTextField(
+                        value = clientPolicyUrlInput,
+                        onValueChange = { clientPolicyUrlInput = it },
+                        label = { Text(localizedText("URL Pembaruan (HTTPS) *", "Update URL (HTTPS) *"), fontSize = 12.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("input_client_policy_url")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val minCode = minVersionInput.toIntOrNull()
+                        val latestCode = latestVersionInput.toIntOrNull()
+                        if (minCode == null || minCode < 1 || latestCode == null || latestCode < minCode) {
+                            Toast.makeText(
+                                context,
+                                SimlabStrings.pick(
+                                    lang,
+                                    "Masukkan versionCode angka yang valid (latest >= min >= 1).",
+                                    "Enter valid integer versionCodes (latest >= min >= 1)."
+                                ),
+                                Toast.LENGTH_LONG
+                            ).show()
+                            return@Button
+                        }
+                        coroutineScope.launch {
+                            isSavingClientPolicy = true
+                            val res = systemConfigRepository.updateClientPolicy(
+                                policy = ClientVersionPolicy(
+                                    minSupportedVersionCode = minCode,
+                                    latestVersionCode = latestCode,
+                                    message = clientPolicyMessageInput,
+                                    updateUrl = clientPolicyUrlInput
+                                ),
+                                actorId = currentUserProfile.id,
+                                actorName = currentUserProfile.name.ifBlank { currentUserProfile.email },
+                                context = context
+                            )
+                            isSavingClientPolicy = false
+                            res.onSuccess { saved ->
+                                auditRepository.logActivity(
+                                    actorId = currentUserProfile.id,
+                                    actorName = currentUserProfile.name.ifBlank { "Creator Web" },
+                                    actorRole = currentUserProfile.role,
+                                    action = "UPDATE_CLIENT_POLICY",
+                                    entityType = "SYSTEM_CONFIG",
+                                    entityId = "client_policy",
+                                    labId = "GLOBAL",
+                                    details = "Mengatur kebijakan versi minimum klien: min=${saved.minSupportedVersionCode}, latest=${saved.latestVersionCode}"
+                                )
+                                showClientPolicyDialog = false
+                                Toast.makeText(
+                                    context,
+                                    SimlabStrings.pick(lang, "Kebijakan versi aplikasi tersimpan!", "Client version policy saved!"),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }.onFailure { err ->
+                                Toast.makeText(
+                                    context,
+                                    SimlabStrings.localizeMessage(
+                                        err.message,
+                                        lang,
+                                        "Gagal menyimpan kebijakan versi aplikasi.",
+                                        "Failed to save client version policy."
+                                    ),
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+                    },
+                    enabled = !isSavingClientPolicy,
+                    colors = ButtonDefaults.buttonColors(containerColor = primary, contentColor = onPrimary),
+                    modifier = Modifier.testTag("btn_save_client_policy")
+                ) {
+                    Text(if (isSavingClientPolicy) SimlabStrings.saving(lang) else SimlabStrings.save(lang))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showClientPolicyDialog = false },
+                    enabled = !isSavingClientPolicy
+                ) {
+                    Text(SimlabStrings.cancel(lang))
                 }
             }
         )

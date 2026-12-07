@@ -3,6 +3,8 @@ package com.example
 import android.app.Application
 import com.example.data.repository.CloudSyncMonitor
 import com.example.data.repository.ReminderPreferencesRepository
+import com.example.util.LocalCrashRecorder
+import com.example.util.StartupBreadcrumbs
 import com.example.worker.LabReminderNotificationDispatcher
 import com.example.worker.NetworkConnectivityMonitor
 import com.google.firebase.Firebase
@@ -18,7 +20,10 @@ class SimlabApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        runCatching { Firebase.initialize(this) }
+        LocalCrashRecorder.install(this)
+        StartupBreadcrumbs.record("SimlabApplication.onCreate")
+        val fbOk = runCatching { Firebase.initialize(this) }.isSuccess
+        StartupBreadcrumbs.record("Firebase.initialize=${if (fbOk) "ok" else "failed"}")
 
         NetworkConnectivityMonitor.register(this)
         CloudSyncMonitor.start(this)

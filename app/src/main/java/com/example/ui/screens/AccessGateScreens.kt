@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.TealLight
 import com.example.ui.theme.localizedText
+import com.example.util.AppIntegrityStatus
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -499,7 +500,63 @@ fun RejectedAccountScreen(
 fun TamperedAppScreen(
     reason: String
 ) {
+    TamperedAppScreen(
+        integrityStatus = AppIntegrityStatus(
+            isTrusted = false,
+            reason = reason
+        )
+    )
+}
+
+@Composable
+fun TamperedAppScreen(
+    integrityStatus: AppIntegrityStatus
+) {
     val context = LocalContext.current
+    val lang = com.example.ui.theme.LocalAppLanguage.current
+    val headlineText = when (integrityStatus.failureReason) {
+        com.example.util.AppIntegrityFailureReason.MISSING_BUILD_CERTIFICATE ->
+            com.example.ui.theme.SimlabStrings.pick(
+                lang,
+                "Sertifikat rilis tidak dikonfigurasi saat build",
+                "Release certificate not configured at build time"
+            )
+        com.example.util.AppIntegrityFailureReason.SIGNATURE_MISMATCH ->
+            com.example.ui.theme.SimlabStrings.pick(
+                lang,
+                "Tanda tangan tidak cocok",
+                "Signing certificate mismatch"
+            )
+        com.example.util.AppIntegrityFailureReason.MISSING_PACKAGE_SIGNATURE ->
+            com.example.ui.theme.SimlabStrings.pick(
+                lang,
+                "Tanda tangan paket APK tidak ditemukan",
+                "APK package signature not found"
+            )
+        com.example.util.AppIntegrityFailureReason.NONE ->
+            localizedText("Integritas Aplikasi Tidak Valid", "Invalid App Integrity")
+    }
+    val detailText = when (integrityStatus.failureReason) {
+        com.example.util.AppIntegrityFailureReason.MISSING_BUILD_CERTIFICATE ->
+            com.example.ui.theme.SimlabStrings.pick(
+                lang,
+                "Variabel RELEASE_CERT_SHA256 kosong saat build rilis dijalankan. Aplikasi rilis harus dibangun melalui CI dengan sertifikat resmi.",
+                "RELEASE_CERT_SHA256 was empty during the release build. Release builds must be compiled through CI with the official signing certificate."
+            )
+        com.example.util.AppIntegrityFailureReason.SIGNATURE_MISMATCH ->
+            com.example.ui.theme.SimlabStrings.pick(
+                lang,
+                "Tanda tangan APK terpasang tidak sesuai dengan sertifikat rilis resmi SIMLAB atau ditandatangani dengan keystore berbeda.",
+                "The installed APK signature does not match the official SIMLAB release certificate or was signed with a different keystore."
+            )
+        else -> integrityStatus.reason.ifBlank {
+            localizedText(
+                "Paket aplikasi ini tidak sesuai dengan tanda tangan rilis resmi SIMLAB.",
+                "This application package does not match the official SIMLAB release signature."
+            )
+        }
+    }
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = Color(0xFF0A1013)
@@ -509,6 +566,7 @@ fun TamperedAppScreen(
                 .fillMaxSize()
                 .background(gateBackgroundBrush())
                 .safeDrawingPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -544,25 +602,67 @@ fun TamperedAppScreen(
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center
                 )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0x26EF4444))
+                        .border(1.dp, Color(0x55EF4444), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = headlineText,
+                        color = Color(0xFFFCA5A5),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("txt_integrity_headline")
+                    )
+                }
                 Text(
-                    text = reason.ifBlank {
-                        localizedText(
-                            "Paket aplikasi ini tidak sesuai dengan tanda tangan rilis resmi SIMLAB.",
-                            "This application package does not match the official SIMLAB release signature."
-                        )
-                    },
+                    text = detailText,
                     color = Color(0xFF94A3B8),
                     fontSize = 12.5.sp,
                     textAlign = TextAlign.Center,
                     lineHeight = 18.sp
                 )
+
+                if (integrityStatus.expectedSha256Prefix.isNotBlank() || integrityStatus.installedSha256Prefix.isNotBlank()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF0D171C))
+                            .border(1.dp, Color(0xFF233A45), RoundedCornerShape(12.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "${com.example.ui.theme.SimlabStrings.pick(lang, "SHA-256 diharapkan (12 awal)", "Expected SHA-256 (first 12)")}: ${integrityStatus.expectedSha256Prefix.ifBlank { "-" }}",
+                            color = Color(0xFFCBD5E1),
+                            fontSize = 11.5.sp,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            modifier = Modifier.testTag("txt_integrity_expected_prefix")
+                        )
+                        Text(
+                            text = "${com.example.ui.theme.SimlabStrings.pick(lang, "SHA-256 terpasang (12 awal)", "Installed SHA-256 (first 12)")}: ${integrityStatus.installedSha256Prefix.ifBlank { "-" }}",
+                            color = Color(0xFFFCA5A5),
+                            fontSize = 11.5.sp,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            modifier = Modifier.testTag("txt_integrity_installed_prefix")
+                        )
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(4.dp))
                 Button(
                     onClick = {
                         runCatching {
                             val intent = Intent(
                                 Intent.ACTION_VIEW,
-                                Uri.parse("https://github.com/mhmdfmi/simlab/releases")
+                                Uri.parse("${com.example.BuildConfig.GITHUB_REPO_URL}/releases")
                             )
                             context.startActivity(intent)
                         }

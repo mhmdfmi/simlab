@@ -27,10 +27,12 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
+import com.example.util.StartupBreadcrumbs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,6 +42,20 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+
+sealed interface ProfileSyncResult {
+    data class Success(val profile: UserProfile) : ProfileSyncResult
+    data class Failure(
+        val reason: String,
+        val firestoreCode: FirebaseFirestoreException.Code? = null,
+        val throwable: Throwable? = null
+    ) : ProfileSyncResult
+    data object Timeout : ProfileSyncResult
+}
+
+private class SessionChangedDuringSyncException :
+    IllegalStateException("Sesi akun Firebase berubah saat sinkronisasi profil berlangsung.")
 
 class AuthRepository(
     private val db: FirebaseFirestore,
@@ -72,53 +88,149 @@ class AuthRepository(
             }
     }
 
-    suspend fun syncUserProfile(): UserProfile? = withContext(Dispatchers.IO + NonCancellable) {
-        val initialUser = auth.currentUser ?: return@withContext null
-        if (!initialUser.isEmailVerified) {
-            runCatching { initialUser.reload().await() }
+    suspend fun syncUserProfileWithResult(
+        timeoutMs: Long = DEFAULT_SYNC_TIMEOUT_MS
+    ): ProfileSyncResult = withContext(Dispatchers.IO) {
+        val initialUser = auth.currentUser
+        if (initialUser == null) {
+            StartupBreadcrumbs.record("syncUserProfile.no_user")
+            return@withContext ProfileSyncResult.Failure(
+                reason = "Sesi autentikasi Firebase tidak ditemukan.",
+                firestoreCode = FirebaseFirestoreException.Code.UNAUTHENTICATED
+            )
         }
-        val maxAttempts = 3
-        for (attempt in 1..maxAttempts) {
-            val user = auth.currentUser ?: return@withContext null
-            if (user.uid != initialUser.uid) {
-                Log.w("AuthRepo", "Sesi Firebase berubah saat sinkronisasi profil; membatalkan sinkronisasi lama.")
-                return@withContext null
-            }
-            try {
-                return@withContext executeSyncUserProfile(user)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                val fsEx = unwrapFirestoreException(e)
-                val isTransientAuthOrNetwork = fsEx?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED ||
-                    fsEx?.code == FirebaseFirestoreException.Code.UNAUTHENTICATED ||
-                    fsEx?.code == FirebaseFirestoreException.Code.ABORTED ||
-                    fsEx?.code == FirebaseFirestoreException.Code.UNAVAILABLE
-                if (attempt < maxAttempts && isTransientAuthOrNetwork) {
-                    Log.w(
-                        "AuthRepo",
-                        "Sinkronisasi profil percobaan $attempt gagal (${fsEx?.code}), menyegarkan token autentikasi...",
-                        e
-                    )
+        StartupBreadcrumbs.record("syncUserProfile.start(uid=${initialUser.uid.take(8)})")
+
+        val result = runSyncWithRetries(
+            timeoutMs = timeoutMs,
+            maxAttempts = 3,
+            onBeforeLoop = {
+                if (!initialUser.isEmailVerified) {
+                    runCatching { initialUser.reload().await() }
+                }
+            },
+            onRetryRefreshToken = { attempt, fsEx ->
+                Log.w(
+                    "AuthRepo",
+                    "Sinkronisasi profil percobaan $attempt gagal (${fsEx?.code}), menyegarkan token autentikasi..."
+                )
+                val user = auth.currentUser
+                if (user != null && user.uid == initialUser.uid) {
                     runCatching { user.reload().await() }
                     runCatching { user.getIdToken(true).await() }
-                    delay(if (attempt == 1) 60L else 180L)
-                    continue
                 }
-                Log.e("AuthRepo", "Gagal sinkronisasi user profile (percobaan $attempt/$maxAttempts)", e)
-                return@withContext null
+            },
+            attemptBlock = { _ ->
+                val user = auth.currentUser
+                    ?: throw SessionChangedDuringSyncException()
+                if (user.uid != initialUser.uid) {
+                    throw SessionChangedDuringSyncException()
+                }
+                val profile = executeSyncUserProfile(user)
+                withContext(NonCancellable) {
+                    _currentUserProfile.value = profile
+                }
+                profile
             }
+        )
+
+        when (result) {
+            is ProfileSyncResult.Success ->
+                StartupBreadcrumbs.record("syncUserProfile.success(role=${result.profile.role})")
+            is ProfileSyncResult.Failure ->
+                StartupBreadcrumbs.record("syncUserProfile.failure(code=${result.firestoreCode?.name ?: "NONE"})")
+            ProfileSyncResult.Timeout ->
+                StartupBreadcrumbs.record("syncUserProfile.timeout(${timeoutMs}ms)")
         }
-        null
+        result
     }
 
-    private fun unwrapFirestoreException(error: Throwable): FirebaseFirestoreException? {
-        var current: Throwable? = error
-        while (current != null) {
-            if (current is FirebaseFirestoreException) return current
-            current = current.cause
+    suspend fun syncUserProfile(): UserProfile? = when (val result = syncUserProfileWithResult()) {
+        is ProfileSyncResult.Success -> result.profile
+        is ProfileSyncResult.Failure, ProfileSyncResult.Timeout -> null
+    }
+
+    companion object {
+        const val DEFAULT_SYNC_TIMEOUT_MS = 12_000L
+
+        internal fun unwrapFirestoreException(error: Throwable): FirebaseFirestoreException? {
+            var current: Throwable? = error
+            while (current != null) {
+                if (current is FirebaseFirestoreException) return current
+                current = current.cause
+            }
+            return null
         }
-        return null
+
+        internal fun isTransientFirestoreCode(code: FirebaseFirestoreException.Code?): Boolean =
+            code == FirebaseFirestoreException.Code.PERMISSION_DENIED ||
+                code == FirebaseFirestoreException.Code.UNAUTHENTICATED ||
+                code == FirebaseFirestoreException.Code.ABORTED ||
+                code == FirebaseFirestoreException.Code.UNAVAILABLE
+
+        internal suspend fun runSyncWithRetries(
+            timeoutMs: Long = DEFAULT_SYNC_TIMEOUT_MS,
+            maxAttempts: Int = 3,
+            onBeforeLoop: suspend () -> Unit = {},
+            onRetryRefreshToken: suspend (attempt: Int, fsEx: FirebaseFirestoreException?) -> Unit = { _, _ -> },
+            attemptBlock: suspend (attempt: Int) -> UserProfile
+        ): ProfileSyncResult {
+            return try {
+                withTimeout(timeoutMs) {
+                    onBeforeLoop()
+                    for (attempt in 1..maxAttempts) {
+                        try {
+                            val profile = attemptBlock(attempt)
+                            return@withTimeout ProfileSyncResult.Success(profile)
+                        } catch (e: TimeoutCancellationException) {
+                            throw e
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: SessionChangedDuringSyncException) {
+                            Log.w("AuthRepo", "Sesi Firebase berubah saat sinkronisasi profil.", e)
+                            return@withTimeout ProfileSyncResult.Failure(
+                                reason = e.message ?: "Sesi akun berubah saat sinkronisasi.",
+                                firestoreCode = FirebaseFirestoreException.Code.ABORTED,
+                                throwable = e
+                            )
+                        } catch (e: Exception) {
+                            val fsEx = unwrapFirestoreException(e)
+                            val transient = isTransientFirestoreCode(fsEx?.code)
+                            if (attempt < maxAttempts && transient) {
+                                onRetryRefreshToken(attempt, fsEx)
+                                delay(if (attempt == 1) 60L else 180L)
+                                continue
+                            }
+                            Log.e("AuthRepo", "Gagal sinkronisasi user profile (percobaan $attempt/$maxAttempts)", e)
+                            val friendlyReason = when (fsEx?.code) {
+                                FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                                    "Izin akses Firestore ditolak (PERMISSION_DENIED). Pastikan akun/aturan database sesuai."
+                                FirebaseFirestoreException.Code.UNAUTHENTICATED ->
+                                    "Token sesi autentikasi ditolak server (UNAUTHENTICATED). Silakan masuk ulang."
+                                FirebaseFirestoreException.Code.UNAVAILABLE ->
+                                    "Server Firestore tidak dapat dijangkau (UNAVAILABLE). Periksa koneksi internet Anda."
+                                else -> fsEx?.localizedMessage
+                                    ?: e.localizedMessage
+                                    ?: "Gagal menyinkronkan profil pengguna."
+                            }
+                            return@withTimeout ProfileSyncResult.Failure(
+                                reason = friendlyReason,
+                                firestoreCode = fsEx?.code,
+                                throwable = e
+                            )
+                        }
+                    }
+                    ProfileSyncResult.Failure(
+                        reason = "Sinkronisasi profil gagal setelah $maxAttempts percobaan."
+                    )
+                }
+            } catch (_: TimeoutCancellationException) {
+                Log.e("AuthRepo", "Sinkronisasi profil melebihi batas waktu ${timeoutMs}ms")
+                ProfileSyncResult.Timeout
+            } catch (e: CancellationException) {
+                throw e
+            }
+        }
     }
 
     private suspend fun getDocumentServerPreferred(

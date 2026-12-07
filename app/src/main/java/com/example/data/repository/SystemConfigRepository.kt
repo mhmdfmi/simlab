@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeout
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -132,6 +133,40 @@ data class PushDispatcherConfig(
     }
 }
 
+data class ClientVersionPolicy(
+    val minSupportedVersionCode: Int = 1,
+    val latestVersionCode: Int = BuildConfig.VERSION_CODE,
+    val message: String = "",
+    val updateUrl: String = DEFAULT_UPDATE_URL,
+    val updatedByName: String = ""
+) {
+    val hasValidHttpsUpdateUrl: Boolean
+        get() = isValidHttpsUpdateUrl(updateUrl)
+
+    fun isUpdateRequired(currentVersionCode: Int = BuildConfig.VERSION_CODE): Boolean =
+        minSupportedVersionCode >= 1 && currentVersionCode < minSupportedVersionCode
+
+    companion object {
+        val DEFAULT_UPDATE_URL: String
+            get() = "${BuildConfig.GITHUB_REPO_URL}/releases"
+
+        private val HTTPS_URL_REGEX = Regex("^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?(/.*)?$")
+
+        fun isValidHttpsUpdateUrl(url: String): Boolean {
+            val clean = url.trim()
+            if (clean.length < 8 || clean.length > 500) return false
+            if (!HTTPS_URL_REGEX.matches(clean)) return false
+            val uri = runCatching { java.net.URI(clean) }.getOrNull() ?: return false
+            val host = uri.host?.trim()?.lowercase().orEmpty()
+            return uri.scheme.equals("https", ignoreCase = true) &&
+                host.isNotBlank() &&
+                host != "localhost" &&
+                !host.endsWith(".local") &&
+                !host.endsWith(".internal")
+        }
+    }
+}
+
 data class SystemAppState(
     val isDummyCleaned: Boolean = false,
     val operationalHours: SchoolOperationalHours = SchoolOperationalHours()
@@ -144,6 +179,7 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
     private val brandingDoc = db.collection("system_config").document("branding")
     private val pushDispatcherDoc = db.collection("system_config").document("push_dispatcher")
     private val generalInfoDoc = db.collection("system_config").document("general_info")
+    private val clientPolicyDoc = db.collection("system_config").document("client_policy")
 
     fun observeIsDummyCleaned(): Flow<Boolean> {
         return appStateDoc.snapshots()
@@ -568,6 +604,150 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    fun getCachedClientPolicy(context: Context): ClientVersionPolicy {
+        return runCatching {
+            val prefs = context.getSharedPreferences(BRANDING_PREFS, Context.MODE_PRIVATE)
+            val minCode = prefs.getInt(KEY_CLIENT_MIN_VERSION_CODE, 1).coerceAtLeast(1)
+            val latestCode = prefs.getInt(KEY_CLIENT_LATEST_VERSION_CODE, BuildConfig.VERSION_CODE)
+                .coerceAtLeast(minCode)
+            val msg = prefs.getString(KEY_CLIENT_MESSAGE, "").orEmpty()
+            val url = prefs.getString(KEY_CLIENT_UPDATE_URL, "")
+                ?.takeIf { ClientVersionPolicy.isValidHttpsUpdateUrl(it) }
+                ?: ClientVersionPolicy.DEFAULT_UPDATE_URL
+            ClientVersionPolicy(
+                minSupportedVersionCode = minCode,
+                latestVersionCode = latestCode,
+                message = msg,
+                updateUrl = url
+            )
+        }.getOrDefault(ClientVersionPolicy())
+    }
+
+    private fun saveCachedClientPolicy(context: Context?, policy: ClientVersionPolicy) {
+        if (context == null) return
+        runCatching {
+            context.getSharedPreferences(BRANDING_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putInt(KEY_CLIENT_MIN_VERSION_CODE, policy.minSupportedVersionCode.coerceAtLeast(1))
+                .putInt(KEY_CLIENT_LATEST_VERSION_CODE, policy.latestVersionCode.coerceAtLeast(policy.minSupportedVersionCode))
+                .putString(KEY_CLIENT_MESSAGE, policy.message.take(300))
+                .putString(
+                    KEY_CLIENT_UPDATE_URL,
+                    policy.updateUrl.takeIf { ClientVersionPolicy.isValidHttpsUpdateUrl(it) }
+                        ?: ClientVersionPolicy.DEFAULT_UPDATE_URL
+                )
+                .apply()
+        }
+    }
+
+    private fun parseClientPolicySnapshot(
+        snapshot: com.google.firebase.firestore.DocumentSnapshot,
+        fallback: ClientVersionPolicy = ClientVersionPolicy()
+    ): ClientVersionPolicy {
+        if (!snapshot.exists()) return fallback
+        val minCode = (snapshot.get("minSupportedVersionCode") as? Number)?.toInt()
+            ?.takeIf { it >= 1 } ?: fallback.minSupportedVersionCode
+        val latestCode = (snapshot.get("latestVersionCode") as? Number)?.toInt()
+            ?.takeIf { it >= minCode } ?: maxOf(minCode, fallback.latestVersionCode)
+        val message = snapshot.getString("message")?.trim()?.take(300) ?: ""
+        val rawUrl = snapshot.getString("updateUrl")?.trim().orEmpty()
+        val safeUrl = if (ClientVersionPolicy.isValidHttpsUpdateUrl(rawUrl)) {
+            rawUrl
+        } else {
+            ClientVersionPolicy.DEFAULT_UPDATE_URL
+        }
+        return ClientVersionPolicy(
+            minSupportedVersionCode = minCode,
+            latestVersionCode = latestCode,
+            message = message,
+            updateUrl = safeUrl,
+            updatedByName = snapshot.getString("updatedByName").orEmpty()
+        )
+    }
+
+    suspend fun fetchClientPolicyOnce(
+        context: Context,
+        timeoutMs: Long = CLIENT_POLICY_TIMEOUT_MS
+    ): ClientVersionPolicy {
+        val cached = getCachedClientPolicy(context)
+        return runCatching {
+            withTimeout(timeoutMs) {
+                val snap = try {
+                    clientPolicyDoc.get(Source.SERVER).await()
+                } catch (_: Exception) {
+                    clientPolicyDoc.get().await()
+                }
+                val parsed = parseClientPolicySnapshot(snap, cached)
+                saveCachedClientPolicy(context, parsed)
+                parsed
+            }
+        }.onFailure { err ->
+            Log.w("SystemConfigRepo", "Gagal membaca client_policy saat startup (non-blocking): ${err.message}")
+        }.getOrDefault(cached)
+    }
+
+    fun observeClientPolicy(context: Context? = null): Flow<ClientVersionPolicy> {
+        return clientPolicyDoc.snapshots()
+            .map { snapshot ->
+                val parsed = parseClientPolicySnapshot(
+                    snapshot,
+                    context?.let { getCachedClientPolicy(it) } ?: ClientVersionPolicy()
+                )
+                saveCachedClientPolicy(context, parsed)
+                parsed
+            }
+            .catch { error ->
+                Log.w("SystemConfigRepo", "Gagal memantau client_policy: ${error.message}")
+                emit(context?.let { getCachedClientPolicy(it) } ?: ClientVersionPolicy())
+            }
+    }
+
+    suspend fun updateClientPolicy(
+        policy: ClientVersionPolicy,
+        actorId: String,
+        actorName: String,
+        context: Context? = null
+    ): Result<ClientVersionPolicy> {
+        return try {
+            if (policy.minSupportedVersionCode < 1) {
+                return Result.failure(IllegalArgumentException("Versi minimum yang didukung harus >= 1."))
+            }
+            if (policy.latestVersionCode < policy.minSupportedVersionCode) {
+                return Result.failure(IllegalArgumentException("Versi terbaru tidak boleh lebih kecil dari versi minimum."))
+            }
+            val cleanMessage = policy.message.trim()
+            if (cleanMessage.length > 300) {
+                return Result.failure(IllegalArgumentException("Pesan pembaruan maksimal 300 karakter."))
+            }
+            val cleanUrl = policy.updateUrl.trim()
+            if (!ClientVersionPolicy.isValidHttpsUpdateUrl(cleanUrl)) {
+                return Result.failure(IllegalArgumentException("URL pembaruan wajib menggunakan protokol HTTPS yang valid."))
+            }
+            val sanitized = ClientVersionPolicy(
+                minSupportedVersionCode = policy.minSupportedVersionCode,
+                latestVersionCode = policy.latestVersionCode,
+                message = cleanMessage,
+                updateUrl = cleanUrl,
+                updatedByName = actorName
+            )
+            val payload = mapOf(
+                "minSupportedVersionCode" to sanitized.minSupportedVersionCode,
+                "latestVersionCode" to sanitized.latestVersionCode,
+                "message" to sanitized.message,
+                "updateUrl" to sanitized.updateUrl,
+                "updatedBy" to actorId,
+                "updatedByName" to actorName,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            clientPolicyDoc.set(payload, SetOptions.merge()).await()
+            saveCachedClientPolicy(context, sanitized)
+            Result.success(sanitized)
+        } catch (e: Exception) {
+            Log.e("SystemConfigRepo", "Gagal menyimpan client_policy", e)
+            Result.failure(e)
+        }
+    }
+
     companion object {
         private const val BRANDING_PREFS = "simlab_branding_prefs"
         private const val KEY_CACHED_SCHOOL_LOGO = "school_logo_base64"
@@ -585,6 +765,11 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
         private const val KEY_GEN_ACADEMIC_YEAR = "gen_academic_year"
         private const val KEY_GEN_SEMESTER = "gen_semester"
         private const val KEY_GEN_TIMEZONE = "gen_timezone"
+        private const val KEY_CLIENT_MIN_VERSION_CODE = "client_min_version_code"
+        private const val KEY_CLIENT_LATEST_VERSION_CODE = "client_latest_version_code"
+        private const val KEY_CLIENT_MESSAGE = "client_policy_message"
+        private const val KEY_CLIENT_UPDATE_URL = "client_policy_update_url"
+        private const val CLIENT_POLICY_TIMEOUT_MS = 5_000L
         private const val PUSH_CONFIG_TTL_MS = 5L * 60L * 1000L
         const val MAX_LOGO_BASE64_CHARS = 750_000
 

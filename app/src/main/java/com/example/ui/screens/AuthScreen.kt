@@ -90,12 +90,9 @@ fun AuthScreen(
         systemConfigRepository?.observeSchoolLogoBase64(context) ?: flowOf(cachedLogo)
     }.collectAsStateWithLifecycle(initialValue = cachedLogo)
 
-    val cachedGeneralInfo = remember(systemConfigRepository) {
+    val generalInfo = remember(systemConfigRepository) {
         systemConfigRepository?.getCachedGeneralInfo(context) ?: SystemGeneralInfo()
     }
-    val generalInfo by remember(systemConfigRepository) {
-        systemConfigRepository?.observeGeneralInfo(context) ?: flowOf(cachedGeneralInfo)
-    }.collectAsStateWithLifecycle(initialValue = cachedGeneralInfo)
 
     val backgroundGradient = remember {
         Brush.verticalGradient(

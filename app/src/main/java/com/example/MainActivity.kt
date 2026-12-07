@@ -36,13 +36,17 @@ import com.example.data.model.AccessRequest
 import com.example.data.model.UserProfile
 import com.example.data.repository.AccessBackendClient
 import com.example.data.repository.AppPreferences
+import com.example.data.repository.ProfileSyncResult
 import com.example.data.repository.SimlabRepositories
 import com.example.ui.components.AppAutoUpdateHost
 import com.example.ui.components.AppPinLockScreen
 import com.example.ui.navigation.BannedAccountScreen
 import com.example.ui.navigation.SimlabAppShell
 import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.AuthSyncDiagnosticsScreen
 import com.example.ui.screens.AuthSyncLoadingScreen
+import com.example.ui.screens.ClientUpdateRequiredScreen
+import com.example.ui.screens.CrashReportScreen
 import com.example.ui.screens.PendingApprovalScreen
 import com.example.ui.screens.RejectedAccountScreen
 import com.example.ui.screens.TamperedAppScreen
@@ -51,8 +55,11 @@ import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.SimlabTheme
 import com.example.util.AppIntegrityGuard
 import com.example.util.AppUpdater
+import com.example.util.LocalCrashRecorder
+import com.example.util.StartupBreadcrumbs
 import com.example.util.configureAppCheck
 import com.example.worker.LabReminderNotificationDispatcher
+import com.example.worker.NetworkConnectivityMonitor
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -67,9 +74,12 @@ data class NotificationTapRoute(
 )
 
 private sealed interface AppGateStage {
+    data object CrashReport : AppGateStage
     data object Tampered : AppGateStage
+    data object UpdateRequired : AppGateStage
     data object Unauthenticated : AppGateStage
     data class Loading(val uid: String) : AppGateStage
+    data class SyncDiagnostics(val uid: String) : AppGateStage
     data class Pending(val uid: String) : AppGateStage
     data class Rejected(val uid: String) : AppGateStage
     data class Banned(val uid: String) : AppGateStage
@@ -81,6 +91,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        StartupBreadcrumbs.record("MainActivity.onCreate")
         configureAppCheck(this, intent)
         enableEdgeToEdge()
         notificationTapRoute = extractNotificationRoute(intent)
@@ -159,6 +170,15 @@ fun SimlabApp(
     val appUpdater = remember { AppUpdater() }
     var manualUpdateCheckTrigger by remember { mutableIntStateOf(0) }
 
+    var pendingCrashReport by remember { mutableStateOf(LocalCrashRecorder.readLastCrash(context)) }
+    var clientPolicy by remember {
+        mutableStateOf(repositories.systemConfigRepository.getCachedClientPolicy(context))
+    }
+
+    LaunchedEffect(Unit) {
+        clientPolicy = repositories.systemConfigRepository.fetchClientPolicyOnce(context)
+    }
+
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     var justSignedIn by remember { mutableStateOf(false) }
 
@@ -178,12 +198,16 @@ fun SimlabApp(
 
     val activeUid = currentUser?.uid
     var syncedProfile by remember(activeUid) { mutableStateOf<UserProfile?>(null) }
+    var syncResult by remember(activeUid) { mutableStateOf<ProfileSyncResult?>(null) }
     var syncCompleted by remember(activeUid) { mutableStateOf(false) }
+    var syncRetryKey by remember(activeUid) { mutableIntStateOf(0) }
     var wasEverResolved by remember(activeUid) { mutableStateOf(false) }
     var isRefreshingApproval by remember(activeUid) { mutableStateOf(false) }
     var isExpiringSelf by remember(activeUid) { mutableStateOf(false) }
     var pendingStatusMessage by remember(activeUid) { mutableStateOf<String?>(null) }
     var showBannedLogoutConfirm by remember(activeUid) { mutableStateOf(false) }
+
+    val isNetworkOnline by NetworkConnectivityMonitor.isOnline.collectAsStateWithLifecycle()
 
     val observedProfile by remember(activeUid) {
         if (activeUid != null) repositories.authRepository.observeUserProfile(activeUid) else flowOf(null)
@@ -193,9 +217,15 @@ fun SimlabApp(
         if (activeUid != null) repositories.userRepository.observeOwnAccessRequest(activeUid) else flowOf<AccessRequest?>(null)
     }.collectAsStateWithLifecycle(initialValue = null)
 
-    LaunchedEffect(activeUid) {
+    LaunchedEffect(activeUid, syncRetryKey) {
         if (activeUid != null) {
-            syncedProfile = repositories.authRepository.syncUserProfile()
+            syncCompleted = false
+            syncResult = null
+            val result = repositories.authRepository.syncUserProfileWithResult()
+            syncResult = result
+            if (result is ProfileSyncResult.Success) {
+                syncedProfile = result.profile
+            }
             syncCompleted = true
         }
     }
@@ -213,14 +243,25 @@ fun SimlabApp(
         else -> syncedProfile
     }
 
+    val syncFailedOrTimedOut = syncCompleted &&
+        resolvedProfile == null &&
+        (syncResult is ProfileSyncResult.Failure || syncResult is ProfileSyncResult.Timeout)
+
     val gateStage: AppGateStage = when {
+        pendingCrashReport != null -> AppGateStage.CrashReport
         !integrityStatus.isTrusted -> AppGateStage.Tampered
+        clientPolicy.isUpdateRequired(BuildConfig.VERSION_CODE) -> AppGateStage.UpdateRequired
         activeUid == null -> AppGateStage.Unauthenticated
         !syncCompleted && resolvedProfile == null -> AppGateStage.Loading(activeUid)
+        syncFailedOrTimedOut -> AppGateStage.SyncDiagnostics(activeUid)
         resolvedProfile == null || resolvedProfile.isRejected -> AppGateStage.Rejected(activeUid)
         resolvedProfile.banned -> AppGateStage.Banned(activeUid)
         resolvedProfile.isPendingApproval -> AppGateStage.Pending(activeUid)
         else -> AppGateStage.Active(activeUid)
+    }
+
+    LaunchedEffect(gateStage) {
+        StartupBreadcrumbs.record("gateStage=${gateStage::class.simpleName}")
     }
 
     var initialPinResolved by remember(activeUid) { mutableStateOf(false) }
@@ -321,8 +362,22 @@ fun SimlabApp(
         label = "auth_shell_transition"
     ) { stage ->
         when (stage) {
+            AppGateStage.CrashReport -> {
+                pendingCrashReport?.let { report ->
+                    CrashReportScreen(
+                        crashSummary = report,
+                        onContinue = {
+                            LocalCrashRecorder.clearLastCrash(context)
+                            pendingCrashReport = null
+                        }
+                    )
+                }
+            }
             AppGateStage.Tampered -> {
-                TamperedAppScreen(reason = integrityStatus.reason)
+                TamperedAppScreen(integrityStatus = integrityStatus)
+            }
+            AppGateStage.UpdateRequired -> {
+                ClientUpdateRequiredScreen(policy = clientPolicy)
             }
             AppGateStage.Unauthenticated -> {
                 AuthScreen(
@@ -336,6 +391,18 @@ fun SimlabApp(
             }
             is AppGateStage.Loading -> {
                 AuthSyncLoadingScreen(email = currentUser?.email.orEmpty())
+            }
+            is AppGateStage.SyncDiagnostics -> {
+                AuthSyncDiagnosticsScreen(
+                    uid = stage.uid,
+                    email = currentUser?.email.orEmpty(),
+                    isEmailVerified = currentUser?.isEmailVerified == true,
+                    firestoreDatabaseId = context.getString(R.string.firestore_database_id),
+                    isOnline = isNetworkOnline,
+                    syncResult = syncResult,
+                    onRetry = { syncRetryKey++ },
+                    onSignOut = performSignOut
+                )
             }
             is AppGateStage.Rejected -> {
                 RejectedAccountScreen(
@@ -374,28 +441,47 @@ fun SimlabApp(
                             coroutineScope.launch {
                                 isRefreshingApproval = true
                                 pendingStatusMessage = null
-                                val refreshed = repositories.authRepository.syncUserProfile()
-                                syncedProfile = refreshed
+                                val refreshResult = repositories.authRepository.syncUserProfileWithResult()
+                                syncResult = refreshResult
+                                val refreshed = (refreshResult as? ProfileSyncResult.Success)?.profile
+                                if (refreshed != null) {
+                                    syncedProfile = refreshed
+                                }
                                 isRefreshingApproval = false
-                                pendingStatusMessage = when {
-                                    refreshed == null || refreshed.isRejected ->
+                                pendingStatusMessage = when (refreshResult) {
+                                    ProfileSyncResult.Timeout ->
                                         SimlabStrings.pick(
                                             lang,
-                                            "Permintaan akses tidak ditemukan atau telah dibatalkan.",
-                                            "Access request not found or has been cancelled."
+                                            "Waktu pemeriksaan habis. Periksa koneksi internet lalu coba lagi.",
+                                            "Verification timed out. Check your internet connection and try again."
                                         )
-                                    refreshed.isActiveApproved ->
-                                        SimlabStrings.pick(
+                                    is ProfileSyncResult.Failure ->
+                                        SimlabStrings.localizeMessage(
+                                            refreshResult.reason,
                                             lang,
-                                            "Akses disetujui! Memuat aplikasi...",
-                                            "Access approved! Loading application..."
+                                            "Gagal memeriksa status akun ke server.",
+                                            "Failed to check account status with server."
                                         )
-                                    else ->
-                                        SimlabStrings.pick(
-                                            lang,
-                                            "Masih menunggu persetujuan Creator Web.",
-                                            "Still waiting for Creator Web approval."
-                                        )
+                                    is ProfileSyncResult.Success -> when {
+                                        refreshResult.profile.isRejected ->
+                                            SimlabStrings.pick(
+                                                lang,
+                                                "Permintaan akses tidak ditemukan atau telah dibatalkan.",
+                                                "Access request not found or has been cancelled."
+                                            )
+                                        refreshResult.profile.isActiveApproved ->
+                                            SimlabStrings.pick(
+                                                lang,
+                                                "Akses disetujui! Memuat aplikasi...",
+                                                "Access approved! Loading application..."
+                                            )
+                                        else ->
+                                            SimlabStrings.pick(
+                                                lang,
+                                                "Masih menunggu persetujuan Creator Web.",
+                                                "Still waiting for Creator Web approval."
+                                            )
+                                    }
                                 }
                             }
                         }

@@ -466,7 +466,7 @@ service cloud.firestore {
 
     // --- SYSTEM CONFIG (Hanya Creator Web Permanen yang boleh mengubah) ---
     match /system_config/{configId} {
-      allow get: if configId == 'branding' || isNotBanned();
+      allow get: if configId in ['branding', 'client_policy'] || isNotBanned();
       allow list: if isNotBanned();
       allow create, update: if isPermanentCreatorEmail() && (
         configId != 'document_policy' || (
@@ -481,6 +481,19 @@ service cloud.firestore {
         configId != 'branding' || (
           request.resource.data.schoolLogoBase64 is string &&
           request.resource.data.schoolLogoBase64.size() <= 750000
+        )
+      ) && (
+        configId != 'client_policy' || (
+          request.resource.data.minSupportedVersionCode is int &&
+          request.resource.data.minSupportedVersionCode >= 1 &&
+          request.resource.data.latestVersionCode is int &&
+          request.resource.data.latestVersionCode >= request.resource.data.minSupportedVersionCode &&
+          request.resource.data.get('message', '') is string &&
+          request.resource.data.get('message', '').size() <= 300 &&
+          request.resource.data.updateUrl is string &&
+          request.resource.data.updateUrl.size() >= 8 &&
+          request.resource.data.updateUrl.size() <= 500 &&
+          request.resource.data.updateUrl.matches('^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?(/.*)?$')
         )
       ) && (
         configId != 'push_dispatcher' || (
