@@ -1287,6 +1287,7 @@ test("v3.4 Rules Compatibility: existing scoped staf_lab & creator_web workflows
       majorCode: "TKJ",
       scopeType: "LAB",
       borrowerName: "Guru TKJ",
+      borrowerType: "TEACHER",
       purpose: "Praktikum Jaringan",
       dateString: "2026-12-08",
       status: "APPROVED",
@@ -1303,6 +1304,10 @@ test("v3.4 Rules Compatibility: existing scoped staf_lab & creator_web workflows
       majorId: "MAJOR_TKJ",
       majorCode: "TKJ",
       borrowerName: "Siswa TKJ",
+      borrowerType: "STUDENT",
+      items: [
+        { assetId: "asset_tkj_1", assetName: "PC Praktik", quantity: 1, conditionOut: "GOOD", conditionIn: "GOOD" },
+      ],
       status: "BORROWED",
       createdBy: STAF_UID,
       createdByName: "Staf TKJ 1",
@@ -1311,19 +1316,30 @@ test("v3.4 Rules Compatibility: existing scoped staf_lab & creator_web workflows
     })
   );
 
-  // Cross-lab booking in TKR1 remains denied
+  // Cross-lab booking in TKR1 remains denied.
+  // Payload sengaja valid secara skema (borrowerType dll.) supaya penolakan murni karena lingkup lab,
+  // dibuktikan oleh kontrol positif: payload identik dengan labId TKJ1 harus lolos.
+  const crossLabPayload = (labId, majorId, majorCode) => ({
+    labId,
+    labName: labId === "TKJ1" ? "Lab TKJ 1" : "Lab TKR 1",
+    majorId,
+    majorCode,
+    scopeType: "LAB",
+    borrowerName: "Guru TKJ",
+    borrowerType: "TEACHER",
+    purpose: "Uji lingkup lab",
+    dateString: "2026-12-08",
+    status: "PENDING",
+    createdBy: STAF_UID,
+    createdByName: "Staf TKJ 1",
+    createdAt: now,
+    updatedAt: now,
+  });
+  await assertSucceeds(
+    stafDb.collection("lab_bookings").doc("compat_bkg_control").set(crossLabPayload("TKJ1", "MAJOR_TKJ", "TKJ"))
+  );
   await assertFails(
-    stafDb.collection("lab_bookings").doc("compat_bkg_tkr").set({
-      labId: "TKR1",
-      majorId: "MAJOR_TKR",
-      majorCode: "TKR",
-      borrowerName: "Guru TKJ",
-      purpose: "Cross lab blocked",
-      dateString: "2026-12-08",
-      status: "PENDING",
-      createdBy: STAF_UID,
-      createdByName: "Staf TKJ 1",
-    })
+    stafDb.collection("lab_bookings").doc("compat_bkg_tkr").set(crossLabPayload("TKR1", "MAJOR_TKR", "TKR"))
   );
 });
 

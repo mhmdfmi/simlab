@@ -432,7 +432,7 @@ jobs:
 
       - name: Emulator Release APK Smoke Test (API 34 x86_64)
         id: smoke_test
-        uses: reactivecircus/android-emulator-runner@v2.36.0
+        uses: reactivecircus/android-emulator-runner@5d6e86df22ab11632167a1a6b0c9ab0dc3469586 # v2.36.0
         with:
           api-level: 34
           arch: x86_64
@@ -440,40 +440,8 @@ jobs:
           profile: pixel_6
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
-          script: |
-            set -euo pipefail
-            mkdir -p dist-smoke
-            adb logcat -c
-            adb install -r app/build/outputs/apk/release/app-release.apk
-            adb shell am start -W -n com.aistudio.simlabtkj.wzqpfx/com.example.MainActivity
-            sleep 25
-            PID="$(adb shell pidof com.aistudio.simlabtkj.wzqpfx | tr -d '\r\n' || true)"
-            adb logcat -d -b crash > dist-smoke/crash.txt || true
-            adb logcat -d -v time > dist-smoke/logcat.txt || true
-            echo "SIMLAB release PID after 25s: '${PID}'"
-            if [ -z "$PID" ]; then
-              echo "::error::Proses com.aistudio.simlabtkj.wzqpfx tidak aktif setelah 25 detik!"
-              exit 1
-            fi
-            if [ -s dist-smoke/crash.txt ]; then
-              echo "::error::Buffer crash logcat tidak kosong setelah peluncuran APK rilis!"
-              cat dist-smoke/crash.txt
-              exit 1
-            fi
-            python3 - <<'PY'
-            import sys
-            with open("dist-smoke/logcat.txt", "r", encoding="utf-8", errors="replace") as f:
-                lines = f.readlines()
-            pkg = "com.aistudio.simlabtkj.wzqpfx"
-            for idx, line in enumerate(lines):
-                if "FATAL EXCEPTION" in line:
-                    window = "".join(lines[idx:idx + 8])
-                    if pkg in window:
-                        print("::error::Ditemukan FATAL EXCEPTION untuk package SIMLAB di logcat:")
-                        print(window)
-                        sys.exit(1)
-            print("Smoke test emulator APK rilis lulus: proses hidup & bebas FATAL EXCEPTION.")
-            PY
+          # Satu baris saja: runner menjalankan tiap baris `script:` di shell terpisah (lihat catatan di berkas skrip).
+          script: bash scripts/ci-smoke-release.sh app/build/outputs/apk/release/app-release.apk dist-smoke
 
       - name: Upload Emulator Smoke Test Logs on Failure
         if: always() && (steps.smoke_test.outcome == 'failure' || failure())
