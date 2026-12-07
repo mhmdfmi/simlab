@@ -15,6 +15,8 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.example.data.repository.CloudSyncMonitor
+import com.example.worker.CloudSyncWorker
 import com.example.worker.FcmSyncWorker
 import com.example.worker.LabReminderReceiver
 import com.example.worker.LabReminderWorker
@@ -24,6 +26,8 @@ import java.util.concurrent.TimeUnit
 object ReminderSyncCoordinator {
 
     const val UNIQUE_PERIODIC_WORK = "simlab_periodic_lab_reminders"
+    const val UNIQUE_PERIODIC_CLOUD_SYNC_WORK = "simlab_periodic_cloud_resync"
+    const val UNIQUE_IMMEDIATE_CLOUD_SYNC_WORK = "simlab_immediate_cloud_resync"
     const val UNIQUE_IMMEDIATE_WORK = "simlab_immediate_lab_reminder"
     const val UNIQUE_WINDOW_WORK = "simlab_window_lab_reminder"
     const val UNIQUE_FCM_SYNC_WORK = "simlab_fcm_topic_token_sync"
@@ -34,6 +38,41 @@ object ReminderSyncCoordinator {
     private fun connectedConstraints(): Constraints = Constraints.Builder()
         .setRequiredNetworkType(NetworkType.CONNECTED)
         .build()
+
+    fun schedulePeriodicCloudSync(context: Context, enabled: Boolean) {
+        val appContext = context.applicationContext
+        val workManager = runCatching { WorkManager.getInstance(appContext) }.getOrNull() ?: return
+        if (!enabled) {
+            workManager.cancelUniqueWork(UNIQUE_PERIODIC_CLOUD_SYNC_WORK)
+            workManager.cancelUniqueWork(UNIQUE_IMMEDIATE_CLOUD_SYNC_WORK)
+            return
+        }
+
+        val periodicCloudRequest = PeriodicWorkRequestBuilder<CloudSyncWorker>(15, TimeUnit.MINUTES)
+            .setConstraints(connectedConstraints())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+
+        workManager.enqueueUniquePeriodicWork(
+            UNIQUE_PERIODIC_CLOUD_SYNC_WORK,
+            ExistingPeriodicWorkPolicy.KEEP,
+            periodicCloudRequest
+        )
+    }
+
+    fun triggerImmediateCloudSync(context: Context) {
+        val appContext = context.applicationContext
+        val workManager = runCatching { WorkManager.getInstance(appContext) }.getOrNull() ?: return
+        val request = OneTimeWorkRequestBuilder<CloudSyncWorker>()
+            .setConstraints(connectedConstraints())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 20, TimeUnit.SECONDS)
+            .build()
+        workManager.enqueueUniqueWork(
+            UNIQUE_IMMEDIATE_CLOUD_SYNC_WORK,
+            ExistingWorkPolicy.REPLACE,
+            request
+        )
+    }
 
     fun schedulePeriodicAndCheckNow(context: Context, enabled: Boolean) {
         val appContext = context.applicationContext
@@ -122,7 +161,18 @@ object ReminderSyncCoordinator {
 
     fun onNetworkRestored(context: Context) {
         val appContext = context.applicationContext
-        val workManager = WorkManager.getInstance(appContext)
+        CloudSyncMonitor.onNetworkRestored(appContext)
+        val workManager = runCatching { WorkManager.getInstance(appContext) }.getOrNull() ?: return
+
+        val cloudSync = OneTimeWorkRequestBuilder<CloudSyncWorker>()
+            .setConstraints(connectedConstraints())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 20, TimeUnit.SECONDS)
+            .build()
+        workManager.enqueueUniqueWork(
+            UNIQUE_IMMEDIATE_CLOUD_SYNC_WORK,
+            ExistingWorkPolicy.REPLACE,
+            cloudSync
+        )
 
         val fcmSync = OneTimeWorkRequestBuilder<FcmSyncWorker>()
             .setConstraints(connectedConstraints())

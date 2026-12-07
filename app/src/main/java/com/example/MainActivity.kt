@@ -32,10 +32,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.application.ReminderSyncCoordinator
 import com.example.data.model.AccessRequest
 import com.example.data.model.UserProfile
 import com.example.data.repository.AccessBackendClient
 import com.example.data.repository.AppPreferences
+import com.example.data.repository.CloudSyncMonitor
 import com.example.data.repository.ProfileSyncResult
 import com.example.data.repository.SimlabRepositories
 import com.example.ui.components.AppAutoUpdateHost
@@ -284,6 +286,14 @@ fun SimlabApp(
         appPreferences.pinTimeoutSeconds
     ) {
         val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START &&
+                gateStage is AppGateStage.Active &&
+                activeUid != null &&
+                NetworkConnectivityMonitor.isOnline.value
+            ) {
+                CloudSyncMonitor.onAppForegrounded(context, activeUid)
+                ReminderSyncCoordinator.schedulePeriodicCloudSync(context, true)
+            }
             val canLock = activeUid != null && appPreferences.hasConfiguredPin && appPreferences.lockOnBackground
             if (!canLock) return@LifecycleEventObserver
             when (event) {
@@ -500,6 +510,10 @@ fun SimlabApp(
                 )
             }
             is AppGateStage.Active -> {
+                LaunchedEffect(stage.uid) {
+                    CloudSyncMonitor.onAuthenticatedSessionStarted(context, stage.uid)
+                    ReminderSyncCoordinator.schedulePeriodicCloudSync(context, true)
+                }
                 key(stage.uid) {
                     val showPinLock = appPreferences.hasConfiguredPin && (!initialPinResolved || !isPinUnlocked)
                     Box(modifier = Modifier.fillMaxSize()) {

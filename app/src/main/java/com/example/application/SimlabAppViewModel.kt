@@ -196,64 +196,146 @@ class SimlabAppViewModel(
     private val analyticsPeriodState = MutableStateFlow(AnalyticsPeriod.MONTH_30D)
     private val analyticsMajorFilterState = MutableStateFlow("ALL")
 
-    private val labsFlow = labRepository.observeLabs()
-        .safeFirestoreList("VM_Labs")
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    private val majorsFlow = schoolAcademicRepository.observeMajors()
-        .safeFirestoreList("VM_Majors")
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    private val classesFlow = schoolAcademicRepository.observeClasses()
-        .safeFirestoreList("VM_Classes")
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    private val subjectsFlow = schoolAcademicRepository.observeSubjects()
-        .safeFirestoreList("VM_Subjects")
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    private val personnelFlow = schoolPersonnelRepository.observePersonnel()
-        .safeFirestoreList("VM_Personnel")
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    private val categoriesFlow = categoryRepository.observeCategories()
-        .safeFirestoreList("VM_Categories")
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    private val appStateFlow = systemConfigRepository.observeAppState()
-        .map<SystemAppState, SystemAppState?> { it }
-        .safeObserve<SystemAppState?>(null, "VM_AppState")
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-    private val generalInfoFlow = systemConfigRepository.observeGeneralInfo(appContext)
-        .stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
-            systemConfigRepository.getCachedGeneralInfo(appContext)
-        )
-    private val pushConfigFlow = systemConfigRepository.observePushDispatcherConfig(appContext)
-        .stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
-            systemConfigRepository.getCachedPushDispatcherConfig(appContext)
-        )
-    private val operationalPolicyFlow = systemPoliciesRepository.observeOperationalPolicy(appContext)
-        .stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
-            SystemPoliciesRepository.getCachedOperationalPolicyStatic(appContext)
-        )
-    private val numberingQrPolicyFlow = systemPoliciesRepository.observeNumberingQrPolicy(appContext)
-        .stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
-            SystemPoliciesRepository.getCachedNumberingQrPolicyStatic(appContext)
-        )
-    private val maintenanceModeFlow = systemPoliciesRepository.observeMaintenanceMode(appContext)
-        .stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
-            SystemPoliciesRepository.getCachedMaintenanceModeStatic(appContext)
-        )
-    private val reportSignatoryFlow = systemPoliciesRepository.observeReportSignatory(appContext)
-        .stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
-            SystemPoliciesRepository.getCachedReportSignatoryStatic(appContext)
-        )
+    private val activeSessionTokenFlow = combine(
+        userProfileFlow.map { profile ->
+            if (profile != null && profile.isActiveApproved) profile.id else null
+        }.distinctUntilChanged(),
+        CloudSyncMonitor.isSigningOutFlow,
+        CloudSyncMonitor.resyncEpoch
+    ) { approvedUid, signingOut, epoch ->
+        if (approvedUid != null && !signingOut) "$approvedUid#$epoch" else null
+    }.distinctUntilChanged()
+
+    private val labsFlow = activeSessionTokenFlow.flatMapLatest { token ->
+        if (token == null) {
+            flowOf(emptyList())
+        } else {
+            labRepository.observeLabs().safeFirestoreList("VM_Labs")
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), emptyList())
+
+    private val majorsFlow = activeSessionTokenFlow.flatMapLatest { token ->
+        if (token == null) {
+            flowOf(emptyList())
+        } else {
+            schoolAcademicRepository.observeMajors().safeFirestoreList("VM_Majors")
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), emptyList())
+
+    private val classesFlow = activeSessionTokenFlow.flatMapLatest { token ->
+        if (token == null) {
+            flowOf(emptyList())
+        } else {
+            schoolAcademicRepository.observeClasses().safeFirestoreList("VM_Classes")
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), emptyList())
+
+    private val subjectsFlow = activeSessionTokenFlow.flatMapLatest { token ->
+        if (token == null) {
+            flowOf(emptyList())
+        } else {
+            schoolAcademicRepository.observeSubjects().safeFirestoreList("VM_Subjects")
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), emptyList())
+
+    private val personnelFlow = activeSessionTokenFlow.flatMapLatest { token ->
+        if (token == null) {
+            flowOf(emptyList())
+        } else {
+            schoolPersonnelRepository.observePersonnel().safeFirestoreList("VM_Personnel")
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), emptyList())
+
+    private val categoriesFlow = activeSessionTokenFlow.flatMapLatest { token ->
+        if (token == null) {
+            flowOf(emptyList())
+        } else {
+            categoryRepository.observeCategories().safeFirestoreList("VM_Categories")
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), emptyList())
+
+    private val appStateFlow = activeSessionTokenFlow.flatMapLatest { token ->
+        if (token == null) {
+            flowOf(null)
+        } else {
+            systemConfigRepository.observeAppState()
+                .map<SystemAppState, SystemAppState?> { it }
+                .safeObserve<SystemAppState?>(null, "VM_AppState")
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), null)
+
+    private val generalInfoFlow = activeSessionTokenFlow.flatMapLatest { token ->
+        if (token == null) {
+            flowOf(systemConfigRepository.getCachedGeneralInfo(appContext))
+        } else {
+            systemConfigRepository.observeGeneralInfo(appContext)
+        }
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(0),
+        systemConfigRepository.getCachedGeneralInfo(appContext)
+    )
+
+    private val pushConfigFlow = activeSessionTokenFlow.flatMapLatest { token ->
+        if (token == null) {
+            flowOf(systemConfigRepository.getCachedPushDispatcherConfig(appContext))
+        } else {
+            systemConfigRepository.observePushDispatcherConfig(appContext)
+        }
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(0),
+        systemConfigRepository.getCachedPushDispatcherConfig(appContext)
+    )
+
+    private val operationalPolicyFlow = activeSessionTokenFlow.flatMapLatest { token ->
+        if (token == null) {
+            flowOf(SystemPoliciesRepository.getCachedOperationalPolicyStatic(appContext))
+        } else {
+            systemPoliciesRepository.observeOperationalPolicy(appContext)
+        }
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(0),
+        SystemPoliciesRepository.getCachedOperationalPolicyStatic(appContext)
+    )
+
+    private val numberingQrPolicyFlow = activeSessionTokenFlow.flatMapLatest { token ->
+        if (token == null) {
+            flowOf(SystemPoliciesRepository.getCachedNumberingQrPolicyStatic(appContext))
+        } else {
+            systemPoliciesRepository.observeNumberingQrPolicy(appContext)
+        }
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(0),
+        SystemPoliciesRepository.getCachedNumberingQrPolicyStatic(appContext)
+    )
+
+    private val maintenanceModeFlow = activeSessionTokenFlow.flatMapLatest { token ->
+        if (token == null) {
+            flowOf(SystemPoliciesRepository.getCachedMaintenanceModeStatic(appContext))
+        } else {
+            systemPoliciesRepository.observeMaintenanceMode(appContext)
+        }
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(0),
+        SystemPoliciesRepository.getCachedMaintenanceModeStatic(appContext)
+    )
+
+    private val reportSignatoryFlow = activeSessionTokenFlow.flatMapLatest { token ->
+        if (token == null) {
+            flowOf(SystemPoliciesRepository.getCachedReportSignatoryStatic(appContext))
+        } else {
+            systemPoliciesRepository.observeReportSignatory(appContext)
+        }
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(0),
+        SystemPoliciesRepository.getCachedReportSignatoryStatic(appContext)
+    )
+
     private val policiesBundleFlow = combine(
         operationalPolicyFlow,
         numberingQrPolicyFlow,
@@ -268,18 +350,19 @@ class SimlabAppViewModel(
             reportSignatory = signatory,
             cloudSyncStatus = syncStatus
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SystemPoliciesBundle())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), SystemPoliciesBundle())
 
     private val reminderPrefsFlow = reminderPreferencesRepository.observePreferences()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReminderPreferences())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), ReminderPreferences())
 
     private val scopedDataFlow: StateFlow<ScopedOperationalBundle> = combine(
         userProfileFlow,
-        labsFlow
-    ) { profile, labs ->
-        Triple(profile, labs, MultiMajorScopePolicy.scopedLabCodesForUser(profile, labs))
+        labsFlow,
+        activeSessionTokenFlow
+    ) { profile, labs, sessionToken ->
+        Triple(if (sessionToken != null) profile else null, labs, MultiMajorScopePolicy.scopedLabCodesForUser(profile, labs))
     }.flatMapLatest { (profile, labs, allowedLabCodes) ->
-        if (profile == null || profile.banned) {
+        if (profile == null || profile.banned || !profile.isActiveApproved) {
             flowOf(ScopedOperationalBundle())
         } else {
             val historyFlow = (securitySessionRepository?.observeRecentLoginHistory(profile.id, limit = 5)
@@ -321,15 +404,16 @@ class SimlabAppViewModel(
             }
         }
     }.safeObserve(ScopedOperationalBundle(), "VM_ScopedBundle")
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ScopedOperationalBundle())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), ScopedOperationalBundle())
 
     private val labOpsExtraFlow: StateFlow<LabOperationsExtraBundle> = combine(
         userProfileFlow,
-        labsFlow
-    ) { profile, labs ->
-        Triple(profile, labs, MultiMajorScopePolicy.scopedLabCodesForUser(profile, labs))
+        labsFlow,
+        activeSessionTokenFlow
+    ) { profile, labs, sessionToken ->
+        Triple(if (sessionToken != null) profile else null, labs, MultiMajorScopePolicy.scopedLabCodesForUser(profile, labs))
     }.flatMapLatest { (profile, labs, allowedLabCodes) ->
-        if (profile == null || profile.banned) {
+        if (profile == null || profile.banned || !profile.isActiveApproved) {
             flowOf(LabOperationsExtraBundle())
         } else {
             val wsFlow = (workstationRepository?.observeWorkstations(labIdFilter = "ALL", allowedLabIds = allowedLabCodes)
@@ -360,7 +444,7 @@ class SimlabAppViewModel(
             }
         }
     }.safeObserve(LabOperationsExtraBundle(), "VM_LabOpsExtra")
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LabOperationsExtraBundle())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), LabOperationsExtraBundle())
 
     private val masterMetadataFlow = combine(
         userProfileFlow,
@@ -406,7 +490,7 @@ class SimlabAppViewModel(
         )
     }.flowOn(Dispatchers.Default)
         .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MasterMetadataBundle())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), MasterMetadataBundle())
 
     private val analyticsSummaryFlow: StateFlow<AnalyticsSummary> = combine(
         userProfileFlow,
@@ -440,7 +524,7 @@ class SimlabAppViewModel(
         )
     }.flowOn(Dispatchers.Default)
         .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AnalyticsSummary())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), AnalyticsSummary())
 
     private val reminderEvalFlow: StateFlow<ReminderEvalOutput> = combine(
         userProfileFlow,
@@ -485,7 +569,7 @@ class SimlabAppViewModel(
         )
     }.flowOn(Dispatchers.Default)
         .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReminderEvalOutput())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), ReminderEvalOutput())
 
     val uiState: StateFlow<SimlabAppUiState> = combine(
         userProfileFlow,
@@ -550,7 +634,7 @@ class SimlabAppViewModel(
             analyticsPeriod = period,
             analyticsMajorFilterId = majorFilter
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SimlabAppUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), SimlabAppUiState())
 
     fun setAnalyticsPeriod(period: AnalyticsPeriod) {
         analyticsPeriodState.value = period

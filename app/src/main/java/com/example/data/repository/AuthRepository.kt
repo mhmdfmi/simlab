@@ -626,24 +626,34 @@ class AuthRepository(
         context: Context? = null,
         onComplete: () -> Unit
     ) {
+        CloudSyncMonitor.beginSignOut()
+        _currentUserProfile.value = null
         scope.launch {
             withContext(NonCancellable) {
+                val uid = auth.currentUser?.uid
                 try {
                     if (context != null) {
-                        val uid = auth.currentUser?.uid
                         com.example.worker.FcmTopicSyncManager.clearSubscriptionsBeforeSignOut(
                             context = context.applicationContext,
                             userId = uid,
                             db = db
+                        )
+                        com.example.application.ReminderSyncCoordinator.schedulePeriodicCloudSync(
+                            context = context.applicationContext,
+                            enabled = false
                         )
                     }
                     credentialManager.clearCredentialState(ClearCredentialStateRequest())
                 } catch (e: Exception) {
                     Log.w("Auth", "Gagal membersihkan credential state: ${e.message}")
                 } finally {
+                    delay(40L)
                     auth.signOut()
                     _currentUserProfile.value = null
-                    onComplete()
+                    CloudSyncMonitor.onSignedOut()
+                    withContext(Dispatchers.Main.immediate) {
+                        onComplete()
+                    }
                 }
             }
         }

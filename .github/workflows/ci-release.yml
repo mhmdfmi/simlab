@@ -270,6 +270,7 @@ jobs:
             --tests "com.example.data.repository.UserInvitationErrorFormattingTest" \
             --tests "com.example.data.repository.AuthProfileSyncResultTest" \
             --tests "com.example.data.repository.ClientVersionPolicyTest" \
+            --tests "com.example.data.repository.CloudSyncMonitorAndSafeObserveTest" \
             --tests "com.example.ui.NotificationSettingsCardTest" \
             --tests "com.example.ui.PendingApprovalScreenTest" \
             --tests "com.example.ui.DiagnosticGateScreensTest" \

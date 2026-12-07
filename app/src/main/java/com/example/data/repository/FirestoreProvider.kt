@@ -110,7 +110,7 @@ object FirestoreProvider {
         val current = getFirestore(context)
         runCatching { current.disableNetwork().await() }
         runCatching { current.enableNetwork().await() }
-        CloudSyncMonitor.forceRefreshFromNetwork(context)
+        CloudSyncMonitor.forceRefreshFromNetworkAsync(context)
     }
 
     val auth: FirebaseAuth

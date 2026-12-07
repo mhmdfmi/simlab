@@ -2,17 +2,29 @@ package com.example.data.repository
 
 import android.content.Context
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import com.example.worker.NetworkConnectivityMonitor
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.Source
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicLong
 
 enum class CloudSyncState {
     ONLINE_SYNCED,
@@ -47,11 +59,17 @@ data class CloudSyncStatus(
 
 /**
  * Monitors real-time Firebase Firestore connection & pending offline write queue status
- * alongside [NetworkConnectivityMonitor].
+ * alongside [NetworkConnectivityMonitor], cleanly scoped to Firebase Auth session transitions
+ * with bounded exponential-backoff auto-recovery and foreground watchdog resync.
  */
 object CloudSyncMonitor {
 
     private const val TAG = "CloudSyncMonitor"
+    private const val AUTO_RESYNC_WATCHDOG_INTERVAL_MS = 120_000L
+    private const val AUTO_RESYNC_ERROR_INTERVAL_MS = 20_000L
+    private const val MAX_AUTO_RECOVERY_ATTEMPTS = 5
+    private val RECOVERY_BACKOFF_MS = longArrayOf(1_000L, 3_000L, 8_000L, 20_000L, 45_000L)
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _status = MutableStateFlow(
@@ -59,23 +77,72 @@ object CloudSyncMonitor {
     )
     val status: StateFlow<CloudSyncStatus> = _status.asStateFlow()
 
+    private val _isSigningOutFlow = MutableStateFlow(false)
+    val isSigningOutFlow: StateFlow<Boolean> = _isSigningOutFlow.asStateFlow()
+
+    private val _resyncEpoch = MutableStateFlow(0L)
+    val resyncEpoch: StateFlow<Long> = _resyncEpoch.asStateFlow()
+
+    private val sessionEpoch = AtomicLong(0L)
+
     @Volatile
     private var started = false
 
     @Volatile
+    private var authListenerRegistered = false
+
+    @Volatile
+    private var appContextRef: Context? = null
+
+    @Volatile
+    private var activeSessionUid: String? = null
+
+    @Volatile
+    private var heartbeatHealthy = false
+
+    @Volatile
     private var heartbeatRegistration: ListenerRegistration? = null
 
+    @Volatile
+    private var recoveryJob: Job? = null
+
+    @Volatile
+    private var watchdogJob: Job? = null
+
+    @Volatile
+    private var connectivityJob: Job? = null
+
+    @Volatile
+    @VisibleForTesting
+    internal var authStateProvider: () -> Boolean = {
+        runCatching { Firebase.auth.currentUser != null }.getOrDefault(false)
+    }
+
+    @Volatile
+    @VisibleForTesting
+    internal var disableFirestoreCallsForTesting: Boolean = false
+
+    fun currentSessionEpoch(): Long = sessionEpoch.get()
+
+    fun isSessionCurrentlyAuthenticated(): Boolean {
+        if (_isSigningOutFlow.value) return false
+        return !activeSessionUid.isNullOrBlank() || authStateProvider()
+    }
+
     fun start(context: Context) {
+        val appCtx = context.applicationContext
+        appContextRef = appCtx
         if (started) return
         synchronized(this) {
             if (started) return
             started = true
         }
 
-        val appCtx = context.applicationContext
         NetworkConnectivityMonitor.register(appCtx)
+        registerFirebaseAuthListener(appCtx)
 
-        scope.launch {
+        connectivityJob?.cancel()
+        connectivityJob = scope.launch {
             NetworkConnectivityMonitor.isOnline.collect { online ->
                 _status.update { current ->
                     current.copy(
@@ -87,33 +154,200 @@ object CloudSyncMonitor {
                         }
                     )
                 }
-                if (online) {
-                    waitForServerFlush(appCtx)
+                if (online && isSessionCurrentlyAuthenticated()) {
+                    scheduleAutoRecovery(appCtx, immediate = true)
                 }
             }
         }
 
-        attachHeartbeatListener(appCtx)
+        startAutoResyncWatchdog(appCtx)
+
+        val currentUid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
+        if (!currentUid.isNullOrBlank()) {
+            onAuthenticatedSessionStarted(appCtx, currentUid)
+        }
+    }
+
+    private fun registerFirebaseAuthListener(appCtx: Context) {
+        if (authListenerRegistered) return
+        runCatching {
+            val auth = Firebase.auth
+            authListenerRegistered = true
+            auth.addAuthStateListener { firebaseAuth ->
+                val user = firebaseAuth.currentUser
+                if (user == null) {
+                    onSignedOut()
+                } else if (!_isSigningOutFlow.value && activeSessionUid == user.uid && !heartbeatHealthy) {
+                    onAuthenticatedSessionStarted(appCtx, user.uid)
+                }
+            }
+        }.onFailure { err ->
+            Log.w(TAG, "AuthStateListener belum dapat didaftarkan: ${err.message}")
+        }
+    }
+
+    private fun startAutoResyncWatchdog(appCtx: Context) {
+        watchdogJob?.cancel()
+        watchdogJob = scope.launch {
+            while (true) {
+                val intervalMs = if (
+                    isSessionCurrentlyAuthenticated() &&
+                    (_status.value.lastError.isNotBlank() || !heartbeatHealthy)
+                ) {
+                    AUTO_RESYNC_ERROR_INTERVAL_MS
+                } else {
+                    AUTO_RESYNC_WATCHDOG_INTERVAL_MS
+                }
+                delay(intervalMs)
+
+                if (!isSessionCurrentlyAuthenticated() || !NetworkConnectivityMonitor.isOnline.value) {
+                    continue
+                }
+                val current = _status.value
+                val staleSync = current.lastServerSyncAtMs == 0L ||
+                    (System.currentTimeMillis() - current.lastServerSyncAtMs) >= AUTO_RESYNC_WATCHDOG_INTERVAL_MS
+                if (current.lastError.isNotBlank() || !heartbeatHealthy || current.hasPendingWrites || staleSync) {
+                    runRecoveryAttempt(appCtx, attempt = 0, forceTokenRefresh = current.lastError.isAuthOrPermissionError())
+                }
+            }
+        }
+    }
+
+    /**
+     * Dipanggil tepat SEBELUM `FirebaseAuth.signOut()` agar seluruh listener Firestore
+     * dihentikan terlebih dahulu dan tidak memicu false-positive `PERMISSION_DENIED`.
+     */
+    fun beginSignOut() {
+        _isSigningOutFlow.value = true
+        activeSessionUid = null
+        heartbeatHealthy = false
+        sessionEpoch.incrementAndGet()
+        recoveryJob?.cancel()
+        recoveryJob = null
+        detachHeartbeatListener()
+        _status.update { current ->
+            current.copy(
+                isServingFromCache = false,
+                hasPendingWrites = false,
+                pendingWriteCountEstimate = 0,
+                lastError = ""
+            )
+        }
+    }
+
+    fun onSignedOut() {
+        _isSigningOutFlow.value = false
+        activeSessionUid = null
+        heartbeatHealthy = false
+        sessionEpoch.incrementAndGet()
+        recoveryJob?.cancel()
+        recoveryJob = null
+        detachHeartbeatListener()
+        _status.update { current ->
+            current.copy(
+                isServingFromCache = false,
+                hasPendingWrites = false,
+                pendingWriteCountEstimate = 0,
+                lastError = ""
+            )
+        }
+    }
+
+    fun onAuthenticatedSessionStarted(context: Context, uid: String) {
+        val cleanUid = uid.trim()
+        if (cleanUid.isBlank()) return
+        val appCtx = context.applicationContext
+        appContextRef = appCtx
+
+        val wasSameHealthySession = !_isSigningOutFlow.value &&
+            activeSessionUid == cleanUid &&
+            heartbeatHealthy &&
+            _status.value.lastError.isBlank()
+
+        _isSigningOutFlow.value = false
+        val uidChanged = activeSessionUid != cleanUid
+        activeSessionUid = cleanUid
+
+        if (!wasSameHealthySession || uidChanged) {
+            heartbeatHealthy = false
+            sessionEpoch.incrementAndGet()
+            _resyncEpoch.update { it + 1L }
+            _status.update { current ->
+                current.copy(
+                    isServingFromCache = false,
+                    lastError = ""
+                )
+            }
+            attachHeartbeatListener(appCtx)
+            if (NetworkConnectivityMonitor.isOnline.value) {
+                scheduleAutoRecovery(appCtx, immediate = true)
+            }
+        }
+    }
+
+    fun onAppForegrounded(context: Context, uid: String) {
+        val appCtx = context.applicationContext
+        appContextRef = appCtx
+        if (_isSigningOutFlow.value) return
+        if (activeSessionUid != uid || !heartbeatHealthy || _status.value.lastError.isNotBlank()) {
+            onAuthenticatedSessionStarted(appCtx, uid)
+        } else if (NetworkConnectivityMonitor.isOnline.value) {
+            scheduleAutoRecovery(appCtx, immediate = true)
+        }
+    }
+
+    fun onNetworkRestored(context: Context) {
+        val appCtx = context.applicationContext
+        appContextRef = appCtx
+        if (!isSessionCurrentlyAuthenticated()) return
+        _status.update { current ->
+            if (current.lastError.contains("offline", ignoreCase = true) ||
+                current.lastError.contains("UNAVAILABLE", ignoreCase = true)
+            ) {
+                current.copy(isNetworkOnline = true, lastError = "")
+            } else {
+                current.copy(isNetworkOnline = true)
+            }
+        }
+        scheduleAutoRecovery(appCtx, immediate = true)
     }
 
     fun attachHeartbeatListener(context: Context) {
+        if (disableFirestoreCallsForTesting) return
+        if (!isSessionCurrentlyAuthenticated()) {
+            detachHeartbeatListener()
+            return
+        }
+        val appCtx = context.applicationContext
+        val expectedEpoch = sessionEpoch.get()
+
         runCatching {
-            val db = FirestoreProvider.getFirestore(context)
-            heartbeatRegistration?.remove()
+            val db = FirestoreProvider.getFirestore(appCtx)
+            detachHeartbeatListener()
             heartbeatRegistration = db.collection("system_config")
                 .document("app_state")
                 .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+                    if (sessionEpoch.get() != expectedEpoch || !isSessionCurrentlyAuthenticated()) {
+                        detachHeartbeatListener()
+                        return@addSnapshotListener
+                    }
                     if (error != null) {
-                        Log.w(TAG, "Firestore sync heartbeat warning: ${error.message}")
+                        heartbeatHealthy = false
+                        val message = error.localizedMessage ?: error.message.orEmpty()
+                        Log.w(TAG, "Firestore sync heartbeat warning: $message")
                         _status.update { current ->
                             current.copy(
                                 isServingFromCache = true,
-                                lastError = error.localizedMessage ?: error.message.orEmpty()
+                                lastError = message
                             )
+                        }
+                        if (NetworkConnectivityMonitor.isOnline.value) {
+                            scheduleAutoRecovery(appCtx, immediate = false)
                         }
                         return@addSnapshotListener
                     }
                     if (snapshot != null) {
+                        heartbeatHealthy = true
                         val fromCache = snapshot.metadata.isFromCache
                         val pending = snapshot.metadata.hasPendingWrites()
                         val now = System.currentTimeMillis()
@@ -128,11 +362,18 @@ object CloudSyncMonitor {
                     }
                 }
         }.onFailure { e ->
+            heartbeatHealthy = false
             Log.w(TAG, "Unable to attach Firestore heartbeat listener: ${e.message}")
         }
     }
 
+    private fun detachHeartbeatListener() {
+        runCatching { heartbeatRegistration?.remove() }
+        heartbeatRegistration = null
+    }
+
     fun reportLocalWriteQueued() {
+        if (!isSessionCurrentlyAuthenticated()) return
         _status.update { current ->
             current.copy(
                 hasPendingWrites = true,
@@ -154,39 +395,185 @@ object CloudSyncMonitor {
         }
     }
 
-    fun reportServerError(error: Throwable) {
+    fun reportBackgroundSyncSucceeded(context: Context? = null, forceRestartUiStreams: Boolean = false) {
+        if (!isSessionCurrentlyAuthenticated()) return
+        val hadError = _status.value.lastError.isNotBlank()
+        val now = System.currentTimeMillis()
         _status.update { current ->
             current.copy(
-                lastError = error.localizedMessage ?: error.message.orEmpty()
+                isServingFromCache = false,
+                hasPendingWrites = false,
+                pendingWriteCountEstimate = 0,
+                lastServerSyncAtMs = now,
+                lastError = ""
             )
+        }
+        val appCtx = context?.applicationContext ?: appContextRef
+        if (appCtx != null && !heartbeatHealthy) {
+            attachHeartbeatListener(appCtx)
+        }
+        if (hadError || forceRestartUiStreams) {
+            _resyncEpoch.update { it + 1L }
+        }
+    }
+
+    fun reportServerError(error: Throwable, expectedSessionEpoch: Long? = null) {
+        if (expectedSessionEpoch != null && expectedSessionEpoch != sessionEpoch.get()) {
+            Log.d(TAG, "Suppressed stale-session sync error: ${error.message}")
+            return
+        }
+        val msg = error.localizedMessage ?: error.message.orEmpty()
+        val fsCode = FirestoreQueryUtils.unwrapFirestoreException(error)?.code
+        val isAuthOrPerm = fsCode == FirebaseFirestoreException.Code.PERMISSION_DENIED ||
+            fsCode == FirebaseFirestoreException.Code.UNAUTHENTICATED ||
+            msg.isAuthOrPermissionError()
+
+        if (!isSessionCurrentlyAuthenticated() && isAuthOrPerm) {
+            Log.d(TAG, "Suppressed unauthenticated/sign-out listener error: $msg")
+            return
+        }
+
+        _status.update { current ->
+            current.copy(
+                lastError = msg
+            )
+        }
+
+        val appCtx = appContextRef
+        if (appCtx != null && isSessionCurrentlyAuthenticated() && NetworkConnectivityMonitor.isOnline.value) {
+            scheduleAutoRecovery(appCtx, immediate = false)
         }
     }
 
     fun forceRefreshFromNetwork(context: Context) {
         val appCtx = context.applicationContext
+        appContextRef = appCtx
+        if (!isSessionCurrentlyAuthenticated()) return
         _status.update { it.copy(lastError = "") }
-        waitForServerFlush(appCtx)
+        _resyncEpoch.update { it + 1L }
+        attachHeartbeatListener(appCtx)
+        scheduleAutoRecovery(appCtx, immediate = true)
     }
 
-    private fun waitForServerFlush(context: Context) {
-        runCatching {
-            val db = FirestoreProvider.getFirestore(context)
-            db.waitForPendingWrites()
-                .addOnSuccessListener {
-                    val now = System.currentTimeMillis()
-                    _status.update { current ->
-                        current.copy(
-                            hasPendingWrites = false,
-                            pendingWriteCountEstimate = 0,
-                            isServingFromCache = !current.isNetworkOnline,
-                            lastServerSyncAtMs = if (current.isNetworkOnline) now else current.lastServerSyncAtMs,
-                            lastError = ""
-                        )
-                    }
+    suspend fun forceRefreshFromNetworkAsync(context: Context) {
+        val appCtx = context.applicationContext
+        appContextRef = appCtx
+        if (!isSessionCurrentlyAuthenticated()) return
+        _status.update { it.copy(lastError = "") }
+        _resyncEpoch.update { it + 1L }
+        runRecoveryAttempt(appCtx, attempt = 0, forceTokenRefresh = true)
+    }
+
+    private fun scheduleAutoRecovery(appCtx: Context, immediate: Boolean) {
+        if (disableFirestoreCallsForTesting) return
+        val currentJob = recoveryJob
+        if (currentJob?.isActive == true && !immediate) return
+        currentJob?.cancel()
+        val targetEpoch = sessionEpoch.get()
+        recoveryJob = scope.launch {
+            val startDelay = if (immediate) 150L else RECOVERY_BACKOFF_MS[0]
+            delay(startDelay)
+            for (attempt in 0 until MAX_AUTO_RECOVERY_ATTEMPTS) {
+                if (sessionEpoch.get() != targetEpoch ||
+                    !isSessionCurrentlyAuthenticated() ||
+                    !NetworkConnectivityMonitor.isOnline.value
+                ) {
+                    return@launch
                 }
-                .addOnFailureListener { err ->
-                    Log.w(TAG, "waitForPendingWrites failed: ${err.message}")
+                val forceRefresh = attempt > 0 || _status.value.lastError.isAuthOrPermissionError()
+                val ok = runRecoveryAttempt(appCtx, attempt = attempt, forceTokenRefresh = forceRefresh)
+                if (ok) return@launch
+                if (attempt + 1 < MAX_AUTO_RECOVERY_ATTEMPTS) {
+                    delay(RECOVERY_BACKOFF_MS[(attempt + 1).coerceAtMost(RECOVERY_BACKOFF_MS.lastIndex)])
                 }
+            }
         }
+    }
+
+    private suspend fun runRecoveryAttempt(
+        context: Context,
+        attempt: Int,
+        forceTokenRefresh: Boolean
+    ): Boolean {
+        if (disableFirestoreCallsForTesting) return true
+        if (!isSessionCurrentlyAuthenticated()) return false
+        val appCtx = context.applicationContext
+
+        return try {
+            if (forceTokenRefresh) {
+                runCatching {
+                    Firebase.auth.currentUser?.getIdToken(true)?.await()
+                }
+            }
+            val db = FirestoreProvider.getFirestore(appCtx)
+            withTimeoutOrNull(4_500L) {
+                db.waitForPendingWrites().await()
+            }
+            val probeSnap = withTimeoutOrNull(5_500L) {
+                db.collection("system_config").document("app_state").get(Source.SERVER).await()
+            }
+            if (probeSnap != null) {
+                val hadErrorBefore = _status.value.lastError.isNotBlank()
+                heartbeatHealthy = true
+                attachHeartbeatListener(appCtx)
+                val now = System.currentTimeMillis()
+                _status.update { current ->
+                    current.copy(
+                        isServingFromCache = false,
+                        hasPendingWrites = false,
+                        pendingWriteCountEstimate = 0,
+                        lastServerSyncAtMs = now,
+                        lastError = ""
+                    )
+                }
+                if (hadErrorBefore) {
+                    _resyncEpoch.update { it + 1L }
+                }
+                true
+            } else {
+                false
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!isSessionCurrentlyAuthenticated()) return false
+            val fsEx = FirestoreQueryUtils.unwrapFirestoreException(e)
+            val errMsg = fsEx?.localizedMessage ?: e.localizedMessage ?: e.message.orEmpty()
+            Log.w(TAG, "Auto-resync attempt ${attempt + 1} failed: $errMsg")
+            _status.update { current ->
+                current.copy(
+                    isServingFromCache = true,
+                    lastError = errMsg
+                )
+            }
+            false
+        }
+    }
+
+    private fun String.isAuthOrPermissionError(): Boolean =
+        contains("PERMISSION_DENIED", ignoreCase = true) ||
+            contains("UNAUTHENTICATED", ignoreCase = true) ||
+            contains("Missing or insufficient permissions", ignoreCase = true)
+
+    @VisibleForTesting
+    internal fun resetForTesting() {
+        recoveryJob?.cancel()
+        recoveryJob = null
+        watchdogJob?.cancel()
+        watchdogJob = null
+        connectivityJob?.cancel()
+        connectivityJob = null
+        detachHeartbeatListener()
+        started = false
+        authListenerRegistered = false
+        appContextRef = null
+        activeSessionUid = null
+        heartbeatHealthy = false
+        disableFirestoreCallsForTesting = false
+        authStateProvider = { runCatching { Firebase.auth.currentUser != null }.getOrDefault(false) }
+        _isSigningOutFlow.value = false
+        _resyncEpoch.value = 0L
+        sessionEpoch.set(0L)
+        _status.value = CloudSyncStatus(isNetworkOnline = NetworkConnectivityMonitor.isOnline.value)
     }
 }

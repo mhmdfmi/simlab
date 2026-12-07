@@ -2,6 +2,8 @@ package com.example.data.repository
 
 import android.util.Log
 import com.example.data.model.Lab
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -73,6 +75,13 @@ object FirestoreQueryUtils {
         FirebaseFirestoreException.Code.UNKNOWN
     )
 
+    private val AUTH_PROPAGATION_CODES = setOf(
+        FirebaseFirestoreException.Code.PERMISSION_DENIED,
+        FirebaseFirestoreException.Code.UNAUTHENTICATED
+    )
+
+    private const val MAX_AUTH_PROPAGATION_RETRIES = 2L
+
     fun isTransientFirestoreError(error: Throwable): Boolean {
         return unwrapFirestoreException(error)?.code in TRANSIENT_CODES
     }
@@ -82,6 +91,13 @@ object FirestoreQueryUtils {
         logTag: String,
         maxRetries: Long = 3L,
         reportToSyncMonitor: Boolean = true,
+        isAuthenticatedProvider: () -> Boolean = { CloudSyncMonitor.isSessionCurrentlyAuthenticated() },
+        tokenRefreshAction: suspend () -> Boolean = {
+            runCatching {
+                Firebase.auth.currentUser?.getIdToken(true)?.await()
+                true
+            }.getOrDefault(false)
+        },
         onError: ((Throwable) -> Unit)? = null
     ): Flow<T> {
         return this
@@ -91,7 +107,20 @@ object FirestoreQueryUtils {
                 if (cause is CancellationException && firestoreError == null) {
                     return@retryWhen false
                 }
-                if (attempt < maxRetries && firestoreError?.code in TRANSIENT_CODES) {
+                if (!isAuthenticatedProvider()) {
+                    return@retryWhen false
+                }
+                val code = firestoreError?.code
+                if (code in AUTH_PROPAGATION_CODES && attempt < MAX_AUTH_PROPAGATION_RETRIES) {
+                    Log.w(
+                        logTag,
+                        "Auth/permission race pada listener Firestore (attempt ${attempt + 1}/$MAX_AUTH_PROPAGATION_RETRIES); menyegarkan token..."
+                    )
+                    tokenRefreshAction()
+                    val backoffMs = if (attempt == 0L) 250L else 750L
+                    delay(backoffMs)
+                    true
+                } else if (attempt < maxRetries && code in TRANSIENT_CODES) {
                     val backoffMs = (1_000L * (1L shl attempt.toInt().coerceAtMost(4))).coerceAtMost(15_000L)
                     Log.w(logTag, "Transient Firestore error (attempt ${attempt + 1}/$maxRetries): ${cause.message}")
                     delay(backoffMs)
@@ -107,9 +136,15 @@ object FirestoreQueryUtils {
                     throw error
                 }
                 val reportedError = firestoreError ?: error
-                Log.w(logTag, "Listener Firestore berhenti aman: ${reportedError.message}")
-                if (reportToSyncMonitor) {
-                    CloudSyncMonitor.reportServerError(reportedError)
+                val authenticated = isAuthenticatedProvider()
+                val code = firestoreError?.code
+                if (!authenticated && code in AUTH_PROPAGATION_CODES) {
+                    Log.d(logTag, "Listener Firestore berhenti aman saat sesi berakhir: ${reportedError.message}")
+                } else {
+                    Log.w(logTag, "Listener Firestore berhenti aman: ${reportedError.message}")
+                    if (reportToSyncMonitor && authenticated) {
+                        CloudSyncMonitor.reportServerError(reportedError)
+                    }
                 }
                 onError?.invoke(reportedError)
                 emit(fallback)

@@ -349,6 +349,8 @@ fun SimlabAppShell(
         val profile = repositories.authRepository.syncUserProfile()
         syncedProfile = profile
         if (profile != null && profile.isActiveApproved) {
+            com.example.data.repository.CloudSyncMonitor.onAuthenticatedSessionStarted(context, profile.id)
+            ReminderSyncCoordinator.schedulePeriodicCloudSync(context, true)
             repositories.bootstrapCoordinator.onAuthenticatedSession(
                 profile = profile,
                 justSignedIn = justSignedIn,

@@ -186,6 +186,7 @@ class LabReminderWorker(
 
             if (!prefs.remindersEnabled) {
                 ReminderSyncCoordinator.scheduleWindowWakeup(applicationContext, false, null)
+                com.example.data.repository.CloudSyncMonitor.reportBackgroundSyncSucceeded(applicationContext)
                 return Result.success()
             }
 
@@ -222,6 +223,7 @@ class LabReminderWorker(
                 )
                 prefsRepo.markRemindersSent(newlySent)
             }
+            com.example.data.repository.CloudSyncMonitor.reportBackgroundSyncSucceeded(applicationContext)
             Result.success()
         } catch (e: Exception) {
             Log.w(TAG, "Sinkronisasi/evaluasi pengingat gagal sementara (${e.message})")
