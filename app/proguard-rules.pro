@@ -15,6 +15,13 @@
 -keepclassmembers class com.example.data.model.** { *; }
 -keep class com.example.data.repository.** { *; }
 
+# WorkManager / Room (fix crash v3.4.1: NoSuchMethodException WorkDatabase_Impl.<init>):
+# Room membuat WorkDatabase_Impl lewat refleksi (getDeclaredConstructor().newInstance()).
+# R8 full mode TIDAK lagi menjaga default constructor secara implisit,
+# jadi <init>() harus di-keep eksplisit. Room hanya transitif via work-runtime.
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
+-keep class androidx.work.impl.WorkDatabase_Impl { <init>(); }
+
 # Keep Firebase / Firestore / App Check / Play Integrity / Auth / Messaging classes
 -keepclassmembers class * {
     @com.google.firebase.firestore.* <fields>;
