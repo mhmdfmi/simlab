@@ -102,4 +102,38 @@ class AuthProfileSyncResultTest {
 
         assertEquals(ProfileSyncResult.Timeout, result)
     }
+
+    @Test
+    fun runSyncWithRetries_recoversFromTerminatedFirestoreClientError() = runTest {
+        val profile = sampleProfile()
+        var attempts = 0
+        var terminatedRecoverCalls = 0
+        var tokenRefreshCalls = 0
+
+        val result = AuthRepository.runSyncWithRetries(
+            timeoutMs = 5_000L,
+            maxAttempts = 3,
+            onRetryRefreshToken = { _, _ -> tokenRefreshCalls++ },
+            onRetryTerminatedClient = { terminatedRecoverCalls++ },
+            attemptBlock = { attempt ->
+                attempts = attempt
+                if (attempt == 1) {
+                    throw RuntimeException(
+                        IllegalStateException("The client has already been terminated")
+                    )
+                }
+                profile
+            }
+        )
+
+        assertEquals(ProfileSyncResult.Success(profile), result)
+        assertEquals(2, attempts)
+        assertEquals(1, terminatedRecoverCalls)
+        assertEquals(0, tokenRefreshCalls)
+        assertTrue(
+            FirestoreProvider.isTerminatedClientError(
+                RuntimeException(IllegalStateException("The client has already been terminated"))
+            )
+        )
+    }
 }

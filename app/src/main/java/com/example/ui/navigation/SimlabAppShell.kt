@@ -96,7 +96,7 @@ fun SimlabAppShell(
     LaunchedEffect(userProfile) { profileStateFlow.value = userProfile }
 
     val appViewModel: SimlabAppViewModel = viewModel(
-        key = "simlab_vm_$userId",
+        key = "simlab_vm_${userId}_${repositories.firestoreGeneration}",
         factory = SimlabAppViewModelFactory(
             appContext = context.applicationContext,
             userProfileFlow = profileStateFlow,
@@ -346,7 +346,7 @@ fun SimlabAppShell(
         }
     }
 
-    LaunchedEffect(userId) {
+    LaunchedEffect(userId, repositories) {
         repositories.reminderPreferencesRepository.setActiveUserId(userId)
         val profile = repositories.authRepository.syncUserProfile()
         syncedProfile = profile

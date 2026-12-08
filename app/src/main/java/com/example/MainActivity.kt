@@ -37,7 +37,9 @@ import com.example.data.model.AccessRequest
 import com.example.data.model.UserProfile
 import com.example.data.repository.AccessBackendClient
 import com.example.data.repository.AppPreferences
+import com.example.data.repository.AppPreferencesRepository
 import com.example.data.repository.CloudSyncMonitor
+import com.example.data.repository.FirestoreProvider
 import com.example.data.repository.ProfileSyncResult
 import com.example.data.repository.SimlabRepositories
 import com.example.ui.components.AppAutoUpdateHost
@@ -99,10 +101,11 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         notificationTapRoute = extractNotificationRoute(intent)
 
-        val repositories = SimlabRepositories(this)
-
         setContent {
-            val loadedAppPrefs by repositories.appPreferencesRepository
+            val dbGeneration by FirestoreProvider.instanceGeneration.collectAsStateWithLifecycle()
+            val appPreferencesRepository = remember { AppPreferencesRepository(this@MainActivity) }
+            val repositories = remember(dbGeneration) { SimlabRepositories(this@MainActivity) }
+            val loadedAppPrefs by appPreferencesRepository
                 .observePreferences()
                 .map<AppPreferences, AppPreferences?> { it }
                 .collectAsStateWithLifecycle(initialValue = null)
@@ -178,7 +181,7 @@ fun SimlabApp(
         mutableStateOf(repositories.systemConfigRepository.getCachedClientPolicy(context))
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(repositories) {
         clientPolicy = repositories.systemConfigRepository.fetchClientPolicyOnce(context)
     }
 
@@ -212,15 +215,15 @@ fun SimlabApp(
 
     val isNetworkOnline by NetworkConnectivityMonitor.isOnline.collectAsStateWithLifecycle()
 
-    val observedProfile by remember(activeUid) {
+    val observedProfile by remember(activeUid, repositories) {
         if (activeUid != null) repositories.authRepository.observeUserProfile(activeUid) else flowOf(null)
     }.collectAsStateWithLifecycle(initialValue = null)
 
-    val ownAccessRequest by remember(activeUid) {
+    val ownAccessRequest by remember(activeUid, repositories) {
         if (activeUid != null) repositories.userRepository.observeOwnAccessRequest(activeUid) else flowOf<AccessRequest?>(null)
     }.collectAsStateWithLifecycle(initialValue = null)
 
-    LaunchedEffect(activeUid, syncRetryKey) {
+    LaunchedEffect(activeUid, syncRetryKey, repositories) {
         if (activeUid != null) {
             syncCompleted = false
             syncResult = null
@@ -517,7 +520,7 @@ fun SimlabApp(
                     CloudSyncMonitor.onAuthenticatedSessionStarted(context, stage.uid)
                     ReminderSyncCoordinator.schedulePeriodicCloudSync(context, true)
                 }
-                key(stage.uid) {
+                key(stage.uid, repositories.firestoreGeneration) {
                     val showPinLock = appPreferences.hasConfiguredPin && (!initialPinResolved || !isPinUnlocked)
                     Box(modifier = Modifier.fillMaxSize()) {
                         SimlabAppShell(

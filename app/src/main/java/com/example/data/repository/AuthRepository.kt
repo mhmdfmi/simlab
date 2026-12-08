@@ -67,8 +67,15 @@ class AuthRepository(
     constructor(context: Context) : this(FirestoreProvider.getFirestore(context), context.applicationContext)
 
     private val auth: FirebaseAuth = Firebase.auth
-    private val usersCollection = db.collection("users")
-    private val accessRequestsCollection = db.collection("access_requests")
+
+    @Volatile
+    private var activeDb: FirebaseFirestore = db
+
+    private val usersCollection
+        get() = activeDb.collection("users")
+
+    private val accessRequestsCollection
+        get() = activeDb.collection("access_requests")
 
     private val _currentUserProfile = MutableStateFlow<UserProfile?>(null)
     val currentUserProfile: Flow<UserProfile?> = _currentUserProfile.asStateFlow()
@@ -83,7 +90,9 @@ class AuthRepository(
     }
 
     fun observeUserProfile(userId: String): Flow<UserProfile?> {
-        return usersCollection.document(userId).snapshots()
+        val targetDb = appContext?.let { FirestoreProvider.getFirestore(it) } ?: activeDb
+        activeDb = targetDb
+        return targetDb.collection("users").document(userId).snapshots()
             .map { snapshot ->
                 if (!snapshot.exists()) {
                     _currentUserProfile.value = null
@@ -113,6 +122,10 @@ class AuthRepository(
         }
         StartupBreadcrumbs.record("syncUserProfile.start(uid=${initialUser.uid.take(8)})")
 
+        if (appContext != null) {
+            activeDb = FirestoreProvider.awaitReadyFirestore(appContext)
+        }
+
         val result = runSyncWithRetries(
             timeoutMs = timeoutMs,
             maxAttempts = 3,
@@ -130,6 +143,13 @@ class AuthRepository(
                 if (user != null && user.uid == initialUser.uid) {
                     runCatching { user.reload().await() }
                     runCatching { user.getIdToken(true).await() }
+                }
+            },
+            onRetryTerminatedClient = {
+                if (appContext != null) {
+                    Log.w("AuthRepo", "Klien Firestore lama sudah diterminasi; mengambil instance Firestore baru...")
+                    FirestoreProvider.invalidateIfTerminated(activeDb)
+                    activeDb = FirestoreProvider.awaitReadyFirestore(appContext)
                 }
             },
             attemptBlock = { _ ->
@@ -185,6 +205,7 @@ class AuthRepository(
             maxAttempts: Int = 3,
             onBeforeLoop: suspend () -> Unit = {},
             onRetryRefreshToken: suspend (attempt: Int, fsEx: FirebaseFirestoreException?) -> Unit = { _, _ -> },
+            onRetryTerminatedClient: (suspend () -> Unit)? = null,
             attemptBlock: suspend (attempt: Int) -> UserProfile
         ): ProfileSyncResult {
             return try {
@@ -207,6 +228,13 @@ class AuthRepository(
                             )
                         } catch (e: Exception) {
                             val fsEx = unwrapFirestoreException(e)
+                            val terminatedClient = FirestoreProvider.isTerminatedClientError(e)
+                            if (attempt < maxAttempts && terminatedClient && onRetryTerminatedClient != null) {
+                                Log.w("AuthRepo", "Klien Firestore sudah diterminasi (percobaan $attempt/$maxAttempts), mencoba ulang dengan klien baru...")
+                                onRetryTerminatedClient()
+                                delay(40L)
+                                continue
+                            }
                             val transient = isTransientFirestoreCode(fsEx?.code)
                             if (attempt < maxAttempts && transient) {
                                 onRetryRefreshToken(attempt, fsEx)
@@ -214,12 +242,14 @@ class AuthRepository(
                                 continue
                             }
                             Log.e("AuthRepo", "Gagal sinkronisasi user profile (percobaan $attempt/$maxAttempts)", e)
-                            val friendlyReason = when (fsEx?.code) {
-                                FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                            val friendlyReason = when {
+                                terminatedClient ->
+                                    "Sesi cache database lokal baru saja disegarkan. Ketuk Coba Lagi untuk menyinkronkan profil."
+                                fsEx?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED ->
                                     "Izin akses Firestore ditolak (PERMISSION_DENIED). Pastikan akun/aturan database sesuai."
-                                FirebaseFirestoreException.Code.UNAUTHENTICATED ->
+                                fsEx?.code == FirebaseFirestoreException.Code.UNAUTHENTICATED ->
                                     "Token sesi autentikasi ditolak server (UNAUTHENTICATED). Silakan masuk ulang."
-                                FirebaseFirestoreException.Code.UNAVAILABLE ->
+                                fsEx?.code == FirebaseFirestoreException.Code.UNAVAILABLE ->
                                     "Server Firestore tidak dapat dijangkau (UNAVAILABLE). Periksa koneksi internet Anda."
                                 else -> fsEx?.localizedMessage
                                     ?: e.localizedMessage
@@ -357,7 +387,7 @@ class AuthRepository(
             } else {
                 // Cek terlebih dahulu ke server Vercel apakah email ini sudah menuntaskan undangan atau pre-register
                 val claimed = if (appContext != null) {
-                    AccessBackendClient.claimCompletedInviteByEmail(appContext, db).getOrDefault(false)
+                    AccessBackendClient.claimCompletedInviteByEmail(appContext, activeDb).getOrDefault(false)
                 } else {
                     false
                 }
@@ -479,7 +509,7 @@ class AuthRepository(
                     if (existingReqSnap.exists()) {
                         docRef.set(userPayload).await()
                     } else {
-                        val batch = db.batch()
+                        val batch = activeDb.batch()
                         batch.set(docRef, userPayload)
                         batch.set(accessRequestsCollection.document(user.uid), requestPayload)
                         batch.commit().await()
@@ -657,7 +687,7 @@ class AuthRepository(
                         com.example.worker.FcmTopicSyncManager.clearSubscriptionsBeforeSignOut(
                             context = appCtx,
                             userId = uid,
-                            db = db
+                            db = activeDb
                         )
                         com.example.application.ReminderSyncCoordinator.schedulePeriodicCloudSync(
                             context = appCtx,
@@ -674,7 +704,7 @@ class AuthRepository(
                     delay(40L)
                     auth.signOut()
                     if (context != null && !hadPendingWrites) {
-                        withTimeoutOrNull(2_000L) {
+                        withTimeoutOrNull(4_000L) {
                             runCatching {
                                 FirestoreProvider.clearLocalPersistenceCache(context.applicationContext)
                             }
