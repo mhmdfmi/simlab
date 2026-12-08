@@ -1,5 +1,6 @@
 package com.example.ui.navigation
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -22,6 +23,8 @@ import com.example.data.model.Asset
 import com.example.data.model.UserProfile
 import com.example.data.repository.AppPreferences
 import com.example.data.repository.SimlabRepositories
+import com.example.domain.AccessPolicy
+import com.example.ui.components.SecureScreenEffect
 import com.example.ui.screens.AboutAndGuidesScreen
 import com.example.ui.screens.AnalyticsScreen
 import com.example.ui.screens.AuditTrailScreen
@@ -65,8 +68,22 @@ import com.example.ui.screens.SystemOperationalPolicyScreen
 import com.example.ui.screens.SystemReportSignatoryScreen
 import com.example.ui.screens.SystemSettingsScreen
 import com.example.ui.screens.UserManagementScreen
+import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalReduceMotion
+import com.example.ui.theme.SimlabStrings
 import com.example.worker.LabReminderNotificationDispatcher
+
+private val SENSITIVE_CAPTURE_GUARDED_DESTINATIONS = setOf(
+    SimlabNavDestination.USERS,
+    SimlabNavDestination.BACKUP_RESTORE,
+    SimlabNavDestination.AUDIT,
+    SimlabNavDestination.PROFILE,
+    SimlabNavDestination.SECURITY_SETTINGS,
+    SimlabNavDestination.SECURITY_AUDIT_RADAR,
+    SimlabNavDestination.DOCUMENTS,
+    SimlabNavDestination.DATA_HEALTH,
+    SimlabNavDestination.NOTIFICATION_DIAGNOSTICS
+)
 
 @Composable
 fun SimlabNavRouter(
@@ -94,7 +111,34 @@ fun SimlabNavRouter(
     onCheckAppUpdates: () -> Unit = {},
     onSignOutComplete: () -> Unit
 ) {
+    val context = LocalContext.current
+    val lang = LocalAppLanguage.current
     val reduceMotion = LocalReduceMotion.current
+
+    LaunchedEffect(currentDestination, userProfile, lang) {
+        if (
+            userProfile != null &&
+            currentDestination != SimlabNavDestination.DASHBOARD &&
+            !AccessPolicy.canSee(currentDestination, userProfile)
+        ) {
+            Toast.makeText(
+                context,
+                SimlabStrings.pick(
+                    lang,
+                    "Menu ini tidak tersedia untuk peran Anda.",
+                    "This screen is not available for your role."
+                ),
+                Toast.LENGTH_SHORT
+            ).show()
+            onNavigate(SimlabNavDestination.DASHBOARD)
+        }
+    }
+
+    SecureScreenEffect(
+        enabled = appPreferences.screenCaptureProtectionEnabled &&
+            currentDestination in SENSITIVE_CAPTURE_GUARDED_DESTINATIONS
+    )
+
     AnimatedContent(
         targetState = currentDestination,
         transitionSpec = {

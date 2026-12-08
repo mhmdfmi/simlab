@@ -43,6 +43,7 @@ data class LabDocument(
     val uploadedBy: String = "",
     val uploadedByName: String = "",
     val accessKeys: List<String> = emptyList(),
+    val reviewDueAtMs: Long = 0L,
     @get:PropertyName("isDummyData") @field:PropertyName("isDummyData")
     val isDummyData: Boolean = false,
     @ServerTimestamp val createdAt: Timestamp? = null,
@@ -53,6 +54,9 @@ data class LabDocument(
 
     val fileExtension: String
         get() = DocumentUploadPolicy.extractExtension(fileName)
+
+    fun isReviewOverdue(nowMs: Long = System.currentTimeMillis()): Boolean =
+        reviewDueAtMs in 1..nowMs
 
     fun effectiveLabScopeKey(): String =
         labScopeKey.ifBlank { computeLabScopeKey(labId, majorId, scopeType) }
@@ -125,6 +129,7 @@ data class DocumentFolder(
     val allowedRoles: List<String> = listOf("creator_web", "kaprog", "kepala_lab_tik", "staf_lab"),
     val allowedUserIds: List<String> = emptyList(),
     val accessKeys: List<String> = emptyList(),
+    val allowExport: Boolean = true,
     @get:PropertyName("isSystemDefault") @field:PropertyName("isSystemDefault")
     val isSystemDefault: Boolean = false,
     val createdBy: String = "",

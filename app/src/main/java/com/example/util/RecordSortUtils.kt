@@ -8,6 +8,7 @@ import com.example.data.model.DamageReportStatus
 import com.example.data.model.DamageSeverity
 import com.example.data.model.EquipmentLoan
 import com.example.data.model.LabBooking
+import com.example.data.model.LabDocument
 import com.example.data.model.LoanStatus
 import com.example.domain.AssetStockPolicy
 import com.google.firebase.Timestamp
@@ -39,7 +40,67 @@ enum class OperationalSortOption(val label: String) {
     LAB_ASC("Ruang Lab A–Z")
 }
 
+enum class DocumentSortOption(val label: String) {
+    NEWEST("Terbaru"),
+    OLDEST("Terlama"),
+    NAME_ASC("Nama A–Z"),
+    SIZE_DESC("Ukuran Terbesar")
+}
+
+enum class DocumentFileTypeFilter(val label: String) {
+    ALL("Semua Tipe"),
+    PDF("PDF"),
+    IMAGE("Gambar"),
+    OFFICE("Dokumen Kantor"),
+    OTHER("Lainnya")
+}
+
 object RecordSortUtils {
+    private val IMAGE_EXTS = setOf("jpg", "jpeg", "png", "webp")
+    private val OFFICE_EXTS = setOf("doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv")
+
+    fun matchesDocumentFileType(doc: LabDocument, filter: DocumentFileTypeFilter): Boolean {
+        if (filter == DocumentFileTypeFilter.ALL) return true
+        val ext = doc.fileExtension
+        val mime = doc.mimeType.lowercase()
+        val isPdf = ext == "pdf" || mime == "application/pdf"
+        val isImage = ext in IMAGE_EXTS || mime.startsWith("image/")
+        val isOffice = ext in OFFICE_EXTS ||
+            mime.startsWith("text/") ||
+            mime.contains("word") ||
+            mime.contains("excel") ||
+            mime.contains("spreadsheet") ||
+            mime.contains("powerpoint") ||
+            mime.contains("presentation")
+        return when (filter) {
+            DocumentFileTypeFilter.ALL -> true
+            DocumentFileTypeFilter.PDF -> isPdf
+            DocumentFileTypeFilter.IMAGE -> isImage
+            DocumentFileTypeFilter.OFFICE -> isOffice
+            DocumentFileTypeFilter.OTHER -> !isPdf && !isImage && !isOffice
+        }
+    }
+
+    fun sortDocuments(docs: List<LabDocument>, option: DocumentSortOption): List<LabDocument> {
+        val comparator = when (option) {
+            DocumentSortOption.NEWEST -> Comparator<LabDocument> { a, b ->
+                val timeCmp = b.createdAt.epochMillis().compareTo(a.createdAt.epochMillis())
+                if (timeCmp != 0) timeCmp else a.title.compareTo(b.title, ignoreCase = true)
+            }
+            DocumentSortOption.OLDEST -> Comparator { a, b ->
+                val timeCmp = a.createdAt.epochMillis().compareTo(b.createdAt.epochMillis())
+                if (timeCmp != 0) timeCmp else a.title.compareTo(b.title, ignoreCase = true)
+            }
+            DocumentSortOption.NAME_ASC -> compareBy<LabDocument>(
+                { it.title.lowercase() },
+                { it.fileName.lowercase() }
+            )
+            DocumentSortOption.SIZE_DESC -> compareByDescending<LabDocument> { it.fileSizeBytes }
+                .thenBy { it.title.lowercase() }
+        }
+        return docs.sortedWith(comparator)
+    }
+
     private fun Timestamp?.epochMillis(): Long =
         if (this == null) 0L else (seconds * 1_000L + nanoseconds / 1_000_000L)
 

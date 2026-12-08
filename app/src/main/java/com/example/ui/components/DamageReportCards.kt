@@ -53,6 +53,8 @@ import com.example.data.model.DamageReportStatus
 import com.example.data.model.DamageSeverity
 import com.example.data.model.Lab
 import com.example.data.model.UserProfile
+import com.example.domain.AccessAction
+import com.example.domain.AccessPolicy
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.labelFor
@@ -156,12 +158,12 @@ fun ReportDataTable(
                     } else {
                         MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)
                     }
-                    val matchedLab = labs.firstOrNull { it.code.equals(report.labId, ignoreCase = true) }
-                    val canAct = if (matchedLab != null) {
-                        userProfile?.hasLabScope(matchedLab) == true
-                    } else {
-                        userProfile?.hasLabScope(report.labId) == true
-                    }
+                    val canAct = AccessPolicy.canAct(
+                        action = AccessAction.APPROVE_DAMAGE_REPORT,
+                        userProfile = userProfile,
+                        targetLabId = report.labId,
+                        labs = labs
+                    )
 
                     val severityVariant = when (report.damageSeverity) {
                         DamageSeverity.LOW -> BadgeVariant.INFO

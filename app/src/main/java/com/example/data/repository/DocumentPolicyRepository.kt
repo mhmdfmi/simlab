@@ -88,11 +88,14 @@ class DocumentPolicyRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    fun observeAllFolders(): Flow<List<DocumentFolder>> =
-        observeAllFoldersState().map { it.folders }
+    fun observeAllFolders(limit: Long = DEFAULT_FOLDER_QUERY_LIMIT): Flow<List<DocumentFolder>> =
+        observeAllFoldersState(limit = limit).map { it.folders }
 
-    fun observeAllFoldersState(): Flow<FolderListState> {
-        return foldersCollection.snapshots()
+    fun observeAllFoldersState(limit: Long = DEFAULT_FOLDER_QUERY_LIMIT): Flow<FolderListState> {
+        val safeLimit = limit.coerceAtLeast(1L)
+        return foldersCollection
+            .limit(safeLimit)
+            .snapshots()
             .map { snapshot ->
                 val list = snapshot.toObjects(DocumentFolder::class.java)
                     .distinctBy { it.id }
@@ -115,24 +118,28 @@ class DocumentPolicyRepository(private val db: FirebaseFirestore) {
     fun observeAccessibleFolders(
         userProfile: UserProfile?,
         scopedLabCodes: List<String> = emptyList(),
-        labs: List<Lab> = emptyList()
+        labs: List<Lab> = emptyList(),
+        limit: Long = DEFAULT_FOLDER_QUERY_LIMIT
     ): Flow<List<DocumentFolder>> =
-        observeAccessibleFoldersState(userProfile, scopedLabCodes, labs).map { it.folders }
+        observeAccessibleFoldersState(userProfile, scopedLabCodes, labs, limit = limit).map { it.folders }
 
     fun observeAccessibleFoldersState(
         userProfile: UserProfile?,
         scopedLabCodes: List<String> = emptyList(),
-        labs: List<Lab> = emptyList()
+        labs: List<Lab> = emptyList(),
+        limit: Long = DEFAULT_FOLDER_QUERY_LIMIT
     ): Flow<FolderListState> {
         if (userProfile == null || userProfile.banned) return flowOf(FolderListState(emptyList(), hasLoaded = true))
-        if (userProfile.isPermanentCreatorWeb) return observeAllFoldersState()
+        if (userProfile.isPermanentCreatorWeb) return observeAllFoldersState(limit = limit)
 
         val queryKeys = DocumentFolder.buildUserAccessQueryKeys(userProfile, scopedLabCodes)
         if (queryKeys.isEmpty()) return flowOf(FolderListState(emptyList(), hasLoaded = true))
 
+        val safeLimit = limit.coerceAtLeast(1L)
         val flows = queryKeys.chunked(10).map { chunk ->
             foldersCollection
                 .whereArrayContainsAny("accessKeys", chunk)
+                .limit(safeLimit)
                 .snapshots()
                 .map { snap -> snap.toObjects(DocumentFolder::class.java) to (null as String?) }
                 .catch { error ->
@@ -200,7 +207,8 @@ class DocumentPolicyRepository(private val db: FirebaseFirestore) {
         category: String = DocumentFolder.CATEGORY_ALL,
         majorId: String = "",
         majorCode: String = "",
-        scopeType: String = ""
+        scopeType: String = "",
+        allowExport: Boolean = true
     ): Result<String> {
         return try {
             val cleanName = name.trim()
@@ -263,6 +271,7 @@ class DocumentPolicyRepository(private val db: FirebaseFirestore) {
                     "allowedRoles" to cleanRoles,
                     "allowedUserIds" to cleanUsers,
                     "accessKeys" to accessKeys,
+                    "allowExport" to allowExport,
                     "isSystemDefault" to false,
                     "createdBy" to actorId,
                     "createdByName" to actorName,
@@ -289,7 +298,8 @@ class DocumentPolicyRepository(private val db: FirebaseFirestore) {
         category: String? = null,
         majorId: String = "",
         majorCode: String = "",
-        scopeType: String = ""
+        scopeType: String = "",
+        allowExport: Boolean? = null
     ): Result<Unit> {
         return try {
             require(folderId.isNotBlank()) { "ID folder tidak valid." }
@@ -367,6 +377,7 @@ class DocumentPolicyRepository(private val db: FirebaseFirestore) {
                 scopeType = resolvedScopeType
             )
 
+            val resolvedAllowExport = allowExport ?: current.allowExport
             docRef.set(
                 mapOf(
                     "name" to cleanName,
@@ -381,6 +392,7 @@ class DocumentPolicyRepository(private val db: FirebaseFirestore) {
                     "allowedRoles" to cleanRoles,
                     "allowedUserIds" to cleanUsers,
                     "accessKeys" to accessKeys,
+                    "allowExport" to resolvedAllowExport,
                     "updatedAt" to FieldValue.serverTimestamp()
                 ),
                 SetOptions.merge()
@@ -400,6 +412,7 @@ class DocumentPolicyRepository(private val db: FirebaseFirestore) {
                 allowedRoles = cleanRoles,
                 allowedUserIds = cleanUsers,
                 accessKeys = accessKeys,
+                allowExport = resolvedAllowExport,
                 isSystemDefault = current.isSystemDefault,
                 createdBy = current.createdBy,
                 createdByName = current.createdByName
@@ -457,5 +470,9 @@ class DocumentPolicyRepository(private val db: FirebaseFirestore) {
 
     suspend fun migrateLegacyDocumentsFolderField() {
         DocumentFolderSeedHelper.migrateLegacyDocumentsFolderField(db)
+    }
+
+    companion object {
+        const val DEFAULT_FOLDER_QUERY_LIMIT = 200L
     }
 }

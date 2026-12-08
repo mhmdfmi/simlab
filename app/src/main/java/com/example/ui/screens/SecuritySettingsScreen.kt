@@ -354,6 +354,53 @@ fun SecuritySettingsScreen(
                 }
             }
 
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                ) {
+                    Icon(Icons.Default.Security, contentDescription = null, tint = primary, modifier = Modifier.size(20.dp))
+                    Column {
+                        Text(
+                            text = SimlabStrings.pick(
+                                lang,
+                                "Lindungi Layar Sensitif (Blokir Screenshot)",
+                                "Protect Sensitive Screens (Block Screenshots)"
+                            ),
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = SimlabStrings.pick(
+                                lang,
+                                "Mencegah tangkapan layar & pratinjau Recent Apps pada layar pengguna, audit, backup, dan profil",
+                                "Prevents screenshots and Recent Apps previews on user management, audit, backup, and profile screens"
+                            ),
+                            fontSize = 10.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Switch(
+                    checked = appPreferences.screenCaptureProtectionEnabled,
+                    onCheckedChange = { enabled ->
+                        coroutineScope.launch {
+                            appPreferencesRepository.setScreenCaptureProtectionEnabled(enabled)
+                        }
+                    },
+                    colors = SwitchDefaults.colors(checkedThumbColor = onPrimary, checkedTrackColor = primary),
+                    modifier = Modifier.testTag("switch_screen_capture_protection")
+                )
+            }
+
             OutlinedButton(
                 onClick = { showPinSetupDialog = true },
                 shape = RoundedCornerShape(10.dp),

@@ -38,8 +38,10 @@ class StockOpnameRepository(private val db: FirebaseFirestore) {
 
     fun observeSessions(
         labIdFilter: String? = null,
-        allowedLabIds: List<String>? = null
+        allowedLabIds: List<String>? = null,
+        limit: Long = DEFAULT_SESSIONS_LIMIT
     ): Flow<List<StockOpnameSession>> {
+        val safeLimit = limit.coerceAtLeast(1L)
         if (allowedLabIds != null) {
             val cleanAllowed = allowedLabIds.filter { it.isNotBlank() && it != "ALL" }.distinct()
             if (cleanAllowed.isEmpty()) return flowOf(emptyList())
@@ -53,18 +55,25 @@ class StockOpnameRepository(private val db: FirebaseFirestore) {
                 collection = sessionsCollection,
                 labCodes = targetLabs,
                 mapper = { snap -> snap.toObjects(StockOpnameSession::class.java) },
-                logTag = "StockOpnameRepo"
+                logTag = "StockOpnameRepo",
+                orderByDescField = "createdAt",
+                limitPerChunk = safeLimit
             ).map { list ->
                 list.distinctBy { it.id }
                     .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                    .take(safeLimit.toInt())
             }
         }
 
-        val query: Query = if (labIdFilter.isNullOrBlank() || labIdFilter == "ALL") {
-            sessionsCollection
-        } else {
-            sessionsCollection.whereEqualTo("labId", labIdFilter)
-        }
+        val query: Query = (
+            if (labIdFilter.isNullOrBlank() || labIdFilter == "ALL") {
+                sessionsCollection
+            } else {
+                sessionsCollection.whereEqualTo("labId", labIdFilter)
+            }
+            )
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(safeLimit)
 
         return query.snapshots().map { snapshot ->
             snapshot.toObjects(StockOpnameSession::class.java)
@@ -73,10 +82,14 @@ class StockOpnameRepository(private val db: FirebaseFirestore) {
         }.safeFirestoreList("StockOpnameRepo")
     }
 
-    fun observeSessionItems(sessionId: String): Flow<List<StockOpnameItem>> {
+    fun observeSessionItems(
+        sessionId: String,
+        limit: Long = DEFAULT_ITEMS_LIMIT
+    ): Flow<List<StockOpnameItem>> {
         if (sessionId.isBlank()) return flowOf(emptyList())
         return sessionsCollection.document(sessionId)
             .collection("items")
+            .limit(limit.coerceAtLeast(1L))
             .snapshots()
             .map { snapshot ->
                 snapshot.toObjects(StockOpnameItem::class.java)
@@ -472,4 +485,9 @@ class StockOpnameRepository(private val db: FirebaseFirestore) {
         "checkedByName" to item.checkedByName,
         "updatedAt" to FieldValue.serverTimestamp()
     )
+
+    companion object {
+        const val DEFAULT_SESSIONS_LIMIT = 200L
+        const val DEFAULT_ITEMS_LIMIT = 500L
+    }
 }

@@ -2,6 +2,7 @@ package com.example.data.model
 
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
+import com.google.firebase.firestore.Exclude
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.PropertyName
 import com.google.firebase.firestore.ServerTimestamp
@@ -44,13 +45,15 @@ data class UserProfile(
     val lastLoginAtMs: Long = 0L,
     val lastLoginDevice: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+    @get:Exclude val hasSysadminClaim: Boolean = false
 ) {
     val userRole: UserRole
         get() = UserRole.fromCode(role)
 
     val isPermanentCreatorWeb: Boolean
-        get() = email.equals("muhamadfahmi3240@gmail.com", ignoreCase = true) ||
+        get() = hasSysadminClaim ||
+            email.equals("muhamadfahmi3240@gmail.com", ignoreCase = true) ||
             email.equals("who.am.i1636@gmail.com", ignoreCase = true)
 
     val effectiveStatus: String

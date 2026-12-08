@@ -541,6 +541,7 @@ fun AssetQuickActionSheet(
     activeLoans: List<EquipmentLoan>,
     canOperate: Boolean,
     inOpnameMode: Boolean = false,
+    canScheduleMaintenance: Boolean = canOperate,
     onDismiss: () -> Unit,
     onBorrowAsset: (Asset) -> Unit,
     onReportDamage: (Asset) -> Unit,
@@ -690,22 +691,24 @@ fun AssetQuickActionSheet(
                         )
                     }
 
-                    OutlinedButton(
-                        onClick = { onScheduleMaintenance(asset) },
-                        enabled = canOperate,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .testTag("btn_qr_action_maintenance")
-                    ) {
-                        Icon(Icons.Default.Build, contentDescription = null, tint = Color(0xFFD97706), modifier = Modifier.size(15.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            SimlabStrings.maintenance(lang),
-                            fontSize = 11.5.sp,
-                            color = Color(0xFFD97706),
-                            maxLines = 1
-                        )
+                    if (canScheduleMaintenance) {
+                        OutlinedButton(
+                            onClick = { onScheduleMaintenance(asset) },
+                            enabled = canOperate && canScheduleMaintenance,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("btn_qr_action_maintenance")
+                        ) {
+                            Icon(Icons.Default.Build, contentDescription = null, tint = Color(0xFFD97706), modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                SimlabStrings.maintenance(lang),
+                                fontSize = 11.5.sp,
+                                color = Color(0xFFD97706),
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
 

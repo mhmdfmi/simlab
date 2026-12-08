@@ -57,6 +57,7 @@ import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.SimlabTheme
 import com.example.util.AppIntegrityGuard
 import com.example.util.AppUpdater
+import com.example.util.CacheStorageManager
 import com.example.util.LocalCrashRecorder
 import com.example.util.StartupBreadcrumbs
 import com.example.util.configureAppCheck
@@ -302,6 +303,7 @@ fun SimlabApp(
                     lastBackgroundAtMs = now
                     if (appPreferences.pinTimeoutSeconds <= 0) {
                         isPinUnlocked = false
+                        CacheStorageManager.clearSessionTemporaryCaches(context)
                     }
                     coroutineScope.launch {
                         repositories.appPreferencesRepository.setLastBackgroundAtMs(now)
@@ -312,6 +314,7 @@ fun SimlabApp(
                     val bgAt = if (lastBackgroundAtMs > 0L) lastBackgroundAtMs else appPreferences.lastBackgroundAtMs
                     if (timeoutMs == 0L || (bgAt > 0L && (System.currentTimeMillis() - bgAt) >= timeoutMs)) {
                         isPinUnlocked = false
+                        CacheStorageManager.clearSessionTemporaryCaches(context)
                     }
                 }
                 else -> Unit

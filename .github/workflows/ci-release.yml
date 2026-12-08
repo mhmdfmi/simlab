@@ -274,6 +274,7 @@ jobs:
             --tests "com.example.ui.NotificationSettingsCardTest" \
             --tests "com.example.ui.PendingApprovalScreenTest" \
             --tests "com.example.ui.DiagnosticGateScreensTest" \
+            --tests "com.example.ui.DocumentsScreenAndFilterTest" \
             --tests "com.example.worker.*"
 
       - name: Run Firestore Rules & Emulator Integration Tests
@@ -548,6 +549,15 @@ jobs:
             dist-release/${{ steps.verify_apk.outputs.named_apk }}
             dist-release/${{ steps.verify_apk.outputs.named_aab }}
             dist-release/SHA256SUMS.txt
+
+      - name: Upload R8 Mapping & Proguard Config (Private Workflow Artifact Only)
+        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        with:
+          name: simlab-${{ steps.verify_apk.outputs.tag_name }}-r8-mapping
+          retention-days: 90
+          path: |
+            app/build/outputs/mapping/release/mapping.txt
+            app/build/outputs/mapping/release/configuration.txt
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release != false)

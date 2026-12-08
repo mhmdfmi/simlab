@@ -34,11 +34,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -122,9 +126,12 @@ fun MaintenanceScreen(
         MultiMajorScopePolicy.scopedLabCodesForUser(userProfile, labs)
     }
 
-    val tasksFallbackFlow = remember(sharedMaintenanceTasks == null, selectedLabId, allowedLabIds, maintenanceRepository) {
-        if (sharedMaintenanceTasks != null) emptyFlow()
-        else maintenanceRepository.observeTasks(selectedLabId, allowedLabIds)
+    var taskLimit by remember { mutableLongStateOf(MaintenanceRepository.DEFAULT_TASKS_LIMIT) }
+    val useSharedTasks = sharedMaintenanceTasks != null && taskLimit <= MaintenanceRepository.DEFAULT_TASKS_LIMIT
+
+    val tasksFallbackFlow = remember(useSharedTasks, selectedLabId, allowedLabIds, maintenanceRepository, taskLimit) {
+        if (useSharedTasks) emptyFlow()
+        else maintenanceRepository.observeTasks(selectedLabId, allowedLabIds, limit = taskLimit)
     }
     val assetsFallbackFlow = remember(sharedAssets == null, selectedLabId, allowedLabIds, inventoryRepository) {
         if (sharedAssets != null) emptyFlow()
@@ -133,8 +140,8 @@ fun MaintenanceScreen(
     val observedTasks by tasksFallbackFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val observedAssets by assetsFallbackFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 
-    val tasks = remember(sharedMaintenanceTasks, observedTasks, selectedLabId, userProfile, labs) {
-        val base = if (sharedMaintenanceTasks != null) {
+    val tasks = remember(useSharedTasks, sharedMaintenanceTasks, observedTasks, selectedLabId, userProfile, labs) {
+        val base = if (useSharedTasks && sharedMaintenanceTasks != null) {
             if (selectedLabId.isBlank() || selectedLabId == "ALL") sharedMaintenanceTasks
             else sharedMaintenanceTasks.filter { it.labId.equals(selectedLabId, ignoreCase = true) }
         } else observedTasks
@@ -405,6 +412,25 @@ fun MaintenanceScreen(
                             onComplete = { completingTask = it },
                             onEdit = { editingTask = it; prefillTargetAsset = null; showCreateDialog = true },
                             onDelete = { deletingTask = it }
+                        )
+                    }
+                }
+            }
+
+            if (tasks.size >= taskLimit) {
+                item(key = "load_more_maintenance") {
+                    OutlinedButton(
+                        onClick = { taskLimit += MaintenanceRepository.DEFAULT_TASKS_LIMIT },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("btn_load_more_maintenance")
+                    ) {
+                        Text(
+                            text = SimlabStrings.pick(lang, "Muat lebih banyak", "Load more"),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }

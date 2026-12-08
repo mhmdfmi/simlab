@@ -61,12 +61,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
 import com.example.data.model.Lab
 import com.example.data.model.LoginHistoryEntry
 import com.example.data.model.UserProfile
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.AuthRepository
+import com.example.data.repository.CloudSyncMonitor
 import com.example.data.repository.SystemConfigRepository
 import com.example.data.repository.SystemGeneralInfo
 import com.example.ui.components.BadgeVariant
@@ -102,6 +104,7 @@ fun ProfileScreen(
     var showEditProfileDialog by remember { mutableStateOf(false) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
     var isUploadingAvatar by remember { mutableStateOf(false) }
+    val cloudSyncStatus by CloudSyncMonitor.status.collectAsStateWithLifecycle()
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -576,6 +579,8 @@ fun ProfileScreen(
     if (showLogoutConfirm) {
         LogoutConfirmDialog(
             userEmail = userProfile?.email,
+            hasPendingWrites = cloudSyncStatus.isPendingUpload,
+            pendingWriteCount = cloudSyncStatus.pendingWriteCountEstimate,
             onDismiss = { showLogoutConfirm = false },
             onConfirmLogout = {
                 showLogoutConfirm = false

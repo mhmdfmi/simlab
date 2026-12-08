@@ -83,6 +83,8 @@ fun EditDocDialog(
     var selectedLabId by remember { mutableStateOf(doc.labId) }
     var selectedFolderId by remember { mutableStateOf(doc.folderId) }
     var selectedCategory by remember { mutableStateOf(doc.documentCategory) }
+    // -1 = keep existing custom timestamp (when doc.reviewDueAtMs > 0), 0 = no limit, 3/6/12 = months from now
+    var reviewPresetMonths by remember(doc.id) { mutableStateOf(if (doc.reviewDueAtMs > 0L) -1 else 0) }
 
     val folderById = remember(folders) { folders.associateBy { it.id } }
     val availableFolders = remember(folders, selectedLabId) {
@@ -291,6 +293,39 @@ fun EditDocDialog(
                     enabled = !isUploading,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                Text(
+                    SimlabStrings.pick(lang, "Jadwal Peninjauan Ulang (SOP):", "Review Schedule (SOP):"),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (doc.reviewDueAtMs > 0L) {
+                        ConditionFilterChip(
+                            label = SimlabStrings.pick(lang, "Pertahankan Jadwal", "Keep Current"),
+                            count = null,
+                            isSelected = reviewPresetMonths == -1,
+                            onClick = { if (!isUploading) reviewPresetMonths = -1 }
+                        )
+                    }
+                    listOf(
+                        0 to SimlabStrings.pick(lang, "Tanpa Batas", "No Limit"),
+                        3 to SimlabStrings.pick(lang, "3 Bulan", "3 Months"),
+                        6 to SimlabStrings.pick(lang, "6 Bulan", "6 Months"),
+                        12 to SimlabStrings.pick(lang, "1 Tahun", "1 Year")
+                    ).forEach { (months, label) ->
+                        ConditionFilterChip(
+                            label = label,
+                            count = null,
+                            isSelected = reviewPresetMonths == months,
+                            onClick = { if (!isUploading) reviewPresetMonths = months }
+                        )
+                    }
+                }
             }
         },
         confirmButton = {
@@ -300,6 +335,11 @@ fun EditDocDialog(
                     val meta = pickedMeta
                     val targetFolder = availableFolders.firstOrNull { it.id == selectedFolderId }
                     val scopeMeta = MultiMajorScopePolicy.resolveRecordScopeMetadata(selectedLabId, labs, userProfile)
+                    val computedReviewDueAtMs = when {
+                        reviewPresetMonths == -1 -> doc.reviewDueAtMs
+                        reviewPresetMonths > 0 -> System.currentTimeMillis() + reviewPresetMonths.toLong() * 30L * 24L * 60L * 60L * 1000L
+                        else -> 0L
+                    }
                     val updated = doc.copy(
                         title = title.ifBlank { doc.title },
                         description = description.ifBlank { doc.description },
@@ -313,7 +353,8 @@ fun EditDocDialog(
                         fileName = meta?.fileName ?: doc.fileName,
                         fileSize = meta?.fileSizeLabel ?: doc.fileSize,
                         mimeType = meta?.mimeType ?: doc.mimeType,
-                        fileSizeBytes = meta?.fileSizeBytes ?: doc.fileSizeBytes
+                        fileSizeBytes = meta?.fileSizeBytes ?: doc.fileSizeBytes,
+                        reviewDueAtMs = computedReviewDueAtMs
                     )
                     scope.launch {
                         isUploading = true

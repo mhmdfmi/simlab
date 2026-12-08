@@ -24,6 +24,8 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -31,6 +33,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,7 +65,11 @@ fun DocumentItemCard(
     onDownload: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    folderLabel: String = doc.folderName,
+    allowExport: Boolean = true,
+    nowMs: Long = System.currentTimeMillis(),
+    onPreview: (() -> Unit)? = null
 ) {
     val lang = LocalAppLanguage.current
     val badgeVariant = when (doc.documentCategory) {
@@ -70,6 +78,7 @@ fun DocumentItemCard(
         DocumentCategory.PANDUAN -> BadgeVariant.INFO
         DocumentCategory.TATA_TERTIB -> BadgeVariant.WARNING
     }
+    val isReviewOverdue = doc.isReviewOverdue(nowMs)
 
     val titleSize = if (isCompact) 12.5.sp else 13.5.sp
     val descSize = if (isCompact) 10.5.sp else 11.5.sp
@@ -119,7 +128,7 @@ fun DocumentItemCard(
                         if (doc.majorCode.isNotBlank() && doc.majorCode != "UMUM") {
                             JurusanBadge(majorCode = doc.majorCode)
                         }
-                        if (doc.folderName.isNotBlank()) {
+                        if (folderLabel.isNotBlank()) {
                             Row(
                                 modifier = Modifier
                                     .background(Color(0x187C3AED), RoundedCornerShape(6.dp))
@@ -129,7 +138,7 @@ fun DocumentItemCard(
                             ) {
                                 Icon(Icons.Default.Folder, contentDescription = null, tint = Color(0xFF7C3AED), modifier = Modifier.size(10.dp))
                                 Text(
-                                    text = doc.folderName,
+                                    text = folderLabel,
                                     color = Color(0xFF7C3AED),
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -142,6 +151,18 @@ fun DocumentItemCard(
                             text = doc.documentCategory.labelFor(lang),
                             variant = badgeVariant
                         )
+                        if (isReviewOverdue) {
+                            SimlabStatusBadge(
+                                text = SimlabStrings.pick(lang, "Perlu ditinjau", "Review due"),
+                                variant = BadgeVariant.WARNING
+                            )
+                        }
+                        if (!allowExport) {
+                            SimlabStatusBadge(
+                                text = SimlabStrings.pick(lang, "Terproteksi", "Protected"),
+                                variant = BadgeVariant.NEUTRAL
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(6.dp))
@@ -187,35 +208,64 @@ fun DocumentItemCard(
                     modifier = Modifier.weight(1f)
                 )
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0x150F766E))
-                            .clickable(enabled = !isDownloading) { onDownload() }
-                            .padding(horizontal = 8.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (isDownloading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(12.dp),
-                                strokeWidth = 1.8.dp,
-                                color = TealDark
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (onPreview != null) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0x150284C7))
+                                .clickable { onPreview() }
+                                .padding(horizontal = 8.dp, vertical = 5.dp)
+                                .testTag("btn_preview_doc_${doc.id}"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Visibility, contentDescription = SimlabStrings.pick(lang, "Pratinjau", "Preview"), tint = Color(0xFF0284C7), modifier = Modifier.size(13.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = SimlabStrings.pick(lang, "Pratinjau", "Preview"),
+                                color = Color(0xFF0284C7),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
                             )
-                        } else {
-                            Icon(Icons.Default.Download, contentDescription = null, tint = TealDark, modifier = Modifier.size(13.dp))
                         }
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (isDownloading) SimlabStrings.pick(lang, "Mengunduh...", "Downloading...") else SimlabStrings.pick(lang, "Unduh", "Download"),
-                            color = TealDark,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
+                    }
+
+                    if (allowExport) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0x150F766E))
+                                .clickable(enabled = !isDownloading) { onDownload() }
+                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (isDownloading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(12.dp),
+                                    strokeWidth = 1.8.dp,
+                                    color = TealDark
+                                )
+                            } else {
+                                Icon(Icons.Default.Download, contentDescription = null, tint = TealDark, modifier = Modifier.size(13.dp))
+                            }
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (isDownloading) SimlabStrings.pick(lang, "Mengunduh...", "Downloading...") else SimlabStrings.pick(lang, "Unduh", "Download"),
+                                color = TealDark,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    } else if (onPreview == null) {
+                        Icon(
+                            Icons.Default.Lock,
+                            contentDescription = SimlabStrings.pick(lang, "Ekspor dinonaktifkan", "Export disabled"),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(15.dp)
                         )
                     }
 
                     if (canManage) {
-                        Spacer(modifier = Modifier.width(2.dp))
                         IconButton(
                             onClick = onEdit,
                             modifier = Modifier.size(36.dp)
@@ -239,7 +289,10 @@ fun DocumentItemCard(
 fun DocumentDetailDialog(
     doc: LabDocument,
     onDismiss: () -> Unit,
-    onDownload: (LabDocument) -> Unit
+    onDownload: (LabDocument) -> Unit,
+    allowExport: Boolean = true,
+    nowMs: Long = System.currentTimeMillis(),
+    onPreview: ((LabDocument) -> Unit)? = null
 ) {
     val lang = LocalAppLanguage.current
     AlertDialog(
@@ -257,17 +310,42 @@ fun DocumentDetailDialog(
                 DetailRow(SimlabStrings.pick(lang, "Ukuran Berkas", "File Size"), doc.fileSize)
                 DetailRow(SimlabStrings.pick(lang, "Tipe MIME", "MIME Type"), if (doc.mimeType.isNotBlank()) doc.mimeType else "application/pdf")
                 DetailRow(SimlabStrings.pick(lang, "Pengunggah", "Uploaded By"), doc.uploadedByName.ifBlank { SimlabStrings.pick(lang, "Pengelola Lab", "Lab Manager") })
+                if (doc.reviewDueAtMs > 0L) {
+                    val statusLabel = if (doc.isReviewOverdue(nowMs)) {
+                        SimlabStrings.pick(lang, "Perlu ditinjau ulang", "Review overdue")
+                    } else {
+                        SimlabStrings.pick(lang, "Terjadwal peninjauan", "Review scheduled")
+                    }
+                    DetailRow(SimlabStrings.pick(lang, "Status Tinjau", "Review Status"), statusLabel)
+                }
+                if (!allowExport) {
+                    DetailRow(
+                        SimlabStrings.pick(lang, "Kebijakan Ekspor", "Export Policy"),
+                        SimlabStrings.pick(lang, "Hanya pratinjau internal", "In-app preview only")
+                    )
+                }
                 DetailRow(SimlabStrings.pick(lang, "Deskripsi", "Description"), doc.description)
             }
         },
         confirmButton = {
-            Button(
-                onClick = { onDownload(doc) },
-                colors = ButtonDefaults.buttonColors(containerColor = TealDark)
-            ) {
-                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(SimlabStrings.pick(lang, "Unduh Berkas", "Download File"))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (onPreview != null) {
+                    OutlinedButton(onClick = { onPreview(doc) }) {
+                        Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(SimlabStrings.pick(lang, "Pratinjau", "Preview"))
+                    }
+                }
+                if (allowExport) {
+                    Button(
+                        onClick = { onDownload(doc) },
+                        colors = ButtonDefaults.buttonColors(containerColor = TealDark)
+                    ) {
+                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(SimlabStrings.pick(lang, "Unduh Berkas", "Download File"))
+                    }
+                }
             }
         },
         dismissButton = {
@@ -277,3 +355,4 @@ fun DocumentDetailDialog(
         }
     )
 }
+

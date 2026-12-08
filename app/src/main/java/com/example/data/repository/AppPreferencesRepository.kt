@@ -134,7 +134,8 @@ data class AppPreferences(
     val hapticFeedbackEnabled: Boolean = true,
     val deviceSessionId: String = "",
     val pinFailedAttempts: Int = 0,
-    val pinLockedUntilMs: Long = 0L
+    val pinLockedUntilMs: Long = 0L,
+    val screenCaptureProtectionEnabled: Boolean = true
 ) {
     val hasConfiguredPin: Boolean
         get() = appPinEnabled && appPinHash.isNotBlank() && appPinSalt.isNotBlank()
@@ -332,6 +333,12 @@ class AppPreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun setScreenCaptureProtectionEnabled(enabled: Boolean) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[KEY_SCREEN_CAPTURE_PROTECTION] = enabled
+        }
+    }
+
     suspend fun enableOrUpdatePin(pin: String): Result<Unit> {
         val clean = pin.trim()
         if (clean.length != 6 || !clean.all { it.isDigit() }) {
@@ -438,7 +445,8 @@ class AppPreferencesRepository(private val context: Context) {
             hapticFeedbackEnabled = this[KEY_HAPTIC_FEEDBACK_ENABLED] ?: true,
             deviceSessionId = this[KEY_DEVICE_SESSION_ID].orEmpty(),
             pinFailedAttempts = (this[KEY_PIN_FAILED_ATTEMPTS] ?: 0).coerceAtLeast(0),
-            pinLockedUntilMs = (this[KEY_PIN_LOCKED_UNTIL_MS] ?: 0L).coerceAtLeast(0L)
+            pinLockedUntilMs = (this[KEY_PIN_LOCKED_UNTIL_MS] ?: 0L).coerceAtLeast(0L),
+            screenCaptureProtectionEnabled = this[KEY_SCREEN_CAPTURE_PROTECTION] ?: true
         )
     }
 
@@ -464,6 +472,7 @@ class AppPreferencesRepository(private val context: Context) {
         private val KEY_DEVICE_SESSION_ID = stringPreferencesKey("device_session_id")
         private val KEY_PIN_FAILED_ATTEMPTS = intPreferencesKey("app_pin_failed_attempts")
         private val KEY_PIN_LOCKED_UNTIL_MS = longPreferencesKey("app_pin_locked_until_ms")
+        private val KEY_SCREEN_CAPTURE_PROTECTION = booleanPreferencesKey("screen_capture_protection_enabled")
 
         internal fun computeLockoutCooldownMs(failedAttempts: Int): Long = when {
             failedAttempts < 3 -> 0L

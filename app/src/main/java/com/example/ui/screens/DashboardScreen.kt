@@ -90,6 +90,8 @@ import com.example.data.repository.SchoolOperationalHours
 import com.example.data.repository.SystemAppState
 import com.example.data.repository.SystemConfigRepository
 import com.example.data.repository.SystemGeneralInfo
+import com.example.domain.AccessAction
+import com.example.domain.AccessPolicy
 import com.example.domain.MultiMajorScopePolicy
 import com.example.domain.ReminderSummary
 import com.example.ui.components.BadgeVariant
@@ -270,6 +272,12 @@ fun DashboardScreen(
     val totalCapacity = remember(scopedLabs) { scopedLabs.sumOf { it.capacity } }
     val isServerAdmin = userProfile?.isProgramAdmin == true
     val canClearDummy = userProfile?.canClearDummyData == true
+    val canSeeOpname = remember(userProfile) { AccessPolicy.canSee(SimlabNavDestination.STOCK_OPNAME, userProfile) }
+    val canSeeMaintenance = remember(userProfile) { AccessPolicy.canSee(SimlabNavDestination.MAINTENANCE, userProfile) }
+    val canSeeAnalytics = remember(userProfile) { AccessPolicy.canSee(SimlabNavDestination.ANALYTICS, userProfile) }
+    val canManageAnnouncements = remember(userProfile) {
+        AccessPolicy.canAct(AccessAction.MANAGE_GLOBAL_ANNOUNCEMENTS, userProfile)
+    }
 
     val deviceModel = remember {
         val mfg = Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
@@ -321,7 +329,7 @@ fun DashboardScreen(
             item(key = "global_announcements") {
                 DashboardAnnouncementsSection(
                     announcements = visibleAnnouncements,
-                    isCreatorWeb = userProfile?.isPermanentCreatorWeb == true,
+                    isCreatorWeb = canManageAnnouncements,
                     onDismissAnnouncement = { id -> dismissedAnnouncementIds = dismissedAnnouncementIds + id },
                     onManageAnnouncements = { onNavigate(SimlabNavDestination.GLOBAL_ANNOUNCEMENTS) }
                 )
@@ -463,23 +471,27 @@ fun DashboardScreen(
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(SimlabStrings.scanQr(lang), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    OutlinedButton(
-                        onClick = { onNavigate(SimlabNavDestination.STOCK_OPNAME) },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("btn_dashboard_stock_opname")
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.FactCheck, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Opname", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (canSeeOpname) {
+                        OutlinedButton(
+                            onClick = { onNavigate(SimlabNavDestination.STOCK_OPNAME) },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("btn_dashboard_stock_opname")
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.FactCheck, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Opname", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
-                    OutlinedButton(
-                        onClick = { onNavigate(SimlabNavDestination.MAINTENANCE) },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("btn_dashboard_maintenance")
-                    ) {
-                        Icon(Icons.Default.Build, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(SimlabStrings.maintenance(lang), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (canSeeMaintenance) {
+                        OutlinedButton(
+                            onClick = { onNavigate(SimlabNavDestination.MAINTENANCE) },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("btn_dashboard_maintenance")
+                        ) {
+                            Icon(Icons.Default.Build, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(SimlabStrings.maintenance(lang), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
 
@@ -504,7 +516,9 @@ fun DashboardScreen(
                     }
                 }
 
-                DashboardAnalyticsShortcutCard(onClick = { onNavigate(SimlabNavDestination.ANALYTICS) })
+                if (canSeeAnalytics) {
+                    DashboardAnalyticsShortcutCard(onClick = { onNavigate(SimlabNavDestination.ANALYTICS) })
+                }
                 DashboardOperationalKbmCard(operationalHours = operationalHours) { onNavigate(SimlabNavDestination.SCHEDULE) }
             }
         }

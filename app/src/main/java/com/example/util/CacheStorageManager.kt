@@ -139,6 +139,29 @@ object CacheStorageManager {
         ).sumOf { clearBucket(context, it) }
     }
 
+    /**
+     * Clears sensitive temporary session files (document previews, camera captures,
+     * pending uploads, and exported reports) on sign-out or extended PIN lock,
+     * without touching persistent DataStore preferences (`filesDir/datastore`).
+     */
+    fun clearSessionTemporaryCaches(context: Context): Long {
+        val appCtx = context.applicationContext
+        return clearSessionTemporaryCaches(appCtx.cacheDir, appCtx.filesDir)
+    }
+
+    fun clearSessionTemporaryCaches(cacheDir: File, filesDir: File): Long {
+        val cacheTargets = listOf(
+            File(cacheDir, "documents"),
+            File(cacheDir, "camera"),
+            File(cacheDir, "pending_uploads"),
+            File(cacheDir, "reports")
+        )
+        val fileTargets = listOf(
+            File(filesDir, "reports")
+        )
+        return (cacheTargets + fileTargets).sumOf { deleteContents(it) }
+    }
+
     fun buildDiagnosticsText(
         summary: StorageScanSummary,
         cloudStatus: CloudSyncStatus,

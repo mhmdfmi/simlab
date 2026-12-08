@@ -27,6 +27,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
+import com.example.util.CacheStorageManager
 import com.example.util.StartupBreadcrumbs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +44,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.ConcurrentHashMap
 
 sealed interface ProfileSyncResult {
     data class Success(val profile: UserProfile) : ProfileSyncResult
@@ -70,6 +73,15 @@ class AuthRepository(
     private val _currentUserProfile = MutableStateFlow<UserProfile?>(null)
     val currentUserProfile: Flow<UserProfile?> = _currentUserProfile.asStateFlow()
 
+    private val latestSysadminClaimByUid = ConcurrentHashMap<String, Boolean>()
+
+    private suspend fun resolveSysadminClaim(user: FirebaseUser): Boolean {
+        val tokenResult = runCatching { user.getIdToken(false).await() }.getOrNull()
+        val hasClaim = tokenResult?.claims?.get("sysadmin") == true
+        latestSysadminClaimByUid[user.uid] = hasClaim
+        return hasClaim
+    }
+
     fun observeUserProfile(userId: String): Flow<UserProfile?> {
         return usersCollection.document(userId).snapshots()
             .map { snapshot ->
@@ -77,9 +89,9 @@ class AuthRepository(
                     _currentUserProfile.value = null
                     null
                 } else {
-                    snapshot.toObject(UserProfile::class.java)?.also {
-                        _currentUserProfile.value = it
-                    }
+                    snapshot.toObject(UserProfile::class.java)
+                        ?.copy(hasSysadminClaim = latestSysadminClaimByUid[userId] == true)
+                        ?.also { _currentUserProfile.value = it }
                 }
             }
             .catch { error ->
@@ -253,9 +265,11 @@ class AuthRepository(
         val docRef = usersCollection.document(user.uid)
         val snapshot = getDocumentServerPreferred(docRef)
 
+        val hasSysadminClaim = resolveSysadminClaim(user)
         val creatorEmails = setOf("muhamadfahmi3240@gmail.com", "who.am.i1636@gmail.com")
         val normalizedEmail = user.email?.trim()?.lowercase() ?: ""
-        val isCreatorEmail = creatorEmails.any { it.equals(normalizedEmail, ignoreCase = true) }
+        val isCreatorEmail = hasSysadminClaim ||
+            creatorEmails.any { it.equals(normalizedEmail, ignoreCase = true) }
 
             val profile: UserProfile
             if (snapshot.exists()) {
@@ -350,6 +364,7 @@ class AuthRepository(
                 if (claimed) {
                     val claimedSnap = getDocumentServerPreferred(docRef)
                     val claimedProfile = claimedSnap.toObject(UserProfile::class.java)
+                        ?.copy(hasSysadminClaim = hasSysadminClaim)
                     if (claimedProfile != null) {
                         _currentUserProfile.value = claimedProfile
                         return claimedProfile
@@ -471,8 +486,9 @@ class AuthRepository(
                     }
                 }
             }
-            _currentUserProfile.value = profile
-            return profile
+            val enrichedProfile = profile.copy(hasSysadminClaim = hasSysadminClaim)
+            _currentUserProfile.value = enrichedProfile
+            return enrichedProfile
     }
 
     private suspend fun ensurePendingAccessRequestExists(
@@ -626,22 +642,30 @@ class AuthRepository(
         context: Context? = null,
         onComplete: () -> Unit
     ) {
+        val hadPendingWrites = CloudSyncMonitor.status.value.let {
+            it.hasPendingWrites || it.pendingWriteCountEstimate > 0
+        }
         CloudSyncMonitor.beginSignOut()
         _currentUserProfile.value = null
+        latestSysadminClaimByUid.clear()
         scope.launch {
             withContext(NonCancellable) {
                 val uid = auth.currentUser?.uid
                 try {
                     if (context != null) {
+                        val appCtx = context.applicationContext
                         com.example.worker.FcmTopicSyncManager.clearSubscriptionsBeforeSignOut(
-                            context = context.applicationContext,
+                            context = appCtx,
                             userId = uid,
                             db = db
                         )
                         com.example.application.ReminderSyncCoordinator.schedulePeriodicCloudSync(
-                            context = context.applicationContext,
+                            context = appCtx,
                             enabled = false
                         )
+                        runCatching {
+                            CacheStorageManager.clearSessionTemporaryCaches(appCtx)
+                        }
                     }
                     credentialManager.clearCredentialState(ClearCredentialStateRequest())
                 } catch (e: Exception) {
@@ -649,6 +673,13 @@ class AuthRepository(
                 } finally {
                     delay(40L)
                     auth.signOut()
+                    if (context != null && !hadPendingWrites) {
+                        withTimeoutOrNull(2_000L) {
+                            runCatching {
+                                FirestoreProvider.clearLocalPersistenceCache(context.applicationContext)
+                            }
+                        }
+                    }
                     _currentUserProfile.value = null
                     CloudSyncMonitor.onSignedOut()
                     withContext(Dispatchers.Main.immediate) {

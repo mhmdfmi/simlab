@@ -40,8 +40,10 @@ class MaintenanceRepository(private val db: FirebaseFirestore) {
 
     fun observeTasks(
         labIdFilter: String? = null,
-        allowedLabIds: List<String>? = null
+        allowedLabIds: List<String>? = null,
+        limit: Long = DEFAULT_TASKS_LIMIT
     ): Flow<List<MaintenanceTask>> {
+        val safeLimit = limit.coerceAtLeast(1L)
         if (allowedLabIds != null) {
             val cleanAllowed = allowedLabIds.filter { it.isNotBlank() && it != "ALL" }.distinct()
             if (cleanAllowed.isEmpty()) return flowOf(emptyList())
@@ -55,21 +57,28 @@ class MaintenanceRepository(private val db: FirebaseFirestore) {
                 collection = tasksCollection,
                 labCodes = targetLabs,
                 mapper = { snap -> snap.toObjects(MaintenanceTask::class.java) },
-                logTag = "MaintenanceRepo"
+                logTag = "MaintenanceRepo",
+                orderByDescField = "scheduledAtMs",
+                limitPerChunk = safeLimit
             ).map { list ->
                 list.distinctBy { it.id }
                     .sortedWith(
                         compareBy<MaintenanceTask> { it.status == MaintenanceStatus.COMPLETED.code }
                             .thenBy { it.scheduledAtMs }
                     )
+                    .take(safeLimit.toInt())
             }
         }
 
-        val query: Query = if (labIdFilter.isNullOrBlank() || labIdFilter == "ALL") {
-            tasksCollection
-        } else {
-            tasksCollection.whereEqualTo("labId", labIdFilter)
-        }
+        val query: Query = (
+            if (labIdFilter.isNullOrBlank() || labIdFilter == "ALL") {
+                tasksCollection
+            } else {
+                tasksCollection.whereEqualTo("labId", labIdFilter)
+            }
+            )
+            .orderBy("scheduledAtMs", Query.Direction.DESCENDING)
+            .limit(safeLimit)
 
         return query.snapshots().map { snapshot ->
             snapshot.toObjects(MaintenanceTask::class.java)
@@ -359,5 +368,9 @@ class MaintenanceRepository(private val db: FirebaseFirestore) {
             Log.e("MaintenanceRepo", "Gagal menghapus jadwal maintenance", e)
             Result.failure(e)
         }
+    }
+
+    companion object {
+        const val DEFAULT_TASKS_LIMIT = 200L
     }
 }

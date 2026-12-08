@@ -45,6 +45,8 @@ import com.example.data.model.AssetStatus
 import com.example.data.model.EquipmentLoan
 import com.example.data.model.Lab
 import com.example.data.model.UserProfile
+import com.example.domain.AccessAction
+import com.example.domain.AccessPolicy
 import com.example.domain.AssetStockPolicy
 import com.example.domain.MultiMajorScopePolicy
 import com.example.ui.theme.LocalAppLanguage
@@ -151,17 +153,8 @@ fun InventoryDataTable(
                     } else {
                         MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)
                     }
-                    val matchedLab = labs.firstOrNull { it.code.equals(asset.labId, ignoreCase = true) }
-                    val canEditRow = if (matchedLab != null) {
-                        userProfile?.hasLabScope(matchedLab) == true
-                    } else {
-                        userProfile?.hasLabScope(asset.labId) == true
-                    }
-                    val canDeleteRow = if (matchedLab != null) {
-                        MultiMajorScopePolicy.canUserApproveInLab(userProfile, matchedLab)
-                    } else {
-                        userProfile?.canAdminLab(asset.labId) == true
-                    }
+                    val canEditRow = AccessPolicy.canAct(AccessAction.MANAGE_ASSETS, userProfile, asset.labId, labs)
+                    val canDeleteRow = AccessPolicy.canAct(AccessAction.DELETE_ASSET, userProfile, asset.labId, labs)
 
                     Row(
                         modifier = Modifier

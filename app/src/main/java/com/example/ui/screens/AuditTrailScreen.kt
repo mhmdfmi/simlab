@@ -64,6 +64,8 @@ import com.example.data.model.UserRole
 import com.example.data.repository.AppLanguage
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.DefaultListViewMode
+import com.example.domain.AccessAction
+import com.example.domain.AccessPolicy
 import com.example.ui.components.BadgeVariant
 import com.example.ui.components.ConditionFilterChip
 import com.example.ui.components.DetailRow
@@ -116,6 +118,8 @@ fun AuditTrailScreen(
     var showFocusTableDialog by remember { mutableStateOf(false) }
     var isFocusWideMode by remember { mutableStateOf(true) }
 
+    val isPersonalOnly = remember(userProfile) { AccessPolicy.isPersonalAuditOnly(userProfile) }
+    val canExportAudit = remember(userProfile) { AccessPolicy.canAct(AccessAction.EXPORT_AUDIT_LOGS, userProfile) }
     val scopedAllowedLabs = remember(userProfile) {
         when {
             userProfile == null -> emptyList()
@@ -123,10 +127,11 @@ fun AuditTrailScreen(
             else -> userProfile.assignedLabIds.filter { it.isNotBlank() && it != "ALL" && it != "GLOBAL" }
         }
     }
-    val actorIdFilter = remember(userProfile, scopedAllowedLabs) {
+    val actorIdFilter = remember(userProfile, scopedAllowedLabs, isPersonalOnly) {
         when {
             userProfile == null -> "__NONE__"
             userProfile.isPermanentCreatorWeb -> null
+            isPersonalOnly -> userProfile.id.ifBlank { "__NONE__" }
             !scopedAllowedLabs.isNullOrEmpty() -> null
             else -> userProfile.id.ifBlank { "__NONE__" }
         }
@@ -162,21 +167,28 @@ fun AuditTrailScreen(
     ) {
         Spacer(modifier = Modifier.height(12.dp))
 
+        val headerTitle = if (isPersonalOnly) {
+            SimlabStrings.pick(lang, "Aktivitas Saya", "My Activity")
+        } else {
+            SimlabStrings.pick(lang, "Riwayat Aktivitas & Audit", "Activity & Audit Trail")
+        }
         SimlabPageHeader(
-            title = SimlabStrings.pick(lang, "Riwayat Aktivitas & Audit", "Activity & Audit Trail"),
+            title = headerTitle,
             leadingIcon = Icons.Default.History,
-            trailingContent = {
-                OutlinedButton(
-                    onClick = { showExportCategoryDialog = true },
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF10B981)),
-                    modifier = Modifier.heightIn(min = 40.dp).testTag("btn_export_audit_excel")
-                ) {
-                    Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(SimlabStrings.pick(lang, "Ekspor", "Export"), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            trailingContent = if (canExportAudit) {
+                {
+                    OutlinedButton(
+                        onClick = { showExportCategoryDialog = true },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF10B981)),
+                        modifier = Modifier.heightIn(min = 40.dp).testTag("btn_export_audit_excel")
+                    ) {
+                        Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(SimlabStrings.pick(lang, "Ekspor", "Export"), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
-            }
+            } else null
         )
 
         Spacer(modifier = Modifier.height(12.dp))

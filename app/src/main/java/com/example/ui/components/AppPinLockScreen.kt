@@ -1,9 +1,7 @@
 package com.example.ui.components
 
-import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -34,7 +32,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -66,12 +63,6 @@ private tailrec fun Context.findFragmentActivity(): FragmentActivity? = when (th
     else -> null
 }
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
-}
-
 @Composable
 fun AppPinLockScreen(
     userEmail: String,
@@ -87,24 +78,7 @@ fun AppPinLockScreen(
     val lang = LocalAppLanguage.current
     val performHaptic = rememberAppHaptic()
     val fragmentActivity = remember(context) { context.findFragmentActivity() }
-    val activityWindow = remember(context) { context.findActivity()?.window }
-
-    DisposableEffect(activityWindow) {
-        val window = activityWindow
-        val hadFlagSecure = if (window != null) {
-            (window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0
-        } else {
-            true
-        }
-        if (window != null && !hadFlagSecure) {
-            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        }
-        onDispose {
-            if (window != null && !hadFlagSecure) {
-                window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            }
-        }
-    }
+    SecureScreenEffect(enabled = true)
 
     val biometricReady = remember(context, biometricUnlockEnabled, fragmentActivity) {
         biometricUnlockEnabled && fragmentActivity != null && BiometricLockHelper.canUseBiometric(context)

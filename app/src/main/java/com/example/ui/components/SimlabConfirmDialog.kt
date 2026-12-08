@@ -92,17 +92,30 @@ fun SimlabConfirmDialog(
 @Composable
 fun LogoutConfirmDialog(
     userEmail: String?,
+    hasPendingWrites: Boolean = false,
+    pendingWriteCount: Int = 0,
     onConfirmLogout: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val lang = LocalAppLanguage.current
     val emailSuffix = if (!userEmail.isNullOrBlank()) " ($userEmail)" else ""
+    val baseMessage = localizedText(
+        "Apakah Anda yakin ingin keluar dari akun SIMLAB$emailSuffix? Anda perlu masuk kembali dengan Google untuk mengakses sistem.",
+        "Are you sure you want to sign out of SIMLAB$emailSuffix? You will need to sign in again with Google to access the system."
+    )
+    val message = if (hasPendingWrites || pendingWriteCount > 0) {
+        val countInfo = if (pendingWriteCount > 0) " ($pendingWriteCount)" else ""
+        val warningText = localizedText(
+            "\n\nPERINGATAN: Masih ada data offline$countInfo yang belum selesai disinkronkan ke cloud. Menunggu online sebelum keluar mencegah perubahan tertunda hilang dari perangkat ini.",
+            "\n\nWARNING: There are unsynced offline changes$countInfo waiting to upload to the cloud. Wait until sync completes before signing out to avoid losing queued updates on this device."
+        )
+        baseMessage + warningText
+    } else {
+        baseMessage
+    }
     SimlabConfirmDialog(
         title = localizedText("Konfirmasi Keluar Akun", "Confirm Sign Out"),
-        message = localizedText(
-            "Apakah Anda yakin ingin keluar dari akun SIMLAB$emailSuffix? Anda perlu masuk kembali dengan Google untuk mengakses sistem.",
-            "Are you sure you want to sign out of SIMLAB$emailSuffix? You will need to sign in again with Google to access the system."
-        ),
+        message = message,
         confirmText = localizedText("Ya, Keluar", "Yes, Sign Out"),
         dismissText = SimlabStrings.cancel(lang),
         icon = Icons.AutoMirrored.Filled.ExitToApp,

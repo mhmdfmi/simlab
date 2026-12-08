@@ -55,8 +55,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.UserProfile
+import com.example.data.repository.CloudSyncMonitor
 import com.example.data.repository.SystemGeneralInfo
+import com.example.domain.AccessPolicy
 import com.example.ui.components.BadgeVariant
 import com.example.ui.components.LogoutConfirmDialog
 import com.example.ui.components.SchoolLogoImage
@@ -313,10 +316,7 @@ fun SimlabDrawerContent(
                             !currentDestination.inDrawer &&
                             currentDestination != SimlabNavDestination.NOTIFICATIONS
                         )
-                    val isRestricted = when (dest) {
-                        SimlabNavDestination.USERS -> userProfile?.canManageUsers != true
-                        else -> dest.requiresCreatorWeb && userProfile?.isPermanentCreatorWeb != true
-                    }
+                    val isRestricted = !AccessPolicy.canSee(dest, userProfile)
 
                     if (!isRestricted) {
                         val rowBg by animateColorAsState(
@@ -334,7 +334,11 @@ fun SimlabDrawerContent(
                             animationSpec = tween(durationMillis = 170),
                             label = "drawer_text_color"
                         )
-                        val label = dest.localizedTitle(lang)
+                        val label = if (dest == SimlabNavDestination.AUDIT && AccessPolicy.isPersonalAuditOnly(userProfile)) {
+                            SimlabStrings.pick(lang, "Aktivitas Saya", "My Activity")
+                        } else {
+                            dest.localizedTitle(lang)
+                        }
 
                         Row(
                             modifier = Modifier
@@ -378,6 +382,7 @@ fun BannedAccountScreen(
     onConfirmLogout: () -> Unit
 ) {
     val lang = LocalAppLanguage.current
+    val cloudSyncStatus by CloudSyncMonitor.status.collectAsStateWithLifecycle()
     val title = SimlabStrings.pick(lang, "Akun Dinonaktifkan", "Account Disabled")
 
     Box(
@@ -430,6 +435,8 @@ fun BannedAccountScreen(
     if (showLogoutConfirm) {
         LogoutConfirmDialog(
             userEmail = userProfile.email,
+            hasPendingWrites = cloudSyncStatus.isPendingUpload,
+            pendingWriteCount = cloudSyncStatus.pendingWriteCountEstimate,
             onDismiss = { onShowLogoutConfirm(false) },
             onConfirmLogout = {
                 onShowLogoutConfirm(false)

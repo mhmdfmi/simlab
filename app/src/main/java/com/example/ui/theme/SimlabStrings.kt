@@ -29,6 +29,8 @@ import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
 import com.example.data.repository.AppLanguage
 import com.example.util.AssetSortOption
+import com.example.util.DocumentFileTypeFilter
+import com.example.util.DocumentSortOption
 import com.example.util.OperationalSortOption
 import com.example.util.RecordSortOrder
 
@@ -490,6 +492,21 @@ fun OperationalSortOption.labelFor(lang: AppLanguage): String = when (this) {
     OperationalSortOption.URGENT_FIRST -> SimlabStrings.pick(lang, "Prioritas / Mendesak", "Priority / Urgent")
     OperationalSortOption.NAME_ASC -> SimlabStrings.pick(lang, "Nama / Subjek A–Z", "Name / Subject A–Z")
     OperationalSortOption.LAB_ASC -> SimlabStrings.pick(lang, "Ruang Lab A–Z", "Lab Room A–Z")
+}
+
+fun DocumentSortOption.labelFor(lang: AppLanguage): String = when (this) {
+    DocumentSortOption.NEWEST -> SimlabStrings.pick(lang, "Terbaru", "Newest")
+    DocumentSortOption.OLDEST -> SimlabStrings.pick(lang, "Terlama", "Oldest")
+    DocumentSortOption.NAME_ASC -> SimlabStrings.pick(lang, "Nama A–Z", "Name A–Z")
+    DocumentSortOption.SIZE_DESC -> SimlabStrings.pick(lang, "Ukuran Terbesar", "Largest Size")
+}
+
+fun DocumentFileTypeFilter.labelFor(lang: AppLanguage): String = when (this) {
+    DocumentFileTypeFilter.ALL -> SimlabStrings.pick(lang, "Semua Tipe", "All Types")
+    DocumentFileTypeFilter.PDF -> "PDF"
+    DocumentFileTypeFilter.IMAGE -> SimlabStrings.pick(lang, "Gambar", "Images")
+    DocumentFileTypeFilter.OFFICE -> SimlabStrings.pick(lang, "Dokumen Kantor", "Office Docs")
+    DocumentFileTypeFilter.OTHER -> SimlabStrings.pick(lang, "Lainnya", "Other")
 }
 
 fun com.example.domain.AnalyticsPeriod.labelFor(lang: AppLanguage): String = when (this) {

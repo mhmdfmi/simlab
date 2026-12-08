@@ -66,7 +66,8 @@ fun UserFolderFormDialog(
         labScope: String,
         category: String,
         parentFolderId: String,
-        allowedRoles: List<String>
+        allowedRoles: List<String>,
+        allowExport: Boolean
     ) -> Unit
 ) {
     val lang = LocalAppLanguage.current
@@ -121,6 +122,9 @@ fun UserFolderFormDialog(
                 .map { it.lowercase() }
                 .toSet() + "creator_web"
         )
+    }
+    var allowExport by remember(initialFolder?.id) {
+        mutableStateOf(initialFolder?.allowExport ?: true)
     }
     var validationError by remember { mutableStateOf<String?>(null) }
 
@@ -314,6 +318,35 @@ fun UserFolderFormDialog(
                     }
                 }
 
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { allowExport = !allowExport }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = allowExport,
+                        onCheckedChange = { allowExport = it },
+                        colors = CheckboxDefaults.colors(checkedColor = TealDark),
+                        modifier = Modifier.testTag("checkbox_user_folder_allow_export")
+                    )
+                    Column {
+                        Text(
+                            text = SimlabStrings.pick(lang, "Izinkan unduh / ekspor ke aplikasi lain", "Allow download / export to other apps"),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = SimlabStrings.pick(lang, "Jika dimatikan, berkas hanya bisa dipratinjau di dalam aplikasi.", "If disabled, files can only be previewed inside the app."),
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
                 if (validationError != null) {
                     Text(
                         text = validationError!!,
@@ -340,7 +373,7 @@ fun UserFolderFormDialog(
                         validationError = SimlabStrings.pick(lang, "Pilih ruang lab terlebih dahulu.", "Please select a lab room first.")
                         return@Button
                     }
-                    onSave(trimmed, description.trim(), labScope, folderCategory, selectedParentId, allowedRoles.toList())
+                    onSave(trimmed, description.trim(), labScope, folderCategory, selectedParentId, allowedRoles.toList(), allowExport)
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = TealDark),
                 modifier = Modifier.testTag("btn_save_user_folder")

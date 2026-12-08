@@ -83,7 +83,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.UserProfile
 import com.example.data.repository.AppLanguage
+import com.example.domain.AccessPolicy
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalReduceMotion
 
@@ -156,11 +158,15 @@ enum class SimlabNavDestination(
 fun SimlabNavigationRail(
     currentDestination: SimlabNavDestination,
     onNavigate: (SimlabNavDestination) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    userProfile: UserProfile? = null
 ) {
     val lang = LocalAppLanguage.current
-    val railItems = remember {
-        SimlabNavDestination.entries.filter { it.inBottomNav || it == SimlabNavDestination.ANALYTICS }
+    val railItems = remember(userProfile) {
+        SimlabNavDestination.entries.filter {
+            (it.inBottomNav || it == SimlabNavDestination.ANALYTICS) &&
+                (userProfile == null || AccessPolicy.canSee(it, userProfile))
+        }
     }
     val activeColor = MaterialTheme.colorScheme.primary
 
@@ -206,11 +212,16 @@ fun SimlabNavigationRail(
 fun SimlabBottomNavBar(
     currentDestination: SimlabNavDestination,
     onNavigate: (SimlabNavDestination) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    userProfile: UserProfile? = null
 ) {
     val lang = LocalAppLanguage.current
     val reduceMotion = LocalReduceMotion.current
-    val bottomItems = remember { SimlabNavDestination.entries.filter { it.inBottomNav } }
+    val bottomItems = remember(userProfile) {
+        SimlabNavDestination.entries.filter {
+            it.inBottomNav && (userProfile == null || AccessPolicy.canSee(it, userProfile))
+        }
+    }
     val activeColor = MaterialTheme.colorScheme.primary
 
     Box(

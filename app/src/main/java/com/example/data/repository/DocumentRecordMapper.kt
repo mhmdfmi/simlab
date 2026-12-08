@@ -50,6 +50,7 @@ internal object DocumentRecordMapper {
                 uploadedBy = docSnap.getString("uploadedBy").orEmpty(),
                 uploadedByName = docSnap.getString("uploadedByName").orEmpty(),
                 accessKeys = (docSnap.get("accessKeys") as? List<*>)?.mapNotNull { it?.toString() }.orEmpty(),
+                reviewDueAtMs = docSnap.getLong("reviewDueAtMs") ?: 0L,
                 isDummyData = docSnap.getBoolean("isDummyData") ?: false,
                 createdAt = docSnap.getTimestamp("createdAt"),
                 updatedAt = docSnap.getTimestamp("updatedAt")
@@ -110,6 +111,7 @@ internal object DocumentRecordMapper {
         "uploadedBy" to doc.uploadedBy,
         "uploadedByName" to doc.uploadedByName,
         "accessKeys" to accessKeys,
+        "reviewDueAtMs" to doc.reviewDueAtMs.coerceAtLeast(0L),
         "isDummyData" to doc.isDummyData,
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp()

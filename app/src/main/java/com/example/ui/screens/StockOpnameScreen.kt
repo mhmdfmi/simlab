@@ -46,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -132,9 +133,12 @@ fun StockOpnameScreen(
         MultiMajorScopePolicy.scopedLabCodesForUser(userProfile, labs)
     }
 
-    val sessionsFallbackFlow = remember(sharedOpnameSessions == null, selectedLabId, allowedLabIds, stockOpnameRepository) {
-        if (sharedOpnameSessions != null) emptyFlow()
-        else stockOpnameRepository.observeSessions(selectedLabId, allowedLabIds)
+    var sessionLimit by remember { mutableLongStateOf(StockOpnameRepository.DEFAULT_SESSIONS_LIMIT) }
+    val useSharedSessions = sharedOpnameSessions != null && sessionLimit <= StockOpnameRepository.DEFAULT_SESSIONS_LIMIT
+
+    val sessionsFallbackFlow = remember(useSharedSessions, selectedLabId, allowedLabIds, stockOpnameRepository, sessionLimit) {
+        if (useSharedSessions) emptyFlow()
+        else stockOpnameRepository.observeSessions(selectedLabId, allowedLabIds, limit = sessionLimit)
     }
     val assetsFallbackFlow = remember(sharedAssets == null, selectedLabId, allowedLabIds, inventoryRepository) {
         if (sharedAssets != null) emptyFlow()
@@ -143,8 +147,8 @@ fun StockOpnameScreen(
     val observedSessions by sessionsFallbackFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val observedAssets by assetsFallbackFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 
-    val sessions = remember(sharedOpnameSessions, observedSessions, selectedLabId, userProfile, labs) {
-        val base = if (sharedOpnameSessions != null) {
+    val sessions = remember(useSharedSessions, sharedOpnameSessions, observedSessions, selectedLabId, userProfile, labs) {
+        val base = if (useSharedSessions && sharedOpnameSessions != null) {
             if (selectedLabId.isBlank() || selectedLabId == "ALL") sharedOpnameSessions
             else sharedOpnameSessions.filter { it.labId.equals(selectedLabId, ignoreCase = true) }
         } else observedSessions
@@ -360,18 +364,46 @@ fun StockOpnameScreen(
                             )
                         }
                     }
+                    if (sessions.size >= sessionLimit) {
+                        item(key = "load_more_opname") {
+                            OutlinedButton(
+                                onClick = { sessionLimit += StockOpnameRepository.DEFAULT_SESSIONS_LIMIT },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("btn_load_more_opname")
+                            ) {
+                                Text(
+                                    text = SimlabStrings.pick(lang, "Muat lebih banyak", "Load more"),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
                 }
 
                 item(key = "bottom_pad") { Spacer(modifier = Modifier.height(72.dp)) }
             }
         } else {
             val isDraft = selectedSession.sessionStatus == OpnameSessionStatus.DRAFT
+            val (pendingCount, matchCount, adjustedCount) = remember(sessionItems) {
+                var pending = 0
+                var matched = 0
+                var adjusted = 0
+                for (item in sessionItems) {
+                    when (item.itemStatus) {
+                        OpnameItemCheckStatus.PENDING -> pending++
+                        OpnameItemCheckStatus.MATCH -> matched++
+                        OpnameItemCheckStatus.ADJUSTED -> adjusted++
+                    }
+                }
+                Triple(pending, matched, adjusted)
+            }
             val progress = if (sessionItems.isNotEmpty()) {
-                sessionItems.count { it.itemStatus != OpnameItemCheckStatus.PENDING }.toFloat() / sessionItems.size.toFloat()
+                (sessionItems.size - pendingCount).toFloat() / sessionItems.size.toFloat()
             } else 0f
-            val pendingCount = sessionItems.count { it.itemStatus == OpnameItemCheckStatus.PENDING }
-            val matchCount = sessionItems.count { it.itemStatus == OpnameItemCheckStatus.MATCH }
-            val adjustedCount = sessionItems.count { it.itemStatus == OpnameItemCheckStatus.ADJUSTED }
 
             LazyColumn(
                 modifier = Modifier

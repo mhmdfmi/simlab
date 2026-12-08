@@ -2,18 +2,27 @@ package com.example.ui.screens
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -21,17 +30,20 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -62,8 +74,13 @@ import com.example.ui.components.buildFolderPathLabel
 import com.example.ui.components.computeAdaptiveColumns
 import com.example.ui.components.getFolderBreadcrumbs
 import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.SimlabStrings
+import com.example.util.DocumentFileTypeFilter
+import com.example.util.DocumentSortOption
 import com.example.util.DocumentUriTransferHelper
+import com.example.util.RecordSortUtils
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -80,6 +97,7 @@ fun DocumentsScreen(
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
+    val reduceMotion = LocalReduceMotion.current
     val coroutineScope = rememberCoroutineScope()
     val isPermanentCreator = userProfile?.isPermanentCreatorWeb == true
     val isCreatorWeb = userProfile?.canManageDocumentSettings == true
@@ -97,7 +115,20 @@ fun DocumentsScreen(
     }
     var selectedCategoryFilter by remember { mutableStateOf<String?>(null) }
     var selectedFolderFilter by remember { mutableStateOf<String?>(null) }
-    var searchQuery by remember { mutableStateOf("") }
+    var selectedSortOption by remember { mutableStateOf(DocumentSortOption.NEWEST) }
+    var selectedFileTypeFilter by remember { mutableStateOf(DocumentFileTypeFilter.ALL) }
+    var rawSearchQuery by remember { mutableStateOf("") }
+    var debouncedSearchQuery by remember { mutableStateOf("") }
+    LaunchedEffect(rawSearchQuery) {
+        if (rawSearchQuery.isBlank()) {
+            debouncedSearchQuery = ""
+        } else {
+            delay(250)
+            debouncedSearchQuery = rawSearchQuery
+        }
+    }
+
+    var docLimit by remember { mutableLongStateOf(DocumentRepository.DEFAULT_DOC_QUERY_LIMIT) }
     var reloadNonce by remember { mutableIntStateOf(0) }
     var isRecoveringCache by remember { mutableStateOf(false) }
 
@@ -105,6 +136,7 @@ fun DocumentsScreen(
     var docToEdit by remember { mutableStateOf<LabDocument?>(null) }
     var docToDelete by remember { mutableStateOf<LabDocument?>(null) }
     var docDetailToShow by remember { mutableStateOf<LabDocument?>(null) }
+    var docPreviewToShow by remember { mutableStateOf<LabDocument?>(null) }
     var isDownloadingId by remember { mutableStateOf<String?>(null) }
 
     var showCreateFolderDialog by remember { mutableStateOf(false) }
@@ -135,6 +167,7 @@ fun DocumentsScreen(
         accessibleFolderIdsParam,
         availableLabCodes,
         userProfile,
+        docLimit,
         reloadNonce
     ) {
         documentRepository.observeDocumentsState(
@@ -143,7 +176,8 @@ fun DocumentsScreen(
             accessibleFolderIds = accessibleFolderIdsParam,
             availableLabCodes = availableLabCodes,
             userMajorId = userProfile?.assignedMajorId,
-            userProfile = userProfile
+            userProfile = userProfile,
+            limit = docLimit
         )
     }
     val docState by docsFlow.collectAsStateWithLifecycle(initialValue = DocumentListState())
@@ -159,6 +193,9 @@ fun DocumentsScreen(
         }
     }
     val folderById = remember(accessibleFolders) { accessibleFolders.associateBy { it.id } }
+    val folderLabelById = remember(accessibleFolders, folderById) {
+        accessibleFolders.associate { it.id to buildFolderPathLabel(it, folderById) }
+    }
     val visibleFolderIds = remember(visibleFolders) { visibleFolders.map { it.id }.toSet() }
 
     LaunchedEffect(folderState.hasLoaded, visibleFolders) {
@@ -178,33 +215,42 @@ fun DocumentsScreen(
         selectedFolderFilter?.takeIf { it.isNotBlank() }?.let { getFolderBreadcrumbs(it, folderById) } ?: emptyList()
     }
 
-    val displayedFolders = remember(visibleFolders, visibleFolderIds, selectedFolderFilter, searchQuery) {
+    val displayedFolders = remember(visibleFolders, visibleFolderIds, selectedFolderFilter, debouncedSearchQuery) {
         val base = when (selectedFolderFilter) {
-            null -> if (searchQuery.isNotBlank()) visibleFolders else visibleFolders.filter { it.parentFolderId.isBlank() || it.parentFolderId !in visibleFolderIds }
+            null -> if (debouncedSearchQuery.isNotBlank()) visibleFolders else visibleFolders.filter { it.parentFolderId.isBlank() || it.parentFolderId !in visibleFolderIds }
             "" -> emptyList()
             else -> visibleFolders.filter { it.parentFolderId == selectedFolderFilter }
         }
-        if (searchQuery.isBlank()) base else base.filter {
-            it.name.contains(searchQuery, ignoreCase = true) || it.description.contains(searchQuery, ignoreCase = true)
+        if (debouncedSearchQuery.isBlank()) base else base.filter {
+            it.name.contains(debouncedSearchQuery, ignoreCase = true) || it.description.contains(debouncedSearchQuery, ignoreCase = true)
         }
     }
 
-    val filteredDocs = remember(docs, selectedCategoryFilter, selectedFolderFilter, searchQuery) {
-        docs.filter { doc ->
+    val filteredDocs = remember(
+        docs,
+        selectedCategoryFilter,
+        selectedFolderFilter,
+        selectedFileTypeFilter,
+        selectedSortOption,
+        debouncedSearchQuery
+    ) {
+        val filtered = docs.filter { doc ->
             val matchCategory = selectedCategoryFilter == null || doc.category == selectedCategoryFilter
             val matchFolder = when (selectedFolderFilter) {
                 null -> true
                 "" -> doc.folderId.isBlank()
                 else -> doc.folderId == selectedFolderFilter
             }
-            val matchSearch = searchQuery.isBlank() ||
-                doc.title.contains(searchQuery, ignoreCase = true) ||
-                doc.description.contains(searchQuery, ignoreCase = true) ||
-                doc.labId.contains(searchQuery, ignoreCase = true) ||
-                doc.fileName.contains(searchQuery, ignoreCase = true) ||
-                doc.folderName.contains(searchQuery, ignoreCase = true)
-            matchCategory && matchFolder && matchSearch
+            val matchFileType = RecordSortUtils.matchesDocumentFileType(doc, selectedFileTypeFilter)
+            val matchSearch = debouncedSearchQuery.isBlank() ||
+                doc.title.contains(debouncedSearchQuery, ignoreCase = true) ||
+                doc.description.contains(debouncedSearchQuery, ignoreCase = true) ||
+                doc.labId.contains(debouncedSearchQuery, ignoreCase = true) ||
+                doc.fileName.contains(debouncedSearchQuery, ignoreCase = true) ||
+                doc.folderName.contains(debouncedSearchQuery, ignoreCase = true)
+            matchCategory && matchFolder && matchFileType && matchSearch
         }.distinctBy { it.id }
+        RecordSortUtils.sortDocuments(filtered, selectedSortOption)
     }
 
     val activeMajorLabel = remember(majors, userProfile) {
@@ -218,6 +264,8 @@ fun DocumentsScreen(
         docs.groupingBy { it.folderId }.eachCount()
     }
     val combinedError = folderState.errorMessage ?: docState.errorMessage
+    val isInitialLoading = !folderState.hasLoaded || !docState.hasLoaded
+    val nowMs = remember(filteredDocs) { System.currentTimeMillis() }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0.dp),
@@ -260,8 +308,8 @@ fun DocumentsScreen(
                         canCreateContent = canCreateContent,
                         isCreatorWeb = isCreatorWeb,
                         currentOpenFolder = currentOpenFolder,
-                        searchQuery = searchQuery,
-                        onSearchQueryChange = { searchQuery = it },
+                        searchQuery = rawSearchQuery,
+                        onSearchQueryChange = { rawSearchQuery = it },
                         scopedLabs = scopedLabs,
                         activeLabFilter = activeLabFilter,
                         onSelectLabFilter = { activeLabFilter = it },
@@ -274,7 +322,11 @@ fun DocumentsScreen(
                         selectedCategoryFilter = selectedCategoryFilter,
                         onSelectCategoryFilter = { selectedCategoryFilter = it },
                         onCreateFolderClick = { showCreateFolderDialog = true },
-                        onNavigateToDocumentManagement = onNavigateToDocumentManagement
+                        onNavigateToDocumentManagement = onNavigateToDocumentManagement,
+                        selectedSortOption = selectedSortOption,
+                        onSelectSortOption = { selectedSortOption = it },
+                        selectedFileTypeFilter = selectedFileTypeFilter,
+                        onSelectFileTypeFilter = { selectedFileTypeFilter = it }
                     )
                 }
 
@@ -302,7 +354,11 @@ fun DocumentsScreen(
                     }
                 }
 
-                if (displayedFolders.isEmpty() && filteredDocs.isEmpty()) {
+                if (isInitialLoading && displayedFolders.isEmpty() && filteredDocs.isEmpty() && combinedError == null) {
+                    item(key = "docs_loading_skeleton") {
+                        DocumentsLoadingSkeletonList(reduceMotion = reduceMotion)
+                    }
+                } else if (displayedFolders.isEmpty() && filteredDocs.isEmpty()) {
                     item(key = "docs_empty_state") {
                         SimlabEmptyState(
                             icon = Icons.Default.Folder,
@@ -333,11 +389,11 @@ fun DocumentsScreen(
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
-                        itemsIndexed(
+                        items(
                             items = folderRows,
-                            key = { rowIdx, row -> "fld_row_${rowIdx}_" + row.joinToString("_") { it.id.ifBlank { it.name } } }
-                        ) { _, rowFolders ->
-                            Box(modifier = Modifier.animateItem()) {
+                            key = { row -> "fld_row_" + row.joinToString("_") { it.id.ifBlank { it.name } } }
+                        ) { rowFolders ->
+                            Box(modifier = if (reduceMotion) Modifier else Modifier.animateItem()) {
                                 SimlabEqualHeightRow(rowItems = rowFolders, columns = columns, isCompact = isCompactCard) { folder, compact ->
                                     AccessibleFolderCard(
                                         folder = folder,
@@ -382,32 +438,71 @@ fun DocumentsScreen(
                             )
                         }
                     } else {
-                        itemsIndexed(
+                        items(
                             items = docRows,
-                            key = { idx, row -> "doc_row_${idx}_" + row.joinToString("_") { it.id.ifBlank { it.title + it.labId } } }
-                        ) { _, rowDocs ->
-                            Box(modifier = Modifier.animateItem()) {
+                            key = { row -> "doc_row_" + row.joinToString("_") { it.id.ifBlank { it.title + it.labId } } }
+                        ) { rowDocs ->
+                            Box(modifier = if (reduceMotion) Modifier else Modifier.animateItem()) {
                                 SimlabEqualHeightRow(rowItems = rowDocs, columns = columns, isCompact = isCompactCard) { doc, compact ->
-                                    val resolvedFolderLabel = doc.folderId.takeIf { it.isNotBlank() }
-                                        ?.let { fid -> folderById[fid]?.let { buildFolderPathLabel(it, folderById) } }
-                                        ?: doc.folderName
+                                    val resolvedFolderLabel = folderLabelById[doc.folderId] ?: doc.folderName
+                                    val allowDocExport = folderById[doc.folderId]?.allowExport ?: true
                                     DocumentItemCard(
-                                        doc = doc.copy(folderName = resolvedFolderLabel),
+                                        doc = doc,
+                                        folderLabel = resolvedFolderLabel,
+                                        allowExport = allowDocExport,
+                                        nowMs = nowMs,
                                         canManage = doc.canUserModify(userProfile, labs) && !isReadOnlyMaintenance,
                                         isDownloading = isDownloadingId == doc.id,
                                         isCompact = compact,
                                         onClick = { docDetailToShow = doc },
+                                        onPreview = { docPreviewToShow = doc },
                                         onDownload = {
                                             if (isDownloadingId == null) {
                                                 coroutineScope.launch {
                                                     isDownloadingId = doc.id
-                                                    DocumentUriTransferHelper.downloadAndOpenFile(context, documentRepository, doc)
+                                                    DocumentUriTransferHelper.downloadAndOpenFile(
+                                                        context = context,
+                                                        documentRepository = documentRepository,
+                                                        doc = doc,
+                                                        onDownloaded = {
+                                                            coroutineScope.launch {
+                                                                auditRepository.logActivity(
+                                                                    actorId = userProfile?.id.orEmpty(),
+                                                                    actorName = userProfile?.name ?: "Pengelola Lab",
+                                                                    actorRole = userProfile?.role ?: "staf_lab",
+                                                                    action = "DOWNLOAD_DOCUMENT",
+                                                                    entityType = "DOCUMENT",
+                                                                    entityId = doc.id,
+                                                                    labId = doc.labId,
+                                                                    details = "Mengunduh dokumen '${doc.title}' (${doc.fileName})"
+                                                                )
+                                                            }
+                                                        }
+                                                    )
                                                     isDownloadingId = null
                                                 }
                                             }
                                         },
                                         onEdit = { docToEdit = doc },
                                         onDelete = { docToDelete = doc }
+                                    )
+                                }
+                            }
+                        }
+                        if (docState.hasMore) {
+                            item(key = "load_more_docs") {
+                                OutlinedButton(
+                                    onClick = { docLimit += DocumentRepository.DEFAULT_DOC_QUERY_LIMIT },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("btn_load_more_docs")
+                                ) {
+                                    Text(
+                                        text = SimlabStrings.pick(lang, "Muat lebih banyak", "Load more"),
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 13.sp
                                     )
                                 }
                             }
@@ -431,6 +526,44 @@ fun DocumentsScreen(
         onDismissCreateFolder = { showCreateFolderDialog = false }, onDismissEditFolder = { folderToEdit = null },
         onDismissDeleteFolder = { folderToDelete = null }, onDismissAddDoc = { showAddDialog = false },
         onDismissEditDoc = { docToEdit = null }, onDismissDeleteDoc = { docToDelete = null }, onDismissDetail = { docDetailToShow = null },
-        documentRepository = documentRepository, documentPolicyRepository = documentPolicyRepository, auditRepository = auditRepository
+        documentRepository = documentRepository, documentPolicyRepository = documentPolicyRepository, auditRepository = auditRepository,
+        docPreviewToShow = docPreviewToShow, onOpenPreview = { docPreviewToShow = it }, onDismissPreview = { docPreviewToShow = null }
     )
 }
+
+@Composable
+private fun DocumentsLoadingSkeletonList(reduceMotion: Boolean) {
+    val pulseAlpha = if (reduceMotion) {
+        0.45f
+    } else {
+        val transition = rememberInfiniteTransition(label = "docs_skeleton_pulse")
+        val animated by transition.animateFloat(
+            initialValue = 0.28f,
+            targetValue = 0.6f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 800),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "docs_skeleton_alpha"
+        )
+        animated
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("docs_loading_skeleton"),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        repeat(3) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(92.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = pulseAlpha))
+                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f), RoundedCornerShape(16.dp))
+            )
+        }
+    }
+}
+

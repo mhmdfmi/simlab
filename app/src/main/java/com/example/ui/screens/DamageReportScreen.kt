@@ -69,6 +69,8 @@ import com.example.data.model.WorkstationUnit
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.DamageReportRepository
 import com.example.data.repository.DefaultListViewMode
+import com.example.domain.AccessAction
+import com.example.domain.AccessPolicy
 import com.example.domain.MultiMajorScopePolicy
 import com.example.ui.components.ConditionFilterChip
 import com.example.ui.components.DamageReportDialogHost
@@ -408,8 +410,12 @@ fun DamageReportScreen(
                                 keyPrefix = "rep",
                                 keySelector = { it.id }
                             ) { report, compact ->
-                                val matchedLab = labs.firstOrNull { it.code.equals(report.labId, ignoreCase = true) }
-                                val canAct = !isReadOnlyMaintenance && (if (matchedLab != null) userProfile?.hasLabScope(matchedLab) == true else userProfile?.hasLabScope(report.labId) == true)
+                                val canAct = !isReadOnlyMaintenance && AccessPolicy.canAct(
+                                    action = AccessAction.APPROVE_DAMAGE_REPORT,
+                                    userProfile = userProfile,
+                                    targetLabId = report.labId,
+                                    labs = labs
+                                )
                                 DamageReportItemCard(
                                     report = report,
                                     canAct = canAct,

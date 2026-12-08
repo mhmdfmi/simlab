@@ -323,7 +323,25 @@ fun DocumentManagementScreen(
                             if (isDownloadingId == null) {
                                 coroutineScope.launch {
                                     isDownloadingId = doc.id
-                                    DocumentUriTransferHelper.downloadAndOpenFile(context, documentRepository, doc)
+                                    DocumentUriTransferHelper.downloadAndOpenFile(
+                                        context = context,
+                                        documentRepository = documentRepository,
+                                        doc = doc,
+                                        onDownloaded = {
+                                            coroutineScope.launch {
+                                                auditRepository.logActivity(
+                                                    actorId = currentUserProfile?.id.orEmpty(),
+                                                    actorName = currentUserProfile?.name ?: "Creator Web",
+                                                    actorRole = currentUserProfile?.role ?: "creator_web",
+                                                    action = "DOWNLOAD_DOCUMENT",
+                                                    entityType = "DOCUMENT",
+                                                    entityId = doc.id,
+                                                    labId = doc.labId,
+                                                    details = "Mengunduh dokumen '${doc.title}' (${doc.fileName})"
+                                                )
+                                            }
+                                        }
+                                    )
                                     isDownloadingId = null
                                 }
                             }
@@ -388,7 +406,7 @@ fun DocumentManagementScreen(
             currentUserProfile = currentUserProfile,
             users = allUsers,
             onDismiss = { showCreateFolderDialog = false },
-            onSave = { name, desc, labScope, folderCategory, parentId, roles, userIds ->
+            onSave = { name, desc, labScope, folderCategory, parentId, roles, userIds, allowExport ->
                 val resolvedScope = MultiMajorScopePolicy.resolveRecordScopeMetadata(labScope, labs, currentUserProfile, preferGlobalShared = isPermanentCreator)
                 coroutineScope.launch {
                     val res = documentPolicyRepository.addFolder(
@@ -396,7 +414,8 @@ fun DocumentManagementScreen(
                         allowedRoles = roles, allowedUserIds = userIds,
                         actorId = currentUserProfile?.id ?: "", actorName = currentUserProfile?.name ?: "Creator Web",
                         parentFolderId = parentId, actorProfile = currentUserProfile,
-                        majorId = resolvedScope.majorId, majorCode = resolvedScope.majorCode, scopeType = resolvedScope.scopeType
+                        majorId = resolvedScope.majorId, majorCode = resolvedScope.majorCode, scopeType = resolvedScope.scopeType,
+                        allowExport = allowExport
                     )
                     if (res.isSuccess) {
                         auditRepository.logActivity(
@@ -425,13 +444,14 @@ fun DocumentManagementScreen(
             currentUserProfile = currentUserProfile,
             users = allUsers,
             onDismiss = { folderToEdit = null },
-            onSave = { name, desc, labScope, folderCategory, parentId, roles, userIds ->
+            onSave = { name, desc, labScope, folderCategory, parentId, roles, userIds, allowExport ->
                 val resolvedScope = MultiMajorScopePolicy.resolveRecordScopeMetadata(labScope, labs, currentUserProfile, preferGlobalShared = isPermanentCreator)
                 coroutineScope.launch {
                     val res = documentPolicyRepository.updateFolder(
                         folderId = editing.id, name = name, description = desc, labId = labScope, category = folderCategory,
                         allowedRoles = roles, allowedUserIds = userIds, parentFolderId = parentId, actorProfile = currentUserProfile,
-                        majorId = resolvedScope.majorId, majorCode = resolvedScope.majorCode, scopeType = resolvedScope.scopeType
+                        majorId = resolvedScope.majorId, majorCode = resolvedScope.majorCode, scopeType = resolvedScope.scopeType,
+                        allowExport = allowExport
                     )
                     if (res.isSuccess) {
                         auditRepository.logActivity(

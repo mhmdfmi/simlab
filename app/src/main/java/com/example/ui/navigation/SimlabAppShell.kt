@@ -62,6 +62,8 @@ import com.example.ui.components.MaintenanceModeGlobalBanner
 import com.example.data.repository.AppPreferences
 import com.example.data.repository.SimlabRepositories
 import com.example.data.repository.SystemMaintenanceMode
+import com.example.domain.AccessAction
+import com.example.domain.AccessPolicy
 import com.example.domain.MultiMajorScopePolicy
 import com.example.ui.components.AssetQuickActionSheet
 import com.example.ui.components.AssetTimelineSheet
@@ -307,7 +309,7 @@ fun SimlabAppShell(
             if (
                 preferred != null &&
                 preferred in allowedStartSet &&
-                (!preferred.requiresCreatorWeb || profile.isPermanentCreatorWeb)
+                AccessPolicy.canSee(preferred, profile)
             ) {
                 currentDestination = preferred
             }
@@ -474,7 +476,8 @@ fun SimlabAppShell(
                     if (!useNavRail) {
                         SimlabBottomNavBar(
                             currentDestination = currentDestination,
-                            onNavigate = { currentDestination = it }
+                            onNavigate = { currentDestination = it },
+                            userProfile = userProfile
                         )
                     }
                 }
@@ -488,7 +491,8 @@ fun SimlabAppShell(
                         SimlabNavigationRail(
                             currentDestination = currentDestination,
                             onNavigate = { currentDestination = it },
-                            modifier = Modifier.fillMaxHeight()
+                            modifier = Modifier.fillMaxHeight(),
+                            userProfile = userProfile
                         )
                     }
                     Column(
@@ -573,6 +577,12 @@ fun SimlabAppShell(
             asset = quickAsset,
             activeLoans = uiState.sharedLoans,
             canOperate = userProfile?.isActiveApproved == true && !isReadOnlyMaintenance,
+            canScheduleMaintenance = !isReadOnlyMaintenance && AccessPolicy.canAct(
+                action = AccessAction.MANAGE_MAINTENANCE,
+                userProfile = userProfile,
+                targetLabId = quickAsset.labId,
+                labs = uiState.allLabs
+            ),
             inOpnameMode = false,
             onDismiss = { scannedAssetForQuickAction = null },
             onBorrowAsset = { target ->

@@ -69,8 +69,8 @@ fun <T> LazyListScope.simlabAdaptiveGridRows(
     val rows = items.chunked(resolvedCols)
     itemsIndexed(
         items = rows,
-        key = { rowIndex, rowItems ->
-            "${keyPrefix}_row_${rowIndex}_" + rowItems.joinToString("|") { keySelector(it).toString() }
+        key = { _, rowItems ->
+            "${keyPrefix}_row_" + rowItems.joinToString("|") { keySelector(it).toString() }
         },
         contentType = { _, _ -> contentType }
     ) { _, rowItems ->

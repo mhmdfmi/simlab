@@ -30,6 +30,8 @@ import java.io.File
 
 data class DocumentListState(
     val documents: List<LabDocument> = emptyList(),
+    val hasLoaded: Boolean = false,
+    val hasMore: Boolean = false,
     val errorMessage: String? = null
 )
 
@@ -51,7 +53,8 @@ class DocumentRepository(private val db: FirebaseFirestore) {
         accessibleFolderIds: List<String>? = null,
         availableLabCodes: List<String> = emptyList(),
         userMajorId: String? = null,
-        userProfile: UserProfile? = null
+        userProfile: UserProfile? = null,
+        limit: Long = DEFAULT_DOC_QUERY_LIMIT
     ): Flow<List<LabDocument>> {
         return observeDocumentsState(
             labIdFilter = labIdFilter,
@@ -59,7 +62,8 @@ class DocumentRepository(private val db: FirebaseFirestore) {
             accessibleFolderIds = accessibleFolderIds,
             availableLabCodes = availableLabCodes,
             userMajorId = userMajorId,
-            userProfile = userProfile
+            userProfile = userProfile,
+            limit = limit
         ).map { it.documents }
     }
 
@@ -69,8 +73,12 @@ class DocumentRepository(private val db: FirebaseFirestore) {
         accessibleFolderIds: List<String>? = null,
         availableLabCodes: List<String> = emptyList(),
         userMajorId: String? = null,
-        userProfile: UserProfile? = null
+        userProfile: UserProfile? = null,
+        limit: Long = DEFAULT_DOC_QUERY_LIMIT
     ): Flow<DocumentListState> {
+        val safeLimit = limit.coerceAtLeast(1L)
+        val queryLimit = safeLimit + 1L
+
         fun observeQuerySafe(q: Query, logLabel: String): Flow<Pair<List<LabDocument>, String?>> =
             q.snapshots()
                 .map { snapshot ->
@@ -83,23 +91,26 @@ class DocumentRepository(private val db: FirebaseFirestore) {
                 }
 
         if (userProfile != null && userProfile.banned) {
-            return flowOf(DocumentListState(emptyList(), null))
+            return flowOf(DocumentListState(emptyList(), hasLoaded = true, hasMore = false, errorMessage = null))
         }
 
         if (userProfile != null && !userProfile.isPermanentCreatorWeb) {
             val queryKeys = DocumentFolder.buildUserAccessQueryKeys(userProfile, availableLabCodes)
             if (queryKeys.isEmpty()) {
-                return flowOf(DocumentListState(emptyList(), null))
+                return flowOf(DocumentListState(emptyList(), hasLoaded = true, hasMore = false, errorMessage = null))
             }
             val cleanFilterLab = labIdFilter?.trim()?.uppercase().orEmpty()
             val allowedFolderSet = accessibleFolderIds?.filter { it.isNotBlank() }?.toSet()
             val queryFlows = queryKeys.chunked(10).map { chunk ->
                 observeQuerySafe(
-                    docsCollection.whereArrayContainsAny("accessKeys", chunk),
+                    docsCollection
+                        .whereArrayContainsAny("accessKeys", chunk)
+                        .limit(queryLimit),
                     "accessKeys(${chunk.size})"
                 )
             }
             return combine(queryFlows) { results ->
+                val branchHitLimit = results.any { it.first.size >= queryLimit.toInt() }
                 val rawDocs = HistoryDeduplicator.deduplicateDocuments(results.flatMap { it.first })
                 val filtered = rawDocs.filter { doc ->
                     val matchesFolder = allowedFolderSet == null || doc.folderId.isBlank() || doc.folderId in allowedFolderSet
@@ -107,9 +118,15 @@ class DocumentRepository(private val db: FirebaseFirestore) {
                         doc.labId.equals("ALL", ignoreCase = true) ||
                         doc.labId.equals(cleanFilterLab, ignoreCase = true)
                     matchesFolder && matchesLab
-                }
+                }.sortedByDescending { it.createdAt?.seconds ?: 0L }
+                val hasMore = branchHitLimit || filtered.size > safeLimit.toInt()
                 val firstError = if (filtered.isEmpty()) results.firstNotNullOfOrNull { it.second } else null
-                DocumentListState(documents = filtered, errorMessage = firstError)
+                DocumentListState(
+                    documents = filtered.take(safeLimit.toInt()),
+                    hasLoaded = true,
+                    hasMore = hasMore,
+                    errorMessage = firstError
+                )
             }
         }
 
@@ -119,7 +136,7 @@ class DocumentRepository(private val db: FirebaseFirestore) {
                 .distinct()
             val targetLabs = if (!labIdFilter.isNullOrBlank() && labIdFilter != "ALL") {
                 if (allowedLabIds != null && labIdFilter !in allowedLabIds) {
-                    return flowOf(DocumentListState(emptyList(), null))
+                    return flowOf(DocumentListState(emptyList(), hasLoaded = true, hasMore = false, errorMessage = null))
                 }
                 listOf(labIdFilter, "ALL").distinct()
             } else {
@@ -130,21 +147,32 @@ class DocumentRepository(private val db: FirebaseFirestore) {
                 collection = docsCollection,
                 labCodes = targetLabs,
                 mapper = { snapshot -> snapshot.documents.mapNotNull { DocumentRecordMapper.parseMetadataSafely(it) } },
-                logTag = "DocumentRepo"
+                logTag = "DocumentRepo",
+                limitPerChunk = queryLimit
             ).map { list ->
+                val rawHitLimit = list.size >= queryLimit.toInt()
                 val deduped = HistoryDeduplicator.deduplicateDocuments(list)
                     .filter { it.folderId.isBlank() || it.folderId in allowedFolderSet }
-                DocumentListState(documents = deduped, errorMessage = null)
+                    .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                val hasMore = rawHitLimit || deduped.size > safeLimit.toInt()
+                DocumentListState(
+                    documents = deduped.take(safeLimit.toInt()),
+                    hasLoaded = true,
+                    hasMore = hasMore,
+                    errorMessage = null
+                )
             }.catch { error ->
                 val detail = FirestoreQueryUtils.unwrapFirestoreErrorMessage(error, "Gagal memuat dokumen dari Firestore.")
-                emit(DocumentListState(documents = emptyList(), errorMessage = detail))
+                emit(DocumentListState(documents = emptyList(), hasLoaded = true, hasMore = false, errorMessage = detail))
             }
         }
 
         if (allowedLabIds != null) {
             val cleanAllowed = (allowedLabIds.filter { it.isNotBlank() && it != "ALL" } + "ALL").distinct()
             val targetLabs = if (!labIdFilter.isNullOrBlank() && labIdFilter != "ALL") {
-                if (labIdFilter !in cleanAllowed) return flowOf(DocumentListState(emptyList(), null))
+                if (labIdFilter !in cleanAllowed) {
+                    return flowOf(DocumentListState(emptyList(), hasLoaded = true, hasMore = false, errorMessage = null))
+                }
                 listOf(labIdFilter, "ALL").distinct()
             } else {
                 cleanAllowed
@@ -153,10 +181,17 @@ class DocumentRepository(private val db: FirebaseFirestore) {
                 collection = docsCollection,
                 labCodes = targetLabs,
                 mapper = { snapshot -> snapshot.documents.mapNotNull { DocumentRecordMapper.parseMetadataSafely(it) } },
-                logTag = "DocumentRepo"
+                logTag = "DocumentRepo",
+                limitPerChunk = queryLimit
             ).map { list ->
+                val rawHitLimit = list.size >= queryLimit.toInt()
+                val deduped = HistoryDeduplicator.deduplicateDocuments(list)
+                    .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                val hasMore = rawHitLimit || deduped.size > safeLimit.toInt()
                 DocumentListState(
-                    documents = HistoryDeduplicator.deduplicateDocuments(list),
+                    documents = deduped.take(safeLimit.toInt()),
+                    hasLoaded = true,
+                    hasMore = hasMore,
                     errorMessage = null
                 )
             }.catch { error ->
@@ -164,24 +199,36 @@ class DocumentRepository(private val db: FirebaseFirestore) {
                 emit(
                     DocumentListState(
                         documents = emptyList(),
+                        hasLoaded = true,
+                        hasMore = false,
                         errorMessage = detail
                     )
                 )
             }
         }
 
-        val query: Query = if (labIdFilter.isNullOrBlank() || labIdFilter == "ALL") {
-            docsCollection
-        } else {
-            docsCollection.whereIn("labId", listOf(labIdFilter, "ALL"))
-        }
+        val query: Query = (
+            if (labIdFilter.isNullOrBlank() || labIdFilter == "ALL") {
+                docsCollection
+            } else {
+                docsCollection.whereIn("labId", listOf(labIdFilter, "ALL"))
+            }
+            )
+            .limit(queryLimit)
 
         return query.snapshots()
             .map { snapshot ->
+                val rawHitLimit = snapshot.documents.size >= queryLimit.toInt()
                 val list = HistoryDeduplicator.deduplicateDocuments(
                     snapshot.documents.mapNotNull { DocumentRecordMapper.parseMetadataSafely(it) }
+                ).sortedByDescending { it.createdAt?.seconds ?: 0L }
+                val hasMore = rawHitLimit || list.size > safeLimit.toInt()
+                DocumentListState(
+                    documents = list.take(safeLimit.toInt()),
+                    hasLoaded = true,
+                    hasMore = hasMore,
+                    errorMessage = null
                 )
-                DocumentListState(documents = list, errorMessage = null)
             }
             .catch { error ->
                 val detail = FirestoreQueryUtils.unwrapFirestoreErrorMessage(error, "Gagal memuat dokumen dari Firestore.")
@@ -189,6 +236,8 @@ class DocumentRepository(private val db: FirebaseFirestore) {
                 emit(
                     DocumentListState(
                         documents = emptyList(),
+                        hasLoaded = true,
+                        hasMore = false,
                         errorMessage = detail
                     )
                 )
@@ -326,6 +375,7 @@ class DocumentRepository(private val db: FirebaseFirestore) {
                 "fileName" to cleanFileName,
                 "fileSize" to doc.fileSize,
                 "mimeType" to doc.mimeType.ifBlank { "application/pdf" },
+                "reviewDueAtMs" to doc.reviewDueAtMs.coerceAtLeast(0L),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
 
@@ -479,6 +529,7 @@ class DocumentRepository(private val db: FirebaseFirestore) {
     }
 
     companion object {
+        const val DEFAULT_DOC_QUERY_LIMIT = 100L
         const val CHUNK_RAW_BYTES = 240 * 1024
         const val MAX_DOCUMENT_BYTES = DocumentUploadPolicy.SYSTEM_MAX_FILE_SIZE_BYTES
     }

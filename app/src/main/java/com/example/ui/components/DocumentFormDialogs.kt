@@ -98,6 +98,7 @@ fun CreateDocDialog(
         )
     }
     var selectedCategory by remember { mutableStateOf(DocumentCategory.SOP) }
+    var reviewPresetMonths by remember { mutableStateOf(0) } // 0 = no limit, 3, 6, 12
 
     val folderById = remember(folders) { folders.associateBy { it.id } }
     val availableFolders = remember(folders, selectedLabId) {
@@ -313,6 +314,31 @@ fun CreateDocDialog(
                     enabled = !isUploading,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                Text(
+                    SimlabStrings.pick(lang, "Jadwal Peninjauan Ulang (SOP):", "Review Schedule (SOP):"),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        0 to SimlabStrings.pick(lang, "Tanpa Batas", "No Limit"),
+                        3 to SimlabStrings.pick(lang, "3 Bulan", "3 Months"),
+                        6 to SimlabStrings.pick(lang, "6 Bulan", "6 Months"),
+                        12 to SimlabStrings.pick(lang, "1 Tahun", "1 Year")
+                    ).forEach { (months, label) ->
+                        ConditionFilterChip(
+                            label = label,
+                            count = null,
+                            isSelected = reviewPresetMonths == months,
+                            onClick = { if (!isUploading) reviewPresetMonths = months }
+                        )
+                    }
+                }
             }
         },
         confirmButton = {
@@ -322,6 +348,11 @@ fun CreateDocDialog(
                     val meta = pickedMeta
                     val targetFolder = availableFolders.firstOrNull { it.id == selectedFolderId }
                     val scopeMeta = MultiMajorScopePolicy.resolveRecordScopeMetadata(selectedLabId, labs, userProfile)
+                    val computedReviewDueAtMs = if (reviewPresetMonths > 0) {
+                        System.currentTimeMillis() + reviewPresetMonths.toLong() * 30L * 24L * 60L * 60L * 1000L
+                    } else {
+                        0L
+                    }
                     val doc = LabDocument(
                         labId = selectedLabId,
                         majorId = scopeMeta.majorId,
@@ -337,6 +368,7 @@ fun CreateDocDialog(
                         mimeType = meta?.mimeType ?: "application/pdf",
                         fileContentBase64 = "",
                         fileSizeBytes = meta?.fileSizeBytes ?: 0L,
+                        reviewDueAtMs = computedReviewDueAtMs,
                         isDummyData = false,
                         uploadedBy = userProfile?.id ?: "",
                         uploadedByName = userProfile?.name ?: "Pengelola Lab"

@@ -69,7 +69,8 @@ fun AdminFolderFormDialog(
         category: String,
         parentFolderId: String,
         allowedRoles: List<String>,
-        allowedUserIds: List<String>
+        allowedUserIds: List<String>,
+        allowExport: Boolean
     ) -> Unit
 ) {
     val lang = LocalAppLanguage.current
@@ -96,6 +97,7 @@ fun AdminFolderFormDialog(
         )
     }
     var allowedUserIds by remember { mutableStateOf(initialFolder?.allowedUserIds?.toSet() ?: emptySet()) }
+    var allowExport by remember(initialFolder?.id) { mutableStateOf(initialFolder?.allowExport ?: true) }
     var validationError by remember { mutableStateOf<String?>(null) }
 
     val nonCreatorUsers = remember(users, currentUserProfile) {
@@ -314,6 +316,35 @@ fun AdminFolderFormDialog(
                     }
                 }
 
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { allowExport = !allowExport }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = allowExport,
+                        onCheckedChange = { allowExport = it },
+                        colors = CheckboxDefaults.colors(checkedColor = TealDark),
+                        modifier = Modifier.testTag("checkbox_admin_folder_allow_export")
+                    )
+                    Column {
+                        Text(
+                            text = SimlabStrings.pick(lang, "Izinkan unduh / ekspor ke aplikasi lain", "Allow download / export to other apps"),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = SimlabStrings.pick(lang, "Nonaktifkan untuk membatasi berkas agar hanya bisa dipratinjau di dalam SIMLAB.", "Disable to restrict files to in-app preview only."),
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
                 if (validationError != null) {
                     Text(validationError!!, color = Color(0xFFEF4444), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
@@ -335,7 +366,7 @@ fun AdminFolderFormDialog(
                         validationError = SimlabStrings.pick(lang, "Pilih ruang lab tujuan folder terlebih dahulu.", "Please select a destination lab room first.")
                         return@Button
                     }
-                    onSave(trimmed, description, labScope, folderCategory, parentFolderId, allowedRoles.toList(), allowedUserIds.toList())
+                    onSave(trimmed, description, labScope, folderCategory, parentFolderId, allowedRoles.toList(), allowedUserIds.toList(), allowExport)
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = TealDark),
                 modifier = Modifier.testTag("btn_save_folder")

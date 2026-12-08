@@ -55,6 +55,8 @@ import com.example.data.model.LabDocument
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.labelFor
+import com.example.util.DocumentFileTypeFilter
+import com.example.util.DocumentSortOption
 
 @Composable
 fun DocumentsHeaderSection(
@@ -77,7 +79,11 @@ fun DocumentsHeaderSection(
     selectedCategoryFilter: String?,
     onSelectCategoryFilter: (String?) -> Unit,
     onCreateFolderClick: () -> Unit,
-    onNavigateToDocumentManagement: () -> Unit
+    onNavigateToDocumentManagement: () -> Unit,
+    selectedSortOption: DocumentSortOption = DocumentSortOption.NEWEST,
+    onSelectSortOption: (DocumentSortOption) -> Unit = {},
+    selectedFileTypeFilter: DocumentFileTypeFilter = DocumentFileTypeFilter.ALL,
+    onSelectFileTypeFilter: (DocumentFileTypeFilter) -> Unit = {}
 ) {
     val lang = LocalAppLanguage.current
     val primary = MaterialTheme.colorScheme.primary
@@ -244,6 +250,29 @@ fun DocumentsHeaderSection(
                     count = docCountsByCategory[cat.code] ?: 0,
                     isSelected = selectedCategoryFilter == cat.code,
                     onClick = { onSelectCategoryFilter(cat.code) }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SimlabSortMenuChip(
+                options = DocumentSortOption.entries,
+                selectedOption = selectedSortOption,
+                optionLabel = { it.labelFor(lang) },
+                onSelect = onSelectSortOption,
+                testTag = "btn_sort_documents"
+            )
+            DocumentFileTypeFilter.entries.forEach { fileType ->
+                ConditionFilterChip(
+                    label = fileType.labelFor(lang),
+                    count = null,
+                    isSelected = selectedFileTypeFilter == fileType,
+                    onClick = { onSelectFileTypeFilter(fileType) }
                 )
             }
         }

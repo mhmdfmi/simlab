@@ -142,16 +142,50 @@ object DocumentUriTransferHelper {
         return cleaned.ifBlank { fallback }
     }
 
-    suspend fun downloadAndOpenFile(
+    suspend fun downloadDocumentToPreviewFile(
         context: Context,
         documentRepository: DocumentRepository,
         doc: LabDocument
+    ): Result<File> {
+        return try {
+            val rawName = if (doc.fileName.isNotBlank()) doc.fileName else "${doc.title}.pdf"
+            val fileName = sanitizeFileName(rawName, "dokumen_lab.pdf")
+            val docsDir = File(context.cacheDir, "documents").apply { mkdirs() }
+            val uniquePrefix = sanitizeFileName(doc.id.ifBlank { "doc" }, "doc")
+            val targetFile = File(docsDir, "preview_${uniquePrefix}_$fileName")
+            if (targetFile.exists()) {
+                targetFile.delete()
+            }
+            documentRepository.downloadDocumentToFile(doc, targetFile)
+        } catch (t: Throwable) {
+            Result.failure(if (t is Exception) t else RuntimeException(t.message ?: "Gagal menyiapkan pratinjau.", t))
+        }
+    }
+
+    fun cleanupTempFile(file: File?) {
+        if (file == null) return
+        runCatching {
+            if (file.exists()) {
+                file.delete()
+            }
+        }
+    }
+
+    suspend fun downloadAndOpenFile(
+        context: Context,
+        documentRepository: DocumentRepository,
+        doc: LabDocument,
+        onDownloaded: (() -> Unit)? = null
     ) {
         try {
             val rawName = if (doc.fileName.isNotBlank()) doc.fileName else "${doc.title}.txt"
             val fileName = sanitizeFileName(rawName, "dokumen_lab.pdf")
             val docsDir = File(context.cacheDir, "documents").apply { mkdirs() }
-            val targetFile = File(docsDir, fileName)
+            val uniquePrefix = sanitizeFileName(doc.id.ifBlank { "doc" }, "doc")
+            val targetFile = File(docsDir, "${uniquePrefix}_$fileName")
+            if (targetFile.exists()) {
+                targetFile.delete()
+            }
 
             val result = documentRepository.downloadDocumentToFile(doc, targetFile)
             if (result.isFailure) {
@@ -162,6 +196,8 @@ object DocumentUriTransferHelper {
                 ).show()
                 return
             }
+
+            onDownloaded?.invoke()
 
             val authority = "${context.packageName}.fileprovider"
             val uri = FileProvider.getUriForFile(context, authority, targetFile)

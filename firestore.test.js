@@ -3,7 +3,7 @@ const {
   assertFails,
   assertSucceeds,
 } = require("@firebase/rules-unit-testing");
-const { test, before, after, beforeEach } = require("node:test");
+const { test, describe, before, after, beforeEach } = require("node:test");
 const fs = require("node:fs");
 
 let testEnv;
@@ -1342,4 +1342,552 @@ test("v3.4 Rules Compatibility: existing scoped staf_lab & creator_web workflows
     stafDb.collection("lab_bookings").doc("compat_bkg_tkr").set(crossLabPayload("TKR1", "MAJOR_TKR", "TKR"))
   );
 });
+
+describe("FASE B Hardened Rules (firestore.rules.next)", () => {
+  let nextEnv;
+  const NEXT_PROJECT_ID = `${PROJECT_ID}-fase-b`;
+  const SYSADMIN_UID = "sysadmin_claim_uid";
+  const SYSADMIN_EMAIL = "sysadmin.claim@smk.sch.id";
+  const FAKE_CREATOR_UID = "fake_creator_uid";
+  const FAKE_CREATOR_EMAIL = "fake.creator@smk.sch.id";
+  const KEPALA_UID = "kepala_tkj_uid";
+  const KEPALA_EMAIL = "kepala.tkj@smk.sch.id";
+
+  async function seedNextFixtures() {
+    const now = new Date(Date.now() - 5000);
+    await nextEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.collection("labs").doc("TKJ1").set({
+        code: "TKJ1",
+        name: "Lab TKJ 1",
+        majorId: "MAJOR_TKJ",
+        majorCode: "TKJ",
+        isSharedRoom: false,
+        capacity: 36,
+        isActive: true,
+      });
+      await db.collection("labs").doc("TKR1").set({
+        code: "TKR1",
+        name: "Lab TKR 1",
+        majorId: "MAJOR_TKR",
+        majorCode: "TKR",
+        isSharedRoom: false,
+        capacity: 30,
+        isActive: true,
+      });
+      await db.collection("users").doc(SYSADMIN_UID).set({
+        email: SYSADMIN_EMAIL,
+        name: "Sysadmin Claim",
+        role: "creator_web",
+        status: "ACTIVE",
+        assignedMajorId: "ALL",
+        assignedMajorCode: "ALL",
+        assignedLabIds: ["ALL"],
+        banned: false,
+        isSystemOwner: true,
+        createdAt: now,
+        updatedAt: now,
+      });
+      await db.collection("users").doc(FAKE_CREATOR_UID).set({
+        email: FAKE_CREATOR_EMAIL,
+        name: "Creator Role No Claim",
+        role: "creator_web",
+        status: "ACTIVE",
+        assignedMajorId: "MAJOR_TKJ",
+        assignedMajorCode: "TKJ",
+        assignedLabIds: ["TKJ1"],
+        banned: false,
+        isSystemOwner: false,
+        createdAt: now,
+        updatedAt: now,
+      });
+      await db.collection("users").doc(KEPALA_UID).set({
+        email: KEPALA_EMAIL,
+        name: "Kepala Lab TKJ",
+        role: "kepala_lab_tik",
+        status: "ACTIVE",
+        assignedMajorId: "MAJOR_TKJ",
+        assignedMajorCode: "TKJ",
+        assignedLabIds: ["TKJ1"],
+        banned: false,
+        isSystemOwner: false,
+        createdAt: now,
+        updatedAt: now,
+      });
+      await db.collection("users").doc(STAF_UID).set({
+        email: STAF_EMAIL,
+        name: "Staf TKJ 1",
+        role: "staf_lab",
+        status: "ACTIVE",
+        assignedMajorId: "MAJOR_TKJ",
+        assignedMajorCode: "TKJ",
+        assignedLabIds: ["TKJ1"],
+        banned: false,
+        isSystemOwner: false,
+        createdAt: now,
+        updatedAt: now,
+      });
+      await db.collection("assets").doc("asset_tkj_1").set({
+        labId: "TKJ1",
+        majorId: "MAJOR_TKJ",
+        majorCode: "TKJ",
+        code: "AST-TKJ1-001",
+        name: "Switch Cisco",
+        condition: "GOOD",
+        status: "AVAILABLE",
+        totalStock: 10,
+        availableStock: 10,
+        goodCount: 10,
+        minorDamageCount: 0,
+        heavyDamageCount: 0,
+        lostCount: 0,
+        createdAt: now,
+        updatedAt: now,
+      });
+    });
+  }
+
+  before(async () => {
+    const rules = fs.readFileSync("./firestore.rules.next", "utf8");
+    nextEnv = await initializeTestEnvironment({
+      projectId: NEXT_PROJECT_ID,
+      firestore: {
+        rules,
+        host: emulatorHost,
+        port: emulatorPort,
+      },
+    });
+  });
+
+  after(async () => {
+    if (nextEnv) {
+      await nextEnv.cleanup();
+    }
+  });
+
+  beforeEach(async () => {
+    if (nextEnv) {
+      await nextEnv.clearFirestore();
+    }
+  });
+
+  test("S-01 + S-12: sysadmin custom claim grants admin without hardcoded email; creator_web without claim cannot list/read user PII", async () => {
+    await seedNextFixtures();
+    const sysadminDb = nextEnv
+      .authenticatedContext(SYSADMIN_UID, {
+        email: SYSADMIN_EMAIL,
+        email_verified: true,
+        sysadmin: true,
+      })
+      .firestore();
+    const fakeCreatorDb = nextEnv
+      .authenticatedContext(FAKE_CREATOR_UID, {
+        email: FAKE_CREATOR_EMAIL,
+        email_verified: true,
+      })
+      .firestore();
+    const stafDb = nextEnv
+      .authenticatedContext(STAF_UID, {
+        email: STAF_EMAIL,
+        email_verified: true,
+      })
+      .firestore();
+
+    await assertSucceeds(sysadminDb.collection("users").get());
+    await assertSucceeds(sysadminDb.collection("users").doc(STAF_UID).get());
+    await assertSucceeds(
+      sysadminDb.collection("labs").doc("TKJ2").set({
+        code: "TKJ2",
+        name: "Lab TKJ 2",
+        majorId: "MAJOR_TKJ",
+        majorCode: "TKJ",
+        capacity: 32,
+      })
+    );
+
+    await assertFails(fakeCreatorDb.collection("users").get());
+    await assertFails(fakeCreatorDb.collection("users").doc(STAF_UID).get());
+    await assertFails(
+      fakeCreatorDb.collection("labs").doc("TKJ3").set({
+        code: "TKJ3",
+        name: "Unauthorized Lab",
+        capacity: 20,
+      })
+    );
+
+    await assertSucceeds(stafDb.collection("users").doc(STAF_UID).get());
+    await assertFails(stafDb.collection("users").doc(KEPALA_UID).get());
+    await assertFails(stafDb.collection("users").get());
+  });
+
+  test("S-03 + D-04 + D-08: documents enforce allowed extensions & allow reviewDueAtMs / folder allowExport", async () => {
+    await seedNextFixtures();
+    const stafDb = nextEnv
+      .authenticatedContext(STAF_UID, {
+        email: STAF_EMAIL,
+        email_verified: true,
+      })
+      .firestore();
+    const sysadminDb = nextEnv
+      .authenticatedContext(SYSADMIN_UID, {
+        email: SYSADMIN_EMAIL,
+        email_verified: true,
+        sysadmin: true,
+      })
+      .firestore();
+    const now = new Date();
+
+    await assertSucceeds(
+      stafDb.collection("document_folders").doc("fld_restricted").set({
+        name: "SOP Rahasia",
+        labId: "TKJ1",
+        category: "SOP",
+        allowedRoles: ["kepala_lab_tik", "staf_lab", "creator_web"],
+        accessKeys: [`USER:${STAF_UID}:TKJ1`, "ROLE:staf_lab:TKJ1", "ROLE:creator_web:TKJ1"],
+        allowExport: false,
+        createdBy: STAF_UID,
+      })
+    );
+
+    await assertSucceeds(
+      stafDb.collection("documents").doc("doc_valid_pdf").set({
+        title: "SOP Lab TKJ 1",
+        labId: "TKJ1",
+        folderId: "fld_restricted",
+        category: "SOP",
+        fileName: "sop_router.pdf",
+        reviewDueAtMs: Date.now() + 86400000,
+        chunkCount: 0,
+        fileSizeBytes: 1024,
+        uploadedBy: STAF_UID,
+        accessKeys: [`USER:${STAF_UID}:TKJ1`, "ROLE:staf_lab:TKJ1"],
+        createdAt: now,
+        updatedAt: now,
+      })
+    );
+
+    await assertSucceeds(
+      stafDb.collection("documents").doc("doc_valid_pkt").set({
+        title: "Topologi Packet Tracer",
+        labId: "TKJ1",
+        category: "PANDUAN",
+        fileName: "vlan_lab.pkt",
+        chunkCount: 0,
+        fileSizeBytes: 2048,
+        uploadedBy: STAF_UID,
+        accessKeys: [`USER:${STAF_UID}:TKJ1`],
+        createdAt: now,
+        updatedAt: now,
+      })
+    );
+
+    await assertFails(
+      stafDb.collection("documents").doc("doc_bad_exe").set({
+        title: "Malware",
+        labId: "TKJ1",
+        fileName: "payload.exe",
+        uploadedBy: STAF_UID,
+        createdAt: now,
+      })
+    );
+    await assertFails(
+      sysadminDb.collection("documents").doc("doc_bad_noext").set({
+        title: "Tanpa Ekstensi",
+        labId: "TKJ1",
+        fileName: "README",
+        uploadedBy: SYSADMIN_UID,
+        createdAt: now,
+      })
+    );
+  });
+
+  test("S-10 + S-11: audit_logs isolate staf reads to own logs and reject forged GLOBAL/sysadmin actions", async () => {
+    await seedNextFixtures();
+    const stafDb = nextEnv
+      .authenticatedContext(STAF_UID, {
+        email: STAF_EMAIL,
+        email_verified: true,
+      })
+      .firestore();
+    const kepalaDb = nextEnv
+      .authenticatedContext(KEPALA_UID, {
+        email: KEPALA_EMAIL,
+        email_verified: true,
+      })
+      .firestore();
+
+    await nextEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.collection("audit_logs").doc("log_staf_tkj").set({
+        actorId: STAF_UID,
+        actorName: "Staf TKJ 1",
+        actorRole: "staf_lab",
+        action: "CREATE_LOAN",
+        entityType: "EQUIPMENT_LOAN",
+        labId: "TKJ1",
+        details: "Membuat pinjaman",
+      });
+      await db.collection("audit_logs").doc("log_kepala_tkj").set({
+        actorId: KEPALA_UID,
+        actorName: "Kepala Lab TKJ",
+        actorRole: "kepala_lab_tik",
+        action: "UPDATE_ASSET",
+        entityType: "ASSET",
+        labId: "TKJ1",
+        details: "Mengubah aset",
+      });
+      await db.collection("audit_logs").doc("log_tkr").set({
+        actorId: "other_tkr_uid",
+        actorName: "Kepala TKR",
+        actorRole: "kepala_lab_tik",
+        action: "UPDATE_ASSET",
+        entityType: "ASSET",
+        labId: "TKR1",
+        details: "TKR",
+      });
+    });
+
+    await assertSucceeds(stafDb.collection("audit_logs").doc("log_staf_tkj").get());
+    await assertFails(stafDb.collection("audit_logs").doc("log_kepala_tkj").get());
+    await assertSucceeds(kepalaDb.collection("audit_logs").doc("log_staf_tkj").get());
+    await assertFails(kepalaDb.collection("audit_logs").doc("log_tkr").get());
+
+    await assertSucceeds(
+      stafDb.collection("audit_logs").doc("log_staf_download_global").set({
+        actorId: STAF_UID,
+        actorName: "Staf TKJ 1",
+        actorRole: "staf_lab",
+        action: "DOWNLOAD_DOCUMENT",
+        entityType: "DOCUMENT",
+        labId: "ALL",
+        details: "Mengunduh panduan",
+      })
+    );
+    await assertSucceeds(
+      stafDb.collection("audit_logs").doc("log_staf_lab_valid").set({
+        actorId: STAF_UID,
+        actorName: "Staf TKJ 1",
+        actorRole: "staf_lab",
+        action: "CREATE_LOAN",
+        entityType: "EQUIPMENT_LOAN",
+        labId: "TKJ1",
+        details: "Mencatat peminjaman",
+      })
+    );
+    await assertFails(
+      stafDb.collection("audit_logs").doc("log_staf_forged_global").set({
+        actorId: STAF_UID,
+        actorName: "Staf TKJ 1",
+        actorRole: "staf_lab",
+        action: "CREATE_LOAN",
+        entityType: "EQUIPMENT_LOAN",
+        labId: "GLOBAL",
+        details: "Mencoba labId GLOBAL",
+      })
+    );
+    await assertFails(
+      stafDb.collection("audit_logs").doc("log_staf_forged_sysadmin_act").set({
+        actorId: STAF_UID,
+        actorName: "Staf TKJ 1",
+        actorRole: "staf_lab",
+        action: "CLEAR_DUMMY_DATA",
+        entityType: "SYSTEM",
+        labId: "TKJ1",
+        details: "Mencoba aksi sysadmin",
+      })
+    );
+  });
+
+  test("S-02: field-level role protection on assets, equipment_loans, and damage_reports preserves Staf transactions", async () => {
+    await seedNextFixtures();
+    const now = new Date();
+    const stafDb = nextEnv
+      .authenticatedContext(STAF_UID, {
+        email: STAF_EMAIL,
+        email_verified: true,
+      })
+      .firestore();
+    const kepalaDb = nextEnv
+      .authenticatedContext(KEPALA_UID, {
+        email: KEPALA_EMAIL,
+        email_verified: true,
+      })
+      .firestore();
+
+    // Assets: staf cannot create or rename/alter totalStock, CAN sync stock during transactions
+    await assertFails(
+      stafDb.collection("assets").doc("asset_staf_create").set({
+        labId: "TKJ1",
+        code: "AST-TKJ1-999",
+        name: "Unauthorized",
+        condition: "GOOD",
+        status: "AVAILABLE",
+        totalStock: 1,
+        availableStock: 1,
+        createdAt: now,
+        updatedAt: now,
+      })
+    );
+    await assertFails(
+      stafDb.collection("assets").doc("asset_tkj_1").update({
+        name: "Renamed By Staf",
+        updatedAt: now,
+      })
+    );
+    await assertFails(
+      stafDb.collection("assets").doc("asset_tkj_1").update({
+        totalStock: 99,
+        availableStock: 99,
+        goodCount: 99,
+        updatedAt: now,
+      })
+    );
+    await assertSucceeds(
+      stafDb.collection("assets").doc("asset_tkj_1").update({
+        condition: "MINOR_DAMAGE",
+        status: "AVAILABLE",
+        totalStock: 10,
+        availableStock: 9,
+        goodCount: 9,
+        minorDamageCount: 1,
+        heavyDamageCount: 0,
+        lostCount: 0,
+        updatedAt: now,
+      })
+    );
+    await assertSucceeds(
+      kepalaDb.collection("assets").doc("asset_tkj_2").set({
+        labId: "TKJ1",
+        code: "AST-TKJ1-002",
+        name: "Router Mikrotik",
+        condition: "GOOD",
+        status: "AVAILABLE",
+        totalStock: 5,
+        availableStock: 5,
+        goodCount: 5,
+        minorDamageCount: 0,
+        heavyDamageCount: 0,
+        lostCount: 0,
+        createdAt: now,
+        updatedAt: now,
+      })
+    );
+
+    // Equipment loans: staf can return active loan, cannot reopen RETURNED loan or tamper other's loan metadata
+    await nextEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.collection("equipment_loans").doc("loan_active_kepala").set({
+        labId: "TKJ1",
+        labName: "Lab TKJ 1",
+        borrowerName: "Siswa A",
+        borrowerType: "STUDENT",
+        status: "BORROWED",
+        items: [{ assetId: "asset_tkj_1", assetName: "Switch Cisco", quantity: 1, conditionOut: "GOOD", conditionIn: "GOOD" }],
+        notes: "",
+        createdBy: KEPALA_UID,
+      });
+    });
+    await assertFails(
+      stafDb.collection("equipment_loans").doc("loan_active_kepala").update({
+        borrowerName: "Tampered",
+        updatedAt: now,
+      })
+    );
+    await assertSucceeds(
+      stafDb.collection("equipment_loans").doc("loan_active_kepala").update({
+        status: "RETURNED",
+        items: [{ assetId: "asset_tkj_1", assetName: "Switch Cisco", quantity: 1, conditionOut: "GOOD", conditionIn: "GOOD" }],
+        returnedAt: now,
+        archivedAt: now,
+        updatedAt: now,
+      })
+    );
+    await assertFails(
+      stafDb.collection("equipment_loans").doc("loan_active_kepala").update({
+        status: "BORROWED",
+        updatedAt: now,
+      })
+    );
+
+    // Damage reports: staf creates PENDING & edits own PENDING desc/severity; only admin resolves
+    await assertSucceeds(
+      stafDb.collection("damage_reports").doc("rep_staf_1").set({
+        labId: "TKJ1",
+        assetId: "asset_tkj_1",
+        description: "Port 1 rusak",
+        severity: "LOW",
+        status: "PENDING",
+        actionTaken: "",
+        reportedBy: STAF_UID,
+        reportedCondition: "MINOR_DAMAGE",
+        affectedQuantity: 1,
+        stockSyncState: "APPLIED",
+      })
+    );
+    await assertSucceeds(
+      stafDb.collection("damage_reports").doc("rep_staf_1").update({
+        description: "Port 1 & 2 rusak",
+        severity: "MEDIUM",
+        updatedAt: now,
+      })
+    );
+    await assertFails(
+      stafDb.collection("damage_reports").doc("rep_staf_1").update({
+        status: "RESOLVED",
+        actionTaken: "Self-approved",
+        updatedAt: now,
+      })
+    );
+    await assertSucceeds(
+      kepalaDb.collection("damage_reports").doc("rep_staf_1").update({
+        status: "RESOLVED",
+        actionTaken: "Diganti baru",
+        stockSyncState: "RESTORED",
+        updatedAt: now,
+      })
+    );
+  });
+
+  test("S-13: global_announcements enforce targetScope isolation on reads", async () => {
+    await seedNextFixtures();
+    const stafDb = nextEnv
+      .authenticatedContext(STAF_UID, {
+        email: STAF_EMAIL,
+        email_verified: true,
+      })
+      .firestore();
+
+    await nextEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.collection("global_announcements").doc("ann_all").set({
+        title: "Umum",
+        message: "Untuk semua",
+        priority: "INFO",
+        targetScope: "ALL",
+        targetId: "",
+        isPinned: false,
+        isActive: true,
+        expiresAtMs: 0,
+        createdBy: SYSADMIN_UID,
+        createdByName: "Sysadmin",
+      });
+      await db.collection("global_announcements").doc("ann_tkr1").set({
+        title: "Khusus TKR1",
+        message: "Internal TKR1",
+        priority: "WARNING",
+        targetScope: "LAB",
+        targetId: "TKR1",
+        isPinned: false,
+        isActive: true,
+        expiresAtMs: 0,
+        createdBy: SYSADMIN_UID,
+        createdByName: "Sysadmin",
+      });
+    });
+
+    await assertSucceeds(stafDb.collection("global_announcements").doc("ann_all").get());
+    await assertFails(stafDb.collection("global_announcements").doc("ann_tkr1").get());
+  });
+});
+
 

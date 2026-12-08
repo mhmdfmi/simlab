@@ -62,6 +62,7 @@ import com.example.data.repository.AppPreferencesRepository
 import com.example.data.repository.AppThemeMode
 import com.example.data.repository.DefaultListViewMode
 import com.example.data.repository.UiDisplayStyle
+import com.example.domain.AccessPolicy
 import com.example.ui.components.BadgeVariant
 import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabStatusBadge
@@ -85,11 +86,11 @@ fun PreferencesSettingsScreen(
     val primary = MaterialTheme.colorScheme.primary
     val onPrimary = MaterialTheme.colorScheme.onPrimary
 
-    val allowedStartDestinations = remember(userProfile?.isPermanentCreatorWeb) {
+    val allowedStartDestinations = remember(userProfile) {
         SimlabNavDestination.entries.filter { dest ->
             dest.inDrawer &&
                 dest != SimlabNavDestination.SETTINGS &&
-                (!dest.requiresCreatorWeb || userProfile?.isPermanentCreatorWeb == true)
+                (userProfile == null || AccessPolicy.canSee(dest, userProfile))
         }
     }
 
@@ -405,13 +406,18 @@ fun PreferencesSettingsScreen(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 allowedStartDestinations.forEach { dest ->
                     val selected = appPreferences.defaultStartDestination.equals(dest.name, ignoreCase = true)
+                    val label = if (dest == SimlabNavDestination.AUDIT && AccessPolicy.isPersonalAuditOnly(userProfile)) {
+                        com.example.ui.theme.SimlabStrings.pick(lang, "Aktivitas Saya", "My Activity")
+                    } else {
+                        dest.localizedShortTitle(lang)
+                    }
                     FilterChip(
                         selected = selected,
                         onClick = {
                             haptic(HapticFeedbackType.TextHandleMove)
                             coroutineScope.launch { appPreferencesRepository.setDefaultStartDestination(dest.name) }
                         },
-                        label = { Text(dest.localizedShortTitle(lang), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) },
+                        label = { Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = primary,
                             selectedLabelColor = onPrimary

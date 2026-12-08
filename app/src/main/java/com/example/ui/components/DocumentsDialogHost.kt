@@ -52,7 +52,10 @@ fun DocumentsDialogHost(
     onDismissDetail: () -> Unit,
     documentRepository: DocumentRepository,
     documentPolicyRepository: DocumentPolicyRepository,
-    auditRepository: AuditRepository
+    auditRepository: AuditRepository,
+    docPreviewToShow: LabDocument? = null,
+    onOpenPreview: (LabDocument) -> Unit = {},
+    onDismissPreview: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
@@ -82,7 +85,7 @@ fun DocumentsDialogHost(
             defaultLabId = defaultFolderLab,
             allLabsLabel = scopeAllLabel,
             onDismiss = onDismissCreateFolder,
-            onSave = { name, desc, labScope, folderCategory, parentId, roles ->
+            onSave = { name, desc, labScope, folderCategory, parentId, roles, allowExport ->
                 val resolvedScope = MultiMajorScopePolicy.resolveRecordScopeMetadata(labScope, labs, userProfile, preferGlobalShared = isPermanentCreator)
                 coroutineScope.launch {
                     val res = documentPolicyRepository.addFolder(
@@ -98,7 +101,8 @@ fun DocumentsDialogHost(
                         actorProfile = userProfile,
                         majorId = resolvedScope.majorId,
                         majorCode = resolvedScope.majorCode,
-                        scopeType = resolvedScope.scopeType
+                        scopeType = resolvedScope.scopeType,
+                        allowExport = allowExport
                     )
                     if (res.isSuccess) {
                         auditRepository.logActivity(
@@ -132,7 +136,7 @@ fun DocumentsDialogHost(
             defaultLabId = editing.labId,
             allLabsLabel = scopeAllLabel,
             onDismiss = onDismissEditFolder,
-            onSave = { name, desc, labScope, folderCategory, parentId, roles ->
+            onSave = { name, desc, labScope, folderCategory, parentId, roles, allowExport ->
                 val resolvedScope = MultiMajorScopePolicy.resolveRecordScopeMetadata(labScope, labs, userProfile, preferGlobalShared = isPermanentCreator)
                 coroutineScope.launch {
                     val res = documentPolicyRepository.updateFolder(
@@ -147,7 +151,8 @@ fun DocumentsDialogHost(
                         actorProfile = userProfile,
                         majorId = resolvedScope.majorId,
                         majorCode = resolvedScope.majorCode,
-                        scopeType = resolvedScope.scopeType
+                        scopeType = resolvedScope.scopeType,
+                        allowExport = allowExport
                     )
                     if (res.isSuccess) {
                         auditRepository.logActivity(
@@ -313,20 +318,60 @@ fun DocumentsDialogHost(
         )
     }
 
+    val triggerDownload: (LabDocument) -> Unit = { target ->
+        if (isDownloadingId == null) {
+            coroutineScope.launch {
+                onDownloadingIdChange(target.id)
+                DocumentUriTransferHelper.downloadAndOpenFile(
+                    context = context,
+                    documentRepository = documentRepository,
+                    doc = target,
+                    onDownloaded = {
+                        coroutineScope.launch {
+                            auditRepository.logActivity(
+                                actorId = userProfile?.id.orEmpty(),
+                                actorName = userProfile?.name ?: "Pengelola Lab",
+                                actorRole = userProfile?.role ?: "staf_lab",
+                                action = "DOWNLOAD_DOCUMENT",
+                                entityType = "DOCUMENT",
+                                entityId = target.id,
+                                labId = target.labId,
+                                details = "Mengunduh dokumen '${target.title}' (${target.fileName})"
+                            )
+                        }
+                    }
+                )
+                onDownloadingIdChange(null)
+            }
+        }
+    }
+
     docDetailToShow?.let { doc ->
+        val allowDocExport = folderById[doc.folderId]?.allowExport ?: true
         DocumentDetailDialog(
             doc = doc,
+            allowExport = allowDocExport,
             onDismiss = onDismissDetail,
+            onPreview = { target ->
+                onDismissDetail()
+                onOpenPreview(target)
+            },
             onDownload = { target ->
                 onDismissDetail()
-                if (isDownloadingId == null) {
-                    coroutineScope.launch {
-                        onDownloadingIdChange(target.id)
-                        DocumentUriTransferHelper.downloadAndOpenFile(context, documentRepository, target)
-                        onDownloadingIdChange(null)
-                    }
-                }
+                triggerDownload(target)
             }
+        )
+    }
+
+    docPreviewToShow?.let { doc ->
+        val allowDocExport = folderById[doc.folderId]?.allowExport ?: true
+        DocumentPreviewDialog(
+            doc = doc,
+            allowExport = allowDocExport,
+            documentRepository = documentRepository,
+            isDownloading = isDownloadingId == doc.id,
+            onDownload = { target -> triggerDownload(target) },
+            onDismiss = onDismissPreview
         )
     }
 }

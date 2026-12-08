@@ -310,6 +310,8 @@ fun SettingsScreen(
     if (showLogoutConfirm) {
         LogoutConfirmDialog(
             userEmail = userProfile?.email,
+            hasPendingWrites = cloudSyncStatus.isPendingUpload,
+            pendingWriteCount = cloudSyncStatus.pendingWriteCountEstimate,
             onDismiss = { showLogoutConfirm = false },
             onConfirmLogout = {
                 showLogoutConfirm = false

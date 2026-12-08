@@ -83,6 +83,8 @@ import com.example.data.repository.LoanRepository
 import com.example.data.repository.SystemNumberingQrPolicy
 import com.example.data.repository.SystemReportSignatory
 import com.example.data.repository.WorkstationRepository
+import com.example.domain.AccessAction
+import com.example.domain.AccessPolicy
 import com.example.domain.AssetStockPolicy
 import com.example.domain.MultiMajorScopePolicy
 import com.example.ui.components.AssetItemCardWithActions
@@ -347,11 +349,16 @@ fun InventoryScreen(
         }
     }
 
+    val canManageInventory = remember(userProfile, selectedLabId, labs, isReadOnlyMaintenance) {
+        val targetLab = selectedLabId.takeIf { it.isNotBlank() && !it.equals("ALL", ignoreCase = true) }
+        !isReadOnlyMaintenance && AccessPolicy.canAct(AccessAction.MANAGE_ASSETS, userProfile, targetLab, labs)
+    }
+
     Scaffold(
         contentWindowInsets = WindowInsets(0.dp),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            if (scopedLabs.isNotEmpty() && userProfile?.banned != true && !isReadOnlyMaintenance) {
+            if (scopedLabs.isNotEmpty() && canManageInventory) {
                 FloatingActionButton(
                     onClick = { showAddDialog = true },
                     containerColor = MaterialTheme.colorScheme.primary,
@@ -689,9 +696,8 @@ fun InventoryScreen(
                                 keyPrefix = "inv",
                                 keySelector = { it.id.ifBlank { it.code } }
                             ) { asset, compact ->
-                                val matchedLab = labs.firstOrNull { it.code.equals(asset.labId, ignoreCase = true) }
-                                val canEdit = !isReadOnlyMaintenance && (if (matchedLab != null) userProfile?.hasLabScope(matchedLab) == true else userProfile?.hasLabScope(asset.labId) == true)
-                                val canDelete = !isReadOnlyMaintenance && (if (matchedLab != null) MultiMajorScopePolicy.canUserApproveInLab(userProfile, matchedLab) else userProfile?.canAdminLab(asset.labId) == true)
+                                val canEdit = !isReadOnlyMaintenance && AccessPolicy.canAct(AccessAction.MANAGE_ASSETS, userProfile, asset.labId, labs)
+                                val canDelete = !isReadOnlyMaintenance && AccessPolicy.canAct(AccessAction.DELETE_ASSET, userProfile, asset.labId, labs)
                                 AssetItemCardWithActions(
                                     asset = asset,
                                     activeLoans = activeLoans,

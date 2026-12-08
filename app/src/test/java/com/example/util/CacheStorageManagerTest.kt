@@ -70,4 +70,42 @@ class CacheStorageManagerTest {
         val afterScan = CacheStorageManager.scan(context)
         assertEquals(0L, afterScan.totalClearableBytes)
     }
+
+    @Test
+    fun `clearSessionTemporaryCaches removes temporary session files while preserving datastore and firestore db`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        val docPreview = File(File(context.cacheDir, "documents").apply { mkdirs() }, "preview_doc1_sop.pdf")
+        docPreview.writeBytes(ByteArray(150) { 1 })
+
+        val camFile = File(File(context.cacheDir, "camera").apply { mkdirs() }, "capture_1.jpg")
+        camFile.writeBytes(ByteArray(90) { 2 })
+
+        val pendingUpload = File(File(context.cacheDir, "pending_uploads").apply { mkdirs() }, "upload_part.bin")
+        pendingUpload.writeBytes(ByteArray(110) { 3 })
+
+        val cacheReport = File(File(context.cacheDir, "reports").apply { mkdirs() }, "temp_export.csv")
+        cacheReport.writeBytes(ByteArray(70) { 4 })
+
+        val filesReport = File(File(context.filesDir, "reports").apply { mkdirs() }, "report_print.pdf")
+        filesReport.writeBytes(ByteArray(130) { 5 })
+
+        val datastoreFile = File(File(context.filesDir, "datastore").apply { mkdirs() }, "simlab_app_prefs.preferences_pb")
+        datastoreFile.writeBytes(ByteArray(64) { 9 })
+
+        val firestoreDbFile = context.getDatabasePath("firestore").apply { parentFile?.mkdirs() }
+        firestoreDbFile.writeBytes(ByteArray(128) { 8 })
+
+        val freed = CacheStorageManager.clearSessionTemporaryCaches(context)
+        assertTrue(freed >= 550L)
+
+        assertFalse(docPreview.exists())
+        assertFalse(camFile.exists())
+        assertFalse(pendingUpload.exists())
+        assertFalse(cacheReport.exists())
+        assertFalse(filesReport.exists())
+
+        assertTrue(datastoreFile.exists())
+        assertTrue(firestoreDbFile.exists())
+    }
 }
