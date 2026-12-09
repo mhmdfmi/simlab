@@ -11,7 +11,11 @@ import com.example.data.repository.LabNotificationRepository
 import com.example.data.repository.ReminderPreferencesRepository
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.messaging.FirebaseMessaging
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 
 interface FcmGateway {
     suspend fun subscribeToTopic(topic: String): Result<Unit>
@@ -218,23 +222,29 @@ object FcmTopicSyncManager {
     ) {
         val appContext = context.applicationContext
         val prefsRepo = ReminderPreferencesRepository(appContext)
-        val prefs = prefsRepo.getPreferencesOnce()
-        val currentSubscribed = prefs.subscribedFcmTopics
+        val prefs = runCatching { prefsRepo.getPreferencesOnce() }.getOrNull()
+        val currentSubscribed = prefs?.subscribedFcmTopics.orEmpty()
         val messaging = runCatching { FirebaseMessaging.getInstance() }.getOrNull()
 
         if (messaging != null) {
-            currentSubscribed.forEach { topic ->
-                runCatching { messaging.unsubscribeFromTopic(topic).await() }
-            }
-            if (!userId.isNullOrBlank()) {
-                @Suppress("DEPRECATION")
-                val token = runCatching { messaging.token.await() }.getOrNull()?.trim().orEmpty()
-                    .ifBlank { prefs.pendingFcmToken }
-                if (token.isNotBlank()) {
-                    LabNotificationRepository(db).unregisterFcmToken(userId, token)
+            withTimeoutOrNull(1_200L) {
+                coroutineScope {
+                    currentSubscribed.map { topic ->
+                        async {
+                            runCatching { messaging.unsubscribeFromTopic(topic).await() }
+                        }
+                    }.awaitAll()
+                }
+                if (!userId.isNullOrBlank()) {
+                    @Suppress("DEPRECATION")
+                    val token = runCatching { messaging.token.await() }.getOrNull()?.trim().orEmpty()
+                        .ifBlank { prefs?.pendingFcmToken.orEmpty() }
+                    if (token.isNotBlank()) {
+                        LabNotificationRepository(db).unregisterFcmToken(userId, token)
+                    }
                 }
             }
         }
-        prefsRepo.clearSessionNotificationStateOnSignOut()
+        runCatching { prefsRepo.clearSessionNotificationStateOnSignOut() }
     }
 }

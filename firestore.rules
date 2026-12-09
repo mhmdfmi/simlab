@@ -154,6 +154,23 @@ service cloud.firestore {
       );
     }
 
+    function isUserOperator(u) {
+      return isUserRecordActiveApproved(u) &&
+        u.get('role', '') in ['staf_lab', 'kepala_lab_tik', 'kaprog', 'creator_web'];
+    }
+
+    function userCanOperateLab(u, labId) {
+      return isUserOperator(u) && userLabAllowed(u, labId);
+    }
+
+    function canOperateLab(labId) {
+      return isPermanentCreatorEmail() || (
+        !isNonPermMaintenanceReadOnly() &&
+        userExists() &&
+        userCanOperateLab(callerUserData(), labId)
+      );
+    }
+
     function canNonPermWriteScopedLab(u, labId, requireAdminOrOwner, ownerUid) {
       return isUserRecordActiveApproved(u) &&
         userLabAllowed(u, labId) && (
@@ -822,7 +839,7 @@ service cloud.firestore {
         canCallerUpdateScopedLab(resource.data.get('labId', ''), request.resource.data.labId);
       allow delete: if resource != null && (
         (isPermanentCreatorEmail() && (resource.data.get('isDummyData', false) == true || resource.data.get('createdBy', '') == 'system-seed')) ||
-        (!isMaintenanceReadOnly() && canAdminLab(resource.data.get('labId', '')))
+        (!isMaintenanceReadOnly() && canOperateLab(resource.data.get('labId', '')))
       );
     }
 
@@ -864,7 +881,7 @@ service cloud.firestore {
         newData.get('createdBy', '') == request.auth.uid &&
         labId != 'ALL' &&
         userLabAllowed(u, labId) && (
-          userHasAdminRole(u) ||
+          isUserOperator(u) ||
           newData.get('bookingType', 'REGULAR') != 'KBM_TETAP'
         );
     }
@@ -889,20 +906,12 @@ service cloud.firestore {
     function canNonPermUpdateBooking(u, oldData, newData) {
       let oldLab = oldData.get('labId', '');
       let newLab = newData.labId;
-      let nonKbm = oldData.get('bookingType', 'REGULAR') != 'KBM_TETAP' &&
-        newData.get('bookingType', 'REGULAR') != 'KBM_TETAP';
       return isUserRecordActiveApproved(u) &&
         oldLab != 'ALL' &&
         newLab != 'ALL' &&
         userLabAllowed(u, oldLab) &&
-        (newLab == oldLab || userLabAllowed(u, newLab)) && (
-          userHasAdminRole(u) ||
-          nonKbm ||
-          (
-            u.get('role', '') == 'staf_lab' &&
-            newData.diff(oldData).affectedKeys().hasOnly(['borrowerClass', 'updatedAt'])
-          )
-        );
+        (newLab == oldLab || userLabAllowed(u, newLab)) &&
+        isUserOperator(u);
     }
 
     function canNonPermUpdateBookingCaller(oldData, newData) {
@@ -923,13 +932,8 @@ service cloud.firestore {
       let oldLab = oldData.get('labId', '');
       return isUserRecordActiveApproved(u) &&
         oldLab != 'ALL' &&
-        userLabAllowed(u, oldLab) && (
-          userHasAdminRole(u) || (
-            u.get('role', '') == 'staf_lab' &&
-            oldData.get('bookingType', 'REGULAR') != 'KBM_TETAP' &&
-            oldData.get('createdBy', '') == request.auth.uid
-          )
-        );
+        userLabAllowed(u, oldLab) &&
+        isUserOperator(u);
     }
 
     function canNonPermDeleteBookingCaller(oldData) {
@@ -988,7 +992,7 @@ service cloud.firestore {
         canCallerUpdateScopedLab(resource.data.get('labId', ''), request.resource.data.labId);
       allow delete: if resource != null && !isMaintenanceReadOnly() && (
         (isPermanentCreatorEmail() && (resource.data.get('isDummyData', false) == true || resource.data.get('createdBy', '') == 'system-seed')) ||
-        (canAdminLab(resource.data.get('labId', '')) && resource.data.get('status', '') == 'RETURNED')
+        (canOperateLab(resource.data.get('labId', '')) && resource.data.get('status', '') == 'RETURNED')
       );
     }
 
@@ -1035,7 +1039,7 @@ service cloud.firestore {
         canCallerUpdateScopedLab(resource.data.get('labId', ''), request.resource.data.labId);
       allow delete: if resource != null && (
         (isPermanentCreatorEmail() && (resource.data.get('isDummyData', false) == true || resource.data.get('reportedBy', '') == 'system-seed')) ||
-        canCallerWriteScopedLab(resource.data.get('labId', ''), true, resource.data.get('reportedBy', ''))
+        canOperateLab(resource.data.get('labId', ''))
       );
     }
 
@@ -1816,7 +1820,7 @@ service cloud.firestore {
 
     function canDeleteOpnameItemWithParent(p) {
       return p.get('status', '') == 'DRAFT' &&
-        canCallerWriteScopedLab(p.get('labId', ''), true, p.get('createdBy', ''));
+        canOperateLab(p.get('labId', ''));
     }
 
     match /stock_opname_sessions/{sessionId} {
@@ -1832,7 +1836,7 @@ service cloud.firestore {
         canCallerWriteScopedLab(resource.data.get('labId', ''), false, '');
       allow delete: if resource != null &&
         resource.data.get('status', '') == 'DRAFT' &&
-        canCallerWriteScopedLab(resource.data.get('labId', ''), true, resource.data.get('createdBy', ''));
+        canOperateLab(resource.data.get('labId', ''));
 
       match /items/{itemId} {
         allow read: if exists(/databases/$(database)/documents/stock_opname_sessions/$(sessionId)) &&
@@ -1878,7 +1882,7 @@ service cloud.firestore {
         isValidMaintenanceTask(request.resource.data) &&
         canCallerUpdateScopedLab(resource.data.get('labId', ''), request.resource.data.labId);
       allow delete: if resource != null &&
-        canCallerWriteScopedLab(resource.data.get('labId', ''), true, resource.data.get('createdBy', ''));
+        canOperateLab(resource.data.get('labId', ''));
     }
 
     // --- ASSET WORKSTATIONS (Unit Individual per PC / Perangkat) ---
@@ -1924,7 +1928,7 @@ service cloud.firestore {
         canCallerWriteScopedLab(resource.data.get('labId', ''), false, '');
       allow delete: if resource != null &&
         isValidId(unitId) &&
-        canCallerWriteScopedLab(resource.data.get('labId', ''), true, resource.data.get('createdBy', ''));
+        canOperateLab(resource.data.get('labId', ''));
     }
 
     // --- CONSUMABLES (Bahan Habis Pakai & Mutasi Stok) ---
@@ -1974,7 +1978,7 @@ service cloud.firestore {
       allow delete: if resource != null &&
         isValidId(itemId) &&
         !isMaintenanceReadOnly() &&
-        canAdminLab(resource.data.get('labId', ''));
+        canOperateLab(resource.data.get('labId', ''));
     }
 
     function isValidConsumableLog(data) {
@@ -2061,10 +2065,10 @@ service cloud.firestore {
         request.resource.data.get('labId', '') == resource.data.get('labId', '') &&
         request.resource.data.get('createdBy', '') == resource.data.get('createdBy', '') &&
         isValidLabShiftLog(request.resource.data) &&
-        canCallerWriteScopedLab(resource.data.get('labId', ''), true, resource.data.get('createdBy', ''));
+        canOperateLab(resource.data.get('labId', ''));
       allow delete: if resource != null &&
         isValidId(logId) &&
-        canCallerWriteScopedLab(resource.data.get('labId', ''), true, resource.data.get('createdBy', ''));
+        canOperateLab(resource.data.get('labId', ''));
     }
 
     // --- GLOBAL ANNOUNCEMENTS (Eksklusif Dikelola Creator Web Permanen) ---
@@ -2109,6 +2113,188 @@ service cloud.firestore {
       allow delete: if isValidId(announcementId) &&
         isPermanentCreatorEmail() &&
         isNotBanned();
+    }
+
+    // --- PROCUREMENT REQUESTS (Pengajuan Alat & Bahan v3.4.3) ---
+    function procStatusFromStates(k, p) {
+      return (k == 'REJECTED' || p == 'REJECTED')
+        ? 'REJECTED'
+        : ((k == 'REVISION' || p == 'REVISION')
+            ? 'REVISION_REQUESTED'
+            : ((k == 'APPROVED' && p == 'APPROVED') ? 'APPROVED' : 'SUBMITTED'));
+    }
+
+    function procExpectedStatus(ap) {
+      return procStatusFromStates(
+        ap.kepalaLab.get('state', 'PENDING'),
+        ap.kaprog.get('state', 'PENDING')
+      );
+    }
+
+    function procStagePending(st) {
+      return st is map && st.get('state', '') == 'PENDING' && st.get('byUid', '') == '';
+    }
+
+    function procStageSelfApproved(st, uid) {
+      return st is map && st.get('state', '') == 'APPROVED' && st.get('byUid', '') == uid;
+    }
+
+    function procAreFreshApprovalsForRole(ap, canSelfKepala, canSelfKaprog, uid) {
+      return ap is map &&
+        ap.keys().hasAll(['kepalaLab', 'kaprog']) &&
+        ap.keys().hasOnly(['kepalaLab', 'kaprog']) &&
+        (procStagePending(ap.kepalaLab) || (canSelfKepala && !canSelfKaprog && procStageSelfApproved(ap.kepalaLab, uid))) &&
+        (procStagePending(ap.kaprog) || (canSelfKaprog && !canSelfKepala && procStageSelfApproved(ap.kaprog, uid)));
+    }
+
+    function isValidProcurement(d) {
+      let reason = d.get('reason', '');
+      let rev = d.get('revisionCount', 0);
+      let tl = d.get('timeline', []);
+      return d.labId is string && d.labId.size() >= 1 && d.labId.size() <= 30 && d.labId != 'ALL' &&
+        d.requestNo is string && d.requestNo.size() >= 6 && d.requestNo.size() <= 40 &&
+        d.title is string && d.title.size() >= 3 && d.title.size() <= 120 &&
+        reason is string && reason.size() <= 1000 &&
+        d.get('priority', 'NORMAL') in ['LOW', 'NORMAL', 'HIGH', 'URGENT'] &&
+        d.status in ['DRAFT', 'SUBMITTED', 'REVISION_REQUESTED', 'REJECTED', 'CANCELLED', 'APPROVED', 'SCREENED'] &&
+        d.items is list && d.items.size() >= 1 && d.items.size() <= 30 &&
+        d.approvals is map && d.approvals.keys().hasAll(['kepalaLab', 'kaprog']) && d.approvals.keys().hasOnly(['kepalaLab', 'kaprog']) &&
+        tl is list && tl.size() <= 60 &&
+        d.createdBy is string && d.createdBy.size() >= 1 && d.createdBy.size() <= 128 &&
+        d.createdByRole is string && d.createdByRole.size() >= 1 && d.createdByRole.size() <= 40 &&
+        rev is int && rev >= 0 && rev <= 100;
+    }
+
+    function procValidRequesterEdit(canSelfKepala, canSelfKaprog, oldData, newData) {
+      let oldRev = oldData.get('revisionCount', 0);
+      let newRev = newData.get('revisionCount', 0);
+      return oldData.createdBy == request.auth.uid &&
+        oldData.status in ['DRAFT', 'REVISION_REQUESTED'] &&
+        newData.createdBy == oldData.createdBy &&
+        newData.createdByRole == oldData.createdByRole &&
+        newData.labId == oldData.labId &&
+        newData.requestNo == oldData.requestNo &&
+        newData.status in ['DRAFT', 'SUBMITTED'] &&
+        newData.title is string && newData.title.size() >= 3 && newData.title.size() <= 120 &&
+        newData.get('reason', '') is string && newData.get('reason', '').size() <= 1000 &&
+        newData.get('priority', 'NORMAL') in ['LOW', 'NORMAL', 'HIGH', 'URGENT'] &&
+        newData.items is list && newData.items.size() >= 1 && newData.items.size() <= 30 &&
+        newData.get('timeline', []) is list && newData.get('timeline', []).size() <= 60 &&
+        newData.get('itemDecisions', {}) == oldData.get('itemDecisions', {}) &&
+        newData.get('creatorReview', {'state': ''}) == oldData.get('creatorReview', {'state': ''}) &&
+        (newRev == oldRev || (oldData.status == 'REVISION_REQUESTED' && newData.status == 'SUBMITTED' && newRev == oldRev + 1 && newRev <= 100)) &&
+        (newData.status == 'DRAFT' || newData.get('submittedAt', null) != null) &&
+        procAreFreshApprovalsForRole(newData.approvals, canSelfKepala, canSelfKaprog, request.auth.uid);
+    }
+
+    function procValidScreen(oldData, newData) {
+      let tl = newData.get('timeline', []);
+      return oldData.status == 'APPROVED' &&
+        newData.status == 'SCREENED' &&
+        newData.approvals == oldData.approvals &&
+        newData.items == oldData.items &&
+        newData.get('creatorReview', {}).get('byUid', '') == request.auth.uid &&
+        newData.get('creatorReview', {}).get('state', '') == 'SCREENED' &&
+        tl is list && tl.size() <= 60 &&
+        newData.diff(oldData).affectedKeys().hasOnly(['itemDecisions', 'status', 'creatorReview', 'updatedAt', 'timeline']);
+    }
+
+    function procValidCancel(oldData, newData) {
+      let tl = newData.get('timeline', []);
+      return oldData.createdBy == request.auth.uid &&
+        oldData.status in ['DRAFT', 'SUBMITTED', 'REVISION_REQUESTED'] &&
+        newData.status == 'CANCELLED' &&
+        tl is list && tl.size() <= 60 &&
+        newData.diff(oldData).affectedKeys().hasOnly(['status', 'updatedAt', 'timeline']);
+    }
+
+    function procValidStageDecision(oldData, newData, stage, other) {
+      return oldData.approvals[stage].get('state', '') == 'PENDING' &&
+        newData.approvals[stage].get('state', '') in ['APPROVED', 'REJECTED', 'REVISION'] &&
+        newData.approvals[stage].get('byUid', '') == request.auth.uid &&
+        newData.approvals[other] == oldData.approvals[other];
+    }
+
+    function procValidApprove(isKep, isKap, oldData, newData) {
+      let tl = newData.get('timeline', []);
+      return (isKep || isKap) &&
+        oldData.status == 'SUBMITTED' &&
+        newData.diff(oldData).affectedKeys().hasOnly(['approvals', 'status', 'updatedAt', 'timeline']) &&
+        tl is list && tl.size() <= 60 &&
+        newData.status == procExpectedStatus(newData.approvals) && (
+          (isKep && procValidStageDecision(oldData, newData, 'kepalaLab', 'kaprog')) ||
+          (isKap && procValidStageDecision(oldData, newData, 'kaprog', 'kepalaLab'))
+        );
+    }
+
+    function procNonCreatorCreateAllowed(newData) {
+      let u = callerUserData();
+      let role = u.get('role', '');
+      return isUserOperator(u) &&
+        userLabAllowed(u, newData.labId) &&
+        newData.createdByRole == role &&
+        procAreFreshApprovalsForRole(newData.approvals, role == 'kepala_lab_tik', role == 'kaprog', request.auth.uid);
+    }
+
+    function procNonCreatorUpdate(oldData, newData) {
+      let u = callerUserData();
+      let role = u.get('role', '');
+      return isUserOperator(u) &&
+        userLabAllowed(u, oldData.labId) && (
+          procValidCancel(oldData, newData) ||
+          procValidApprove(role == 'kepala_lab_tik', role == 'kaprog', oldData, newData) ||
+          procValidRequesterEdit(role == 'kepala_lab_tik', role == 'kaprog', oldData, newData)
+        );
+    }
+
+    function procCanUpdate(oldData, newData) {
+      return isPermEmail(callerEmail())
+        ? (
+            procValidScreen(oldData, newData) ||
+            procValidCancel(oldData, newData) ||
+            procValidRequesterEdit(false, false, oldData, newData)
+          )
+        : (
+            !isNonPermMaintenanceReadOnly() &&
+            userExists() &&
+            procNonCreatorUpdate(oldData, newData)
+          );
+    }
+
+    match /procurement_requests/{reqId} {
+      allow read: if isPermEmail(callerEmail()) || hasLabScope(resource.data.labId);
+      allow create: if isValidId(reqId) &&
+        isValidProcurement(request.resource.data) &&
+        request.resource.data.createdBy == request.auth.uid &&
+        request.resource.data.status in ['DRAFT', 'SUBMITTED'] &&
+        request.resource.data.get('itemDecisions', {}) is map &&
+        request.resource.data.get('itemDecisions', {}).size() == 0 &&
+        request.resource.data.get('creatorReview', {'state': ''}).get('state', '') == '' &&
+        request.resource.data.get('revisionCount', 0) == 0 &&
+        (request.resource.data.status == 'DRAFT' || request.resource.data.get('submittedAt', null) != null) && (
+          (
+            isPermEmail(callerEmail()) &&
+            procAreFreshApprovalsForRole(request.resource.data.approvals, false, false, request.auth.uid)
+          ) || (
+            !isPermEmail(callerEmail()) &&
+            !isNonPermMaintenanceReadOnly() &&
+            userExists() &&
+            procNonCreatorCreateAllowed(request.resource.data)
+          )
+        );
+      allow update: if resource != null &&
+        isValidId(reqId) &&
+        procCanUpdate(resource.data, request.resource.data);
+      allow delete: if resource != null &&
+        isValidId(reqId) && (
+          isPermEmail(callerEmail()) || (
+            !isNonPermMaintenanceReadOnly() &&
+            userExists() &&
+            userCanOperateLab(callerUserData(), resource.data.labId) &&
+            resource.data.createdBy == request.auth.uid &&
+            resource.data.status == 'DRAFT'
+          )
+        );
     }
   }
 }

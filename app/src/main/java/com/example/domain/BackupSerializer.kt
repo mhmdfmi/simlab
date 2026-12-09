@@ -12,6 +12,9 @@ import com.example.data.model.LabBooking
 import com.example.data.model.LabShiftLog
 import com.example.data.model.LoanItem
 import com.example.data.model.MaintenanceTask
+import com.example.data.model.ProcurementItem
+import com.example.data.model.ProcurementRequest
+import com.example.data.model.ProcurementStage
 import com.example.data.model.SchoolClass
 import com.example.data.model.SchoolMajor
 import com.example.data.model.SchoolPersonnel
@@ -270,6 +273,53 @@ data class BackupAnnouncementDto(
     val createdByName: String = ""
 )
 
+data class BackupProcurementStageDto(
+    val state: String = "PENDING",
+    val byUid: String = "",
+    val byName: String = "",
+    val byRole: String = "",
+    val atMs: Long = 0L,
+    val note: String = ""
+)
+
+data class BackupProcurementItemDecisionDto(
+    val decision: String = "",
+    val note: String = ""
+)
+
+data class BackupProcurementTimelineDto(
+    val action: String = "",
+    val byUid: String = "",
+    val byName: String = "",
+    val byRole: String = "",
+    val atMs: Long = 0L,
+    val note: String = ""
+)
+
+data class BackupProcurementRequestDto(
+    val id: String = "",
+    val requestNo: String = "",
+    val labId: String = "",
+    val labName: String = "",
+    val majorId: String = "",
+    val majorCode: String = "",
+    val title: String = "",
+    val reason: String = "",
+    val priority: String = "NORMAL",
+    val neededByMs: Long = 0L,
+    val items: List<ProcurementItem> = emptyList(),
+    val status: String = "DRAFT",
+    val approvals: Map<String, BackupProcurementStageDto> = emptyMap(),
+    val itemDecisions: Map<String, BackupProcurementItemDecisionDto> = emptyMap(),
+    val creatorReview: BackupProcurementStageDto = BackupProcurementStageDto(state = ""),
+    val timeline: List<BackupProcurementTimelineDto> = emptyList(),
+    val revisionCount: Int = 0,
+    val createdBy: String = "",
+    val createdByName: String = "",
+    val createdByRole: String = "",
+    val submittedAtMs: Long = 0L
+)
+
 data class SimlabBackupBundle(
     val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
     val appTag: String = "SIMLAB",
@@ -290,13 +340,14 @@ data class SimlabBackupBundle(
     val damageReports: List<BackupDamageReportDto> = emptyList(),
     val maintenanceTasks: List<BackupMaintenanceDto> = emptyList(),
     val shiftLogs: List<BackupShiftLogDto> = emptyList(),
-    val announcements: List<BackupAnnouncementDto> = emptyList()
+    val announcements: List<BackupAnnouncementDto> = emptyList(),
+    val procurementRequests: List<BackupProcurementRequestDto> = emptyList()
 ) {
     val totalRecordCount: Int
         get() = labs.size + categories.size + majors.size + classes.size + subjects.size +
             personnel.size + assets.size + workstations.size + consumables.size +
             consumableLogs.size + bookings.size + loans.size + damageReports.size +
-            maintenanceTasks.size + shiftLogs.size + announcements.size
+            maintenanceTasks.size + shiftLogs.size + announcements.size + procurementRequests.size
 
     companion object {
         const val CURRENT_SCHEMA_VERSION = 1
@@ -326,7 +377,8 @@ object BackupSerializer {
         damageReports: List<DamageReport> = emptyList(),
         maintenanceTasks: List<MaintenanceTask> = emptyList(),
         shiftLogs: List<LabShiftLog> = emptyList(),
-        announcements: List<GlobalAnnouncement> = emptyList()
+        announcements: List<GlobalAnnouncement> = emptyList(),
+        procurementRequests: List<ProcurementRequest> = emptyList()
     ): SimlabBackupBundle {
         return SimlabBackupBundle(
             exportedAtMs = System.currentTimeMillis(),
@@ -413,9 +465,54 @@ object BackupSerializer {
                     it.id, it.title, it.message, it.priority, it.targetScope, it.targetId,
                     it.targetLabel, it.isPinned, it.isActive, it.expiresAtMs, it.createdBy, it.createdByName
                 )
+            },
+            procurementRequests = procurementRequests.map { req ->
+                BackupProcurementRequestDto(
+                    id = req.id,
+                    requestNo = req.requestNo,
+                    labId = req.labId,
+                    labName = req.labName,
+                    majorId = req.majorId,
+                    majorCode = req.majorCode,
+                    title = req.title,
+                    reason = req.reason,
+                    priority = req.priority,
+                    neededByMs = req.neededBy?.toDate()?.time ?: 0L,
+                    items = req.items,
+                    status = req.status,
+                    approvals = req.approvals.mapValues { (_, st) -> stageToDto(st) },
+                    itemDecisions = req.itemDecisions.mapValues { (_, dec) ->
+                        BackupProcurementItemDecisionDto(dec.decision, dec.note)
+                    },
+                    creatorReview = stageToDto(req.creatorReview),
+                    timeline = req.timeline.map { entry ->
+                        BackupProcurementTimelineDto(
+                            action = entry.action,
+                            byUid = entry.byUid,
+                            byName = entry.byName,
+                            byRole = entry.byRole,
+                            atMs = entry.at?.toDate()?.time ?: 0L,
+                            note = entry.note
+                        )
+                    },
+                    revisionCount = req.revisionCount,
+                    createdBy = req.createdBy,
+                    createdByName = req.createdByName,
+                    createdByRole = req.createdByRole,
+                    submittedAtMs = req.submittedAt?.toDate()?.time ?: 0L
+                )
             }
         )
     }
+
+    private fun stageToDto(stage: ProcurementStage): BackupProcurementStageDto = BackupProcurementStageDto(
+        state = stage.state,
+        byUid = stage.byUid,
+        byName = stage.byName,
+        byRole = stage.byRole,
+        atMs = stage.at?.toDate()?.time ?: 0L,
+        note = stage.note
+    )
 
     fun toJson(bundle: SimlabBackupBundle): String = adapter.toJson(bundle)
 

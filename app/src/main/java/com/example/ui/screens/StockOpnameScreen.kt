@@ -120,11 +120,6 @@ fun StockOpnameScreen(
     val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
     val canOperate = userProfile?.isActiveApproved == true && !isReadOnlyMaintenance
-    val canAdminOpname = !isReadOnlyMaintenance && userProfile?.isActiveApproved == true && (
-        userProfile.isCreatorWeb ||
-            userProfile.userRole == UserRole.KAPROG ||
-            userProfile.userRole == UserRole.KEPALA_LAB_TIK
-        )
 
     val scopedLabs = remember(labs, userProfile) {
         MultiMajorScopePolicy.scopedLabsForUser(userProfile, labs)
@@ -354,7 +349,7 @@ fun StockOpnameScreen(
                         ) { session, _ ->
                             OpnameSessionCard(
                                 session = session,
-                                canDeleteDraft = !isReadOnlyMaintenance && (canAdminOpname || userProfile?.canAdminLab(session.labId) == true),
+                                canDeleteDraft = !isReadOnlyMaintenance && com.example.domain.AccessPolicy.canOperateLab(userProfile, session.labId, labs),
                                 onOpenSession = {
                                     selectedSessionId = it.id
                                     searchQuery = ""
@@ -800,6 +795,21 @@ fun StockOpnameScreen(
                         coroutineScope.launch {
                             val res = stockOpnameRepository.deleteDraftSession(target.id)
                             res.onSuccess {
+                                auditRepository.logActivity(
+                                    actorId = userProfile?.id.orEmpty(),
+                                    actorName = userProfile?.name ?: "Petugas Lab",
+                                    actorRole = userProfile?.role ?: "staf_lab",
+                                    action = "DELETE_OPNAME_SESSION",
+                                    entityType = "STOCK_OPNAME",
+                                    entityId = target.id,
+                                    labId = target.labId,
+                                    details = com.example.domain.AccessPolicy.withNonAdminOwnerAttribution(
+                                        "Menghapus draft sesi stock opname '${target.title}' di ${target.labId}",
+                                        userProfile,
+                                        target.createdBy,
+                                        target.createdByName
+                                    )
+                                )
                                 if (selectedSessionId == target.id) selectedSessionId = null
                                 pendingDeleteSession = null
                             }.onFailure { err ->

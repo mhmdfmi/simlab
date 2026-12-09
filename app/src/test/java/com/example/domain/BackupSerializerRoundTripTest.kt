@@ -12,6 +12,16 @@ import com.example.data.model.LabBooking
 import com.example.data.model.LabShiftLog
 import com.example.data.model.LoanItem
 import com.example.data.model.MaintenanceTask
+import com.example.data.model.ProcurementDecision
+import com.example.data.model.ProcurementItem
+import com.example.data.model.ProcurementItemDecision
+import com.example.data.model.ProcurementItemType
+import com.example.data.model.ProcurementPriority
+import com.example.data.model.ProcurementRequest
+import com.example.data.model.ProcurementStage
+import com.example.data.model.ProcurementStageState
+import com.example.data.model.ProcurementStatus
+import com.example.data.model.ProcurementTimelineEntry
 import com.example.data.model.SchoolClass
 import com.example.data.model.SchoolMajor
 import com.example.data.model.SchoolPersonnel
@@ -285,17 +295,60 @@ class BackupSerializerRoundTripTest {
                     createdBy = "uid_creator",
                     createdByName = "Creator"
                 )
+            ),
+            procurementRequests = listOf(
+                ProcurementRequest(
+                    id = "proc_1",
+                    requestNo = "PGJ-20261209-K7Q2",
+                    labId = "TKJ1",
+                    labName = "Lab TKJ 1",
+                    majorId = "MAJOR_TKJ",
+                    majorCode = "TKJ",
+                    title = "Kebutuhan Praktik Fiber Optik",
+                    reason = "Persiapan UKK kelas XII TKJ",
+                    priority = ProcurementPriority.HIGH.code,
+                    neededBy = now,
+                    items = listOf(
+                        ProcurementItem(
+                            name = "Fusion Splicer",
+                            itemType = ProcurementItemType.EQUIPMENT.code,
+                            category = "Alat Jaringan",
+                            quantity = 2,
+                            unit = "unit",
+                            estUnitPrice = 8_500_000L,
+                            specification = "Auto core alignment"
+                        )
+                    ),
+                    status = ProcurementStatus.SCREENED.code,
+                    approvals = mapOf(
+                        "kepalaLab" to ProcurementStage(ProcurementStageState.APPROVED.code, "uid_kep", "Kepala", "kepala_lab_tik", now, "OK"),
+                        "kaprog" to ProcurementStage(ProcurementStageState.APPROVED.code, "uid_kap", "Kaprog", "kaprog", now, "Setuju")
+                    ),
+                    itemDecisions = mapOf(
+                        "0" to ProcurementItemDecision(ProcurementDecision.ACCEPTED.code, "Disetujui penuh")
+                    ),
+                    creatorReview = ProcurementStage(ProcurementStatus.SCREENED.code, "uid_creator", "Creator", "creator_web", now, "Siap diproses"),
+                    timeline = listOf(
+                        ProcurementTimelineEntry("SUBMITTED", "uid_staf", "Staf", "staf_lab", now, "Diajukan")
+                    ),
+                    revisionCount = 0,
+                    createdBy = "uid_staf",
+                    createdByName = "Staf",
+                    createdByRole = "staf_lab",
+                    submittedAt = now
+                )
             )
         )
 
         val json = BackupSerializer.toJson(bundle)
         assertTrue(json.contains("\"MikroTik RB750Gr3\""))
+        assertTrue(json.contains("\"PGJ-20261209-K7Q2\""))
 
         val decodedResult = BackupSerializer.fromJson(json)
         assertTrue(decodedResult.isSuccess)
         val decoded = decodedResult.getOrThrow()
 
-        assertEquals(16, decoded.totalRecordCount)
+        assertEquals(17, decoded.totalRecordCount)
         assertEquals("creator@smk.sch.id", decoded.exportedBy)
         assertEquals("Lab TKJ 1", decoded.labs.single().name)
         assertEquals("Jaringan", decoded.categories.single().name)
@@ -314,6 +367,17 @@ class BackupSerializerRoundTripTest {
         assertEquals(listOf("PC-01", "PC-02"), decoded.maintenanceTasks.single().targetUnitLabels)
         assertEquals("Semua perangkat aman", decoded.shiftLogs.single().summaryNotes)
         assertEquals("Jadwal UKK", decoded.announcements.single().title)
+        assertEquals("PGJ-20261209-K7Q2", decoded.procurementRequests.single().requestNo)
+        assertEquals(8_500_000L, decoded.procurementRequests.single().items.single().estUnitPrice)
+        assertEquals("ACCEPTED", decoded.procurementRequests.single().itemDecisions["0"]?.decision)
+    }
+
+    @Test
+    fun fromJson_acceptsLegacyV1BackupWithoutProcurementRequestsField() {
+        val legacyJson = """{"schemaVersion":1,"appTag":"SIMLAB","exportedBy":"creator@smk.sch.id"}"""
+        val decoded = BackupSerializer.fromJson(legacyJson).getOrThrow()
+        assertEquals(0, decoded.procurementRequests.size)
+        assertEquals(0, decoded.totalRecordCount)
     }
 
     @Test

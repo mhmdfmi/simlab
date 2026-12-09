@@ -1,5 +1,25 @@
 # Catatan Rilis SIMLAB Android
 
+## v3.4.3
+- **Versi:** 3.4.3 (`versionCode = 18`)
+- **Tanggal:** 2026-12-09
+
+### Pemulihan Hak Operasional Staf Lab (CRUD Penuh)
+- **9 Modul Operasional Lab:** Memulihkan akses tambah, ubah, hapus, dan aksi turunan bagi **Staf Lab** pada lab yang di-assign untuk Inventaris & Workstation, Peminjaman Lab, Jadwal Lab, Peminjaman Alat, Laporan Kerusakan, Bahan Habis Pakai, Buku Log & Shift, Opname Stok, dan Perawatan (UI + `firestore.rules`).
+- **Jejak Audit Non-Pemilik:** Mutasi oleh Staf Lab pada rekaman milik petugas lain secara otomatis mencatat atribusi aktor pada ringkasan `audit_logs`.
+- **Pembatasan Terjaga:** Hak Analitik, Audit Global/Lab, Penghapusan Dokumen, Manajemen Kategori/Pengguna/Sistem tetap terbatasi sesuai matriks peran.
+
+### Modul Baru: Pengajuan Alat & Bahan (`procurement_requests`)
+- **Alur Pengajuan & Persetujuan Paralel:** Staf Lab, Kepala Lab, Kaprog, dan Creator Web dapat membuat pengajuan berisi 1–30 item (alat atau bahan) beserta prioritas, estimasi harga Rupiah, dan tanggal dibutuhkan.
+- **Auto-Approve Tahap Sendiri:** Jika Kepala Lab atau Kaprog membuat pengajuan, tahap perannya langsung berstatus *Disetujui*, sedangkan tahap pasangan tetap menunggu persetujuan. **Creator Web** tidak pernah menyetujui tahap Kepala Lab atau Kaprog.
+- **Penyaringan Akhir Creator Web & Ekspor XLSX:** Tab khusus *Antrean Creator* dilengkapi filter Lab, Jurusan, Prioritas, Jenis Item, Rentang Tanggal, pencarian, pilihan massal *Terima semua item*, serta ekspor workbook `.xlsx` multi-sheet.
+- **Integritas Tata Kelola:** Koleksi `procurement_requests` terintegrasi ke Backup/Restore JSON, Pemeriksa Data Health, Log Audit, dan notifikasi tim FCM.
+
+### Catatan Rollout Rilis v3.4.3
+- **Wajib deploy `firestore.rules` dan `firestore.indexes.json` terlebih dahulu** dan tunggu seluruh indeks komposit berstatus `READY` sebelum merilis APK v3.4.3 (`versionCode = 18`). Tetap biarkan `firestore.rules.next` tidak di-deploy.
+
+---
+
 ## v3.4.1
 - **Versi:** 3.4.1 (`versionCode = 16`)
 - **Tanggal:** 2026-12-06

@@ -212,6 +212,7 @@ fun SimlabApp(
     var isExpiringSelf by remember(activeUid) { mutableStateOf(false) }
     var pendingStatusMessage by remember(activeUid) { mutableStateOf<String?>(null) }
     var showBannedLogoutConfirm by remember(activeUid) { mutableStateOf(false) }
+    var isSigningOut by remember(activeUid) { mutableStateOf(false) }
 
     val isNetworkOnline by NetworkConnectivityMonitor.isOnline.collectAsStateWithLifecycle()
 
@@ -328,15 +329,20 @@ fun SimlabApp(
     }
 
     val performSignOut: () -> Unit = {
-        repositories.authRepository.signOut(
-            credentialManager = credentialManager,
-            scope = coroutineScope,
-            context = context,
-            onComplete = {
-                justSignedIn = false
-                currentUser = null
-            }
-        )
+        if (!isSigningOut) {
+            isSigningOut = true
+            repositories.authRepository.signOut(
+                credentialManager = credentialManager,
+                scope = coroutineScope,
+                context = context,
+                onComplete = {
+                    isSigningOut = false
+                    showBannedLogoutConfirm = false
+                    justSignedIn = false
+                    currentUser = null
+                }
+            )
+        }
     }
 
     val sessionRevoked by remember(activeUid, appPreferences.deviceSessionId, gateStage) {
@@ -416,6 +422,7 @@ fun SimlabApp(
                     firestoreDatabaseId = context.getString(R.string.firestore_database_id),
                     isOnline = isNetworkOnline,
                     syncResult = syncResult,
+                    isSigningOut = isSigningOut,
                     onRetry = { syncRetryKey++ },
                     onSignOut = performSignOut
                 )
@@ -424,6 +431,7 @@ fun SimlabApp(
                 RejectedAccountScreen(
                     userEmail = resolvedProfile?.email?.ifBlank { null } ?: currentUser?.email.orEmpty(),
                     reason = ownAccessRequest?.rejectionReason,
+                    isSigningOut = isSigningOut,
                     onSignOut = performSignOut
                 )
             }
@@ -436,6 +444,7 @@ fun SimlabApp(
                 BannedAccountScreen(
                     userProfile = bannedProfile,
                     showLogoutConfirm = showBannedLogoutConfirm,
+                    isSigningOut = isSigningOut,
                     onShowLogoutConfirm = { showBannedLogoutConfirm = it },
                     onConfirmLogout = performSignOut
                 )
@@ -451,6 +460,7 @@ fun SimlabApp(
                     expiresAtMs = expiresAtMs,
                     isRefreshing = isRefreshingApproval,
                     isExpiring = isExpiringSelf,
+                    isSigningOut = isSigningOut,
                     statusMessage = pendingStatusMessage,
                     onRefreshStatus = {
                         if (!isRefreshingApproval && !isExpiringSelf) {
@@ -552,7 +562,6 @@ fun SimlabApp(
                                     }
                                 },
                                 onSignOutRequested = {
-                                    isPinUnlocked = true
                                     performSignOut()
                                 }
                             )

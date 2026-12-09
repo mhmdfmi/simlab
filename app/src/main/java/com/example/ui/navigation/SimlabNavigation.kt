@@ -61,6 +61,7 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Icon
@@ -110,6 +111,7 @@ enum class SimlabNavDestination(
     SHIFT_LOGBOOK("shift_logbook", "Buku Log & Shift Lab", "Lab Shift Logbook", "Log Shift", "Shift Log", Icons.Default.EditNote, false, false, true),
     DOCUMENTS("documents", "Dokumen", "Documents", "Dokumen", "Docs", Icons.Default.Folder, false, false, true),
     REPORTS("reports", "Laporan Kerusakan", "Damage Reports", "Laporan", "Reports", Icons.Default.ReportProblem, false, true, true),
+    PROCUREMENT("procurement", "Pengajuan Alat & Bahan", "Equipment & Supply Requests", "Pengajuan", "Requests", Icons.Default.ShoppingCart, false, false, true),
     STOCK_OPNAME("stock_opname", "Opname Stok", "Stock Opname", "Opname Stok", "Opname", Icons.AutoMirrored.Filled.FactCheck, false, false, true),
     MAINTENANCE("maintenance", "Perawatan", "Maintenance", "Perawatan", "Maintenance", Icons.Default.Build, false, false, true),
     AUDIT("audit", "Riwayat Aktivitas", "Activity Audit", "Riwayat", "Audit", Icons.Default.History, false, false, true),

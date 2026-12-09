@@ -104,12 +104,7 @@ internal fun canUserAdminBooking(userProfile: UserProfile?, booking: LabBooking,
     if (userProfile == null || userProfile.banned) return false
     if (userProfile.isPermanentCreatorWeb) return true
     if (booking.labId.equals("ALL", ignoreCase = true) || booking.applyToAllLabs) return false
-    val matchedLab = labs.firstOrNull { it.code.equals(booking.labId, ignoreCase = true) }
-    return if (matchedLab != null) {
-        MultiMajorScopePolicy.canUserApproveInLab(userProfile, matchedLab)
-    } else {
-        userProfile.canAdminLab(booking.labId)
-    }
+    return com.example.domain.AccessPolicy.canOperateLab(userProfile, booking.labId, labs)
 }
 
 @Composable

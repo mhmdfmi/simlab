@@ -22,15 +22,23 @@ enum class AccessAction {
     MANAGE_CATEGORIES,
     MANAGE_USERS,
     MANAGE_SYSTEM,
-    MANAGE_GLOBAL_ANNOUNCEMENTS
+    MANAGE_GLOBAL_ANNOUNCEMENTS,
+    SUBMIT_PROCUREMENT,
+    APPROVE_PROCUREMENT,
+    SCREEN_PROCUREMENT
 }
 
 object AccessPolicy {
 
+    private val OPERATOR_ROLES = setOf(
+        UserRole.STAF_LAB,
+        UserRole.KEPALA_LAB_TIK,
+        UserRole.KAPROG,
+        UserRole.CREATOR_WEB
+    )
+
     private val STAF_HIDDEN_DESTINATIONS = setOf(
-        SimlabNavDestination.ANALYTICS,
-        SimlabNavDestination.STOCK_OPNAME,
-        SimlabNavDestination.MAINTENANCE
+        SimlabNavDestination.ANALYTICS
     )
 
     fun canSee(destination: SimlabNavDestination, userProfile: UserProfile?): Boolean {
@@ -41,6 +49,50 @@ object AccessPolicy {
             return false
         }
         return true
+    }
+
+    /**
+     * Operator lab = siapa pun yang boleh CRUD di 9 modul operasional
+     * (termasuk Opname dan Perawatan) pada lab dalam scope-nya.
+     */
+    fun canOperateLab(userProfile: UserProfile?, lab: Lab?): Boolean {
+        if (userProfile == null || !userProfile.isActiveApproved || lab == null) return false
+        if (userProfile.isPermanentCreatorWeb) return true
+        return userProfile.userRole in OPERATOR_ROLES && userProfile.hasLabScope(lab)
+    }
+
+    fun canOperateLab(
+        userProfile: UserProfile?,
+        labId: String,
+        labs: List<Lab> = emptyList()
+    ): Boolean {
+        if (userProfile == null || !userProfile.isActiveApproved) return false
+        if (userProfile.isPermanentCreatorWeb) return true
+        val clean = labId.trim()
+        if (clean.isBlank() || clean.equals("ALL", true) || clean.equals("GLOBAL", true)) return false
+        val matched = labs.firstOrNull { it.code.equals(clean, ignoreCase = true) }
+        val inScope = if (matched != null) userProfile.hasLabScope(matched) else userProfile.hasLabScope(clean)
+        return userProfile.userRole in OPERATOR_ROLES && inScope
+    }
+
+    fun withNonAdminOwnerAttribution(
+        baseDetails: String,
+        actor: UserProfile?,
+        ownerUid: String,
+        ownerName: String
+    ): String {
+        val cleanOwnerUid = ownerUid.trim()
+        val cleanActorUid = actor?.id?.trim().orEmpty()
+        if (actor == null || actor.isPermanentCreatorWeb || actor.userRole != UserRole.STAF_LAB) {
+            return baseDetails
+        }
+        if (cleanOwnerUid.isBlank() || cleanOwnerUid == cleanActorUid) {
+            return baseDetails
+        }
+        val actorLabel = actor.name.trim().ifBlank { actor.email.ifBlank { "Pengguna" } }
+        val roleLabel = actor.role.trim().ifBlank { "staf_lab" }
+        val ownerLabel = ownerName.trim().ifBlank { cleanOwnerUid }
+        return "$baseDetails — dilakukan oleh $actorLabel ($roleLabel) pada rekaman milik $ownerLabel"
     }
 
     fun isPersonalAuditOnly(userProfile: UserProfile?): Boolean {
@@ -95,10 +147,13 @@ object AccessPolicy {
             AccessAction.MANAGE_SYSTEM,
             AccessAction.MANAGE_GLOBAL_ANNOUNCEMENTS -> isCreator
 
-            AccessAction.VIEW_ANALYTICS,
+            AccessAction.VIEW_ANALYTICS -> {
+                isCreator || (userProfile.userRole != UserRole.STAF_LAB && inLabScope)
+            }
+
             AccessAction.MANAGE_STOCK_OPNAME,
             AccessAction.MANAGE_MAINTENANCE -> {
-                isCreator || (userProfile.userRole != UserRole.STAF_LAB && inLabScope)
+                isCreator || (userProfile.userRole in OPERATOR_ROLES && inLabScope)
             }
 
             AccessAction.VIEW_OWN_AUDIT_ONLY -> true
@@ -110,13 +165,23 @@ object AccessPolicy {
             AccessAction.APPROVE_LOAN,
             AccessAction.APPROVE_DAMAGE_REPORT,
             AccessAction.DELETE_ASSET,
-            AccessAction.DELETE_DOCUMENT -> isLabAdmin
-
             AccessAction.MANAGE_ASSETS -> {
-                isCreator || (userProfile.userRole != UserRole.STAF_LAB && inLabScope)
+                isCreator || (userProfile.userRole in OPERATOR_ROLES && inLabScope)
             }
 
+            AccessAction.DELETE_DOCUMENT -> isLabAdmin
+
             AccessAction.UPLOAD_DOCUMENT -> inLabScope
+
+            AccessAction.SUBMIT_PROCUREMENT -> {
+                isCreator || (userProfile.userRole in OPERATOR_ROLES && inLabScope)
+            }
+
+            AccessAction.APPROVE_PROCUREMENT -> {
+                !isCreator && userProfile.userRole in setOf(UserRole.KEPALA_LAB_TIK, UserRole.KAPROG) && inLabScope
+            }
+
+            AccessAction.SCREEN_PROCUREMENT -> isCreator
         }
     }
 }

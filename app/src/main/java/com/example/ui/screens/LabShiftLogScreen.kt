@@ -305,13 +305,14 @@ fun LabShiftLogScreen(
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                val canModify = userProfile?.canAdminLab(log.labId) == true || log.createdBy == userProfile?.id
+                                val canOperateLog = com.example.domain.AccessPolicy.canOperateLab(userProfile, log.labId, labs)
+                                val canModify = canOperateLog || log.createdBy == userProfile?.id
                                 if (canOperate && canModify) {
                                     Row {
                                         IconButton(onClick = { editingLog = log }) {
                                             Icon(Icons.Default.Edit, contentDescription = SimlabStrings.edit(lang), modifier = Modifier.size(18.dp))
                                         }
-                                        if (userProfile?.canAdminLab(log.labId) == true) {
+                                        if (canOperateLog) {
                                             IconButton(onClick = { deletingLog = log }) {
                                                 Icon(Icons.Default.DeleteOutline, contentDescription = SimlabStrings.delete(lang), tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
                                             }
@@ -347,6 +348,17 @@ fun LabShiftLogScreen(
                     val res = shiftLogRepository.saveShiftLog(enriched)
                     isBusy = false
                     res.onSuccess { docId ->
+                        val baseDetails = "Shift ${enriched.shiftPeriod} (${enriched.dateString}) • ${enriched.passedChecklistCount}/5 OK"
+                        val details = if (editingLog != null) {
+                            com.example.domain.AccessPolicy.withNonAdminOwnerAttribution(
+                                baseDetails,
+                                userProfile,
+                                editingLog!!.createdBy,
+                                editingLog!!.createdByName
+                            )
+                        } else {
+                            baseDetails
+                        }
                         auditRepository.logActivity(
                             actorId = userProfile?.id.orEmpty(),
                             actorName = userProfile?.name ?: "Staf Lab",
@@ -355,7 +367,7 @@ fun LabShiftLogScreen(
                             entityType = "LAB_SHIFT_LOG",
                             entityId = docId,
                             labId = enriched.labId,
-                            details = "Shift ${enriched.shiftPeriod} (${enriched.dateString}) • ${enriched.passedChecklistCount}/5 OK"
+                            details = details
                         )
                         showCreateDialog = false
                         editingLog = null
@@ -380,9 +392,27 @@ fun LabShiftLogScreen(
             onConfirm = {
                 deletingLog = null
                 scope.launch {
-                    shiftLogRepository.deleteShiftLog(log.id).onFailure { err ->
-                        Toast.makeText(context, SimlabStrings.localizeMessage(err.message, lang), Toast.LENGTH_LONG).show()
-                    }
+                    shiftLogRepository.deleteShiftLog(log.id)
+                        .onSuccess {
+                            auditRepository.logActivity(
+                                actorId = userProfile?.id.orEmpty(),
+                                actorName = userProfile?.name ?: "Staf Lab",
+                                actorRole = userProfile?.role ?: "staf_lab",
+                                action = "DELETE_SHIFT_LOG",
+                                entityType = "LAB_SHIFT_LOG",
+                                entityId = log.id,
+                                labId = log.labId,
+                                details = com.example.domain.AccessPolicy.withNonAdminOwnerAttribution(
+                                    "Menghapus log shift ${log.dateString} (${log.shiftPeriod})",
+                                    userProfile,
+                                    log.createdBy,
+                                    log.createdByName
+                                )
+                            )
+                        }
+                        .onFailure { err ->
+                            Toast.makeText(context, SimlabStrings.localizeMessage(err.message, lang), Toast.LENGTH_LONG).show()
+                        }
                 }
             },
             onDismiss = { deletingLog = null }

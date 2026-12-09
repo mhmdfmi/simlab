@@ -378,6 +378,7 @@ fun SimlabDrawerContent(
 fun BannedAccountScreen(
     userProfile: UserProfile,
     showLogoutConfirm: Boolean,
+    isSigningOut: Boolean = false,
     onShowLogoutConfirm: (Boolean) -> Unit,
     onConfirmLogout: () -> Unit
 ) {
@@ -420,7 +421,8 @@ fun BannedAccountScreen(
             )
             Spacer(modifier = Modifier.height(8.dp))
             Button(
-                onClick = { onShowLogoutConfirm(true) },
+                onClick = { if (!isSigningOut) onShowLogoutConfirm(true) },
+                enabled = !isSigningOut,
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.heightIn(min = 48.dp)
@@ -437,10 +439,12 @@ fun BannedAccountScreen(
             userEmail = userProfile.email,
             hasPendingWrites = cloudSyncStatus.isPendingUpload,
             pendingWriteCount = cloudSyncStatus.pendingWriteCountEstimate,
-            onDismiss = { onShowLogoutConfirm(false) },
+            isSigningOut = isSigningOut,
+            onDismiss = {
+                if (!isSigningOut) onShowLogoutConfirm(false)
+            },
             onConfirmLogout = {
-                onShowLogoutConfirm(false)
-                onConfirmLogout()
+                if (!isSigningOut) onConfirmLogout()
             }
         )
     }

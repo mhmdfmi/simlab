@@ -136,4 +136,58 @@ class AuthProfileSyncResultTest {
             )
         )
     }
+
+    @Test
+    fun runBoundedSignOutCleanup_boundsHangingCallbacksAndContinuesOnFailures() = runTest {
+        var localStateCleared = false
+        AuthRepository.runBoundedSignOutCleanup(
+            stepTimeoutMs = 100L,
+            clearSubscriptions = {
+                delay(10_000L)
+            },
+            clearCredentials = {
+                throw IllegalStateException("Play Services unavailable")
+            },
+            clearLocalState = {
+                localStateCleared = true
+            }
+        )
+        assertTrue(localStateCleared)
+    }
+
+    @Test
+    fun deferredFirestoreCacheWipe_marksCancelsAndDeletesOnlyFirestoreFiles() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        FirestoreProvider.markCacheWipeOnNextLaunch(context)
+        assertTrue(FirestoreProvider.isPendingCacheWipeMarked(context))
+
+        FirestoreProvider.cancelPendingCacheWipe(context)
+        assertTrue(!FirestoreProvider.isPendingCacheWipeMarked(context))
+
+        val tempDir = java.nio.file.Files.createTempDirectory("simlab_db_test").toFile()
+        try {
+            val fsMain = java.io.File(tempDir, "firestore.%2Fprojects%2Fp%2Fdatabases%2Fd").apply { writeText("x") }
+            val fsWal = java.io.File(tempDir, "firestore.%2Fprojects%2Fp%2Fdatabases%2Fd-wal").apply { writeText("x") }
+            val workDb = java.io.File(tempDir, "androidx.work.workdb").apply { writeText("keep") }
+
+            val deleted = FirestoreProvider.deleteFirestoreSqliteFiles(tempDir)
+            assertEquals(2, deleted)
+            assertTrue(!fsMain.exists())
+            assertTrue(!fsWal.exists())
+            assertTrue(workDb.exists())
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun localCrashRecorder_detectsSqliteReadonlyDbMovedReports() {
+        val sample = """
+            === SIMLAB CRASH REPORT ===
+            Summary: java.lang.RuntimeException: Internal error in Cloud Firestore (26.5.0).
+            Caused by: android.database.sqlite.SQLiteReadOnlyDatabaseException: attempt to write a readonly database (code 1032 SQLITE_READONLY_DBMOVED)
+        """.trimIndent()
+        assertTrue(com.example.util.LocalCrashRecorder.isDatabaseMovedOrReadOnlyReport(sample))
+        assertTrue(!com.example.util.LocalCrashRecorder.isDatabaseMovedOrReadOnlyReport("NullPointerException"))
+    }
 }

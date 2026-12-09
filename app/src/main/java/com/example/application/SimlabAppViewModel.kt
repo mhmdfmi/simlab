@@ -18,6 +18,7 @@ import com.example.data.model.LabNotification
 import com.example.data.model.LabShiftLog
 import com.example.data.model.LoginHistoryEntry
 import com.example.data.model.MaintenanceTask
+import com.example.data.model.ProcurementRequest
 import com.example.data.model.SchoolClass
 import com.example.data.model.SchoolMajor
 import com.example.data.model.SchoolPersonnel
@@ -41,6 +42,7 @@ import com.example.data.repository.LabRepository
 import com.example.data.repository.LabShiftLogRepository
 import com.example.data.repository.LoanRepository
 import com.example.data.repository.MaintenanceRepository
+import com.example.data.repository.ProcurementRepository
 import com.example.data.repository.PushDispatcherConfig
 import com.example.data.repository.ReminderPreferences
 import com.example.data.repository.ReminderPreferencesRepository
@@ -99,6 +101,7 @@ data class SimlabAppUiState(
     val sharedConsumableLogs: List<ConsumableTransaction> = emptyList(),
     val sharedShiftLogs: List<LabShiftLog> = emptyList(),
     val sharedAnnouncements: List<GlobalAnnouncement> = emptyList(),
+    val sharedProcurementRequests: List<ProcurementRequest> = emptyList(),
     val isDummyCleaned: Boolean = true,
     val operationalHours: SchoolOperationalHours = SchoolOperationalHours(),
     val generalInfo: SystemGeneralInfo = SystemGeneralInfo(),
@@ -137,7 +140,8 @@ private data class LabOperationsExtraBundle(
     val consumables: List<ConsumableItem> = emptyList(),
     val consumableLogs: List<ConsumableTransaction> = emptyList(),
     val shiftLogs: List<LabShiftLog> = emptyList(),
-    val announcements: List<GlobalAnnouncement> = emptyList()
+    val announcements: List<GlobalAnnouncement> = emptyList(),
+    val procurementRequests: List<ProcurementRequest> = emptyList()
 )
 
 private data class SystemPoliciesBundle(
@@ -190,7 +194,8 @@ class SimlabAppViewModel(
     private val consumableRepository: ConsumableRepository? = null,
     private val labShiftLogRepository: LabShiftLogRepository? = null,
     private val globalAnnouncementRepository: GlobalAnnouncementRepository? = null,
-    private val systemPoliciesRepository: SystemPoliciesRepository = SystemPoliciesRepository(appContext)
+    private val systemPoliciesRepository: SystemPoliciesRepository = SystemPoliciesRepository(appContext),
+    private val procurementRepository: ProcurementRepository? = null
 ) : ViewModel() {
 
     private val analyticsPeriodState = MutableStateFlow(AnalyticsPeriod.MONTH_30D)
@@ -433,13 +438,17 @@ class SimlabAppViewModel(
                     .map { list -> list.filter { it.isVisibleToUser(profile, allowedSet) } }
                     .safeFirestoreList("VM_AnnouncementsActive")
             }
-            combine(wsFlow, consFlow, consLogsFlow, shiftFlow, annFlow) { ws, cons, logs, shifts, anns ->
+            val procurementFlow = (procurementRepository?.observeForUser(profile, allowedLabCodes.orEmpty())
+                ?: flowOf(emptyList())).safeFirestoreList("VM_Procurements")
+            combine(wsFlow, consFlow, consLogsFlow, shiftFlow, annFlow, procurementFlow) { values ->
+                @Suppress("UNCHECKED_CAST")
                 LabOperationsExtraBundle(
-                    workstations = ws,
-                    consumables = cons,
-                    consumableLogs = logs,
-                    shiftLogs = shifts,
-                    announcements = anns
+                    workstations = values[0] as List<WorkstationUnit>,
+                    consumables = values[1] as List<ConsumableItem>,
+                    consumableLogs = values[2] as List<ConsumableTransaction>,
+                    shiftLogs = values[3] as List<LabShiftLog>,
+                    announcements = values[4] as List<GlobalAnnouncement>,
+                    procurementRequests = values[5] as List<ProcurementRequest>
                 )
             }
         }
@@ -614,6 +623,7 @@ class SimlabAppViewModel(
             sharedConsumableLogs = extra.consumableLogs,
             sharedShiftLogs = extra.shiftLogs,
             sharedAnnouncements = extra.announcements,
+            sharedProcurementRequests = extra.procurementRequests,
             isDummyCleaned = if (meta.hasLoadedAppState) meta.appState.isDummyCleaned else true,
             operationalHours = meta.appState.operationalHours,
             generalInfo = meta.generalInfo,
@@ -766,7 +776,8 @@ class SimlabAppViewModelFactory(
     private val consumableRepository: ConsumableRepository? = null,
     private val labShiftLogRepository: LabShiftLogRepository? = null,
     private val globalAnnouncementRepository: GlobalAnnouncementRepository? = null,
-    private val systemPoliciesRepository: SystemPoliciesRepository = SystemPoliciesRepository(appContext)
+    private val systemPoliciesRepository: SystemPoliciesRepository = SystemPoliciesRepository(appContext),
+    private val procurementRepository: ProcurementRepository? = null
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -791,7 +802,8 @@ class SimlabAppViewModelFactory(
             consumableRepository = consumableRepository,
             labShiftLogRepository = labShiftLogRepository,
             globalAnnouncementRepository = globalAnnouncementRepository,
-            systemPoliciesRepository = systemPoliciesRepository
+            systemPoliciesRepository = systemPoliciesRepository,
+            procurementRepository = procurementRepository
         ) as T
     }
 }

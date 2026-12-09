@@ -106,8 +106,7 @@ fun DamageReportDialogHost(
     }
 
     reportToViewDetail?.let { report ->
-        val matchedLab = labs.firstOrNull { it.code.equals(report.labId, ignoreCase = true) }
-        val canAdmin = if (matchedLab != null) MultiMajorScopePolicy.canUserApproveInLab(userProfile, matchedLab) else userProfile?.canAdminLab(report.labId) == true
+        val canAdmin = com.example.domain.AccessPolicy.canOperateLab(userProfile, report.labId, labs)
         val canDelete = canAdmin || (userProfile?.banned != true && report.reportedBy == userProfile?.id)
         ReportDetailDialog(
             report = report,
@@ -159,12 +158,17 @@ fun DamageReportDialogHost(
                             entityType = "DAMAGE_REPORT",
                             entityId = report.id,
                             labId = report.labId,
-                            details = "Mengubah status laporan '${report.assetName}' menjadi ${nextStatus.displayName}" +
-                                when {
-                                    syncCounts != null -> " & menyinkronkan kondisi unit aset"
-                                    report.hasAutomaticStockSync && (nextStatus == DamageReportStatus.REJECTED || (nextStatus == DamageReportStatus.RESOLVED && repairedSuccess)) -> " & memulihkan stok aset"
-                                    else -> ""
-                                }
+                            details = com.example.domain.AccessPolicy.withNonAdminOwnerAttribution(
+                                "Mengubah status laporan '${report.assetName}' menjadi ${nextStatus.displayName}" +
+                                    when {
+                                        syncCounts != null -> " & menyinkronkan kondisi unit aset"
+                                        report.hasAutomaticStockSync && (nextStatus == DamageReportStatus.REJECTED || (nextStatus == DamageReportStatus.RESOLVED && repairedSuccess)) -> " & memulihkan stok aset"
+                                        else -> ""
+                                    },
+                                userProfile,
+                                report.reportedBy,
+                                report.reporterName
+                            )
                         )
                         Toast.makeText(
                             context,
@@ -227,7 +231,12 @@ fun DamageReportDialogHost(
                             entityType = "DAMAGE_REPORT",
                             entityId = report.id,
                             labId = report.labId,
-                            details = "Menghapus laporan kerusakan '${report.assetName}'"
+                            details = com.example.domain.AccessPolicy.withNonAdminOwnerAttribution(
+                                "Menghapus laporan kerusakan '${report.assetName}'",
+                                userProfile,
+                                report.reportedBy,
+                                report.reporterName
+                            )
                         )
                         Toast.makeText(
                             context,

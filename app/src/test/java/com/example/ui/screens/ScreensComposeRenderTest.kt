@@ -77,6 +77,13 @@ import com.example.data.model.MaintenanceScope
 import com.example.data.model.MaintenanceStatus
 import com.example.data.model.MaintenanceTask
 import com.example.data.model.OpnameSessionStatus
+import com.example.data.model.ProcurementItem
+import com.example.data.model.ProcurementItemType
+import com.example.data.model.ProcurementPriority
+import com.example.data.model.ProcurementRequest
+import com.example.data.model.ProcurementStage
+import com.example.data.model.ProcurementStageState
+import com.example.data.model.ProcurementStatus
 import com.example.data.model.StockOpnameSession
 import com.example.data.repository.AppPreferences
 import com.example.data.repository.AuthRepository
@@ -85,6 +92,7 @@ import com.example.data.repository.CategoryRepository
 import com.example.data.repository.InventoryRepository
 import com.example.data.repository.LoanRepository
 import com.example.data.repository.MaintenanceRepository
+import com.example.data.repository.ProcurementRepository
 import com.example.data.repository.PushDispatcherConfig
 import com.example.data.repository.ReminderPreferences
 import com.example.data.repository.StockOpnameRepository
@@ -1359,6 +1367,107 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
             "View mode toggle (top=${tableToggleBounds.top.value}) should appear below sort dropdown (bottom=${sortBounds.bottom.value})",
             tableToggleBounds.top.value >= sortBounds.bottom.value - 2f
         )
+    }
+
+    @Test
+    fun procurementScreen_emptyState_and_populatedCreatorQueueDefaultTab_renderCleanly() {
+        val staf = UserProfile(
+            id = "uid-staf-proc",
+            email = "staf@smk.sch.id",
+            name = "Budi Staf",
+            role = UserRole.STAF_LAB.code,
+            assignedMajorId = "MAJOR_TKJ",
+            assignedMajorCode = "TKJ",
+            assignedLabIds = listOf("TKJ1")
+        )
+        val creator = creatorProfile()
+        val procRepo = ProcurementRepository(firestore)
+        val sampleApproved = ProcurementRequest(
+            id = "proc-approved-1",
+            requestNo = "PGJ-20261209-ABCD",
+            labId = "TKJ1",
+            labName = "Lab TKJ 1",
+            majorId = "MAJOR_TKJ",
+            majorCode = "TKJ",
+            title = "Pengadaan Kabel LAN Cat6",
+            reason = "Kebutuhan praktikum jaringan kelas XI",
+            priority = ProcurementPriority.HIGH.code,
+            status = ProcurementStatus.APPROVED.code,
+            approvals = mapOf(
+                "kepalaLab" to ProcurementStage(state = ProcurementStageState.APPROVED.code, byName = "Kepala Lab"),
+                "kaprog" to ProcurementStage(state = ProcurementStageState.APPROVED.code, byName = "Kaprog")
+            ),
+            items = listOf(
+                ProcurementItem(
+                    name = "Kabel UTP Cat6",
+                    itemType = ProcurementItemType.SUPPLY.code,
+                    category = "Jaringan",
+                    quantity = 2,
+                    unit = "box",
+                    estUnitPrice = 1250000L
+                )
+            ),
+            createdBy = "uid-staf-proc",
+            createdByName = "Budi Staf",
+            createdByRole = UserRole.STAF_LAB.code
+        )
+
+        val procLabs = listOf(
+            Lab(
+                id = "TKJ1",
+                code = "TKJ1",
+                name = "Lab TKJ 1",
+                majorId = "MAJOR_TKJ",
+                majorCode = "TKJ",
+                location = "Lt. 2",
+                capacity = 36,
+                isActive = true
+            ),
+            Lab(
+                id = "TKJ2",
+                code = "TKJ2",
+                name = "Lab TKJ 2",
+                majorId = "MAJOR_TKJ",
+                majorCode = "TKJ",
+                location = "Lt. 2",
+                capacity = 36,
+                isActive = true
+            )
+        )
+
+        var activeProfile by mutableStateOf(staf)
+        var requests by mutableStateOf(emptyList<ProcurementRequest>())
+
+        composeRule.setContent {
+            SimlabTheme {
+                Box(modifier = Modifier.width(420.dp).height(860.dp)) {
+                    ProcurementScreen(
+                        userProfile = activeProfile,
+                        labs = procLabs,
+                        majors = listOf(SchoolMajor(id = "MAJOR_TKJ", code = "TKJ", name = "TKJ")),
+                        selectedLabId = "ALL",
+                        procurementRepository = procRepo,
+                        sharedProcurementRequests = requests
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("procurement_screen").assertIsDisplayed()
+        composeRule.onNodeWithText("Belum Ada Pengajuan").assertIsDisplayed()
+        composeRule.onNodeWithTag("fab_create_procurement").assertIsDisplayed()
+
+        // Switch to Creator with an APPROVED item: smart default tab selects Antrean Creator
+        activeProfile = creator
+        requests = listOf(sampleApproved)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("tab_procurement_creator_queue").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_export_procurement_xlsx").assertIsDisplayed()
+        composeRule.onNodeWithTag("procurement_lazy_list").performScrollToNode(hasText("Pengadaan Kabel LAN Cat6"))
+        composeRule.onNodeWithTag("btn_quick_screen_proc-approved-1").assertIsDisplayed()
+        composeRule.onNodeWithText("Pengadaan Kabel LAN Cat6").assertIsDisplayed()
     }
 
     private fun <T> runWithMainLooperPumped(

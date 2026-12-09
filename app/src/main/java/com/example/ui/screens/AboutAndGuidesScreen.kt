@@ -360,25 +360,28 @@ fun AboutAndGuidesScreen(
                         SimlabStrings.pick(lang, "Akses global ke seluruh jurusan dan seluruh ruang laboratorium.", "Global access across all majors and all laboratory rooms."),
                         SimlabStrings.pick(lang, "Mengelola master data, akun pengguna, undangan, pemblokiran, dan konfigurasi server.", "Manages master data, user accounts, invitations, bans, and server configs."),
                         SimlabStrings.pick(lang, "Satu-satunya peran yang dapat mengatur Kebijakan Sistem, Format Kode/QR, Mode Pemeliharaan, dan Stempel PDF.", "Only role authorized to configure System Policies, Asset Code/QR presets, Maintenance Mode, and PDF Signatory."),
-                        SimlabStrings.pick(lang, "Dapat mengakses Backup/Restore JSON, Data Health, Import Massal, dan Radar Keamanan Audit.", "Full access to JSON Backup/Restore, Data Health, Bulk Import, and Security Audit Radar.")
+                        SimlabStrings.pick(lang, "Dapat mengakses Backup/Restore JSON, Data Health, Import Massal, dan Radar Keamanan Audit.", "Full access to JSON Backup/Restore, Data Health, Bulk Import, and Security Audit Radar."),
+                        SimlabStrings.pick(lang, "Pengajuan Alat & Bahan: membuat pengajuan serta menyaring per item pengajuan yang telah disetujui Kepala Lab dan Kaprog.", "Equipment & Supply Requests: creates requests and screens items approved by both Kepala Lab and Kaprog.")
                     )
                     UserRole.KAPROG -> listOf(
                         SimlabStrings.pick(lang, "Memantau seluruh ruang laboratorium pada jurusan & ruang lab yang ditugaskan.", "Monitors all lab rooms within assigned major and lab scopes."),
                         SimlabStrings.pick(lang, "Menerima ringkasan analitik, status koneksi cloud di Dashboard, serta persetujuan laporan & peminjaman.", "Views analytics summaries, Dashboard cloud status, and approves reports & bookings."),
                         SimlabStrings.pick(lang, "Dapat mengekspor laporan inventaris, perawatan, dan riwayat aktivitas sesuai cakupan lab.", "Can export inventory, maintenance, and activity history reports within lab scope."),
+                        SimlabStrings.pick(lang, "Pengajuan Alat & Bahan: membuat pengajuan dan menyetujui tahap Kaprog pada pengajuan lab/jurusan tugasnya.", "Equipment & Supply Requests: submits requests and approves the Kaprog stage within assigned labs/majors."),
                         SimlabStrings.pick(lang, "Tidak dapat mengubah pengaturan master sistem Creator Web atau menghapus log audit permanen.", "Cannot modify Creator Web master settings or delete permanent audit logs.")
                     )
                     UserRole.KEPALA_LAB_TIK -> listOf(
                         SimlabStrings.pick(lang, "Mengelola inventaris aset, bahan habis pakai (BHP), workstation PC, dan opname stok di lab tugasnya.", "Manages asset inventory, consumables, PC workstations, and stock opname in assigned labs."),
                         SimlabStrings.pick(lang, "Menyetujui/menolak peminjaman alat, peminjaman ruang lab, serta memverifikasi laporan kerusakan.", "Approves/rejects equipment & room loans and verifies damage reports."),
                         SimlabStrings.pick(lang, "Menjadwalkan dan menyelesaikan tugas perawatan berkala serta mencetak label QR aset.", "Schedules & completes periodic maintenance tasks and prints asset QR labels."),
+                        SimlabStrings.pick(lang, "Pengajuan Alat & Bahan: membuat pengajuan serta menyetujui tahap Kepala Lab di lab tugasnya.", "Equipment & Supply Requests: submits requests and approves the Kepala Lab stage in assigned labs."),
                         SimlabStrings.pick(lang, "Terkunci dalam mode baca-saja sementara apabila Creator Web mengaktifkan Mode Pemeliharaan.", "Temporarily placed in read-only mode when Creator Web enables Maintenance Mode.")
                     )
                     UserRole.STAF_LAB -> listOf(
-                        SimlabStrings.pick(lang, "Mencatat buku log & pergantian shift lab, peminjaman harian, dan pengembalian alat.", "Logs lab shift logbook entries, daily bookings, loans, and equipment returns."),
-                        SimlabStrings.pick(lang, "Membuat laporan kerusakan baru disertai pemindaian QR dan dokumentasi kondisi aset.", "Submits new damage reports with QR scanning and asset condition details."),
-                        SimlabStrings.pick(lang, "Mengakses jadwal KBM tetap, dokumen SOP lab, dan riwayat tugas perawatan ruang lab.", "Accesses fixed class schedules, lab SOP documents, and maintenance task lists."),
-                        SimlabStrings.pick(lang, "Perubahan pada inventaris & stok mengikuti cakupan ruang lab yang diberikan Creator Web.", "Inventory and stock mutations follow the lab rooms assigned by Creator Web.")
+                        SimlabStrings.pick(lang, "CRUD penuh pada 9 modul operasional lab dalam scope: Inventaris (+ workstation PC), BHP, Booking Ruang Lab, Peminjaman Alat, Jadwal & KBM, Buku Log Shift, Laporan Kerusakan, Opname Stok (draft/finalisasi), dan Perawatan.", "Full CRUD across 9 scoped operational modules: Inventory (+ PC workstations), Consumables, Lab Bookings, Equipment Loans, Schedules & KBM, Shift Logs, Damage Reports, Stock Opname (draft/finalize), and Maintenance."),
+                        SimlabStrings.pick(lang, "Membuat, menyunting, menyetujui, mengembalikan pinjaman, hingga menghapus rekaman operasional sesuai batas keamanan (pinjaman hanya bisa dihapus saat status Kembali; opname Final tetap terkunci).", "Creates, edits, approves, processes returns, and deletes operational records within safety guards (loans require Returned status to delete; Finalized opname remains immutable)."),
+                        SimlabStrings.pick(lang, "Pengajuan Alat & Bahan: membuat dan memantau pengajuan kebutuhan alat atau bahan habis pakai untuk lab tugasnya.", "Equipment & Supply Requests: creates and tracks equipment or supply requests for assigned labs."),
+                        SimlabStrings.pick(lang, "Menu Analitik tetap tersembunyi, Dokumen mengikuti aturan admin lab, dan log audit menampilkan aktivitas milik sendiri.", "Analytics remains hidden, Documents retain admin-only deletion rules, and activity audit shows personal history.")
                     )
                 }
             }

@@ -23,6 +23,11 @@ import com.example.data.model.MaintenanceType
 import com.example.data.model.OpnameItemCheckStatus
 import com.example.data.model.OpnameSessionStatus
 import com.example.data.model.PersonnelType
+import com.example.data.model.ProcurementDecision
+import com.example.data.model.ProcurementItemType
+import com.example.data.model.ProcurementPriority
+import com.example.data.model.ProcurementStageState
+import com.example.data.model.ProcurementStatus
 import com.example.data.model.SchoolSubject
 import com.example.data.model.ShiftPeriod
 import com.example.data.model.UserProfile
@@ -69,6 +74,7 @@ object SimlabStrings {
     fun bulkImport(lang: AppLanguage): String = pick(lang, "Import Massal CSV/XLSX", "Bulk CSV/XLSX Import")
     fun globalAnnouncements(lang: AppLanguage): String = pick(lang, "Pengumuman Global", "Global Announcements")
     fun securityAuditRadar(lang: AppLanguage): String = pick(lang, "Radar Keamanan & Audit", "Security & Audit Radar")
+    fun procurement(lang: AppLanguage): String = pick(lang, "Pengajuan Alat & Bahan", "Equipment & Supply Requests")
 
     // --- Common Actions ---
     fun save(lang: AppLanguage): String = pick(lang, "Simpan", "Save")
@@ -189,7 +195,36 @@ object SimlabStrings {
             "Aset inventaris tidak ditemukan." to "Inventory asset not found.",
             "Kondisi laporan kerusakan harus Rusak Ringan, Rusak Berat, atau Hilang." to "Reported damage condition must be Minor Damage, Heavy Damage, or Lost.",
             "Jumlah unit terdampak harus minimal 1." to "Affected unit quantity must be at least 1.",
-            "Jumlah kondisi pengembalian tidak boleh negatif." to "Return condition quantities cannot be negative."
+            "Jumlah kondisi pengembalian tidak boleh negatif." to "Return condition quantities cannot be negative.",
+            "Akun belum aktif untuk membuat pengajuan." to "Your account is not active to create a request.",
+            "Dokumen pengajuan tidak ditemukan." to "Procurement request document not found.",
+            "Pengajuan tidak ditemukan." to "Procurement request not found.",
+            "Hanya pembuat pengajuan yang dapat mengubah dokumen ini." to "Only the requester can edit this document.",
+            "Ruang Lab pengajuan tidak dapat diubah setelah dibuat." to "Lab Room cannot be changed after the request is created.",
+            "Pengajuan hanya dapat diubah saat berstatus Draft atau Perlu Revisi." to "Requests can only be edited while in Draft or Revision Requested status.",
+            "ID pengajuan tidak valid." to "Procurement request ID is invalid.",
+            "Creator Web tidak menyetujui tahap Kepala Lab atau Kaprog." to "Creator Web cannot approve Lab Head or Program Head stages.",
+            "Keputusan tahap tidak valid." to "Approval stage decision is invalid.",
+            "Peran Anda tidak memiliki wewenang persetujuan pengajuan." to "Your role is not authorized to approve procurement requests.",
+            "Tahap persetujuan tidak sesuai dengan peran Anda." to "Approval stage does not match your role.",
+            "Catatan penolakan atau permintaan revisi minimal 5 karakter." to "Rejection or revision note must be at least 5 characters.",
+            "Pengajuan bukan berstatus Menunggu Persetujuan." to "Request is not awaiting approval.",
+            "Tahap ini sudah diputuskan sebelumnya." to "This stage has already been decided.",
+            "Hanya Creator Web Permanen yang dapat melakukan penyaringan akhir." to "Only Permanent Creator Web can perform final screening.",
+            "Hanya pengajuan berstatus Disetujui yang dapat disaring Creator." to "Only Approved requests can be screened by Creator.",
+            "Pengajuan tidak memiliki item." to "Request has no items.",
+            "Hanya pembuat pengajuan yang dapat membatalkan." to "Only the requester can cancel this request.",
+            "Pengajuan yang sudah disetujui/disaring tidak dapat dibatalkan." to "Approved or screened requests cannot be cancelled.",
+            "Pengajuan hanya dapat dihapus oleh Creator Web atau pembuat saat masih Draft." to "Requests can only be deleted by Creator Web or the creator while still Draft.",
+            "Judul pengajuan harus 3-120 karakter." to "Request title must be 3-120 characters.",
+            "Alasan pengajuan maksimal 1000 karakter." to "Request reason must be at most 1000 characters.",
+            "Pengajuan harus berisi 1-30 item." to "Request must contain 1-30 items.",
+            "Nama item wajib diisi (maks 120 karakter)." to "Item name is required (max 120 characters).",
+            "Jenis item harus Alat atau Bahan." to "Item type must be Equipment or Supply.",
+            "Jumlah item harus antara 1 dan 100.000." to "Item quantity must be between 1 and 100,000.",
+            "Satuan item wajib diisi." to "Item unit is required.",
+            "Estimasi harga tidak boleh negatif." to "Estimated price cannot be negative.",
+            "Data pengajuan belum valid." to "Procurement request input is invalid."
         )
         exactMap[msg]?.let { return it }
 
@@ -642,6 +677,7 @@ fun LabNotification.entityLabelFor(lang: AppLanguage): String = when (entityType
     "CONSUMABLE" -> SimlabStrings.consumables(lang)
     "LAB_SHIFT_LOG" -> SimlabStrings.shiftLogbook(lang)
     "GLOBAL_ANNOUNCEMENT" -> SimlabStrings.globalAnnouncements(lang)
+    "PROCUREMENT_REQUEST" -> SimlabStrings.procurement(lang)
     else -> SimlabStrings.pick(lang, "Data Lab", "Lab Data")
 }
 
@@ -663,5 +699,40 @@ fun timezoneLabelFor(tzId: String, defaultLabel: String, lang: AppLanguage): Str
         else -> defaultLabel
     }
 }
+
+fun ProcurementItemType.labelFor(lang: AppLanguage): String = when (this) {
+    ProcurementItemType.EQUIPMENT -> SimlabStrings.pick(lang, "Alat", "Equipment")
+    ProcurementItemType.SUPPLY -> SimlabStrings.pick(lang, "Bahan", "Supply")
+}
+
+fun ProcurementPriority.labelFor(lang: AppLanguage): String = when (this) {
+    ProcurementPriority.LOW -> SimlabStrings.pick(lang, "Rendah", "Low")
+    ProcurementPriority.NORMAL -> SimlabStrings.pick(lang, "Normal", "Normal")
+    ProcurementPriority.HIGH -> SimlabStrings.pick(lang, "Tinggi", "High")
+    ProcurementPriority.URGENT -> SimlabStrings.pick(lang, "Mendesak", "Urgent")
+}
+
+fun ProcurementStatus.labelFor(lang: AppLanguage): String = when (this) {
+    ProcurementStatus.DRAFT -> SimlabStrings.pick(lang, "Draft", "Draft")
+    ProcurementStatus.SUBMITTED -> SimlabStrings.pick(lang, "Menunggu ACC", "Submitted")
+    ProcurementStatus.REVISION_REQUESTED -> SimlabStrings.pick(lang, "Perlu Revisi", "Revision Needed")
+    ProcurementStatus.REJECTED -> SimlabStrings.pick(lang, "Ditolak", "Rejected")
+    ProcurementStatus.CANCELLED -> SimlabStrings.pick(lang, "Dibatalkan", "Cancelled")
+    ProcurementStatus.APPROVED -> SimlabStrings.pick(lang, "Disetujui", "Approved")
+    ProcurementStatus.SCREENED -> SimlabStrings.pick(lang, "Disaring Creator", "Screened")
+}
+
+fun ProcurementStageState.labelFor(lang: AppLanguage): String = when (this) {
+    ProcurementStageState.PENDING -> SimlabStrings.pick(lang, "Menunggu", "Pending")
+    ProcurementStageState.APPROVED -> SimlabStrings.pick(lang, "Disetujui", "Approved")
+    ProcurementStageState.REJECTED -> SimlabStrings.pick(lang, "Ditolak", "Rejected")
+    ProcurementStageState.REVISION -> SimlabStrings.pick(lang, "Revisi", "Revision")
+}
+
+fun ProcurementDecision.labelFor(lang: AppLanguage): String = when (this) {
+    ProcurementDecision.ACCEPTED -> SimlabStrings.pick(lang, "Diterima", "Accepted")
+    ProcurementDecision.REJECTED -> SimlabStrings.pick(lang, "Ditolak", "Rejected")
+}
+
 
 

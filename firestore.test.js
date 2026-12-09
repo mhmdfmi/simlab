@@ -1343,6 +1343,432 @@ test("v3.4 Rules Compatibility: existing scoped staf_lab & creator_web workflows
   );
 });
 
+test("v3.4.3 Staf CRUD (live rules): scoped 9-module CRUD allowed, guards & unrelated collections stay strict", async () => {
+  await seedLabAndUsers();
+  const stafDb = testEnv
+    .authenticatedContext(STAF_UID, {
+      email: STAF_EMAIL,
+      email_verified: true,
+    })
+    .firestore();
+  const now = new Date(Date.now() - 1000);
+  const laterMs = Date.now() + 86400000;
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("assets").doc("asset_other").set({
+      labId: "TKJ1",
+      code: "AST-TKJ1-099",
+      name: "Router Lain",
+      condition: "GOOD",
+      status: "AVAILABLE",
+      totalStock: 2,
+      availableStock: 2,
+      createdBy: CREATOR_UID,
+    });
+    await db.collection("consumables").doc("bhp_other").set({
+      labId: "TKJ1",
+      code: "BHP-01",
+      name: "Konektor RJ45",
+      category: "Jaringan",
+      unit: "pcs",
+      currentStock: 100,
+      minStock: 20,
+      createdBy: CREATOR_UID,
+    });
+    await db.collection("consumable_logs").doc("clog_other").set({
+      consumableId: "bhp_other",
+      consumableName: "Konektor RJ45",
+      labId: "TKJ1",
+      txType: "IN",
+      quantity: 10,
+      beforeStock: 90,
+      afterStock: 100,
+      actorId: CREATOR_UID,
+      actorName: "Creator",
+    });
+    await db.collection("asset_workstations").doc("ws_other").set({
+      assetId: "asset_tkj_1",
+      assetName: "PC Lab",
+      labId: "TKJ1",
+      unitLabel: "PC-05",
+      condition: "GOOD",
+      createdBy: CREATOR_UID,
+    });
+    await db.collection("lab_shift_logs").doc("shift_other").set({
+      labId: "TKJ1",
+      dateString: "2026-12-08",
+      shiftPeriod: "MORNING",
+      powerOk: true,
+      networkOk: true,
+      acOk: true,
+      cleanlinessOk: true,
+      securityLockOk: true,
+      summaryNotes: "Catatan shift awal",
+      createdBy: CREATOR_UID,
+      createdByName: "Creator",
+    });
+    await db.collection("lab_bookings").doc("kbm_other").set({
+      labId: "TKJ1",
+      labName: "Lab TKJ 1",
+      borrowerName: "Guru TKJ",
+      borrowerType: "TEACHER",
+      bookingType: "KBM_TETAP",
+      purpose: "KBM Jaringan",
+      status: "APPROVED",
+      createdBy: CREATOR_UID,
+    });
+    await db.collection("damage_reports").doc("rep_other").set({
+      labId: "TKJ1",
+      assetId: "asset_tkj_1",
+      description: "Rusak awal",
+      severity: "LOW",
+      status: "PENDING",
+      reportedBy: CREATOR_UID,
+    });
+    await db.collection("equipment_loans").doc("loan_active_other").set({
+      labId: "TKJ1",
+      borrowerName: "Siswa 1",
+      borrowerType: "STUDENT",
+      items: [{ assetId: "asset_tkj_1", assetName: "PC", quantity: 1 }],
+      status: "BORROWED",
+      createdBy: CREATOR_UID,
+    });
+    await db.collection("equipment_loans").doc("loan_returned_other").set({
+      labId: "TKJ1",
+      borrowerName: "Siswa 2",
+      borrowerType: "STUDENT",
+      items: [{ assetId: "asset_tkj_1", assetName: "PC", quantity: 1 }],
+      status: "RETURNED",
+      createdBy: CREATOR_UID,
+    });
+    await db.collection("stock_opname_sessions").doc("opn_draft_other").set({
+      labId: "TKJ1",
+      title: "Opname Draft Lain",
+      status: "DRAFT",
+      totalItems: 1,
+      checkedItems: 0,
+      discrepancyItems: 0,
+      createdBy: CREATOR_UID,
+    });
+    await db.collection("stock_opname_sessions").doc("opn_draft_other").collection("items").doc("item_1").set({
+      assetId: "asset_tkj_1",
+      labId: "TKJ1",
+      physicalGoodCount: 1,
+      physicalMinorCount: 0,
+      physicalHeavyCount: 0,
+      physicalLostCount: 0,
+      checkStatus: "PENDING",
+    });
+    await db.collection("stock_opname_sessions").doc("opn_final_other").set({
+      labId: "TKJ1",
+      title: "Opname Final",
+      status: "FINALIZED",
+      totalItems: 1,
+      checkedItems: 1,
+      discrepancyItems: 0,
+      createdBy: CREATOR_UID,
+    });
+    await db.collection("stock_opname_sessions").doc("opn_final_other").collection("items").doc("item_1").set({
+      assetId: "asset_tkj_1",
+      labId: "TKJ1",
+      physicalGoodCount: 1,
+      physicalMinorCount: 0,
+      physicalHeavyCount: 0,
+      physicalLostCount: 0,
+      checkStatus: "MATCH",
+    });
+    await db.collection("maintenance_tasks").doc("maint_other_tkj").set({
+      labId: "TKJ1",
+      title: "Perawatan TKJ",
+      scopeType: "ALL_UNITS",
+      targetUnitLabels: [],
+      status: "SCHEDULED",
+      scheduledAtMs: laterMs,
+      intervalDays: 30,
+      createdBy: CREATOR_UID,
+    });
+    await db.collection("maintenance_tasks").doc("maint_other_tkr").set({
+      labId: "TKR1",
+      title: "Perawatan TKR",
+      scopeType: "ALL_UNITS",
+      targetUnitLabels: [],
+      status: "SCHEDULED",
+      scheduledAtMs: laterMs,
+      intervalDays: 30,
+      createdBy: CREATOR_UID,
+    });
+  });
+
+  // Positive CRUD on scoped TKJ1 across 9 modules
+  await assertSucceeds(stafDb.collection("assets").doc("asset_other").update({ name: "Router Diubah Staf", updatedAt: now }));
+  await assertSucceeds(stafDb.collection("assets").doc("asset_other").delete());
+  await assertSucceeds(stafDb.collection("consumables").doc("bhp_other").delete());
+  await assertSucceeds(stafDb.collection("asset_workstations").doc("ws_other").delete());
+  await assertSucceeds(stafDb.collection("lab_shift_logs").doc("shift_other").update({ summaryNotes: "Diperbarui staf", updatedAt: now }));
+  await assertSucceeds(stafDb.collection("lab_shift_logs").doc("shift_other").delete());
+  await assertSucceeds(stafDb.collection("lab_bookings").doc("kbm_other").update({ subjectName: "Mapel Baru", updatedAt: now }));
+  await assertSucceeds(stafDb.collection("lab_bookings").doc("kbm_other").delete());
+  await assertSucceeds(
+    stafDb.collection("lab_bookings").doc("kbm_staf_new").set({
+      labId: "TKJ1",
+      borrowerName: "Guru",
+      borrowerType: "TEACHER",
+      bookingType: "KBM_TETAP",
+      status: "APPROVED",
+      createdBy: STAF_UID,
+    })
+  );
+  await assertSucceeds(stafDb.collection("damage_reports").doc("rep_other").update({ status: "VERIFIED", updatedAt: now }));
+  await assertSucceeds(stafDb.collection("damage_reports").doc("rep_other").delete());
+  await assertSucceeds(stafDb.collection("equipment_loans").doc("loan_returned_other").delete());
+
+  // Opname DRAFT items & session created by another user can be deleted by scoped Staf; FINALIZED stays immutable
+  await assertSucceeds(stafDb.collection("stock_opname_sessions").doc("opn_draft_other").collection("items").doc("item_1").delete());
+  await assertSucceeds(stafDb.collection("stock_opname_sessions").doc("opn_draft_other").delete());
+  await assertFails(stafDb.collection("stock_opname_sessions").doc("opn_final_other").update({ title: "Illegal" }));
+  await assertFails(stafDb.collection("stock_opname_sessions").doc("opn_final_other").delete());
+  await assertFails(stafDb.collection("stock_opname_sessions").doc("opn_final_other").collection("items").doc("item_1").delete());
+
+  // Maintenance delete allowed in TKJ1, denied in TKR1
+  await assertSucceeds(stafDb.collection("maintenance_tasks").doc("maint_other_tkj").delete());
+  await assertFails(stafDb.collection("maintenance_tasks").doc("maint_other_tkr").delete());
+
+  // Preserved guards: active loan cannot be deleted, school_classes denied, consumable_logs delete denied, unassigned lab denied
+  await assertFails(stafDb.collection("equipment_loans").doc("loan_active_other").delete());
+  await assertFails(stafDb.collection("school_classes").doc("cls_illegal").set({ name: "X TKJ 9", gradeLevel: "X", majorId: "MAJOR_TKJ", majorCode: "TKJ", section: "A" }));
+  await assertFails(stafDb.collection("consumable_logs").doc("clog_other").delete());
+  await assertFails(stafDb.collection("assets").doc("asset_tkr_1").delete());
+
+  // Maintenance read-only locks out non-Creator writes
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("system_config").doc("maintenance_mode").set({
+      enabled: true,
+      readOnlyForNonCreator: true,
+    });
+  });
+  await assertFails(stafDb.collection("lab_bookings").doc("kbm_staf_ro").set({
+    labId: "TKJ1",
+    borrowerName: "Guru",
+    borrowerType: "TEACHER",
+    bookingType: "REGULAR",
+    status: "APPROVED",
+    createdBy: STAF_UID,
+  }));
+});
+
+test("Procurement requests (live rules): lifecycle, dual parallel approval, creator screening & guards (a-i)", async () => {
+  await seedLabAndUsers();
+  const KEPALA_UID = "kepala_proc_uid";
+  const KEPALA_EMAIL = "kepala.proc@smk.sch.id";
+  const KAPROG_UID = "kaprog_proc_uid";
+  const KAPROG_EMAIL = "kaprog.proc@smk.sch.id";
+  const KEPALA_TKR_UID = "kepala_tkr_proc_uid";
+  const KEPALA_TKR_EMAIL = "kepala.tkr.proc@smk.sch.id";
+  const now = new Date(Date.now() - 1000);
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    for (const [uid, email, role, labs, majorId, majorCode] of [
+      [KEPALA_UID, KEPALA_EMAIL, "kepala_lab_tik", ["TKJ1"], "MAJOR_TKJ", "TKJ"],
+      [KAPROG_UID, KAPROG_EMAIL, "kaprog", ["TKJ1"], "MAJOR_TKJ", "TKJ"],
+      [KEPALA_TKR_UID, KEPALA_TKR_EMAIL, "kepala_lab_tik", ["TKR1"], "MAJOR_TKR", "TKR"],
+    ]) {
+      await db.collection("users").doc(uid).set({
+        email,
+        name: uid,
+        role,
+        status: "ACTIVE",
+        assignedMajorId: majorId,
+        assignedMajorCode: majorCode,
+        assignedLabIds: labs,
+        banned: false,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+  });
+
+  const stafDb = testEnv.authenticatedContext(STAF_UID, { email: STAF_EMAIL, email_verified: true }).firestore();
+  const kepalaDb = testEnv.authenticatedContext(KEPALA_UID, { email: KEPALA_EMAIL, email_verified: true }).firestore();
+  const kaprogDb = testEnv.authenticatedContext(KAPROG_UID, { email: KAPROG_EMAIL, email_verified: true }).firestore();
+  const kepalaTkrDb = testEnv.authenticatedContext(KEPALA_TKR_UID, { email: KEPALA_TKR_EMAIL, email_verified: true }).firestore();
+  const creatorDb = testEnv.authenticatedContext(CREATOR_UID, { email: CREATOR_EMAIL, email_verified: true }).firestore();
+
+  const makePayload = (uid, role, labId = "TKJ1", status = "SUBMITTED", kepalaState = "PENDING", kaprogState = "PENDING") => ({
+    requestNo: `PGJ-20261209-${uid.slice(0, 4).toUpperCase()}`,
+    labId,
+    labName: labId === "TKJ1" ? "Lab TKJ 1" : "Lab TKR 1",
+    majorId: labId === "TKJ1" ? "MAJOR_TKJ" : "MAJOR_TKR",
+    majorCode: labId === "TKJ1" ? "TKJ" : "TKR",
+    title: "Pengadaan Switch Managed",
+    reason: "Kebutuhan praktikum routing",
+    priority: "HIGH",
+    items: [{ name: "Switch 24 Port", itemType: "EQUIPMENT", category: "Jaringan", quantity: 2, unit: "unit", estUnitPrice: 1200000, specification: "Gigabit" }],
+    status,
+    approvals: {
+      kepalaLab: { state: kepalaState, byUid: kepalaState === "APPROVED" ? uid : "", byName: "", byRole: kepalaState === "APPROVED" ? role : "", at: kepalaState === "APPROVED" ? now : null, note: "" },
+      kaprog: { state: kaprogState, byUid: kaprogState === "APPROVED" ? uid : "", byName: "", byRole: kaprogState === "APPROVED" ? role : "", at: kaprogState === "APPROVED" ? now : null, note: "" },
+    },
+    itemDecisions: {},
+    creatorReview: { state: "", byUid: "", byName: "", byRole: "", at: null, note: "" },
+    timeline: [{ action: status, byUid: uid, byName: uid, byRole: role, at: now, note: "" }],
+    revisionCount: 0,
+    createdBy: uid,
+    createdByName: uid,
+    createdByRole: role,
+    submittedAt: status === "SUBMITTED" ? now : null,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  // (a) Staf, Kepala Lab, Kaprog, Creator can create
+  await assertSucceeds(stafDb.collection("procurement_requests").doc("proc_staf_submit").set(makePayload(STAF_UID, "staf_lab", "TKJ1", "SUBMITTED")));
+  await assertSucceeds(kepalaDb.collection("procurement_requests").doc("proc_kep_draft").set(makePayload(KEPALA_UID, "kepala_lab_tik", "TKJ1", "DRAFT", "APPROVED", "PENDING")));
+  await assertSucceeds(kaprogDb.collection("procurement_requests").doc("proc_kap_submit").set(makePayload(KAPROG_UID, "kaprog", "TKJ1", "SUBMITTED", "PENDING", "APPROVED")));
+  await assertSucceeds(creatorDb.collection("procurement_requests").doc("proc_creator_submit").set(makePayload(CREATOR_UID, "creator_web", "TKJ1", "SUBMITTED", "PENDING", "PENDING")));
+
+  // (g) Cross-lab create and read denied
+  await assertFails(stafDb.collection("procurement_requests").doc("proc_tkr_denied").set(makePayload(STAF_UID, "staf_lab", "TKR1", "SUBMITTED")));
+  await assertFails(kepalaTkrDb.collection("procurement_requests").doc("proc_staf_submit").get());
+
+  // Staf cannot self-approve on create; Creator cannot self-approve on create
+  await assertFails(stafDb.collection("procurement_requests").doc("proc_staf_forge").set(makePayload(STAF_UID, "staf_lab", "TKJ1", "SUBMITTED", "APPROVED", "PENDING")));
+  await assertFails(creatorDb.collection("procurement_requests").doc("proc_creator_forge").set(makePayload(CREATOR_UID, "creator_web", "TKJ1", "SUBMITTED", "APPROVED", "PENDING")));
+
+  // (b) Staf cannot approve, reject, or screen
+  await assertFails(stafDb.collection("procurement_requests").doc("proc_staf_submit").update({
+    "approvals.kepalaLab": { state: "APPROVED", byUid: STAF_UID, byName: "Staf", byRole: "staf_lab", at: now, note: "" },
+    status: "SUBMITTED",
+    updatedAt: now,
+  }));
+  await assertFails(stafDb.collection("procurement_requests").doc("proc_staf_submit").update({
+    "approvals.kepalaLab": { state: "REJECTED", byUid: STAF_UID, byName: "Staf", byRole: "staf_lab", at: now, note: "Ditolak" },
+    status: "REJECTED",
+    updatedAt: now,
+  }));
+
+  // (c) Kepala Lab cannot write kaprog stage; (d) wrong parent status (APPROVED on 1 stage) rejected
+  await assertFails(kepalaDb.collection("procurement_requests").doc("proc_staf_submit").update({
+    "approvals.kaprog": { state: "APPROVED", byUid: KEPALA_UID, byName: "Kepala", byRole: "kepala_lab_tik", at: now, note: "" },
+    status: "SUBMITTED",
+    updatedAt: now,
+  }));
+  await assertFails(kepalaDb.collection("procurement_requests").doc("proc_staf_submit").update({
+    "approvals.kepalaLab": { state: "APPROVED", byUid: KEPALA_UID, byName: "Kepala", byRole: "kepala_lab_tik", at: now, note: "" },
+    status: "APPROVED",
+    updatedAt: now,
+  }));
+
+  // (f) Requester cannot edit content while SUBMITTED (only cancel allowed)
+  await assertFails(stafDb.collection("procurement_requests").doc("proc_staf_submit").update({
+    title: "Judul Diubah Saat Submitted",
+    updatedAt: now,
+  }));
+
+  // Valid parallel approvals: Kepala Lab -> SUBMITTED, then Kaprog -> APPROVED
+  await assertSucceeds(kepalaDb.collection("procurement_requests").doc("proc_staf_submit").update({
+    "approvals.kepalaLab": { state: "APPROVED", byUid: KEPALA_UID, byName: "Kepala", byRole: "kepala_lab_tik", at: now, note: "OK" },
+    status: "SUBMITTED",
+    updatedAt: now,
+  }));
+  // Cross-lab Kepala Lab (TKR1) cannot approve TKJ1
+  await assertFails(kepalaTkrDb.collection("procurement_requests").doc("proc_staf_submit").update({
+    "approvals.kaprog": { state: "APPROVED", byUid: KEPALA_TKR_UID, byName: "TKR", byRole: "kaprog", at: now, note: "" },
+    status: "APPROVED",
+    updatedAt: now,
+  }));
+  // Creator cannot screen BEFORE both approved (currently SUBMITTED)
+  await assertFails(creatorDb.collection("procurement_requests").doc("proc_staf_submit").update({
+    itemDecisions: { "0": { decision: "ACCEPTED", note: "" } },
+    status: "SCREENED",
+    creatorReview: { state: "SCREENED", byUid: CREATOR_UID, byName: "Creator", byRole: "creator_web", at: now, note: "" },
+    updatedAt: now,
+  }));
+
+  await assertSucceeds(kaprogDb.collection("procurement_requests").doc("proc_staf_submit").update({
+    "approvals.kaprog": { state: "APPROVED", byUid: KAPROG_UID, byName: "Kaprog", byRole: "kaprog", at: now, note: "Setuju" },
+    status: "APPROVED",
+    updatedAt: now,
+  }));
+
+  // Staf cannot screen an APPROVED request; Requester cannot cancel after APPROVED
+  await assertFails(stafDb.collection("procurement_requests").doc("proc_staf_submit").update({
+    itemDecisions: { "0": { decision: "ACCEPTED", note: "" } },
+    status: "SCREENED",
+    creatorReview: { state: "SCREENED", byUid: STAF_UID, byName: "Staf", byRole: "staf_lab", at: now, note: "" },
+    updatedAt: now,
+  }));
+  await assertFails(stafDb.collection("procurement_requests").doc("proc_staf_submit").update({
+    status: "CANCELLED",
+    updatedAt: now,
+  }));
+
+  // (e) Creator cannot modify items or approvals during screening, then succeeds with valid screening
+  await assertFails(creatorDb.collection("procurement_requests").doc("proc_staf_submit").update({
+    items: [{ name: "Switch Diubah", itemType: "EQUIPMENT", category: "Jaringan", quantity: 99, unit: "unit", estUnitPrice: 100, specification: "" }],
+    itemDecisions: { "0": { decision: "ACCEPTED", note: "" } },
+    status: "SCREENED",
+    creatorReview: { state: "SCREENED", byUid: CREATOR_UID, byName: "Creator", byRole: "creator_web", at: now, note: "" },
+    updatedAt: now,
+  }));
+  await assertFails(creatorDb.collection("procurement_requests").doc("proc_staf_submit").update({
+    "approvals.kaprog": { state: "PENDING", byUid: "", byName: "", byRole: "", at: null, note: "" },
+    itemDecisions: { "0": { decision: "ACCEPTED", note: "" } },
+    status: "SCREENED",
+    creatorReview: { state: "SCREENED", byUid: CREATOR_UID, byName: "Creator", byRole: "creator_web", at: now, note: "" },
+    updatedAt: now,
+  }));
+  await assertSucceeds(creatorDb.collection("procurement_requests").doc("proc_staf_submit").update({
+    itemDecisions: { "0": { decision: "ACCEPTED", note: "Disetujui pengadaan" } },
+    status: "SCREENED",
+    creatorReview: { state: "SCREENED", byUid: CREATOR_UID, byName: "Creator", byRole: "creator_web", at: now, note: "Masuk RAB" },
+    updatedAt: now,
+  }));
+
+  // Revision request -> requester resubmit (revisionCount 0 -> 1, approvals reset) -> dual approve -> cancel guard
+  await assertSucceeds(stafDb.collection("procurement_requests").doc("proc_rev_flow").set(makePayload(STAF_UID, "staf_lab", "TKJ1", "SUBMITTED")));
+  await assertSucceeds(kepalaDb.collection("procurement_requests").doc("proc_rev_flow").update({
+    "approvals.kepalaLab": { state: "REVISION", byUid: KEPALA_UID, byName: "Kepala", byRole: "kepala_lab_tik", at: now, note: "Lengkapi spesifikasi teknis" },
+    status: "REVISION_REQUESTED",
+    updatedAt: now,
+  }));
+  // Staf resubmits with revisionCount incremented and fresh PENDING approvals
+  const resubPayload = {
+    ...makePayload(STAF_UID, "staf_lab", "TKJ1", "SUBMITTED"),
+    requestNo: `PGJ-20261209-${STAF_UID.slice(0, 4).toUpperCase()}`,
+    title: "Pengadaan Switch Managed Rev 1",
+    revisionCount: 1,
+  };
+  await assertSucceeds(stafDb.collection("procurement_requests").doc("proc_rev_flow").set(resubPayload));
+  await assertSucceeds(stafDb.collection("procurement_requests").doc("proc_rev_flow").update({
+    status: "CANCELLED",
+    updatedAt: now,
+  }));
+  await assertFails(kepalaDb.collection("procurement_requests").doc("proc_rev_flow").update({
+    "approvals.kepalaLab": { state: "APPROVED", byUid: KEPALA_UID, byName: "Kepala", byRole: "kepala_lab_tik", at: now, note: "" },
+    status: "SUBMITTED",
+    updatedAt: now,
+  }));
+
+  // (i) Delete only Creator or requester while DRAFT
+  await assertSucceeds(stafDb.collection("procurement_requests").doc("proc_staf_draft").set(makePayload(STAF_UID, "staf_lab", "TKJ1", "DRAFT")));
+  await assertFails(kepalaDb.collection("procurement_requests").doc("proc_staf_draft").delete());
+  await assertFails(stafDb.collection("procurement_requests").doc("proc_staf_submit").delete());
+  await assertSucceeds(stafDb.collection("procurement_requests").doc("proc_staf_draft").delete());
+  await assertSucceeds(creatorDb.collection("procurement_requests").doc("proc_staf_submit").delete());
+
+  // (h) Maintenance read-only blocks non-Creator writes but allows Creator
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("system_config").doc("maintenance_mode").set({
+      enabled: true,
+      readOnlyForNonCreator: true,
+    });
+  });
+  await assertFails(stafDb.collection("procurement_requests").doc("proc_ro_staf").set(makePayload(STAF_UID, "staf_lab", "TKJ1", "DRAFT")));
+  await assertSucceeds(creatorDb.collection("procurement_requests").doc("proc_ro_creator").set(makePayload(CREATOR_UID, "creator_web", "TKJ1", "DRAFT")));
+});
+
 describe("FASE B Hardened Rules (firestore.rules.next)", () => {
   let nextEnv;
   const NEXT_PROJECT_ID = `${PROJECT_ID}-fase-b`;
@@ -1698,7 +2124,7 @@ describe("FASE B Hardened Rules (firestore.rules.next)", () => {
     );
   });
 
-  test("S-02: field-level role protection on assets, equipment_loans, and damage_reports preserves Staf transactions", async () => {
+  test("v3.4.3 S-02 reconciled (.next): staf operator parity across scoped lab CRUD while cross-lab & guards stay strict", async () => {
     await seedNextFixtures();
     const now = new Date();
     const stafDb = nextEnv
@@ -1707,59 +2133,13 @@ describe("FASE B Hardened Rules (firestore.rules.next)", () => {
         email_verified: true,
       })
       .firestore();
-    const kepalaDb = nextEnv
-      .authenticatedContext(KEPALA_UID, {
-        email: KEPALA_EMAIL,
-        email_verified: true,
-      })
-      .firestore();
 
-    // Assets: staf cannot create or rename/alter totalStock, CAN sync stock during transactions
-    await assertFails(
+    // Assets: staf operator CAN create, edit, and delete in assigned TKJ1; cross-lab TKR1 denied
+    await assertSucceeds(
       stafDb.collection("assets").doc("asset_staf_create").set({
         labId: "TKJ1",
         code: "AST-TKJ1-999",
-        name: "Unauthorized",
-        condition: "GOOD",
-        status: "AVAILABLE",
-        totalStock: 1,
-        availableStock: 1,
-        createdAt: now,
-        updatedAt: now,
-      })
-    );
-    await assertFails(
-      stafDb.collection("assets").doc("asset_tkj_1").update({
-        name: "Renamed By Staf",
-        updatedAt: now,
-      })
-    );
-    await assertFails(
-      stafDb.collection("assets").doc("asset_tkj_1").update({
-        totalStock: 99,
-        availableStock: 99,
-        goodCount: 99,
-        updatedAt: now,
-      })
-    );
-    await assertSucceeds(
-      stafDb.collection("assets").doc("asset_tkj_1").update({
-        condition: "MINOR_DAMAGE",
-        status: "AVAILABLE",
-        totalStock: 10,
-        availableStock: 9,
-        goodCount: 9,
-        minorDamageCount: 1,
-        heavyDamageCount: 0,
-        lostCount: 0,
-        updatedAt: now,
-      })
-    );
-    await assertSucceeds(
-      kepalaDb.collection("assets").doc("asset_tkj_2").set({
-        labId: "TKJ1",
-        code: "AST-TKJ1-002",
-        name: "Router Mikrotik",
+        name: "Mikrotik Baru",
         condition: "GOOD",
         status: "AVAILABLE",
         totalStock: 5,
@@ -1772,8 +2152,34 @@ describe("FASE B Hardened Rules (firestore.rules.next)", () => {
         updatedAt: now,
       })
     );
+    await assertSucceeds(
+      stafDb.collection("assets").doc("asset_tkj_1").update({
+        name: "Renamed By Staf",
+        totalStock: 12,
+        availableStock: 12,
+        goodCount: 12,
+        minorDamageCount: 0,
+        heavyDamageCount: 0,
+        lostCount: 0,
+        updatedAt: now,
+      })
+    );
+    await assertSucceeds(stafDb.collection("assets").doc("asset_staf_create").delete());
+    await assertFails(
+      stafDb.collection("assets").doc("asset_tkr_illegal").set({
+        labId: "TKR1",
+        code: "AST-TKR1-999",
+        name: "Unauthorized",
+        condition: "GOOD",
+        status: "AVAILABLE",
+        totalStock: 1,
+        availableStock: 1,
+        createdAt: now,
+        updatedAt: now,
+      })
+    );
 
-    // Equipment loans: staf can return active loan, cannot reopen RETURNED loan or tamper other's loan metadata
+    // Equipment loans: staf CAN update others' loans, return, and delete RETURNED only
     await nextEnv.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore();
       await db.collection("equipment_loans").doc("loan_active_kepala").set({
@@ -1787,14 +2193,10 @@ describe("FASE B Hardened Rules (firestore.rules.next)", () => {
         createdBy: KEPALA_UID,
       });
     });
-    await assertFails(
-      stafDb.collection("equipment_loans").doc("loan_active_kepala").update({
-        borrowerName: "Tampered",
-        updatedAt: now,
-      })
-    );
+    await assertFails(stafDb.collection("equipment_loans").doc("loan_active_kepala").delete());
     await assertSucceeds(
       stafDb.collection("equipment_loans").doc("loan_active_kepala").update({
+        borrowerName: "Siswa B",
         status: "RETURNED",
         items: [{ assetId: "asset_tkj_1", assetName: "Switch Cisco", quantity: 1, conditionOut: "GOOD", conditionIn: "GOOD" }],
         returnedAt: now,
@@ -1802,22 +2204,17 @@ describe("FASE B Hardened Rules (firestore.rules.next)", () => {
         updatedAt: now,
       })
     );
-    await assertFails(
-      stafDb.collection("equipment_loans").doc("loan_active_kepala").update({
-        status: "BORROWED",
-        updatedAt: now,
-      })
-    );
+    await assertSucceeds(stafDb.collection("equipment_loans").doc("loan_active_kepala").delete());
 
-    // Damage reports: staf creates PENDING & edits own PENDING desc/severity; only admin resolves
+    // Damage reports: staf CAN create, edit, resolve, and delete in assigned TKJ1
     await assertSucceeds(
       stafDb.collection("damage_reports").doc("rep_staf_1").set({
         labId: "TKJ1",
         assetId: "asset_tkj_1",
         description: "Port 1 rusak",
         severity: "LOW",
-        status: "PENDING",
-        actionTaken: "",
+        status: "VERIFIED",
+        actionTaken: "Sedang dicek",
         reportedBy: STAF_UID,
         reportedCondition: "MINOR_DAMAGE",
         affectedQuantity: 1,
@@ -1826,26 +2223,13 @@ describe("FASE B Hardened Rules (firestore.rules.next)", () => {
     );
     await assertSucceeds(
       stafDb.collection("damage_reports").doc("rep_staf_1").update({
-        description: "Port 1 & 2 rusak",
-        severity: "MEDIUM",
-        updatedAt: now,
-      })
-    );
-    await assertFails(
-      stafDb.collection("damage_reports").doc("rep_staf_1").update({
-        status: "RESOLVED",
-        actionTaken: "Self-approved",
-        updatedAt: now,
-      })
-    );
-    await assertSucceeds(
-      kepalaDb.collection("damage_reports").doc("rep_staf_1").update({
         status: "RESOLVED",
         actionTaken: "Diganti baru",
         stockSyncState: "RESTORED",
         updatedAt: now,
       })
     );
+    await assertSucceeds(stafDb.collection("damage_reports").doc("rep_staf_1").delete());
   });
 
   test("S-13: global_announcements enforce targetScope isolation on reads", async () => {
@@ -1887,6 +2271,114 @@ describe("FASE B Hardened Rules (firestore.rules.next)", () => {
 
     await assertSucceeds(stafDb.collection("global_announcements").doc("ann_all").get());
     await assertFails(stafDb.collection("global_announcements").doc("ann_tkr1").get());
+  });
+
+  test("Procurement requests (.next rules): sysadmin screening, dual approval & strict guards (a-i)", async () => {
+    await seedNextFixtures();
+    const KAPROG_UID = "kaprog_next_uid";
+    const KAPROG_EMAIL = "kaprog.next@smk.sch.id";
+    const now = new Date(Date.now() - 1000);
+
+    await nextEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().collection("users").doc(KAPROG_UID).set({
+        email: KAPROG_EMAIL,
+        name: "Kaprog Next",
+        role: "kaprog",
+        status: "ACTIVE",
+        assignedMajorId: "MAJOR_TKJ",
+        assignedMajorCode: "TKJ",
+        assignedLabIds: ["TKJ1"],
+        banned: false,
+        isSystemOwner: false,
+        createdAt: now,
+        updatedAt: now,
+      });
+    });
+
+    const stafDb = nextEnv.authenticatedContext(STAF_UID, { email: STAF_EMAIL, email_verified: true }).firestore();
+    const kepalaDb = nextEnv.authenticatedContext(KEPALA_UID, { email: KEPALA_EMAIL, email_verified: true }).firestore();
+    const kaprogDb = nextEnv.authenticatedContext(KAPROG_UID, { email: KAPROG_EMAIL, email_verified: true }).firestore();
+    const fakeCreatorDb = nextEnv.authenticatedContext(FAKE_CREATOR_UID, { email: FAKE_CREATOR_EMAIL, email_verified: true }).firestore();
+    const sysadminDb = nextEnv.authenticatedContext(SYSADMIN_UID, { email: SYSADMIN_EMAIL, email_verified: true, sysadmin: true }).firestore();
+
+    const makeDoc = (uid, role, labId = "TKJ1", status = "SUBMITTED") => ({
+      requestNo: `PGJ-20261209-${uid.slice(0, 4).toUpperCase()}`,
+      labId,
+      labName: "Lab TKJ 1",
+      majorId: "MAJOR_TKJ",
+      majorCode: "TKJ",
+      title: "Pengadaan Tang Crimping",
+      reason: "Praktik LAN",
+      priority: "NORMAL",
+      items: [{ name: "Tang Crimping", itemType: "EQUIPMENT", category: "Alat", quantity: 5, unit: "unit", estUnitPrice: 150000, specification: "RJ45" }],
+      status,
+      approvals: {
+        kepalaLab: { state: "PENDING", byUid: "", byName: "", byRole: "", at: null, note: "" },
+        kaprog: { state: "PENDING", byUid: "", byName: "", byRole: "", at: null, note: "" },
+      },
+      itemDecisions: {},
+      creatorReview: { state: "", byUid: "", byName: "", byRole: "", at: null, note: "" },
+      timeline: [],
+      revisionCount: 0,
+      createdBy: uid,
+      createdByName: uid,
+      createdByRole: role,
+      submittedAt: status === "SUBMITTED" ? now : null,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    // Staf create & cross-lab denied
+    await assertSucceeds(stafDb.collection("procurement_requests").doc("next_req_1").set(makeDoc(STAF_UID, "staf_lab", "TKJ1", "SUBMITTED")));
+    await assertFails(stafDb.collection("procurement_requests").doc("next_req_tkr").set(makeDoc(STAF_UID, "staf_lab", "TKR1", "SUBMITTED")));
+
+    // Staf & Kepala cannot cross-approve stages
+    await assertFails(stafDb.collection("procurement_requests").doc("next_req_1").update({
+      "approvals.kepalaLab": { state: "APPROVED", byUid: STAF_UID, byName: "Staf", byRole: "staf_lab", at: now, note: "" },
+      status: "SUBMITTED",
+    }));
+    await assertFails(kepalaDb.collection("procurement_requests").doc("next_req_1").update({
+      "approvals.kaprog": { state: "APPROVED", byUid: KEPALA_UID, byName: "Kepala", byRole: "kepala_lab_tik", at: now, note: "" },
+      status: "SUBMITTED",
+    }));
+
+    // Parallel approval to APPROVED
+    await assertSucceeds(kepalaDb.collection("procurement_requests").doc("next_req_1").update({
+      "approvals.kepalaLab": { state: "APPROVED", byUid: KEPALA_UID, byName: "Kepala", byRole: "kepala_lab_tik", at: now, note: "" },
+      status: "SUBMITTED",
+      updatedAt: now,
+    }));
+    await assertSucceeds(kaprogDb.collection("procurement_requests").doc("next_req_1").update({
+      "approvals.kaprog": { state: "APPROVED", byUid: KAPROG_UID, byName: "Kaprog", byRole: "kaprog", at: now, note: "" },
+      status: "APPROVED",
+      updatedAt: now,
+    }));
+
+    // creator_web without sysadmin claim CANNOT screen; sysadmin CAN screen; sysadmin CANNOT tamper items
+    await assertFails(fakeCreatorDb.collection("procurement_requests").doc("next_req_1").update({
+      itemDecisions: { "0": { decision: "ACCEPTED", note: "" } },
+      status: "SCREENED",
+      creatorReview: { state: "SCREENED", byUid: FAKE_CREATOR_UID, byName: "Fake", byRole: "creator_web", at: now, note: "" },
+      updatedAt: now,
+    }));
+    await assertFails(sysadminDb.collection("procurement_requests").doc("next_req_1").update({
+      items: [{ name: "Tampered", itemType: "EQUIPMENT", category: "Alat", quantity: 1, unit: "unit", estUnitPrice: 0, specification: "" }],
+      itemDecisions: { "0": { decision: "ACCEPTED", note: "" } },
+      status: "SCREENED",
+      creatorReview: { state: "SCREENED", byUid: SYSADMIN_UID, byName: "Sysadmin", byRole: "creator_web", at: now, note: "" },
+      updatedAt: now,
+    }));
+    await assertSucceeds(sysadminDb.collection("procurement_requests").doc("next_req_1").update({
+      itemDecisions: { "0": { decision: "ACCEPTED", note: "OK" } },
+      status: "SCREENED",
+      creatorReview: { state: "SCREENED", byUid: SYSADMIN_UID, byName: "Sysadmin", byRole: "creator_web", at: now, note: "Approved" },
+      updatedAt: now,
+    }));
+
+    // Draft delete only by owner or sysadmin
+    await assertSucceeds(stafDb.collection("procurement_requests").doc("next_draft").set(makeDoc(STAF_UID, "staf_lab", "TKJ1", "DRAFT")));
+    await assertFails(stafDb.collection("procurement_requests").doc("next_req_1").delete());
+    await assertSucceeds(stafDb.collection("procurement_requests").doc("next_draft").delete());
   });
 });
 

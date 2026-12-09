@@ -50,6 +50,7 @@ import com.example.ui.screens.NotificationScheduleSubScreen
 import com.example.ui.screens.NotificationSettingsHubScreen
 import com.example.ui.screens.NotificationSoundSubScreen
 import com.example.ui.screens.PreferencesSettingsScreen
+import com.example.ui.screens.ProcurementScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.RoomsManagementScreen
 import com.example.ui.screens.ScheduleScreen
@@ -326,6 +327,16 @@ fun SimlabNavRouter(
                 prefilledAsset = prefilledReportAsset,
                 onConsumePrefilledAsset = onConsumePrefilledReportAsset,
                 defaultViewMode = appPreferences.defaultViewMode,
+                isReadOnlyMaintenance = isReadOnlyMaintenance
+            )
+            SimlabNavDestination.PROCUREMENT -> ProcurementScreen(
+                userProfile = userProfile,
+                labs = uiState.allLabs,
+                majors = uiState.majors,
+                categories = uiState.categories,
+                selectedLabId = selectedLabId,
+                procurementRepository = repositories.procurementRepository,
+                sharedProcurementRequests = uiState.sharedProcurementRequests,
                 isReadOnlyMaintenance = isReadOnlyMaintenance
             )
             SimlabNavDestination.STOCK_OPNAME -> StockOpnameScreen(
@@ -757,6 +768,7 @@ fun SimlabNavRouter(
                         "MAINTENANCE_TASK" -> SimlabNavDestination.MAINTENANCE
                         "STOCK_OPNAME" -> SimlabNavDestination.STOCK_OPNAME
                         "DOCUMENT", "DOCUMENT_FOLDER" -> SimlabNavDestination.DOCUMENTS
+                        "PROCUREMENT_REQUEST" -> SimlabNavDestination.PROCUREMENT
                         else -> null
                     }
                     if (target != null) onNavigate(target)

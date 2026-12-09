@@ -148,4 +148,21 @@ object LocalCrashRecorder {
             if (file.exists()) file.delete() else true
         }.getOrDefault(false)
     }
+
+    internal fun isDatabaseMovedOrReadOnlyReport(reportText: String): Boolean {
+        if (reportText.isBlank()) return false
+        return reportText.contains("SQLITE_READONLY_DBMOVED", ignoreCase = true) ||
+            reportText.contains("SQLiteReadOnlyDatabaseException", ignoreCase = true)
+    }
+
+    internal fun findDatabaseMovedCrashStamp(context: Context): Long? {
+        return runCatching {
+            val file = crashFile(context)
+            if (!file.exists()) return null
+            val stamp = file.lastModified()
+            if (stamp <= 0L) return null
+            val text = file.readText(Charsets.UTF_8)
+            if (isDatabaseMovedOrReadOnlyReport(text)) stamp else null
+        }.getOrNull()
+    }
 }

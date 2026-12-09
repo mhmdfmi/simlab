@@ -72,7 +72,7 @@ fun AddEditScheduleDialog(
     val lang = LocalAppLanguage.current
     val isEdit = existingBooking != null
     val canAdminMasterKbm = remember(labs, userProfile) {
-        userProfile?.isPermanentCreatorWeb == true || labs.any { MultiMajorScopePolicy.canUserApproveInLab(userProfile, it) }
+        userProfile?.isPermanentCreatorWeb == true || labs.any { com.example.domain.AccessPolicy.canOperateLab(userProfile, it) }
     }
     val canApplyAllLabs = remember(userProfile) { userProfile?.isPermanentCreatorWeb == true }
 

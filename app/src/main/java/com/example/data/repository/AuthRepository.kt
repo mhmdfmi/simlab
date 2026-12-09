@@ -273,6 +273,25 @@ class AuthRepository(
                 throw e
             }
         }
+
+        internal suspend fun runBoundedSignOutCleanup(
+            stepTimeoutMs: Long = 1_200L,
+            clearSubscriptions: suspend () -> Unit = {},
+            clearCredentials: suspend () -> Unit = {},
+            clearLocalState: suspend () -> Unit = {}
+        ) {
+            runCatching {
+                withTimeoutOrNull(stepTimeoutMs) {
+                    runCatching { clearSubscriptions() }
+                }
+            }
+            runCatching { clearLocalState() }
+            runCatching {
+                withTimeoutOrNull(stepTimeoutMs) {
+                    runCatching { clearCredentials() }
+                }
+            }
+        }
     }
 
     private suspend fun getDocumentServerPreferred(
@@ -640,6 +659,7 @@ class AuthRepository(
                     val authCredential = GoogleAuthProvider.getCredential(googleIdToken, null)
                     withContext(NonCancellable) {
                         auth.signInWithCredential(authCredential).await()
+                        FirestoreProvider.cancelPendingCacheWipe(activity.applicationContext)
                         withContext(Dispatchers.Main.immediate) {
                             onSuccess()
                         }
@@ -678,37 +698,45 @@ class AuthRepository(
         CloudSyncMonitor.beginSignOut()
         _currentUserProfile.value = null
         latestSysadminClaimByUid.clear()
+        val appCtx = context?.applicationContext
         scope.launch {
             withContext(NonCancellable) {
                 val uid = auth.currentUser?.uid
                 try {
-                    if (context != null) {
-                        val appCtx = context.applicationContext
-                        com.example.worker.FcmTopicSyncManager.clearSubscriptionsBeforeSignOut(
-                            context = appCtx,
-                            userId = uid,
-                            db = activeDb
-                        )
-                        com.example.application.ReminderSyncCoordinator.schedulePeriodicCloudSync(
-                            context = appCtx,
-                            enabled = false
-                        )
-                        runCatching {
-                            CacheStorageManager.clearSessionTemporaryCaches(appCtx)
+                    runBoundedSignOutCleanup(
+                        stepTimeoutMs = 1_200L,
+                        clearSubscriptions = {
+                            if (appCtx != null) {
+                                com.example.worker.FcmTopicSyncManager.clearSubscriptionsBeforeSignOut(
+                                    context = appCtx,
+                                    userId = uid,
+                                    db = activeDb
+                                )
+                            }
+                        },
+                        clearCredentials = {
+                            credentialManager.clearCredentialState(ClearCredentialStateRequest())
+                        },
+                        clearLocalState = {
+                            if (appCtx != null) {
+                                com.example.application.ReminderSyncCoordinator.schedulePeriodicCloudSync(
+                                    context = appCtx,
+                                    enabled = false
+                                )
+                                withContext(Dispatchers.IO) {
+                                    runCatching { CacheStorageManager.clearSessionTemporaryCaches(appCtx) }
+                                }
+                            }
                         }
-                    }
-                    credentialManager.clearCredentialState(ClearCredentialStateRequest())
+                    )
                 } catch (e: Exception) {
                     Log.w("Auth", "Gagal membersihkan credential state: ${e.message}")
                 } finally {
-                    delay(40L)
                     auth.signOut()
-                    if (context != null && !hadPendingWrites) {
-                        withTimeoutOrNull(4_000L) {
-                            runCatching {
-                                FirestoreProvider.clearLocalPersistenceCache(context.applicationContext)
-                            }
-                        }
+                    if (appCtx != null && !hadPendingWrites) {
+                        // Defer SQLite cleanup until next cold launch before Firestore opens
+                        // so active handles/WorkManager/AuthScreen never hit SQLITE_READONLY_DBMOVED.
+                        FirestoreProvider.markCacheWipeOnNextLaunch(appCtx)
                     }
                     _currentUserProfile.value = null
                     CloudSyncMonitor.onSignedOut()

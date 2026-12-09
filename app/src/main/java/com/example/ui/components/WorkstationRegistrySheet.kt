@@ -481,7 +481,18 @@ fun WorkstationRegistrySheet(
                 deletingUnit = null
                 scope.launch {
                     val res = workstationRepository.deleteWorkstation(target.id, asset.id, syncToParentAsset = true)
-                    res.onFailure { err ->
+                    res.onSuccess {
+                        auditRepository.logActivity(
+                            actorId = userProfile?.id.orEmpty(),
+                            actorName = userProfile?.name ?: "Staf Lab",
+                            actorRole = userProfile?.role ?: "staf_lab",
+                            action = "DELETE_WORKSTATION",
+                            entityType = "ASSET_WORKSTATION",
+                            entityId = target.id,
+                            labId = asset.labId,
+                            details = "Menghapus unit ${target.unitLabel} (${asset.code})"
+                        )
+                    }.onFailure { err ->
                         Toast.makeText(context, SimlabStrings.localizeMessage(err.message, lang), Toast.LENGTH_LONG).show()
                     }
                 }

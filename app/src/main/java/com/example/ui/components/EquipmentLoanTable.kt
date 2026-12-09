@@ -101,12 +101,7 @@ internal fun canUserActOnLoan(userProfile: UserProfile?, loan: EquipmentLoan, la
 internal fun canUserDeleteLoan(userProfile: UserProfile?, loan: EquipmentLoan, labs: List<Lab>): Boolean {
     if (userProfile == null || userProfile.banned) return false
     if (loan.status != LoanStatus.RETURNED.code) return false
-    val matchedLab = labs.firstOrNull { it.code.equals(loan.labId, ignoreCase = true) }
-    return if (matchedLab != null) {
-        MultiMajorScopePolicy.canUserApproveInLab(userProfile, matchedLab)
-    } else {
-        userProfile.canAdminLab(loan.labId)
-    }
+    return com.example.domain.AccessPolicy.canOperateLab(userProfile, loan.labId, labs)
 }
 
 @Composable

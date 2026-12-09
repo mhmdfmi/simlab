@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -271,6 +272,7 @@ fun AuthSyncDiagnosticsScreen(
     firestoreDatabaseId: String,
     isOnline: Boolean,
     syncResult: ProfileSyncResult?,
+    isSigningOut: Boolean = false,
     onRetry: () -> Unit,
     onSignOut: () -> Unit
 ) {
@@ -450,20 +452,36 @@ fun AuthSyncDiagnosticsScreen(
 
                     OutlinedButton(
                         onClick = onSignOut,
+                        enabled = !isSigningOut,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
                             .testTag("btn_sync_diag_sign_out")
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = Color(0xFFFCA5A5), modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = SimlabStrings.pick(lang, "Keluar akun", "Sign out"),
-                            color = Color(0xFFFCA5A5),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        if (isSigningOut) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                color = Color(0xFFFCA5A5),
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = SimlabStrings.pick(lang, "Keluar...", "Signing out..."),
+                                color = Color(0xFFFCA5A5),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        } else {
+                            Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = Color(0xFFFCA5A5), modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = SimlabStrings.pick(lang, "Keluar akun", "Sign out"),
+                                color = Color(0xFFFCA5A5),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
             }

@@ -686,6 +686,36 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["title", "message", "priority", "targetScope", "isPinned", "isActive", "expiresAtMs", "createdBy", "createdByName"]
+    },
+    "ProcurementRequest": {
+      "title": "ProcurementRequest",
+      "description": "Pengajuan alat dan bahan laboratorium dengan persetujuan berjenjang Kepala Lab & Kaprog serta penyaringan akhir Creator Web",
+      "type": "object",
+      "properties": {
+        "requestNo": { "type": "string" },
+        "labId": { "type": "string" },
+        "labName": { "type": "string" },
+        "majorId": { "type": "string" },
+        "majorCode": { "type": "string" },
+        "title": { "type": "string" },
+        "reason": { "type": "string" },
+        "priority": { "type": "string", "enum": ["LOW", "NORMAL", "HIGH", "URGENT"] },
+        "neededBy": { "type": "string", "format": "date-time" },
+        "items": { "type": "array" },
+        "status": { "type": "string", "enum": ["DRAFT", "SUBMITTED", "REVISION_REQUESTED", "REJECTED", "CANCELLED", "APPROVED", "SCREENED"] },
+        "approvals": { "type": "object" },
+        "itemDecisions": { "type": "object" },
+        "creatorReview": { "type": "object" },
+        "timeline": { "type": "array" },
+        "revisionCount": { "type": "integer" },
+        "createdBy": { "type": "string" },
+        "createdByName": { "type": "string" },
+        "createdByRole": { "type": "string" },
+        "submittedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requestNo", "labId", "title", "priority", "items", "status", "approvals", "revisionCount", "createdBy"]
     }
   },
   "firestore": {
@@ -804,6 +834,10 @@
     "/global_announcements/{announcementId}": {
       "schema": { "$ref": "#/entities/GlobalAnnouncement" },
       "description": "Pengumuman global Creator Web untuk pengguna SIMLAB"
+    },
+    "/procurement_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/ProcurementRequest" },
+      "description": "Pengajuan kebutuhan alat dan bahan lab dengan persetujuan Kepala Lab, Kaprog, dan penyaringan Creator Web"
     }
   }
 }

@@ -265,6 +265,7 @@ object CloudSyncMonitor {
             _status.value.lastError.isBlank()
 
         _isSigningOutFlow.value = false
+        FirestoreProvider.cancelPendingCacheWipe(appCtx)
         val uidChanged = activeSessionUid != cleanUid
         activeSessionUid = cleanUid
 

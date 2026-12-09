@@ -432,7 +432,7 @@ fun CreateBookingDialog(
 
                     val autoApprove = !operationalPolicy.requireApprovalForLoans ||
                         (operationalPolicy.autoApproveSameDayLoans && cleanDate == todayIso) ||
-                        userProfile?.canAdminLab(selectedLabCode) == true ||
+                        com.example.domain.AccessPolicy.canOperateLab(userProfile, selectedLabCode, labs) ||
                         userProfile?.isPermanentCreatorWeb == true
                     val targetStatus = if (autoApprove) BookingStatus.APPROVED.code else BookingStatus.PENDING.code
 
@@ -471,7 +471,7 @@ fun CreateBookingDialog(
             ) {
                 val willAutoApprove = !operationalPolicy.requireApprovalForLoans ||
                     (operationalPolicy.autoApproveSameDayLoans && dateString.trim() == todayIso) ||
-                    userProfile?.canAdminLab(selectedLabCode) == true ||
+                    com.example.domain.AccessPolicy.canOperateLab(userProfile, selectedLabCode, labs) ||
                     userProfile?.isPermanentCreatorWeb == true
                 Text(
                     if (willAutoApprove) localizedText("Setujui & Catat", "Approve & Record")

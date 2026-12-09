@@ -60,3 +60,21 @@ Jika deployment `firestore.rules` memicu kegagalan autentikasi/operasional di pr
    firebase deploy --only firestore:rules
    ```
 4. Periksa kembali login dan sinkronisasi profil dari aplikasi produksi, lalu naikkan `minSupportedVersionCode` di `system_config/client_policy` jika diperlukan sebelum mencoba rollout rules ulang.
+
+---
+
+## 5. Urutan Wajib Rollout `v3.4.3` (`versionCode = 18` — Staf CRUD & `procurement_requests`)
+
+Berbeda dari perubahan breaking pada `v3.4`, pembaruan **`v3.4.3`** bersifat memperluas hak operasional Staf Lab di 9 modul serta menambahkan koleksi baru `procurement_requests` beserta 3 indeks kompositnya (`firestore.indexes.json`). Agar APK `v3.4.3` tidak mengalami `PERMISSION_DENIED` atau error indeks pada query berbatas waktu:
+
+1. **Deploy `firestore.rules` dan `firestore.indexes.json` Terlebih Dahulu:**
+   ```bash
+   firebase deploy --only firestore:rules,firestore:indexes
+   ```
+   - Pastikan seluruh 3 indeks komposit pada `procurement_requests` (`labId+createdAt`, `status+updatedAt`, `createdBy+createdAt`) telah berstatus **`READY`** di Firebase Console sebelum distribusi APK.
+   - **Jangan** men-deploy `firestore.rules.next`; file tersebut disiapkan khusus sebagai draft pembaruan rules berikutnya dan harus tetap tersinkron dengan `firestore.rules` tanpa di-deploy langsung.
+2. **Publikasikan APK `v3.4.3` (`versionCode = 18`) Melalui CI Rilis:**
+   - Pastikan seluruh suite Gradle unit/Robolectric test, `firestore.test.js`, dan smoke test emulator rilis lulus.
+3. **Catatan Rollback `v3.4.3`:**
+   - Karena rules koleksi lama hanya melonggarkan izin Staf pada lab scope-nya dan menambah koleksi terpisah `procurement_requests`, deployment rules ini tetap kompatibel mundur dengan klien `v3.4.1` dan `v3.4.2`. Jika terjadi insiden pada `procurement_requests`, kembalikan `firestore.rules` ke tag rilis sebelumnya sesuai langkah Section 4.
+

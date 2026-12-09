@@ -10,6 +10,9 @@ import com.example.data.model.EquipmentLoan
 import com.example.data.model.LabBooking
 import com.example.data.model.LabShiftLog
 import com.example.data.model.MaintenanceTask
+import com.example.data.model.ProcurementDecision
+import com.example.data.model.ProcurementItemType
+import com.example.data.model.ProcurementRequest
 import com.example.data.model.StockOpnameItem
 import com.example.data.model.StockOpnameSession
 import com.example.data.model.UserRole
@@ -1256,6 +1259,262 @@ object ExcelExportHelper {
             Result.success(file)
         } catch (e: Exception) {
             Log.e("ExcelExport", "Failed global workbook export", e)
+            Result.failure(e)
+        }
+    }
+
+    fun exportProcurementCreatorQueue(
+        context: Context,
+        requests: List<ProcurementRequest>,
+        labFilter: String = "ALL",
+        majorFilter: String = "ALL",
+        priorityFilter: String = "ALL",
+        itemTypeFilter: String = "ALL",
+        actorName: String = "Creator Web",
+        language: AppLanguage? = null
+    ): Result<File> {
+        val lang = resolveLanguage(context, language)
+        return try {
+            val generalInfo = SystemConfigRepository.getCachedGeneralInfoStatic(context)
+            val dateFmt = dateOnlyFormat(lang)
+            val totalItems = requests.sumOf { req ->
+                if (itemTypeFilter == "ALL") req.items.size
+                else req.items.count { it.itemType.equals(itemTypeFilter, ignoreCase = true) }
+            }
+            val grandEstimatedCost = requests.sumOf { req ->
+                req.items
+                    .filter { itemTypeFilter == "ALL" || it.itemType.equals(itemTypeFilter, ignoreCase = true) }
+                    .sumOf { it.subtotalEstimate }
+            }
+            val filterSummary = buildString {
+                if (majorFilter != "ALL") append("Jurusan: $majorFilter")
+                if (priorityFilter != "ALL") {
+                    if (isNotEmpty()) append(" • ")
+                    append("Prioritas: $priorityFilter")
+                }
+                if (itemTypeFilter != "ALL") {
+                    if (isNotEmpty()) append(" • ")
+                    append("Jenis: $itemTypeFilter")
+                }
+            }.ifBlank { null }
+
+            // Sheet 1: Requests Summary
+            val summaryRows = mutableListOf<XlsxExportWriter.SheetRow>()
+            summaryRows.addAll(
+                buildHeaderRows(
+                    reportTitle = SimlabStrings.pick(
+                        lang,
+                        "ANTREAN PENGAJUAN ALAT & BAHAN (CREATOR WEB)",
+                        "EQUIPMENT & SUPPLY REQUESTS CREATOR QUEUE"
+                    ),
+                    labFilter = labFilter,
+                    actorName = actorName,
+                    totalRowsLabel = SimlabStrings.pick(
+                        lang,
+                        "Total Pengajuan: ${requests.size} | Total Item: $totalItems | Estimasi Total: Rp $grandEstimatedCost",
+                        "Total Requests: ${requests.size} | Total Items: $totalItems | Total Estimate: IDR $grandEstimatedCost"
+                    ),
+                    categoryLabel = filterSummary,
+                    schoolName = generalInfo.schoolName,
+                    appTitle = generalInfo.appTitle,
+                    timeZoneId = generalInfo.timeZoneId,
+                    language = lang
+                )
+            )
+            summaryRows.add(
+                XlsxExportWriter.SheetRow(
+                    cells = textCells(
+                        "No",
+                        SimlabStrings.pick(lang, "No. Pengajuan", "Request No"),
+                        SimlabStrings.labRoom(lang),
+                        SimlabStrings.pick(lang, "Jurusan", "Major"),
+                        SimlabStrings.pick(lang, "Judul Pengajuan", "Request Title"),
+                        SimlabStrings.pick(lang, "Prioritas", "Priority"),
+                        SimlabStrings.pick(lang, "Status", "Status"),
+                        SimlabStrings.pick(lang, "Pengaju", "Requester"),
+                        SimlabStrings.pick(lang, "Dibutuhkan", "Needed By"),
+                        SimlabStrings.pick(lang, "Jumlah Item", "Items"),
+                        SimlabStrings.pick(lang, "Estimasi Biaya (Rp)", "Estimated Cost (IDR)"),
+                        SimlabStrings.pick(lang, "Catatan Creator", "Creator Note")
+                    ),
+                    style = XlsxExportWriter.RowStyle.HEADER
+                )
+            )
+            requests.forEachIndexed { idx, req ->
+                val filteredItems = req.items.filter {
+                    itemTypeFilter == "ALL" || it.itemType.equals(itemTypeFilter, ignoreCase = true)
+                }
+                val filteredSubtotal = filteredItems.sumOf { it.subtotalEstimate }
+                summaryRows.add(
+                    XlsxExportWriter.SheetRow(
+                        cells = listOf(
+                            XlsxExportWriter.CellValue.Number(idx + 1),
+                            XlsxExportWriter.CellValue.Text(req.requestNo.ifBlank { req.id }),
+                            XlsxExportWriter.CellValue.Text(req.labName.ifBlank { req.labId }),
+                            XlsxExportWriter.CellValue.Text(req.majorCode.ifBlank { "-" }),
+                            XlsxExportWriter.CellValue.Text(req.title),
+                            XlsxExportWriter.CellValue.Text(req.priorityEnum.labelFor(lang)),
+                            XlsxExportWriter.CellValue.Text(req.statusEnum.labelFor(lang)),
+                            XlsxExportWriter.CellValue.Text(req.createdByName.ifBlank { "-" }),
+                            XlsxExportWriter.CellValue.Text(req.neededBy?.toDate()?.let { dateFmt.format(it) } ?: "-"),
+                            XlsxExportWriter.CellValue.Number(filteredItems.size),
+                            XlsxExportWriter.CellValue.Number(filteredSubtotal.toDouble()),
+                            XlsxExportWriter.CellValue.Text(req.creatorReview.note.ifBlank { "-" })
+                        ),
+                        style = if (idx % 2 == 1) XlsxExportWriter.RowStyle.BODY_ALT else XlsxExportWriter.RowStyle.BODY
+                    )
+                )
+            }
+            summaryRows.add(
+                XlsxExportWriter.SheetRow(
+                    cells = listOf(
+                        XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Text(SimlabStrings.pick(lang, "TOTAL KESELURUHAN", "GRAND TOTAL")),
+                        XlsxExportWriter.CellValue.Text("${requests.size}"),
+                        XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Number(totalItems),
+                        XlsxExportWriter.CellValue.Number(grandEstimatedCost.toDouble()),
+                        XlsxExportWriter.CellValue.Text("")
+                    ),
+                    style = XlsxExportWriter.RowStyle.SUMMARY
+                )
+            )
+
+            // Sheet 2: Itemized Breakdown
+            val itemRows = mutableListOf<XlsxExportWriter.SheetRow>()
+            itemRows.addAll(
+                buildHeaderRows(
+                    reportTitle = SimlabStrings.pick(
+                        lang,
+                        "RINCIAN ITEM PENGAJUAN ALAT & BAHAN",
+                        "ITEMIZED EQUIPMENT & SUPPLY REQUESTS"
+                    ),
+                    labFilter = labFilter,
+                    actorName = actorName,
+                    totalRowsLabel = SimlabStrings.pick(
+                        lang,
+                        "Total Item Terfilter: $totalItems | Estimasi Total: Rp $grandEstimatedCost",
+                        "Total Filtered Items: $totalItems | Total Estimate: IDR $grandEstimatedCost"
+                    ),
+                    categoryLabel = filterSummary,
+                    schoolName = generalInfo.schoolName,
+                    appTitle = generalInfo.appTitle,
+                    timeZoneId = generalInfo.timeZoneId,
+                    language = lang
+                )
+            )
+            itemRows.add(
+                XlsxExportWriter.SheetRow(
+                    cells = textCells(
+                        "No",
+                        SimlabStrings.pick(lang, "No. Pengajuan", "Request No"),
+                        SimlabStrings.labRoom(lang),
+                        SimlabStrings.pick(lang, "Jurusan", "Major"),
+                        SimlabStrings.pick(lang, "Prioritas", "Priority"),
+                        SimlabStrings.pick(lang, "Nama Item", "Item Name"),
+                        SimlabStrings.pick(lang, "Jenis", "Type"),
+                        SimlabStrings.pick(lang, "Kategori", "Category"),
+                        SimlabStrings.pick(lang, "Jumlah", "Qty"),
+                        SimlabStrings.pick(lang, "Satuan", "Unit"),
+                        SimlabStrings.pick(lang, "Estimasi Harga (Rp)", "Est. Unit Price (IDR)"),
+                        SimlabStrings.pick(lang, "Subtotal (Rp)", "Subtotal (IDR)"),
+                        SimlabStrings.pick(lang, "Spesifikasi", "Specification"),
+                        SimlabStrings.pick(lang, "Keputusan Saring", "Screening Decision"),
+                        SimlabStrings.pick(lang, "Catatan Saring", "Screening Note")
+                    ),
+                    style = XlsxExportWriter.RowStyle.HEADER
+                )
+            )
+            var itemRowIdx = 0
+            requests.forEach { req ->
+                req.items.forEachIndexed { idx, item ->
+                    if (itemTypeFilter == "ALL" || item.itemType.equals(itemTypeFilter, ignoreCase = true)) {
+                        itemRowIdx++
+                        val decisionEntry = req.itemDecisions[idx.toString()]
+                        val decisionLabel = ProcurementDecision.fromCode(decisionEntry?.decision)?.labelFor(lang)
+                            ?: SimlabStrings.pick(lang, "Belum Disaring", "Pending Screening")
+                        val rowStyle = if (itemRowIdx % 2 == 0) XlsxExportWriter.RowStyle.BODY_ALT else XlsxExportWriter.RowStyle.BODY
+                        itemRows.add(
+                            XlsxExportWriter.SheetRow(
+                                cells = listOf(
+                                    XlsxExportWriter.CellValue.Number(itemRowIdx),
+                                    XlsxExportWriter.CellValue.Text(req.requestNo.ifBlank { req.id }),
+                                    XlsxExportWriter.CellValue.Text(req.labName.ifBlank { req.labId }),
+                                    XlsxExportWriter.CellValue.Text(req.majorCode.ifBlank { "-" }),
+                                    XlsxExportWriter.CellValue.Text(req.priorityEnum.labelFor(lang)),
+                                    XlsxExportWriter.CellValue.Text(item.name),
+                                    XlsxExportWriter.CellValue.Text(item.itemTypeEnum.labelFor(lang)),
+                                    XlsxExportWriter.CellValue.Text(item.category.ifBlank { "-" }),
+                                    XlsxExportWriter.CellValue.Number(item.quantity),
+                                    XlsxExportWriter.CellValue.Text(item.unit.ifBlank { "unit" }),
+                                    XlsxExportWriter.CellValue.Number(item.estUnitPrice.toDouble()),
+                                    XlsxExportWriter.CellValue.Number(item.subtotalEstimate.toDouble()),
+                                    XlsxExportWriter.CellValue.Text(item.specification.ifBlank { "-" }),
+                                    XlsxExportWriter.CellValue.Text(decisionLabel),
+                                    XlsxExportWriter.CellValue.Text(decisionEntry?.note.orEmpty().ifBlank { "-" })
+                                ),
+                                style = rowStyle
+                            )
+                        )
+                    }
+                }
+            }
+            itemRows.add(
+                XlsxExportWriter.SheetRow(
+                    cells = listOf(
+                        XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Text(SimlabStrings.pick(lang, "TOTAL ITEM", "TOTAL ITEMS")),
+                        XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Number(itemRowIdx),
+                        XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Number(grandEstimatedCost.toDouble()),
+                        XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Text("")
+                    ),
+                    style = XlsxExportWriter.RowStyle.SUMMARY
+                )
+            )
+
+            val sheets = listOf(
+                XlsxExportWriter.WorkbookSheet(
+                    name = SimlabStrings.pick(lang, "Ringkasan Pengajuan", "Requests Summary"),
+                    columnWidths = listOf(6.0, 18.0, 18.0, 10.0, 28.0, 14.0, 16.0, 20.0, 14.0, 12.0, 18.0, 28.0),
+                    rows = summaryRows
+                ),
+                XlsxExportWriter.WorkbookSheet(
+                    name = SimlabStrings.pick(lang, "Rincian Item", "Itemized Details"),
+                    columnWidths = listOf(6.0, 18.0, 16.0, 10.0, 12.0, 24.0, 12.0, 14.0, 10.0, 10.0, 16.0, 16.0, 24.0, 16.0, 24.0),
+                    rows = itemRows
+                )
+            )
+            val filename = buildExcelFilename(
+                SimlabStrings.pick(lang, "SIMLAB_AntreanPengajuan", "SIMLAB_ProcurementQueue"),
+                filterSummary
+            )
+            val file = writeMultiSheetXlsxFile(context, filename, sheets)
+            shareFile(
+                context,
+                file,
+                SimlabStrings.pick(lang, "Ekspor Antrean Pengajuan Alat & Bahan", "Procurement Queue Export"),
+                generalInfo.schoolName,
+                generalInfo.appTitle,
+                lang
+            )
+            Result.success(file)
+        } catch (e: Exception) {
+            Log.e("ExcelExport", "Failed procurement creator queue export", e)
             Result.failure(e)
         }
     }

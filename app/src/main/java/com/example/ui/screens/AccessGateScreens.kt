@@ -152,6 +152,7 @@ fun PendingApprovalScreen(
     expiresAtMs: Long,
     isRefreshing: Boolean,
     isExpiring: Boolean,
+    isSigningOut: Boolean = false,
     statusMessage: String? = null,
     onRefreshStatus: () -> Unit,
     onExpiredAutoCleanup: () -> Unit,
@@ -380,26 +381,41 @@ fun PendingApprovalScreen(
 
                     OutlinedButton(
                         onClick = onSignOut,
-                        enabled = !isExpiring,
+                        enabled = !isExpiring && !isSigningOut,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .testTag("btn_pending_sign_out")
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Logout,
-                            contentDescription = null,
-                            tint = Color(0xFFCBD5E1),
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = localizedText("Keluar dari Akun", "Sign Out"),
-                            color = Color(0xFFE2E8F0),
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp
-                        )
+                        if (isSigningOut) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                color = Color(0xFFCBD5E1),
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = localizedText("Sedang keluar...", "Signing out..."),
+                                color = Color(0xFFE2E8F0),
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Logout,
+                                contentDescription = null,
+                                tint = Color(0xFFCBD5E1),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = localizedText("Keluar dari Akun", "Sign Out"),
+                                color = Color(0xFFE2E8F0),
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp
+                            )
+                        }
                     }
                 }
             }
@@ -411,6 +427,7 @@ fun PendingApprovalScreen(
 fun RejectedAccountScreen(
     userEmail: String,
     reason: String? = null,
+    isSigningOut: Boolean = false,
     onSignOut: () -> Unit
 ) {
     Surface(
@@ -479,6 +496,7 @@ fun RejectedAccountScreen(
                 Spacer(modifier = Modifier.height(4.dp))
                 Button(
                     onClick = onSignOut,
+                    enabled = !isSigningOut,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color(0xFFDC2626),
                         contentColor = Color.White
@@ -489,7 +507,17 @@ fun RejectedAccountScreen(
                         .heightIn(min = 48.dp)
                         .testTag("btn_rejected_sign_out")
                 ) {
-                    Text(localizedText("Kembali ke Halaman Masuk", "Back to Sign In"), fontWeight = FontWeight.Bold)
+                    if (isSigningOut) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = Color.White,
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(localizedText("Sedang keluar...", "Signing out..."), fontWeight = FontWeight.Bold)
+                    } else {
+                        Text(localizedText("Kembali ke Halaman Masuk", "Back to Sign In"), fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }

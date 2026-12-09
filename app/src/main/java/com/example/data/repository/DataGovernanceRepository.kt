@@ -11,7 +11,9 @@ import com.example.domain.DataHealthFixAction
 import com.example.domain.DataHealthIssue
 import com.example.domain.ParsedImportAssetRow
 import com.example.domain.ParsedImportScheduleRow
+import com.example.domain.ProcurementWorkflow
 import com.example.domain.SimlabBackupBundle
+import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
@@ -665,6 +667,105 @@ class DataGovernanceRepository(private val db: FirebaseFirestore) {
                         "updatedAt" to FieldValue.serverTimestamp()
                     ),
                     preserveExistingFields = listOf("createdBy"),
+                    ensureOwnerField = "createdBy"
+                )
+            }
+            bundle.procurementRequests.forEach { pr ->
+                val cleanLab = pr.labId.trim()
+                val cleanTitle = pr.title.trim().take(ProcurementWorkflow.MAX_TITLE_LEN)
+                if (cleanLab.isBlank() || cleanLab == "ALL" || cleanTitle.length < ProcurementWorkflow.MIN_TITLE_LEN || pr.items.isEmpty()) {
+                    return@forEach
+                }
+                val canPreserveFreshSubmit = pr.status == "SUBMITTED" &&
+                    pr.revisionCount == 0 &&
+                    pr.itemDecisions.isEmpty() &&
+                    pr.creatorReview.state.isBlank() &&
+                    pr.approvals["kepalaLab"]?.state.orEmpty().ifBlank { "PENDING" } == "PENDING" &&
+                    pr.approvals["kaprog"]?.state.orEmpty().ifBlank { "PENDING" } == "PENDING"
+                val restoredStatus = if (canPreserveFreshSubmit) "SUBMITTED" else "DRAFT"
+                val restoredReqNo = pr.requestNo.trim().takeIf { it.length in 6..40 }
+                    ?: ProcurementWorkflow.generateRequestNo()
+                val freshStage = mapOf(
+                    "state" to "PENDING",
+                    "byUid" to "",
+                    "byName" to "",
+                    "byRole" to "",
+                    "at" to null,
+                    "note" to ""
+                )
+                val restoredTimeline = pr.timeline.takeLast(ProcurementWorkflow.MAX_TIMELINE_ENTRIES - 1).map { entry ->
+                    mapOf(
+                        "action" to entry.action,
+                        "byUid" to entry.byUid,
+                        "byName" to entry.byName,
+                        "byRole" to entry.byRole,
+                        "at" to BackupSerializer.millisToTimestamp(entry.atMs),
+                        "note" to entry.note
+                    )
+                }.toMutableList()
+                if (pr.status !in setOf("DRAFT", "SUBMITTED") || !canPreserveFreshSubmit && pr.status != "DRAFT") {
+                    restoredTimeline.add(
+                        mapOf(
+                            "action" to "RESTORED_FROM_BACKUP",
+                            "byUid" to actorUid,
+                            "byName" to fallbackActorName,
+                            "byRole" to "creator_web",
+                            "at" to Timestamp.now(),
+                            "note" to "Dipulihkan dari backup sebagai DRAFT (status asal: ${pr.status})."
+                        )
+                    )
+                }
+                val payload = mutableMapOf<String, Any>(
+                    "requestNo" to restoredReqNo,
+                    "labId" to cleanLab.take(30),
+                    "labName" to pr.labName.trim().ifBlank { cleanLab },
+                    "majorId" to pr.majorId,
+                    "majorCode" to pr.majorCode,
+                    "title" to cleanTitle,
+                    "reason" to pr.reason.trim().take(ProcurementWorkflow.MAX_REASON_LEN),
+                    "priority" to (if (pr.priority in setOf("LOW", "NORMAL", "HIGH", "URGENT")) pr.priority else "NORMAL"),
+                    "items" to pr.items.take(ProcurementWorkflow.MAX_ITEMS).map { item ->
+                        mapOf(
+                            "name" to item.name.trim().take(120).ifBlank { "Item" },
+                            "itemType" to (if (item.itemType in setOf("EQUIPMENT", "SUPPLY")) item.itemType else "EQUIPMENT"),
+                            "category" to item.category.trim().take(60),
+                            "quantity" to item.quantity.coerceIn(ProcurementWorkflow.MIN_QTY, ProcurementWorkflow.MAX_QTY),
+                            "unit" to item.unit.trim().take(30).ifBlank { "unit" },
+                            "estUnitPrice" to item.estUnitPrice.coerceAtLeast(0L),
+                            "specification" to item.specification.trim().take(300)
+                        )
+                    },
+                    "status" to restoredStatus,
+                    "approvals" to mapOf(
+                        "kepalaLab" to freshStage,
+                        "kaprog" to freshStage
+                    ),
+                    "itemDecisions" to emptyMap<String, Any>(),
+                    "creatorReview" to mapOf(
+                        "state" to "",
+                        "byUid" to "",
+                        "byName" to "",
+                        "byRole" to "",
+                        "at" to null,
+                        "note" to ""
+                    ),
+                    "timeline" to restoredTimeline.takeLast(ProcurementWorkflow.MAX_TIMELINE_ENTRIES),
+                    "revisionCount" to 0,
+                    "createdBy" to actorUid.ifBlank { pr.createdBy },
+                    "createdByName" to pr.createdByName.ifBlank { fallbackActorName },
+                    "createdByRole" to pr.createdByRole.ifBlank { "creator_web" },
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                BackupSerializer.millisToTimestamp(pr.neededByMs)?.let { payload["neededBy"] = it }
+                if (restoredStatus == "SUBMITTED") {
+                    payload["submittedAt"] = BackupSerializer.millisToTimestamp(pr.submittedAtMs) ?: Timestamp.now()
+                }
+                enqueue(
+                    phase = 4,
+                    col = "procurement_requests",
+                    rawId = pr.id,
+                    payload = payload,
+                    allowOverwrite = false,
                     ensureOwnerField = "createdBy"
                 )
             }

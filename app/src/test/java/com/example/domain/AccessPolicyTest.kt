@@ -75,7 +75,11 @@ class AccessPolicyTest {
                 assertTrue("Expected $dest visible for sysadmin", AccessPolicy.canSee(dest, admin))
             }
             AccessAction.entries.forEach { action ->
-                assertTrue("Expected $action allowed for sysadmin", AccessPolicy.canAct(action, admin, "TKR1"))
+                if (action == AccessAction.APPROVE_PROCUREMENT) {
+                    assertFalse("Creator should NOT approve stage 1/2 ($action)", AccessPolicy.canAct(action, admin, "TKR1"))
+                } else {
+                    assertTrue("Expected $action allowed for sysadmin", AccessPolicy.canAct(action, admin, "TKR1"))
+                }
             }
             assertFalse(AccessPolicy.isPersonalAuditOnly(admin))
         }
@@ -102,7 +106,11 @@ class AccessPolicyTest {
     }
 
     @Test
-    fun `staf lab visibility and permissions are restricted to operational and own audit`() {
+    fun `staf lab has full operational CRUD across 9 modules while analytics document delete and lab audit stay restricted`() {
+        val labs = listOf(
+            Lab(id = "TKJ1", code = "TKJ1", name = "Lab TKJ 1", majorId = "MAJOR_TKJ", majorCode = "TKJ"),
+            Lab(id = "TKR1", code = "TKR1", name = "Lab TKR 1", majorId = "MAJOR_TKR", majorCode = "TKR")
+        )
         val staf = activeUser(
             role = UserRole.STAF_LAB,
             assignedMajorId = "MAJOR_TKJ",
@@ -111,8 +119,6 @@ class AccessPolicyTest {
         )
 
         assertFalse(AccessPolicy.canSee(SimlabNavDestination.ANALYTICS, staf))
-        assertFalse(AccessPolicy.canSee(SimlabNavDestination.STOCK_OPNAME, staf))
-        assertFalse(AccessPolicy.canSee(SimlabNavDestination.MAINTENANCE, staf))
         assertFalse(AccessPolicy.canSee(SimlabNavDestination.USERS, staf))
         assertFalse(AccessPolicy.canSee(SimlabNavDestination.SYSTEM_SETTINGS, staf))
 
@@ -122,26 +128,74 @@ class AccessPolicyTest {
         assertTrue(AccessPolicy.canSee(SimlabNavDestination.LOAN, staf))
         assertTrue(AccessPolicy.canSee(SimlabNavDestination.DOCUMENTS, staf))
         assertTrue(AccessPolicy.canSee(SimlabNavDestination.REPORTS, staf))
+        assertTrue(AccessPolicy.canSee(SimlabNavDestination.STOCK_OPNAME, staf))
+        assertTrue(AccessPolicy.canSee(SimlabNavDestination.MAINTENANCE, staf))
         assertTrue(AccessPolicy.canSee(SimlabNavDestination.AUDIT, staf))
 
         assertTrue(AccessPolicy.isPersonalAuditOnly(staf))
 
         assertTrue(AccessPolicy.canAct(AccessAction.VIEW_OWN_AUDIT_ONLY, staf))
-        assertTrue(AccessPolicy.canAct(AccessAction.UPLOAD_DOCUMENT, staf, "TKJ1"))
-        assertFalse(AccessPolicy.canAct(AccessAction.UPLOAD_DOCUMENT, staf, "TKR1"))
-        assertFalse(AccessPolicy.canAct(AccessAction.UPLOAD_DOCUMENT, staf, "ALL"))
+        assertTrue(AccessPolicy.canAct(AccessAction.UPLOAD_DOCUMENT, staf, "TKJ1", labs))
+        assertFalse(AccessPolicy.canAct(AccessAction.UPLOAD_DOCUMENT, staf, "TKR1", labs))
+        assertFalse(AccessPolicy.canAct(AccessAction.UPLOAD_DOCUMENT, staf, "ALL", labs))
 
         assertFalse(AccessPolicy.canAct(AccessAction.VIEW_LAB_AUDIT, staf))
         assertFalse(AccessPolicy.canAct(AccessAction.EXPORT_AUDIT_LOGS, staf))
-        assertFalse(AccessPolicy.canAct(AccessAction.VIEW_ANALYTICS, staf, "TKJ1"))
-        assertFalse(AccessPolicy.canAct(AccessAction.MANAGE_STOCK_OPNAME, staf, "TKJ1"))
-        assertFalse(AccessPolicy.canAct(AccessAction.MANAGE_MAINTENANCE, staf, "TKJ1"))
-        assertFalse(AccessPolicy.canAct(AccessAction.APPROVE_BOOKING, staf, "TKJ1"))
-        assertFalse(AccessPolicy.canAct(AccessAction.APPROVE_LOAN, staf, "TKJ1"))
-        assertFalse(AccessPolicy.canAct(AccessAction.APPROVE_DAMAGE_REPORT, staf, "TKJ1"))
-        assertFalse(AccessPolicy.canAct(AccessAction.MANAGE_ASSETS, staf, "TKJ1"))
-        assertFalse(AccessPolicy.canAct(AccessAction.DELETE_ASSET, staf, "TKJ1"))
-        assertFalse(AccessPolicy.canAct(AccessAction.DELETE_DOCUMENT, staf, "TKJ1"))
+        assertFalse(AccessPolicy.canAct(AccessAction.VIEW_ANALYTICS, staf, "TKJ1", labs))
+        assertFalse(AccessPolicy.canAct(AccessAction.DELETE_DOCUMENT, staf, "TKJ1", labs))
+
+        val operationalActions = listOf(
+            AccessAction.MANAGE_STOCK_OPNAME,
+            AccessAction.MANAGE_MAINTENANCE,
+            AccessAction.APPROVE_BOOKING,
+            AccessAction.APPROVE_LOAN,
+            AccessAction.APPROVE_DAMAGE_REPORT,
+            AccessAction.MANAGE_ASSETS,
+            AccessAction.DELETE_ASSET
+        )
+        operationalActions.forEach { action ->
+            assertTrue("Expected $action allowed for Staf in TKJ1", AccessPolicy.canAct(action, staf, "TKJ1", labs))
+            assertFalse("Expected $action denied for Staf in TKR1", AccessPolicy.canAct(action, staf, "TKR1", labs))
+            assertFalse("Expected $action denied for Staf on ALL", AccessPolicy.canAct(action, staf, "ALL", labs))
+        }
+    }
+
+    @Test
+    fun `canOperateLab enforces role status scope and blocks global or unassigned labs`() {
+        val tkjLab = Lab(id = "TKJ1", code = "TKJ1", name = "Lab TKJ 1", majorId = "MAJOR_TKJ", majorCode = "TKJ")
+        val tkrLab = Lab(id = "TKR1", code = "TKR1", name = "Lab TKR 1", majorId = "MAJOR_TKR", majorCode = "TKR")
+        val labs = listOf(tkjLab, tkrLab)
+
+        listOf(UserRole.STAF_LAB, UserRole.KEPALA_LAB_TIK, UserRole.KAPROG, UserRole.CREATOR_WEB).forEach { role ->
+            val user = activeUser(role = role, assignedLabIds = listOf("TKJ1"))
+            assertTrue(AccessPolicy.canOperateLab(user, tkjLab))
+            assertTrue(AccessPolicy.canOperateLab(user, "TKJ1", labs))
+            assertFalse(AccessPolicy.canOperateLab(user, tkrLab))
+            assertFalse(AccessPolicy.canOperateLab(user, "TKR1", labs))
+            assertFalse(AccessPolicy.canOperateLab(user, "ALL", labs))
+            assertFalse(AccessPolicy.canOperateLab(user, "GLOBAL", labs))
+        }
+
+        val pendingStaf = activeUser(role = UserRole.STAF_LAB, status = UserProfile.STATUS_PENDING_APPROVAL)
+        val bannedKepala = activeUser(role = UserRole.KEPALA_LAB_TIK, banned = true)
+        val permCreator = activeUser(
+            role = UserRole.CREATOR_WEB,
+            email = "muhamadfahmi3240@gmail.com",
+            assignedLabIds = emptyList()
+        )
+        assertFalse(AccessPolicy.canOperateLab(pendingStaf, tkjLab))
+        assertFalse(AccessPolicy.canOperateLab(bannedKepala, tkjLab))
+        assertTrue(AccessPolicy.canOperateLab(permCreator, tkrLab))
+        assertTrue(AccessPolicy.canOperateLab(permCreator, "ALL", labs))
+
+        val staf = activeUser(role = UserRole.STAF_LAB, assignedLabIds = listOf("TKJ1"))
+        val attributed = AccessPolicy.withNonAdminOwnerAttribution(
+            baseDetails = "Menghapus log shift",
+            actor = staf,
+            ownerUid = "other-uid",
+            ownerName = "Budi"
+        )
+        assertTrue(attributed.contains("dilakukan oleh Test User (staf_lab) pada rekaman milik Budi"))
     }
 
     @Test
@@ -191,5 +245,52 @@ class AccessPolicyTest {
             assertFalse(AccessPolicy.canAct(AccessAction.MANAGE_CATEGORIES, admin))
             assertFalse(AccessPolicy.canAct(AccessAction.MANAGE_GLOBAL_ANNOUNCEMENTS, admin))
         }
+    }
+
+    @Test
+    fun `procurement access matrix enforces submit approve and screen separation across roles`() {
+        val labs = listOf(
+            Lab(id = "TKJ1", code = "TKJ1", name = "Lab TKJ 1", majorId = "MAJOR_TKJ", majorCode = "TKJ"),
+            Lab(id = "TKR1", code = "TKR1", name = "Lab TKR 1", majorId = "MAJOR_TKR", majorCode = "TKR")
+        )
+        val staf = activeUser(role = UserRole.STAF_LAB, assignedLabIds = listOf("TKJ1"))
+        val kepala = activeUser(role = UserRole.KEPALA_LAB_TIK, assignedLabIds = listOf("TKJ1"))
+        val kaprog = activeUser(role = UserRole.KAPROG, assignedLabIds = listOf("TKJ1"))
+        val creator = activeUser(
+            role = UserRole.CREATOR_WEB,
+            email = "muhamadfahmi3240@gmail.com",
+            assignedLabIds = emptyList()
+        )
+        val pending = activeUser(role = UserRole.STAF_LAB, status = UserProfile.STATUS_PENDING_APPROVAL)
+        val banned = activeUser(role = UserRole.KAPROG, banned = true)
+
+        // Screen visibility
+        listOf(staf, kepala, kaprog, creator).forEach { user ->
+            assertTrue(AccessPolicy.canSee(SimlabNavDestination.PROCUREMENT, user))
+        }
+        listOf(null, pending, banned).forEach { user ->
+            assertFalse(AccessPolicy.canSee(SimlabNavDestination.PROCUREMENT, user))
+        }
+
+        // SUBMIT_PROCUREMENT: all 4 active roles in scoped lab; denied out-of-scope for non-creator
+        listOf(staf, kepala, kaprog).forEach { op ->
+            assertTrue(AccessPolicy.canAct(AccessAction.SUBMIT_PROCUREMENT, op, "TKJ1", labs))
+            assertFalse(AccessPolicy.canAct(AccessAction.SUBMIT_PROCUREMENT, op, "TKR1", labs))
+        }
+        assertTrue(AccessPolicy.canAct(AccessAction.SUBMIT_PROCUREMENT, creator, "TKR1", labs))
+
+        // APPROVE_PROCUREMENT: ONLY Kepala Lab & Kaprog in scoped lab (NOT Staf, NOT Creator!)
+        assertTrue(AccessPolicy.canAct(AccessAction.APPROVE_PROCUREMENT, kepala, "TKJ1", labs))
+        assertTrue(AccessPolicy.canAct(AccessAction.APPROVE_PROCUREMENT, kaprog, "TKJ1", labs))
+        assertFalse(AccessPolicy.canAct(AccessAction.APPROVE_PROCUREMENT, kepala, "TKR1", labs))
+        assertFalse(AccessPolicy.canAct(AccessAction.APPROVE_PROCUREMENT, kaprog, "TKR1", labs))
+        assertFalse(AccessPolicy.canAct(AccessAction.APPROVE_PROCUREMENT, staf, "TKJ1", labs))
+        assertFalse(AccessPolicy.canAct(AccessAction.APPROVE_PROCUREMENT, creator, "TKJ1", labs))
+
+        // SCREEN_PROCUREMENT: ONLY permanent Creator Web
+        assertTrue(AccessPolicy.canAct(AccessAction.SCREEN_PROCUREMENT, creator, "TKJ1", labs))
+        assertFalse(AccessPolicy.canAct(AccessAction.SCREEN_PROCUREMENT, staf, "TKJ1", labs))
+        assertFalse(AccessPolicy.canAct(AccessAction.SCREEN_PROCUREMENT, kepala, "TKJ1", labs))
+        assertFalse(AccessPolicy.canAct(AccessAction.SCREEN_PROCUREMENT, kaprog, "TKJ1", labs))
     }
 }

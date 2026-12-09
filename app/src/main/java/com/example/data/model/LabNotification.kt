@@ -45,6 +45,7 @@ data class LabNotification(
             "USER" -> "Akun Pengguna"
             "MAINTENANCE_TASK" -> "Maintenance Unit"
             "STOCK_OPNAME" -> "Opname Stok"
+            "PROCUREMENT_REQUEST" -> "Pengajuan Alat & Bahan"
             else -> "Data Lab"
         }
 

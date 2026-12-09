@@ -322,13 +322,9 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
             ).getOrThrow()
         }
 
-        // Denied deleting asset even in assigned lab
-        val deniedDelete = withTimeout(DEFAULT_TIMEOUT_MS) { invRepo.deleteAsset(allowedAssetId) }
-        assertTrue(deniedDelete.isFailure)
-        assertEquals(
-            FirebaseFirestoreException.Code.PERMISSION_DENIED,
-            deniedDelete.exceptionOrNull()?.unwrapFirestoreException()?.code
-        )
+        // Allowed deleting asset in assigned lab (v3.4.3 D1/A3)
+        val allowedDelete = withTimeout(DEFAULT_TIMEOUT_MS) { invRepo.deleteAsset(allowedAssetId) }
+        assertTrue(allowedDelete.isSuccess)
 
         // Denied creating asset in unassigned lab
         val deniedOtherLab = withTimeout(DEFAULT_TIMEOUT_MS) {
@@ -670,7 +666,7 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
         val swapRes = withTimeout(DEFAULT_TIMEOUT_MS) { bookingRepo.swapBookingClass(kbmAId, "XI TKJ 3") }
         assertTrue("Staf should be able to quick-swap KBM class in assigned lab", swapRes.isSuccess)
 
-        // Staf CANNOT edit KBM_TETAP subject/lessonHour in Lab A
+        // Staf CAN edit KBM_TETAP subject/lessonHour in assigned Lab A (v3.4.3 9-module CRUD)
         val fullKbmEditRes = withTimeout(DEFAULT_TIMEOUT_MS) {
             bookingRepo.updateBooking(
                 LabBooking(
@@ -692,11 +688,7 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
                 )
             )
         }
-        assertTrue(fullKbmEditRes.isFailure)
-        assertEquals(
-            FirebaseFirestoreException.Code.PERMISSION_DENIED,
-            fullKbmEditRes.exceptionOrNull()?.unwrapFirestoreException()?.code
-        )
+        assertTrue("Staf should be able to edit KBM_TETAP in assigned lab", fullKbmEditRes.isSuccess)
 
         // Staf logs own audit activity and CAN read own audit logs via actorIdFilter
         withTimeout(DEFAULT_TIMEOUT_MS) {

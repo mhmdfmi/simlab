@@ -118,7 +118,8 @@ fun SimlabAppShell(
             consumableRepository = repositories.consumableRepository,
             labShiftLogRepository = repositories.labShiftLogRepository,
             globalAnnouncementRepository = repositories.globalAnnouncementRepository,
-            systemPoliciesRepository = repositories.systemPoliciesRepository
+            systemPoliciesRepository = repositories.systemPoliciesRepository,
+            procurementRepository = repositories.procurementRepository
         )
     )
     val uiState by appViewModel.uiState.collectAsStateWithLifecycle()
@@ -133,6 +134,7 @@ fun SimlabAppShell(
     var startupStartPageApplied by remember(userId) { mutableStateOf(false) }
     var startupDefaultLabApplied by remember(userId) { mutableStateOf(false) }
     var showBannedLogoutConfirm by remember { mutableStateOf(false) }
+    var isBannedSigningOut by remember(userId) { mutableStateOf(false) }
     var requestedNotificationPerm by remember { mutableStateOf(false) }
     var notificationsPermitted by remember(context) {
         mutableStateOf(LabReminderNotificationDispatcher.canPostNotifications(context))
@@ -302,6 +304,7 @@ fun SimlabAppShell(
                 SimlabNavDestination.SHIFT_LOGBOOK,
                 SimlabNavDestination.DOCUMENTS,
                 SimlabNavDestination.REPORTS,
+                SimlabNavDestination.PROCUREMENT,
                 SimlabNavDestination.STOCK_OPNAME,
                 SimlabNavDestination.MAINTENANCE,
                 SimlabNavDestination.AUDIT
@@ -365,13 +368,20 @@ fun SimlabAppShell(
         BannedAccountScreen(
             userProfile = userProfile,
             showLogoutConfirm = showBannedLogoutConfirm,
+            isSigningOut = isBannedSigningOut,
             onShowLogoutConfirm = { showBannedLogoutConfirm = it },
             onConfirmLogout = {
+                if (isBannedSigningOut) return@BannedAccountScreen
+                isBannedSigningOut = true
                 repositories.authRepository.signOut(
                     credentialManager = credentialManager,
                     scope = coroutineScope,
                     context = context,
-                    onComplete = onSignOutComplete
+                    onComplete = {
+                        isBannedSigningOut = false
+                        showBannedLogoutConfirm = false
+                        onSignOutComplete()
+                    }
                 )
             }
         )

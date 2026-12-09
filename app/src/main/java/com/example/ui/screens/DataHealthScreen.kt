@@ -99,6 +99,7 @@ fun DataHealthScreen(
         uiState.allLabs,
         uiState.majors,
         uiState.sharedWorkstations,
+        uiState.sharedProcurementRequests,
         scanVersion
     ) {
         DataHealthAnalyzer.analyze(
@@ -107,7 +108,8 @@ fun DataHealthScreen(
             maintenanceTasks = uiState.sharedMaintenanceTasks,
             labs = uiState.allLabs,
             majors = uiState.majors,
-            workstations = uiState.sharedWorkstations
+            workstations = uiState.sharedWorkstations,
+            procurementRequests = uiState.sharedProcurementRequests
         )
     }
 

@@ -34,6 +34,7 @@ class SimlabRepositories(context: Context) {
     val globalAnnouncementRepository = GlobalAnnouncementRepository(db)
     val dataGovernanceRepository = DataGovernanceRepository(db)
     val systemPoliciesRepository = SystemPoliciesRepository(db)
+    val procurementRepository = ProcurementRepository(db, auditRepository)
 
     val bootstrapCoordinator = SystemBootstrapCoordinator(
         db = db,

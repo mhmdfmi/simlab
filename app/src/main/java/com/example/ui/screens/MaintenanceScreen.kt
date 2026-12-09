@@ -113,11 +113,10 @@ fun MaintenanceScreen(
     val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
     val canOperate = userProfile?.isActiveApproved == true && !isReadOnlyMaintenance
-    val canDelete = !isReadOnlyMaintenance && userProfile?.isActiveApproved == true && (
-        userProfile.isCreatorWeb ||
-            userProfile.userRole == UserRole.KAPROG ||
-            userProfile.userRole == UserRole.KEPALA_LAB_TIK
-        )
+    val canDelete = !isReadOnlyMaintenance && com.example.domain.AccessPolicy.canAct(
+        com.example.domain.AccessAction.MANAGE_MAINTENANCE,
+        userProfile
+    )
 
     val scopedLabs = remember(labs, userProfile) {
         MultiMajorScopePolicy.scopedLabsForUser(userProfile, labs)
@@ -408,7 +407,7 @@ fun MaintenanceScreen(
                         MaintenanceTaskCard(
                             task = task,
                             canOperate = canOperate,
-                            canDelete = !isReadOnlyMaintenance && (canDelete || userProfile?.canAdminLab(task.labId) == true),
+                            canDelete = !isReadOnlyMaintenance && com.example.domain.AccessPolicy.canOperateLab(userProfile, task.labId, labs),
                             onComplete = { completingTask = it },
                             onEdit = { editingTask = it; prefillTargetAsset = null; showCreateDialog = true },
                             onDelete = { deletingTask = it }
@@ -462,15 +461,26 @@ fun MaintenanceScreen(
                     }
                     isSubmitting = false
                     res.onSuccess { taskId ->
+                        val baseDetails = "${if (isEdit) "Memperbarui" else "Membuat"} jadwal perawatan '${task.title}' (${task.scopeSummary()})"
+                        val details = if (isEdit) {
+                            com.example.domain.AccessPolicy.withNonAdminOwnerAttribution(
+                                baseDetails,
+                                userProfile,
+                                editingTask?.createdBy ?: task.createdBy,
+                                editingTask?.createdByName ?: task.createdByName
+                            )
+                        } else {
+                            baseDetails
+                        }
                         auditRepository.logActivity(
                             actorId = userProfile?.id.orEmpty(),
                             actorName = userProfile?.name ?: "Teknisi",
-                            actorRole = userProfile?.role ?: "teknisi",
+                            actorRole = userProfile?.role ?: "staf_lab",
                             action = if (isEdit) "UPDATE_MAINTENANCE" else "CREATE_MAINTENANCE",
                             entityType = "MAINTENANCE_TASK",
                             entityId = taskId,
                             labId = task.labId,
-                            details = "${if (isEdit) "Memperbarui" else "Membuat"} jadwal perawatan '${task.title}' (${task.scopeSummary()})"
+                            details = details
                         )
                         showCreateDialog = false
                         editingTask = null
@@ -513,16 +523,21 @@ fun MaintenanceScreen(
                         auditRepository.logActivity(
                             actorId = userProfile?.id.orEmpty(),
                             actorName = userProfile?.name ?: "Teknisi",
-                            actorRole = userProfile?.role ?: "teknisi",
+                            actorRole = userProfile?.role ?: "staf_lab",
                             action = "COMPLETE_MAINTENANCE",
                             entityType = "MAINTENANCE_TASK",
                             entityId = target.id,
                             labId = target.labId,
-                            details = buildString {
-                                append("Menyelesaikan perawatan '${target.title}' (${target.scopeSummary()})")
-                                if (assetSync != null) append(" + sinkron kondisi inventaris")
-                                if (!nextId.isNullOrBlank()) append(" + jadwal siklus berikutnya")
-                            }
+                            details = com.example.domain.AccessPolicy.withNonAdminOwnerAttribution(
+                                buildString {
+                                    append("Menyelesaikan perawatan '${target.title}' (${target.scopeSummary()})")
+                                    if (assetSync != null) append(" + sinkron kondisi inventaris")
+                                    if (!nextId.isNullOrBlank()) append(" + jadwal siklus berikutnya")
+                                },
+                                userProfile,
+                                target.createdBy,
+                                target.createdByName
+                            )
                         )
                         completingTask = null
                         Toast.makeText(
@@ -568,13 +583,18 @@ fun MaintenanceScreen(
                             res.onSuccess {
                                 auditRepository.logActivity(
                                     actorId = userProfile?.id.orEmpty(),
-                                    actorName = userProfile?.name ?: "Admin",
-                                    actorRole = userProfile?.role ?: "admin",
+                                    actorName = userProfile?.name ?: "Pengelola Lab",
+                                    actorRole = userProfile?.role ?: "staf_lab",
                                     action = "DELETE_MAINTENANCE",
                                     entityType = "MAINTENANCE_TASK",
                                     entityId = target.id,
                                     labId = target.labId,
-                                    details = "Menghapus jadwal perawatan '${target.title}'"
+                                    details = com.example.domain.AccessPolicy.withNonAdminOwnerAttribution(
+                                        "Menghapus jadwal perawatan '${target.title}'",
+                                        userProfile,
+                                        target.createdBy,
+                                        target.createdByName
+                                    )
                                 )
                                 deletingTask = null
                             }.onFailure { err ->

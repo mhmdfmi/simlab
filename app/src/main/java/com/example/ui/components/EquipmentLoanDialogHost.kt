@@ -140,7 +140,12 @@ fun EquipmentLoanDialogHost(
                             entityType = "EQUIPMENT_LOAN",
                             entityId = updated.id,
                             labId = updated.labId,
-                            details = "Memperbarui peminjaman alat oleh ${updated.borrowerName} (${updated.status})"
+                            details = com.example.domain.AccessPolicy.withNonAdminOwnerAttribution(
+                                "Memperbarui peminjaman alat oleh ${updated.borrowerName} (${updated.status})",
+                                userProfile,
+                                loan.createdBy,
+                                loan.createdByName
+                            )
                         )
                         Toast.makeText(
                             context,
@@ -188,7 +193,12 @@ fun EquipmentLoanDialogHost(
                                     entityType = "EQUIPMENT_LOAN",
                                     entityId = loan.id,
                                     labId = loan.labId,
-                                    details = "Menghapus riwayat peminjaman alat oleh ${loan.borrowerName}"
+                                    details = com.example.domain.AccessPolicy.withNonAdminOwnerAttribution(
+                                        "Menghapus riwayat peminjaman alat oleh ${loan.borrowerName}",
+                                        userProfile,
+                                        loan.createdBy,
+                                        loan.createdByName
+                                    )
                                 )
                                 Toast.makeText(
                                     context,
@@ -245,8 +255,13 @@ fun EquipmentLoanDialogHost(
                             entityType = "EQUIPMENT_LOAN",
                             entityId = loan.id,
                             labId = loan.labId,
-                            details = "Memproses pengembalian alat oleh ${loan.borrowerName}: $itemSummary" +
-                                if (issueSummary.isNotBlank()) " [Temuan: $issueSummary]" else ""
+                            details = com.example.domain.AccessPolicy.withNonAdminOwnerAttribution(
+                                "Memproses pengembalian alat oleh ${loan.borrowerName}: $itemSummary" +
+                                    if (issueSummary.isNotBlank()) " [Temuan: $issueSummary]" else "",
+                                userProfile,
+                                loan.createdBy,
+                                loan.createdByName
+                            )
                         )
                         Toast.makeText(
                             context,

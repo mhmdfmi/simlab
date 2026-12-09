@@ -54,8 +54,8 @@ import com.example.data.repository.InventoryRepository
 import com.example.data.repository.SystemNumberingQrPolicy
 import com.example.data.repository.SystemReportSignatory
 import com.example.data.repository.WorkstationRepository
+import com.example.domain.AccessPolicy
 import com.example.domain.AssetStockPolicy
-import com.example.domain.MultiMajorScopePolicy
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
@@ -248,7 +248,7 @@ fun InventoryDialogHost(
         if (repo != null) {
             val matchedLab = labs.firstOrNull { it.code.equals(targetAsset.labId, ignoreCase = true) }
             val canEditWs = if (matchedLab != null) userProfile?.hasLabScope(matchedLab) == true else userProfile?.hasLabScope(targetAsset.labId) == true
-            val canDeleteWs = if (matchedLab != null) MultiMajorScopePolicy.canUserApproveInLab(userProfile, matchedLab) else userProfile?.canAdminLab(targetAsset.labId) == true
+            val canDeleteWs = AccessPolicy.canOperateLab(userProfile, targetAsset.labId, labs)
             WorkstationRegistrySheet(
                 asset = targetAsset,
                 workstations = workstations,

@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import android.content.Context
 import com.example.R
+import com.example.util.LocalCrashRecorder
 import com.example.worker.NetworkConnectivityMonitor
 import com.google.android.gms.tasks.Task
 import com.google.firebase.Firebase
@@ -10,7 +11,6 @@ import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.google.firebase.firestore.PersistentCacheSettings
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,8 +18,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
 
 enum class FirestoreWriteOutcome {
     SYNCED_SERVER,
@@ -27,6 +27,10 @@ enum class FirestoreWriteOutcome {
 }
 
 object FirestoreProvider {
+    private const val PREFS_NAME = "simlab_firestore_prefs"
+    private const val KEY_PENDING_CACHE_WIPE = "pending_firestore_cache_wipe"
+    private const val KEY_LAST_REPAIRED_CRASH_STAMP = "last_repaired_sqlite_crash_stamp"
+
     @Volatile
     private var firestoreInstance: FirebaseFirestore? = null
 
@@ -39,6 +43,7 @@ object FirestoreProvider {
         return firestoreInstance ?: synchronized(this) {
             firestoreInstance ?: run {
                 val appCtx = context.applicationContext
+                wipeFirestoreSqliteIfPendingLocked(appCtx)
                 val dbId = appCtx.getString(R.string.firestore_database_id)
                 FirebaseFirestore.getInstance(dbId).also { db ->
                     runCatching {
@@ -61,6 +66,68 @@ object FirestoreProvider {
         val appCtx = context.applicationContext
         return clearMutex.withLock {
             getFirestore(appCtx)
+        }
+    }
+
+    fun markCacheWipeOnNextLaunch(context: Context) {
+        val appCtx = context.applicationContext ?: context
+        runCatching {
+            appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_PENDING_CACHE_WIPE, true)
+                .commit()
+        }
+    }
+
+    fun cancelPendingCacheWipe(context: Context) {
+        val appCtx = context.applicationContext ?: context
+        runCatching {
+            val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            if (prefs.getBoolean(KEY_PENDING_CACHE_WIPE, false)) {
+                prefs.edit().putBoolean(KEY_PENDING_CACHE_WIPE, false).apply()
+            }
+        }
+    }
+
+    internal fun isPendingCacheWipeMarked(context: Context): Boolean {
+        val appCtx = context.applicationContext ?: context
+        return runCatching {
+            appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_PENDING_CACHE_WIPE, false)
+        }.getOrDefault(false)
+    }
+
+    internal fun deleteFirestoreSqliteFiles(dbDir: File?): Int {
+        if (dbDir == null || !dbDir.isDirectory) return 0
+        var deleted = 0
+        dbDir.listFiles()?.forEach { file ->
+            if (file.isFile && file.name.startsWith("firestore", ignoreCase = true)) {
+                if (runCatching { file.delete() }.getOrDefault(false)) {
+                    deleted++
+                }
+            }
+        }
+        return deleted
+    }
+
+    private fun wipeFirestoreSqliteIfPendingLocked(appCtx: Context) {
+        runCatching {
+            val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val pendingWipe = prefs.getBoolean(KEY_PENDING_CACHE_WIPE, false)
+            val crashStamp = LocalCrashRecorder.findDatabaseMovedCrashStamp(appCtx)
+            val needsCrashRepair = crashStamp != null &&
+                crashStamp != prefs.getLong(KEY_LAST_REPAIRED_CRASH_STAMP, -1L)
+
+            if (pendingWipe || needsCrashRepair) {
+                val dbDir = appCtx.getDatabasePath("firestore")?.parentFile
+                deleteFirestoreSqliteFiles(dbDir)
+                prefs.edit().apply {
+                    putBoolean(KEY_PENDING_CACHE_WIPE, false)
+                    if (needsCrashRepair && crashStamp != null) {
+                        putLong(KEY_LAST_REPAIRED_CRASH_STAMP, crashStamp)
+                    }
+                }.commit()
+            }
         }
     }
 
@@ -140,30 +207,15 @@ object FirestoreProvider {
         }
     }
 
+    /**
+     * Schedules safe SQLite cache cleanup for the next cold process launch instead of calling
+     * live `terminate()` + `clearPersistence()`, which races with WorkManager/AuthScreen and causes
+     * `SQLITE_READONLY_DBMOVED` crashes.
+     */
     suspend fun clearLocalPersistenceCache(context: Context) {
-        val appCtx = context.applicationContext
+        val appCtx = context.applicationContext ?: context
         clearMutex.withLock {
-            withContext(NonCancellable) {
-                try {
-                    val current = synchronized(this@FirestoreProvider) {
-                        val existing = firestoreInstance
-                        firestoreInstance = null
-                        existing
-                    } ?: run {
-                        val dbId = appCtx.getString(R.string.firestore_database_id)
-                        runCatching { FirebaseFirestore.getInstance(dbId) }.getOrNull()
-                    }
-                    if (current != null) {
-                        runCatching { current.terminate().await() }
-                        runCatching { current.clearPersistence().await() }
-                    }
-                } finally {
-                    synchronized(this@FirestoreProvider) {
-                        firestoreInstance = null
-                    }
-                    _instanceGeneration.update { it + 1L }
-                }
-            }
+            markCacheWipeOnNextLaunch(appCtx)
         }
     }
 

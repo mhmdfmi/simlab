@@ -6,6 +6,8 @@ import com.example.data.model.EquipmentLoan
 import com.example.data.model.Lab
 import com.example.data.model.MaintenanceStatus
 import com.example.data.model.MaintenanceTask
+import com.example.data.model.ProcurementRequest
+import com.example.data.model.ProcurementStatus
 import com.example.data.model.SchoolMajor
 import com.example.data.model.WorkstationUnit
 import com.example.data.repository.AppLanguage
@@ -16,7 +18,8 @@ enum class DataHealthIssueType {
     STALE_DISPOSED_OR_AVAILABLE_STATUS,
     BROKEN_LAB_OR_MAJOR_REF,
     OVERDUE_MAINTENANCE_TASK,
-    WORKSTATION_COUNT_MISMATCH
+    WORKSTATION_COUNT_MISMATCH,
+    PROCUREMENT_STATE_OR_REF_ISSUE
 }
 
 enum class DataHealthSeverity {
@@ -95,7 +98,8 @@ object DataHealthAnalyzer {
         labs: List<Lab>,
         majors: List<SchoolMajor>,
         workstations: List<WorkstationUnit>,
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = System.currentTimeMillis(),
+        procurementRequests: List<ProcurementRequest> = emptyList()
     ): DataHealthReport {
         val issues = mutableListOf<DataHealthIssue>()
         val labsByCode = labs.associateBy { it.code.trim().uppercase() }
@@ -319,6 +323,72 @@ object DataHealthAnalyzer {
                         fixPreviewId = "Tandai status di database menjadi OVERDUE",
                         fixPreviewEn = "Update stored status to OVERDUE",
                         fixAction = DataHealthFixAction.MarkMaintenanceOverdue(task.id)
+                    )
+                )
+            }
+        }
+
+        // Procurement request integrity checks (broken lab ref, empty items, or out-of-sync stage/status)
+        procurementRequests.forEach { req ->
+            val matchedLab = labsByCode[req.labId.trim().uppercase()]
+            if (matchedLab == null) {
+                issues.add(
+                    DataHealthIssue(
+                        id = "proc_lab_${req.id}",
+                        type = DataHealthIssueType.BROKEN_LAB_OR_MAJOR_REF,
+                        severity = DataHealthSeverity.WARNING,
+                        entityType = "PROCUREMENT_REQUEST",
+                        entityId = req.id,
+                        labId = req.labId,
+                        titleId = "Referensi Lab Pengajuan Hilang: ${req.requestNo.ifBlank { req.title }}",
+                        titleEn = "Missing Lab Reference on Request: ${req.requestNo.ifBlank { req.title }}",
+                        descriptionId = "Pengajuan alat/bahan merujuk ke ruang lab '${req.labId}' yang tidak terdaftar di Master Ruang Lab.",
+                        descriptionEn = "Procurement request references lab '${req.labId}' which does not exist in Lab Rooms master data.",
+                        fixPreviewId = "Periksa dokumen pengajuan pada menu Pengajuan Alat & Bahan",
+                        fixPreviewEn = "Inspect the request under Equipment & Supply Requests",
+                        fixAction = null
+                    )
+                )
+            }
+            if (req.items.isEmpty()) {
+                issues.add(
+                    DataHealthIssue(
+                        id = "proc_items_${req.id}",
+                        type = DataHealthIssueType.PROCUREMENT_STATE_OR_REF_ISSUE,
+                        severity = DataHealthSeverity.CRITICAL,
+                        entityType = "PROCUREMENT_REQUEST",
+                        entityId = req.id,
+                        labId = req.labId,
+                        titleId = "Daftar Item Pengajuan Kosong: ${req.requestNo.ifBlank { req.title }}",
+                        titleEn = "Empty Procurement Item List: ${req.requestNo.ifBlank { req.title }}",
+                        descriptionId = "Dokumen pengajuan tidak memiliki baris item alat/bahan sama sekali.",
+                        descriptionEn = "Procurement request contains zero equipment/supply line items.",
+                        fixPreviewId = "Lengkapi item atau hapus draft pengajuan bermasalah",
+                        fixPreviewEn = "Add line items or remove the invalid draft request",
+                        fixAction = null
+                    )
+                )
+            }
+            val computedStatus = ProcurementWorkflow.expectedStatus(req.approvals)
+            val staleSubmitted = req.status == ProcurementStatus.SUBMITTED.code && computedStatus != ProcurementStatus.SUBMITTED.code
+            val prematureApproval = req.status in setOf(ProcurementStatus.APPROVED.code, ProcurementStatus.SCREENED.code) &&
+                computedStatus != ProcurementStatus.APPROVED.code
+            if (staleSubmitted || prematureApproval) {
+                issues.add(
+                    DataHealthIssue(
+                        id = "proc_state_${req.id}",
+                        type = DataHealthIssueType.PROCUREMENT_STATE_OR_REF_ISSUE,
+                        severity = DataHealthSeverity.WARNING,
+                        entityType = "PROCUREMENT_REQUEST",
+                        entityId = req.id,
+                        labId = req.labId,
+                        titleId = "Status Tahap Pengajuan Tidak Sinkron: ${req.requestNo.ifBlank { req.title }}",
+                        titleEn = "Out-of-Sync Request Approval State: ${req.requestNo.ifBlank { req.title }}",
+                        descriptionId = "Status tersimpan '${req.status}' tidak selaras dengan hasil tahap persetujuan ($computedStatus).",
+                        descriptionEn = "Stored status '${req.status}' conflicts with computed stage result ($computedStatus).",
+                        fixPreviewId = "Tinjau detail tahapan Kepala Lab & Kaprog pada menu Pengajuan",
+                        fixPreviewEn = "Review Kepala Lab & Kaprog stages in the Requests screen",
+                        fixAction = null
                     )
                 )
             }

@@ -140,7 +140,12 @@ fun ScheduleDialogHost(
                         auditRepository.logActivity(
                             userProfile?.id.orEmpty(), userProfile?.name ?: "Pengelola Lab", userProfile?.role ?: "staf_lab",
                             if (updatedBooking.isKbmSchedule()) "UPDATE_KBM_TETAP" else "UPDATE_SCHEDULE", "LAB_BOOKING", updatedBooking.id, updatedBooking.labId,
-                            "Memperbarui jadwal ${updatedBooking.subjectName.ifBlank { updatedBooking.purpose }} (${updatedBooking.dateString.ifBlank { updatedBooking.dayOfWeek }} ${updatedBooking.lessonHour})"
+                            com.example.domain.AccessPolicy.withNonAdminOwnerAttribution(
+                                "Memperbarui jadwal ${updatedBooking.subjectName.ifBlank { updatedBooking.purpose }} (${updatedBooking.dateString.ifBlank { updatedBooking.dayOfWeek }} ${updatedBooking.lessonHour})",
+                                userProfile,
+                                targetBooking.createdBy,
+                                targetBooking.createdByName
+                            )
                         )
                         Toast.makeText(context, SimlabStrings.pick(lang, "Jadwal berhasil diperbarui!", "Schedule updated successfully!"), Toast.LENGTH_SHORT).show()
                         onDismissEditDialog()
@@ -172,7 +177,12 @@ fun ScheduleDialogHost(
                         auditRepository.logActivity(
                             userProfile?.id.orEmpty(), userProfile?.name ?: "Pengelola Lab", userProfile?.role ?: "staf_lab",
                             if (isKbm) "DELETE_KBM_TETAP" else "DELETE_SCHEDULE", "LAB_BOOKING", targetBooking.id, targetBooking.labId,
-                            "Menghapus jadwal $scheduleLabel (${targetBooking.dateString.ifBlank { targetBooking.dayOfWeek }} ${targetBooking.lessonHour})"
+                            com.example.domain.AccessPolicy.withNonAdminOwnerAttribution(
+                                "Menghapus jadwal $scheduleLabel (${targetBooking.dateString.ifBlank { targetBooking.dayOfWeek }} ${targetBooking.lessonHour})",
+                                userProfile,
+                                targetBooking.createdBy,
+                                targetBooking.createdByName
+                            )
                         )
                         Toast.makeText(context, SimlabStrings.pick(lang, "Jadwal berhasil dihapus", "Schedule deleted"), Toast.LENGTH_SHORT).show()
                         onDismissDeleteDialog()
@@ -193,7 +203,12 @@ fun ScheduleDialogHost(
                     auditRepository.logActivity(
                         userProfile?.id.orEmpty(), userProfile?.name ?: "Pengelola Lab", userProfile?.role ?: "staf_lab",
                         "SWAP_SCHEDULE_CLASS", "LAB_BOOKING", target.id, target.labId,
-                        "Mengganti kelas jadwal ${target.subjectName.ifBlank { target.purpose }} (${target.labId}) dari '${target.borrowerClass.ifBlank { "-" }}' menjadi '$newClass'"
+                        com.example.domain.AccessPolicy.withNonAdminOwnerAttribution(
+                            "Mengganti kelas jadwal ${target.subjectName.ifBlank { target.purpose }} (${target.labId}) dari '${target.borrowerClass.ifBlank { "-" }}' menjadi '$newClass'",
+                            userProfile,
+                            target.createdBy,
+                            target.createdByName
+                        )
                     )
                     Toast.makeText(context, SimlabStrings.pick(lang, "Kelas berhasil diganti ke $newClass", "Class changed to $newClass"), Toast.LENGTH_SHORT).show()
                     onDismissSwapDialog()

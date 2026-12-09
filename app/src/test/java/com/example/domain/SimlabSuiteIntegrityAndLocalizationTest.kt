@@ -10,6 +10,11 @@ import com.example.data.model.LoanItem
 import com.example.data.model.LoanStatus
 import com.example.data.model.MaintenanceStatus
 import com.example.data.model.MaintenanceTask
+import com.example.data.model.ProcurementItem
+import com.example.data.model.ProcurementRequest
+import com.example.data.model.ProcurementStage
+import com.example.data.model.ProcurementStageState
+import com.example.data.model.ProcurementStatus
 import com.example.data.model.SchoolMajor
 import com.example.data.model.UserRole
 import com.example.data.model.WorkstationUnit
@@ -200,6 +205,21 @@ class SimlabSuiteIntegrityAndLocalizationTest {
             )
         )
 
+        val requests = listOf(
+            ProcurementRequest(
+                id = "proc_bad_lab",
+                requestNo = "PGJ-20261209-AAAA",
+                labId = "UNKNOWN_LAB",
+                title = "Switch Lab",
+                items = listOf(ProcurementItem(name = "Switch")),
+                status = ProcurementStatus.SUBMITTED.code,
+                approvals = mapOf(
+                    "kepalaLab" to ProcurementStage(state = ProcurementStageState.APPROVED.code),
+                    "kaprog" to ProcurementStage(state = ProcurementStageState.APPROVED.code)
+                )
+            )
+        )
+
         val report = DataHealthAnalyzer.analyze(
             assets = assets,
             loans = emptyList(),
@@ -207,10 +227,13 @@ class SimlabSuiteIntegrityAndLocalizationTest {
             labs = labs,
             majors = majors,
             workstations = workstations,
-            nowMs = 5_000L
+            nowMs = 5_000L,
+            procurementRequests = requests
         )
         assertTrue(report.issues.any { it.type == DataHealthIssueType.WORKSTATION_COUNT_MISMATCH })
         assertTrue(report.issues.any { it.type == DataHealthIssueType.OVERDUE_MAINTENANCE_TASK })
+        assertTrue(report.issues.any { it.entityType == "PROCUREMENT_REQUEST" && it.type == DataHealthIssueType.BROKEN_LAB_OR_MAJOR_REF })
+        assertTrue(report.issues.any { it.entityType == "PROCUREMENT_REQUEST" && it.type == DataHealthIssueType.PROCUREMENT_STATE_OR_REF_ISSUE })
     }
 
     @Test

@@ -118,7 +118,7 @@ fun ScheduleScreen(
 
     val scopedLabs = remember(labs, userProfile) { MultiMajorScopePolicy.scopedLabsForUser(userProfile, labs) }
     val adminLabs = remember(scopedLabs, userProfile) {
-        scopedLabs.filter { MultiMajorScopePolicy.canUserApproveInLab(userProfile, it) }
+        scopedLabs.filter { com.example.domain.AccessPolicy.canOperateLab(userProfile, it) }
     }
     val allowedLabIds = remember(userProfile, labs) { MultiMajorScopePolicy.scopedLabCodesForUser(userProfile, labs) }
     val showAllScopedChip = isPermanentCreator || scopedLabs.size > 1

@@ -72,6 +72,7 @@ import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.localizedText
 import com.example.ui.theme.shortLabelFor
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
 fun SettingsScreen(
@@ -96,6 +97,7 @@ fun SettingsScreen(
     val coroutineScope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
+    var isSigningOut by remember { mutableStateOf(false) }
 
     val avatarBitmap = rememberAsyncBase64ImageBitmap(userProfile?.avatarBase64.orEmpty())
     val accentColor = MaterialTheme.colorScheme.primary
@@ -312,14 +314,38 @@ fun SettingsScreen(
             userEmail = userProfile?.email,
             hasPendingWrites = cloudSyncStatus.isPendingUpload,
             pendingWriteCount = cloudSyncStatus.pendingWriteCountEstimate,
-            onDismiss = { showLogoutConfirm = false },
+            isSigningOut = isSigningOut,
+            onDismiss = {
+                if (!isSigningOut) showLogoutConfirm = false
+            },
             onConfirmLogout = {
-                showLogoutConfirm = false
+                if (isSigningOut) return@LogoutConfirmDialog
+                isSigningOut = true
                 coroutineScope.launch {
                     if (userProfile != null) {
-                        auditRepository.logActivity(userProfile.id, userProfile.name, userProfile.role, "LOGOUT", "AUTH", userProfile.id, "GLOBAL", "Keluar dari akun (${userProfile.email})")
+                        withTimeoutOrNull(600L) {
+                            auditRepository.logActivity(
+                                userProfile.id,
+                                userProfile.name,
+                                userProfile.role,
+                                "LOGOUT",
+                                "AUTH",
+                                userProfile.id,
+                                "GLOBAL",
+                                "Keluar dari akun (${userProfile.email})"
+                            )
+                        }
                     }
-                    authRepository.signOut(credentialManager = credentialManager, scope = coroutineScope, context = context, onComplete = onSignOutComplete)
+                    authRepository.signOut(
+                        credentialManager = credentialManager,
+                        scope = coroutineScope,
+                        context = context,
+                        onComplete = {
+                            isSigningOut = false
+                            showLogoutConfirm = false
+                            onSignOutComplete()
+                        }
+                    )
                 }
             }
         )

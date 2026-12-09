@@ -152,6 +152,7 @@ class SimlabFirebaseMessagingService : FirebaseMessagingService() {
                         "EQUIPMENT_LOAN" -> prefs.loanReminderEnabled
                         "LAB_BOOKING" -> prefs.kbmReminderEnabled
                         "MAINTENANCE_TASK" -> prefs.maintenanceReminderEnabled
+                        "PROCUREMENT_REQUEST" -> true
                         else -> true
                     }
                     val isCriticalSecurityAlert = entityType.uppercase().contains("SECURITY") ||

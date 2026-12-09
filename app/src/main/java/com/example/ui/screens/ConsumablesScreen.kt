@@ -365,7 +365,7 @@ fun ConsumablesScreen(
                                             IconButton(onClick = { editingItem = item }) {
                                                 Icon(Icons.Default.Edit, contentDescription = SimlabStrings.edit(lang), modifier = Modifier.size(18.dp))
                                             }
-                                            if (userProfile?.canAdminLab(item.labId) == true) {
+                                            if (com.example.domain.AccessPolicy.canOperateLab(userProfile, item.labId, labs)) {
                                                 IconButton(onClick = { deletingItem = item }) {
                                                     Icon(Icons.Default.DeleteOutline, contentDescription = SimlabStrings.delete(lang), tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
                                                 }
@@ -525,6 +525,18 @@ fun ConsumablesScreen(
                 deletingItem = null
                 scope.launch {
                     consumableRepository.deleteConsumable(item.id)
+                        .onSuccess {
+                            auditRepository.logActivity(
+                                actorId = userProfile?.id.orEmpty(),
+                                actorName = userProfile?.name ?: "Staf Lab",
+                                actorRole = userProfile?.role ?: "staf_lab",
+                                action = "DELETE_CONSUMABLE",
+                                entityType = "CONSUMABLE",
+                                entityId = item.id,
+                                labId = item.labId,
+                                details = "Menghapus BHP ${item.code} • ${item.name} (${item.currentStock} ${item.unit})"
+                            )
+                        }
                         .onFailure { err ->
                             Toast.makeText(context, SimlabStrings.localizeMessage(err.message, lang), Toast.LENGTH_LONG).show()
                         }

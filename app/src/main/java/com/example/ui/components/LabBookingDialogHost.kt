@@ -147,7 +147,12 @@ fun LabBookingDialogHost(
                             entityType = "LAB_BOOKING",
                             entityId = booking.id,
                             labId = booking.labId,
-                            details = "Menolak peminjaman ruang ${booking.labName.ifBlank { booking.labId }} oleh ${booking.borrowerName}: $finalReason"
+                            details = com.example.domain.AccessPolicy.withNonAdminOwnerAttribution(
+                                "Menolak peminjaman ruang ${booking.labName.ifBlank { booking.labId }} oleh ${booking.borrowerName}: $finalReason",
+                                userProfile,
+                                booking.createdBy,
+                                booking.createdByName
+                            )
                         )
                         Toast.makeText(
                             context,
@@ -192,7 +197,12 @@ fun LabBookingDialogHost(
                             entityType = "LAB_BOOKING",
                             entityId = updated.id,
                             labId = updated.labId,
-                            details = "Memperbarui peminjaman ruang ${updated.labName.ifBlank { updated.labId }} (${updated.borrowerName}) • Status: ${updated.status}"
+                            details = com.example.domain.AccessPolicy.withNonAdminOwnerAttribution(
+                                "Memperbarui peminjaman ruang ${updated.labName.ifBlank { updated.labId }} (${updated.borrowerName}) • Status: ${updated.status}",
+                                userProfile,
+                                booking.createdBy,
+                                booking.createdByName
+                            )
                         )
                         Toast.makeText(
                             context,
@@ -240,7 +250,12 @@ fun LabBookingDialogHost(
                                     entityType = "LAB_BOOKING",
                                     entityId = booking.id,
                                     labId = booking.labId,
-                                    details = "Menghapus peminjaman ruang ${booking.labName.ifBlank { booking.labId }} (${booking.borrowerName} - ${booking.purpose})"
+                                    details = com.example.domain.AccessPolicy.withNonAdminOwnerAttribution(
+                                        "Menghapus peminjaman ruang ${booking.labName.ifBlank { booking.labId }} (${booking.borrowerName} - ${booking.purpose})",
+                                        userProfile,
+                                        booking.createdBy,
+                                        booking.createdByName
+                                    )
                                 )
                                 Toast.makeText(
                                     context,
@@ -291,7 +306,12 @@ fun LabBookingDialogHost(
                             entityType = "LAB_BOOKING",
                             entityId = booking.id,
                             labId = booking.labId,
-                            details = "Menyetujui peminjaman ruang $labTitle oleh ${booking.borrowerName} (${booking.purpose})"
+                            details = com.example.domain.AccessPolicy.withNonAdminOwnerAttribution(
+                                "Menyetujui peminjaman ruang $labTitle oleh ${booking.borrowerName} (${booking.purpose})",
+                                userProfile,
+                                booking.createdBy,
+                                booking.createdByName
+                            )
                         )
                         Toast.makeText(
                             context,

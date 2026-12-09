@@ -1,12 +1,15 @@
 package com.example.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.example.data.repository.ClientVersionPolicy
 import com.example.data.repository.ProfileSyncResult
+import com.example.ui.components.LogoutConfirmDialog
 import com.example.ui.screens.AuthSyncDiagnosticsScreen
 import com.example.ui.screens.ClientUpdateRequiredScreen
 import com.example.ui.screens.CrashReportScreen
@@ -180,5 +183,54 @@ class DiagnosticGateScreensTest {
         composeRule.onNodeWithText("Tanda tangan tidak cocok").assertIsDisplayed()
         composeRule.onNodeWithText("SHA-256 diharapkan (12 awal): c659e4498da9").assertIsDisplayed()
         composeRule.onNodeWithText("SHA-256 terpasang (12 awal): deadbeef1234").assertIsDisplayed()
+    }
+
+    @Test
+    fun logoutConfirmDialog_showsLoadingIndicatorAndBlocksActionsWhenSigningOut() {
+        var confirmCalls = 0
+        var dismissCalls = 0
+
+        composeRule.setContent {
+            SimlabTheme {
+                LogoutConfirmDialog(
+                    userEmail = "toolman@smk.sch.id",
+                    isSigningOut = true,
+                    onConfirmLogout = { confirmCalls++ },
+                    onDismiss = { dismissCalls++ }
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("logout_loading_indicator").assertIsDisplayed()
+        composeRule.onNodeWithText("Sedang keluar...").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_confirm_logout").assertIsNotEnabled()
+        composeRule.onNodeWithTag("btn_dismiss_confirm_action").assertIsNotEnabled()
+        org.junit.Assert.assertEquals(0, confirmCalls)
+        org.junit.Assert.assertEquals(0, dismissCalls)
+    }
+
+    @Test
+    fun logoutConfirmDialog_allowsConfirmAndDismissWhenIdle() {
+        var confirmCalls = 0
+        var dismissCalls = 0
+
+        composeRule.setContent {
+            SimlabTheme {
+                LogoutConfirmDialog(
+                    userEmail = "toolman@smk.sch.id",
+                    isSigningOut = false,
+                    onConfirmLogout = { confirmCalls++ },
+                    onDismiss = { dismissCalls++ }
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Ya, Keluar").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_confirm_logout").assertIsEnabled().performClick()
+        composeRule.onNodeWithTag("btn_dismiss_confirm_action").assertIsEnabled().performClick()
+        org.junit.Assert.assertEquals(1, confirmCalls)
+        org.junit.Assert.assertEquals(1, dismissCalls)
     }
 }

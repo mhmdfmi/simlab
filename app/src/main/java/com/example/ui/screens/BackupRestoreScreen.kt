@@ -101,7 +101,8 @@ fun BackupRestoreScreen(
     val totalRecords = remember(uiState) {
         uiState.sharedAssets.size + uiState.sharedBookings.size + uiState.sharedLoans.size +
             uiState.sharedReports.size + uiState.sharedMaintenanceTasks.size +
-            uiState.sharedWorkstations.size + uiState.sharedConsumables.size + uiState.sharedShiftLogs.size
+            uiState.sharedWorkstations.size + uiState.sharedConsumables.size + uiState.sharedShiftLogs.size +
+            uiState.sharedProcurementRequests.size
     }
 
     val createBackupJsonLauncher = rememberLauncherForActivityResult(
@@ -130,7 +131,8 @@ fun BackupRestoreScreen(
                         damageReports = uiState.sharedReports,
                         maintenanceTasks = uiState.sharedMaintenanceTasks,
                         shiftLogs = uiState.sharedShiftLogs,
-                        announcements = uiState.sharedAnnouncements
+                        announcements = uiState.sharedAnnouncements,
+                        procurementRequests = uiState.sharedProcurementRequests
                     )
                     val json = BackupSerializer.toJson(bundle)
                     context.contentResolver.openOutputStream(uri)?.use { out ->
@@ -416,8 +418,8 @@ fun BackupRestoreScreen(
                     )
                     Text(
                         text = localizedText(
-                            "Aset: ${bundle.assets.size} | Ruang Lab: ${bundle.labs.size} | Workstation: ${bundle.workstations.size} | Bahan Habis Pakai: ${bundle.consumables.size} | Peminjaman Lab: ${bundle.bookings.size} | Peminjaman Alat: ${bundle.loans.size} | Laporan Kerusakan: ${bundle.damageReports.size} | Perawatan: ${bundle.maintenanceTasks.size} | Log Shift: ${bundle.shiftLogs.size}",
-                            "Assets: ${bundle.assets.size} | Lab Rooms: ${bundle.labs.size} | Workstations: ${bundle.workstations.size} | Consumables: ${bundle.consumables.size} | Lab Bookings: ${bundle.bookings.size} | Equipment Loans: ${bundle.loans.size} | Damage Reports: ${bundle.damageReports.size} | Maintenance: ${bundle.maintenanceTasks.size} | Shift Logs: ${bundle.shiftLogs.size}"
+                            "Aset: ${bundle.assets.size} | Ruang Lab: ${bundle.labs.size} | Workstation: ${bundle.workstations.size} | Bahan Habis Pakai: ${bundle.consumables.size} | Peminjaman Lab: ${bundle.bookings.size} | Peminjaman Alat: ${bundle.loans.size} | Laporan Kerusakan: ${bundle.damageReports.size} | Perawatan: ${bundle.maintenanceTasks.size} | Log Shift: ${bundle.shiftLogs.size} | Pengajuan: ${bundle.procurementRequests.size}",
+                            "Assets: ${bundle.assets.size} | Lab Rooms: ${bundle.labs.size} | Workstations: ${bundle.workstations.size} | Consumables: ${bundle.consumables.size} | Lab Bookings: ${bundle.bookings.size} | Equipment Loans: ${bundle.loans.size} | Damage Reports: ${bundle.damageReports.size} | Maintenance: ${bundle.maintenanceTasks.size} | Shift Logs: ${bundle.shiftLogs.size} | Requests: ${bundle.procurementRequests.size}"
                         ),
                         fontSize = 11.5.sp,
                         color = MaterialTheme.colorScheme.onSurface
