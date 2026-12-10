@@ -17,17 +17,41 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Helper akses query Firestore untuk menghindari limit 10 item pada operator `whereIn`,
  * menyelesaikan metadata jurusan, dan mengekstrak pesan error Firestore secara akurat.
  */
 object FirestoreQueryUtils {
+
+    private val tokenRefreshMutex = Mutex()
+    private val lastTokenRefreshAtMs = AtomicLong(0L)
+    private const val TOKEN_REFRESH_COOLDOWN_MS = 3_000L
+
+    private suspend fun refreshTokenCoalesced(): Boolean {
+        return tokenRefreshMutex.withLock {
+            val now = System.currentTimeMillis()
+            if (now - lastTokenRefreshAtMs.get() < TOKEN_REFRESH_COOLDOWN_MS) {
+                return@withLock true
+            }
+            lastTokenRefreshAtMs.set(now)
+            runCatching {
+                Firebase.auth.currentUser?.getIdToken(true)?.await()
+                true
+            }.getOrDefault(false)
+        }
+    }
 
     fun unwrapFirestoreException(error: Throwable?): FirebaseFirestoreException? {
         var cursor: Throwable? = error
@@ -92,15 +116,16 @@ object FirestoreQueryUtils {
         maxRetries: Long = 3L,
         reportToSyncMonitor: Boolean = true,
         isAuthenticatedProvider: () -> Boolean = { CloudSyncMonitor.isSessionCurrentlyAuthenticated() },
-        tokenRefreshAction: suspend () -> Boolean = {
-            runCatching {
-                Firebase.auth.currentUser?.getIdToken(true)?.await()
-                true
-            }.getOrDefault(false)
-        },
+        tokenRefreshAction: suspend () -> Boolean = { refreshTokenCoalesced() },
         onError: ((Throwable) -> Unit)? = null
-    ): Flow<T> {
-        return this
+    ): Flow<T> = flow {
+        val capturedSessionEpoch = CloudSyncMonitor.currentSessionEpoch()
+        val monitored = this@safeObserve
+            .onEach {
+                if (reportToSyncMonitor && CloudSyncMonitor.hasStreamError(logTag)) {
+                    CloudSyncMonitor.reportStreamRecovered(logTag)
+                }
+            }
             .retryWhen { cause, attempt ->
                 if (!currentCoroutineContext().isActive) return@retryWhen false
                 val firestoreError = unwrapFirestoreException(cause)
@@ -143,12 +168,17 @@ object FirestoreQueryUtils {
                 } else {
                     Log.w(logTag, "Listener Firestore berhenti aman: ${reportedError.message}")
                     if (reportToSyncMonitor && authenticated) {
-                        CloudSyncMonitor.reportServerError(reportedError)
+                        CloudSyncMonitor.reportServerError(
+                            error = reportedError,
+                            expectedSessionEpoch = capturedSessionEpoch,
+                            sourceKey = logTag
+                        )
                     }
                 }
                 onError?.invoke(reportedError)
                 emit(fallback)
             }
+        emitAll(monitored)
     }
 
     fun <T> Flow<List<T>>.safeFirestoreList(

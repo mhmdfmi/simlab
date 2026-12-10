@@ -18,7 +18,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [34])
 class CloudSyncMonitorAndSafeObserveTest {
 
     private lateinit var context: Context
@@ -168,4 +168,93 @@ class CloudSyncMonitorAndSafeObserveTest {
         assertEquals(0, tokenRefreshes)
         assertEquals("", CloudSyncMonitor.status.value.lastError)
     }
+
+    @Test
+    fun nonHeartbeatPermissionDenied_survivesHeartbeatAndWriteAck_whileTransientClears() {
+        CloudSyncMonitor.authStateProvider = { true }
+        CloudSyncMonitor.onAuthenticatedSessionStarted(context, "uid_sync_isolated")
+        CloudSyncMonitor.applyHeartbeatSnapshot(fromCache = false, pending = false)
+        val epochBeforeErrors = CloudSyncMonitor.resyncEpoch.value
+
+        // 1) Transient UNAVAILABLE error enters SERVER_ERROR and clears when heartbeat recovers
+        CloudSyncMonitor.reportServerError(
+            error = FirebaseFirestoreException(
+                "Service unavailable",
+                FirebaseFirestoreException.Code.UNAVAILABLE
+            ),
+            sourceKey = "BookingRepo_Active"
+        )
+        assertEquals(CloudSyncState.SERVER_ERROR, CloudSyncMonitor.status.value.state)
+        assertTrue(CloudSyncMonitor.status.value.lastError.contains("[BookingRepo_Active]"))
+
+        CloudSyncMonitor.applyHeartbeatSnapshot(fromCache = false, pending = false)
+        assertEquals(CloudSyncState.ONLINE_SYNCED, CloudSyncMonitor.status.value.state)
+        assertEquals("", CloudSyncMonitor.status.value.lastError)
+
+        // 2) Persistent non-heartbeat PERMISSION_DENIED must stay SERVER_ERROR across heartbeat & write acks
+        CloudSyncMonitor.reportServerError(
+            error = FirebaseFirestoreException(
+                "Missing or insufficient permissions.",
+                FirebaseFirestoreException.Code.PERMISSION_DENIED
+            ),
+            sourceKey = "ProcurementRepo_CreatorRecent"
+        )
+        assertEquals(CloudSyncState.SERVER_ERROR, CloudSyncMonitor.status.value.state)
+        assertEquals(
+            "[ProcurementRepo_CreatorRecent] Missing or insufficient permissions.",
+            CloudSyncMonitor.status.value.lastError
+        )
+
+        CloudSyncMonitor.applyHeartbeatSnapshot(fromCache = false, pending = false)
+        CloudSyncMonitor.reportServerWriteSucceeded()
+        assertEquals(CloudSyncState.SERVER_ERROR, CloudSyncMonitor.status.value.state)
+        assertTrue(CloudSyncMonitor.status.value.lastError.contains("[ProcurementRepo_CreatorRecent]"))
+        assertEquals(epochBeforeErrors, CloudSyncMonitor.resyncEpoch.value)
+
+        // 3) When that specific stream emits data, reportStreamRecovered clears it without epoch thrash
+        CloudSyncMonitor.reportStreamRecovered("ProcurementRepo_CreatorRecent")
+        assertFalse(CloudSyncMonitor.hasStreamError("ProcurementRepo_CreatorRecent"))
+        assertEquals(CloudSyncState.ONLINE_SYNCED, CloudSyncMonitor.status.value.state)
+        assertEquals("", CloudSyncMonitor.status.value.lastError)
+        assertEquals(epochBeforeErrors, CloudSyncMonitor.resyncEpoch.value)
+    }
+
+    @Test
+    fun safeObserve_emissionClearsStreamError_and_duplicateSessionStartDoesNotBumpResyncEpoch() = runTest {
+        CloudSyncMonitor.authStateProvider = { true }
+        CloudSyncMonitor.onAuthenticatedSessionStarted(context, "uid_user_stable")
+        CloudSyncMonitor.applyHeartbeatSnapshot(fromCache = false, pending = false)
+        val stableEpoch = CloudSyncMonitor.resyncEpoch.value
+
+        // Calling onAuthenticatedSessionStarted again for same healthy session must NOT bump resyncEpoch
+        CloudSyncMonitor.onAuthenticatedSessionStarted(context, "uid_user_stable")
+        assertEquals(stableEpoch, CloudSyncMonitor.resyncEpoch.value)
+
+        // Pre-existing error on sourceKey is cleared cleanly when safeObserve emits
+        CloudSyncMonitor.reportServerError(
+            error = FirebaseFirestoreException(
+                "Missing or insufficient permissions.",
+                FirebaseFirestoreException.Code.PERMISSION_DENIED
+            ),
+            sourceKey = "LabRepo_List"
+        )
+        assertTrue(CloudSyncMonitor.hasStreamError("LabRepo_List"))
+        assertEquals(CloudSyncState.SERVER_ERROR, CloudSyncMonitor.status.value.state)
+
+        val emitted = flow { emit(listOf("TKJ1")) }
+            .safeObserve(
+                fallback = emptyList(),
+                logTag = "LabRepo_List",
+                isAuthenticatedProvider = { true },
+                tokenRefreshAction = { true }
+            )
+            .first()
+
+        assertEquals(listOf("TKJ1"), emitted)
+        assertFalse(CloudSyncMonitor.hasStreamError("LabRepo_List"))
+        assertEquals(CloudSyncState.ONLINE_SYNCED, CloudSyncMonitor.status.value.state)
+        assertEquals("", CloudSyncMonitor.status.value.lastError)
+        assertEquals(stableEpoch, CloudSyncMonitor.resyncEpoch.value)
+    }
 }
+

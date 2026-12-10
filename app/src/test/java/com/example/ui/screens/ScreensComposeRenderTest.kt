@@ -89,14 +89,18 @@ import com.example.data.repository.AppPreferences
 import com.example.data.repository.AuthRepository
 import com.example.data.repository.BookingRepository
 import com.example.data.repository.CategoryRepository
+import com.example.data.repository.CloudSyncStatus
+import com.example.data.repository.DamageReportRepository
 import com.example.data.repository.InventoryRepository
 import com.example.data.repository.LoanRepository
 import com.example.data.repository.MaintenanceRepository
 import com.example.data.repository.ProcurementRepository
 import com.example.data.repository.PushDispatcherConfig
 import com.example.data.repository.ReminderPreferences
+import com.example.data.repository.SchoolOperationalHours
 import com.example.data.repository.StockOpnameRepository
 import com.example.data.repository.SystemConfigRepository
+import com.example.data.repository.SystemGeneralInfo
 import com.example.ui.components.AssetQuickActionSheet
 import com.example.ui.components.QrScannerDialog
 import com.example.util.QrCodeUtils
@@ -1468,6 +1472,99 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
         composeRule.onNodeWithTag("procurement_lazy_list").performScrollToNode(hasText("Pengadaan Kabel LAN Cat6"))
         composeRule.onNodeWithTag("btn_quick_screen_proc-approved-1").assertIsDisplayed()
         composeRule.onNodeWithText("Pengadaan Kabel LAN Cat6").assertIsDisplayed()
+    }
+
+    @Test
+    fun dashboardScreen_showsSystemDeviceAndCloudSyncMonitor_forAllRolesEvenWhenOnlineSynced() {
+        val invRepo = InventoryRepository(firestore)
+        val bookingRepo = BookingRepository(firestore)
+        val loanRepo = LoanRepository(firestore)
+        val damageRepo = DamageReportRepository(firestore)
+        val docRepo = DocumentRepository(firestore)
+        val auditRepo = AuditRepository(firestore)
+        val sysRepo = SystemConfigRepository(firestore)
+
+        val stafProfile = UserProfile(
+            id = "uid-staf-dash",
+            email = "staf@smk.sch.id",
+            name = "Budi Staf",
+            role = UserRole.STAF_LAB.code,
+            assignedMajorId = "MAJOR_TKJ",
+            assignedMajorCode = "TKJ",
+            assignedLabIds = listOf("TKJ1")
+        )
+        val kepalaLabProfile = UserProfile(
+            id = "uid-kepala-lab-dash",
+            email = "kalab@smk.sch.id",
+            name = "Siti Kepala Lab",
+            role = UserRole.KEPALA_LAB_TIK.code,
+            assignedMajorId = "MAJOR_TKJ",
+            assignedMajorCode = "TKJ",
+            assignedLabIds = listOf("TKJ1")
+        )
+
+        var activeProfile by mutableStateOf(stafProfile)
+        var storageSyncClicks = 0
+        val onlineStatus = CloudSyncStatus(
+            isNetworkOnline = true,
+            isServingFromCache = false,
+            hasPendingWrites = false,
+            lastServerSyncAtMs = System.currentTimeMillis(),
+            lastError = ""
+        )
+
+        composeRule.setContent {
+            SimlabTheme {
+                Box(modifier = Modifier.width(420.dp).height(860.dp)) {
+                    DashboardScreen(
+                        userProfile = activeProfile,
+                        labs = defaultLabs,
+                        selectedLabId = "ALL",
+                        onLabSelected = {},
+                        inventoryRepository = invRepo,
+                        bookingRepository = bookingRepo,
+                        loanRepository = loanRepo,
+                        damageReportRepository = damageRepo,
+                        documentRepository = docRepo,
+                        auditRepository = auditRepo,
+                        systemConfigRepository = sysRepo,
+                        onNavigate = { dest ->
+                            if (dest == SimlabNavDestination.STORAGE_SYNC) {
+                                storageSyncClicks++
+                            }
+                        },
+                        sharedAssets = emptyList(),
+                        sharedBookings = emptyList(),
+                        sharedLoans = emptyList(),
+                        sharedReports = emptyList(),
+                        sharedIsDummyCleaned = true,
+                        sharedOperationalHours = SchoolOperationalHours(),
+                        sharedGeneralInfo = SystemGeneralInfo(),
+                        sharedCloudSyncStatus = onlineStatus,
+                        sharedPushConfig = PushDispatcherConfig()
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dashboard_scroll_list").performScrollToKey("infra_monitor")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("text_dashboard_system_status").assertIsDisplayed()
+        composeRule.onNodeWithText("Perangkat").assertIsDisplayed()
+        composeRule.onNodeWithText("Cloud Sync").assertIsDisplayed()
+        composeRule.onNodeWithTag("card_dashboard_cloud_sync").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, storageSyncClicks)
+
+        // Also verify Kepala Lab sees the monitor section when ONLINE_SYNCED
+        activeProfile = kepalaLabProfile
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dashboard_scroll_list").performScrollToKey("infra_monitor")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("text_dashboard_system_status").assertIsDisplayed()
+        composeRule.onNodeWithTag("card_dashboard_cloud_sync").assertIsDisplayed()
     }
 
     private fun <T> runWithMainLooperPumped(

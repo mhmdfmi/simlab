@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 enum class CloudSyncState {
@@ -65,12 +66,21 @@ data class CloudSyncStatus(
 object CloudSyncMonitor {
 
     private const val TAG = "CloudSyncMonitor"
+    private const val KEY_DEFAULT = "default"
+    private const val KEY_HEARTBEAT = "heartbeat"
     private const val AUTO_RESYNC_WATCHDOG_INTERVAL_MS = 120_000L
     private const val AUTO_RESYNC_ERROR_INTERVAL_MS = 20_000L
     private const val MAX_AUTO_RECOVERY_ATTEMPTS = 5
     private val RECOVERY_BACKOFF_MS = longArrayOf(1_000L, 3_000L, 8_000L, 20_000L, 45_000L)
 
+    private data class StreamErrorEntry(
+        val message: String,
+        val isPermissionDenied: Boolean,
+        val recordedAtMs: Long
+    )
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val activeStreamErrors = ConcurrentHashMap<String, StreamErrorEntry>()
 
     private val _status = MutableStateFlow(
         CloudSyncStatus(isNetworkOnline = NetworkConnectivityMonitor.isOnline.value)
@@ -129,6 +139,12 @@ object CloudSyncMonitor {
         return !activeSessionUid.isNullOrBlank() || authStateProvider()
     }
 
+    fun hasStreamError(sourceKey: String): Boolean {
+        val cleanKey = sourceKey.trim()
+        if (cleanKey.isBlank()) return false
+        return activeStreamErrors.containsKey(cleanKey)
+    }
+
     fun start(context: Context) {
         val appCtx = context.applicationContext
         appContextRef = appCtx
@@ -144,17 +160,18 @@ object CloudSyncMonitor {
         connectivityJob?.cancel()
         connectivityJob = scope.launch {
             NetworkConnectivityMonitor.isOnline.collect { online ->
+                if (online) {
+                    activeStreamErrors.entries.removeIf { (_, entry) ->
+                        entry.message.contains("offline", ignoreCase = true)
+                    }
+                }
                 _status.update { current ->
                     current.copy(
                         isNetworkOnline = online,
-                        lastError = if (online && current.lastError.contains("offline", ignoreCase = true)) {
-                            ""
-                        } else {
-                            current.lastError
-                        }
+                        lastError = buildLastErrorSummary()
                     )
                 }
-                if (online && isSessionCurrentlyAuthenticated()) {
+                if (online && isSessionCurrentlyAuthenticated() && (!heartbeatHealthy || hasTransientOrHeartbeatError())) {
                     scheduleAutoRecovery(appCtx, immediate = true)
                 }
             }
@@ -190,10 +207,8 @@ object CloudSyncMonitor {
         watchdogJob?.cancel()
         watchdogJob = scope.launch {
             while (true) {
-                val intervalMs = if (
-                    isSessionCurrentlyAuthenticated() &&
-                    (_status.value.lastError.isNotBlank() || !heartbeatHealthy)
-                ) {
+                val hasRecoverableIssue = !heartbeatHealthy || hasTransientOrHeartbeatError()
+                val intervalMs = if (isSessionCurrentlyAuthenticated() && hasRecoverableIssue) {
                     AUTO_RESYNC_ERROR_INTERVAL_MS
                 } else {
                     AUTO_RESYNC_WATCHDOG_INTERVAL_MS
@@ -206,8 +221,12 @@ object CloudSyncMonitor {
                 val current = _status.value
                 val staleSync = current.lastServerSyncAtMs == 0L ||
                     (System.currentTimeMillis() - current.lastServerSyncAtMs) >= AUTO_RESYNC_WATCHDOG_INTERVAL_MS
-                if (current.lastError.isNotBlank() || !heartbeatHealthy || current.hasPendingWrites || staleSync) {
-                    runRecoveryAttempt(appCtx, attempt = 0, forceTokenRefresh = current.lastError.isAuthOrPermissionError())
+                if (hasTransientOrHeartbeatError() || !heartbeatHealthy || current.hasPendingWrites || staleSync) {
+                    runRecoveryAttempt(
+                        context = appCtx,
+                        attempt = 0,
+                        forceTokenRefresh = activeStreamErrors[KEY_HEARTBEAT]?.isPermissionDenied == true || !heartbeatHealthy
+                    )
                 }
             }
         }
@@ -222,6 +241,7 @@ object CloudSyncMonitor {
         activeSessionUid = null
         heartbeatHealthy = false
         sessionEpoch.incrementAndGet()
+        activeStreamErrors.clear()
         recoveryJob?.cancel()
         recoveryJob = null
         detachHeartbeatListener()
@@ -240,6 +260,7 @@ object CloudSyncMonitor {
         activeSessionUid = null
         heartbeatHealthy = false
         sessionEpoch.incrementAndGet()
+        activeStreamErrors.clear()
         recoveryJob?.cancel()
         recoveryJob = null
         detachHeartbeatListener()
@@ -259,9 +280,10 @@ object CloudSyncMonitor {
         val appCtx = context.applicationContext
         appContextRef = appCtx
 
-        val wasSameHealthySession = !_isSigningOutFlow.value &&
+        val wasSameHealthyOrStartingSession = !_isSigningOutFlow.value &&
             activeSessionUid == cleanUid &&
-            heartbeatHealthy &&
+            (heartbeatHealthy || heartbeatRegistration != null) &&
+            activeStreamErrors.isEmpty() &&
             _status.value.lastError.isBlank()
 
         _isSigningOutFlow.value = false
@@ -269,8 +291,9 @@ object CloudSyncMonitor {
         val uidChanged = activeSessionUid != cleanUid
         activeSessionUid = cleanUid
 
-        if (!wasSameHealthySession || uidChanged) {
+        if (!wasSameHealthyOrStartingSession || uidChanged) {
             heartbeatHealthy = false
+            activeStreamErrors.clear()
             sessionEpoch.incrementAndGet()
             _resyncEpoch.update { it + 1L }
             _status.update { current ->
@@ -291,6 +314,7 @@ object CloudSyncMonitor {
         appContextRef = appCtx
         if (_isSigningOutFlow.value) return
         if (activeSessionUid != uid || !heartbeatHealthy || _status.value.lastError.isNotBlank()) {
+            activeStreamErrors.clear()
             onAuthenticatedSessionStarted(appCtx, uid)
         } else if (NetworkConnectivityMonitor.isOnline.value) {
             scheduleAutoRecovery(appCtx, immediate = true)
@@ -301,16 +325,19 @@ object CloudSyncMonitor {
         val appCtx = context.applicationContext
         appContextRef = appCtx
         if (!isSessionCurrentlyAuthenticated()) return
-        _status.update { current ->
-            if (current.lastError.contains("offline", ignoreCase = true) ||
-                current.lastError.contains("UNAVAILABLE", ignoreCase = true)
-            ) {
-                current.copy(isNetworkOnline = true, lastError = "")
-            } else {
-                current.copy(isNetworkOnline = true)
-            }
+        activeStreamErrors.entries.removeIf { (_, entry) ->
+            entry.message.contains("offline", ignoreCase = true) ||
+                entry.message.contains("UNAVAILABLE", ignoreCase = true)
         }
-        scheduleAutoRecovery(appCtx, immediate = true)
+        _status.update { current ->
+            current.copy(
+                isNetworkOnline = true,
+                lastError = buildLastErrorSummary()
+            )
+        }
+        if (!heartbeatHealthy || hasTransientOrHeartbeatError()) {
+            scheduleAutoRecovery(appCtx, immediate = true)
+        }
     }
 
     fun attachHeartbeatListener(context: Context) {
@@ -336,10 +363,16 @@ object CloudSyncMonitor {
                         heartbeatHealthy = false
                         val message = error.localizedMessage ?: error.message.orEmpty()
                         Log.w(TAG, "Firestore sync heartbeat warning: $message")
+                        activeStreamErrors[KEY_HEARTBEAT] = StreamErrorEntry(
+                            message = message,
+                            isPermissionDenied = error.code == FirebaseFirestoreException.Code.PERMISSION_DENIED ||
+                                message.isPermissionDeniedMessage(),
+                            recordedAtMs = System.currentTimeMillis()
+                        )
                         _status.update { current ->
                             current.copy(
                                 isServingFromCache = true,
-                                lastError = message
+                                lastError = buildLastErrorSummary()
                             )
                         }
                         if (NetworkConnectivityMonitor.isOnline.value) {
@@ -348,23 +381,30 @@ object CloudSyncMonitor {
                         return@addSnapshotListener
                     }
                     if (snapshot != null) {
-                        heartbeatHealthy = true
-                        val fromCache = snapshot.metadata.isFromCache
-                        val pending = snapshot.metadata.hasPendingWrites()
-                        val now = System.currentTimeMillis()
-                        _status.update { current ->
-                            current.copy(
-                                isServingFromCache = fromCache,
-                                hasPendingWrites = pending || current.pendingWriteCountEstimate > 0,
-                                lastServerSyncAtMs = if (!fromCache) now else current.lastServerSyncAtMs,
-                                lastError = ""
-                            )
-                        }
+                        applyHeartbeatSnapshot(
+                            fromCache = snapshot.metadata.isFromCache,
+                            pending = snapshot.metadata.hasPendingWrites()
+                        )
                     }
                 }
         }.onFailure { e ->
             heartbeatHealthy = false
             Log.w(TAG, "Unable to attach Firestore heartbeat listener: ${e.message}")
+        }
+    }
+
+    @VisibleForTesting
+    internal fun applyHeartbeatSnapshot(fromCache: Boolean, pending: Boolean) {
+        heartbeatHealthy = true
+        clearTransientAndHeartbeatErrors()
+        val now = System.currentTimeMillis()
+        _status.update { current ->
+            current.copy(
+                isServingFromCache = fromCache,
+                hasPendingWrites = pending || current.pendingWriteCountEstimate > 0,
+                lastServerSyncAtMs = if (!fromCache) now else current.lastServerSyncAtMs,
+                lastError = buildLastErrorSummary()
+            )
         }
     }
 
@@ -385,20 +425,32 @@ object CloudSyncMonitor {
 
     fun reportServerWriteSucceeded() {
         val now = System.currentTimeMillis()
+        clearTransientAndHeartbeatErrors()
         _status.update { current ->
             current.copy(
                 isServingFromCache = false,
                 hasPendingWrites = false,
                 pendingWriteCountEstimate = 0,
                 lastServerSyncAtMs = now,
-                lastError = ""
+                lastError = buildLastErrorSummary()
             )
+        }
+    }
+
+    fun reportStreamRecovered(sourceKey: String) {
+        val cleanKey = sourceKey.trim()
+        if (cleanKey.isBlank()) return
+        val removed = activeStreamErrors.remove(cleanKey) ?: return
+        Log.d(TAG, "Stream recovered for $cleanKey (cleared: ${removed.message})")
+        _status.update { current ->
+            current.copy(lastError = buildLastErrorSummary())
         }
     }
 
     fun reportBackgroundSyncSucceeded(context: Context? = null, forceRestartUiStreams: Boolean = false) {
         if (!isSessionCurrentlyAuthenticated()) return
-        val hadError = _status.value.lastError.isNotBlank()
+        val hadError = activeStreamErrors.isNotEmpty() || _status.value.lastError.isNotBlank()
+        activeStreamErrors.clear()
         val now = System.currentTimeMillis()
         _status.update { current ->
             current.copy(
@@ -418,14 +470,20 @@ object CloudSyncMonitor {
         }
     }
 
-    fun reportServerError(error: Throwable, expectedSessionEpoch: Long? = null) {
+    fun reportServerError(
+        error: Throwable,
+        expectedSessionEpoch: Long? = null,
+        sourceKey: String? = null
+    ) {
         if (expectedSessionEpoch != null && expectedSessionEpoch != sessionEpoch.get()) {
             Log.d(TAG, "Suppressed stale-session sync error: ${error.message}")
             return
         }
         val msg = error.localizedMessage ?: error.message.orEmpty()
         val fsCode = FirestoreQueryUtils.unwrapFirestoreException(error)?.code
-        val isAuthOrPerm = fsCode == FirebaseFirestoreException.Code.PERMISSION_DENIED ||
+        val isPermissionDenied = fsCode == FirebaseFirestoreException.Code.PERMISSION_DENIED ||
+            msg.isPermissionDeniedMessage()
+        val isAuthOrPerm = isPermissionDenied ||
             fsCode == FirebaseFirestoreException.Code.UNAUTHENTICATED ||
             msg.isAuthOrPermissionError()
 
@@ -434,14 +492,28 @@ object CloudSyncMonitor {
             return
         }
 
+        val cleanKey = sourceKey?.trim()?.takeIf { it.isNotBlank() } ?: KEY_DEFAULT
+        activeStreamErrors[cleanKey] = StreamErrorEntry(
+            message = msg,
+            isPermissionDenied = isPermissionDenied,
+            recordedAtMs = System.currentTimeMillis()
+        )
+
         _status.update { current ->
             current.copy(
-                lastError = msg
+                lastError = buildLastErrorSummary()
             )
         }
 
+        // Prevent infinite _resyncEpoch++ loops when heartbeat (system_config/app_state) is already
+        // healthy and a non-heartbeat stream persistently fails with PERMISSION_DENIED.
+        val shouldScheduleRecovery = !isPermissionDenied || cleanKey == KEY_HEARTBEAT || !heartbeatHealthy
         val appCtx = appContextRef
-        if (appCtx != null && isSessionCurrentlyAuthenticated() && NetworkConnectivityMonitor.isOnline.value) {
+        if (shouldScheduleRecovery &&
+            appCtx != null &&
+            isSessionCurrentlyAuthenticated() &&
+            NetworkConnectivityMonitor.isOnline.value
+        ) {
             scheduleAutoRecovery(appCtx, immediate = false)
         }
     }
@@ -450,6 +522,7 @@ object CloudSyncMonitor {
         val appCtx = context.applicationContext
         appContextRef = appCtx
         if (!isSessionCurrentlyAuthenticated()) return
+        activeStreamErrors.clear()
         _status.update { it.copy(lastError = "") }
         _resyncEpoch.update { it + 1L }
         attachHeartbeatListener(appCtx)
@@ -460,6 +533,7 @@ object CloudSyncMonitor {
         val appCtx = context.applicationContext
         appContextRef = appCtx
         if (!isSessionCurrentlyAuthenticated()) return
+        activeStreamErrors.clear()
         _status.update { it.copy(lastError = "") }
         _resyncEpoch.update { it + 1L }
         runRecoveryAttempt(appCtx, attempt = 0, forceTokenRefresh = true)
@@ -481,7 +555,7 @@ object CloudSyncMonitor {
                 ) {
                     return@launch
                 }
-                val forceRefresh = attempt > 0 || _status.value.lastError.isAuthOrPermissionError()
+                val forceRefresh = attempt > 0 || activeStreamErrors[KEY_HEARTBEAT]?.isPermissionDenied == true || !heartbeatHealthy
                 val ok = runRecoveryAttempt(appCtx, attempt = attempt, forceTokenRefresh = forceRefresh)
                 if (ok) return@launch
                 if (attempt + 1 < MAX_AUTO_RECOVERY_ATTEMPTS) {
@@ -514,7 +588,8 @@ object CloudSyncMonitor {
                 db.collection("system_config").document("app_state").get(Source.SERVER).await()
             }
             if (probeSnap != null) {
-                val hadErrorBefore = _status.value.lastError.isNotBlank()
+                val hadRecoverableError = hasTransientOrHeartbeatError() || !heartbeatHealthy
+                clearTransientAndHeartbeatErrors()
                 heartbeatHealthy = true
                 attachHeartbeatListener(appCtx)
                 val now = System.currentTimeMillis()
@@ -524,10 +599,10 @@ object CloudSyncMonitor {
                         hasPendingWrites = false,
                         pendingWriteCountEstimate = 0,
                         lastServerSyncAtMs = now,
-                        lastError = ""
+                        lastError = buildLastErrorSummary()
                     )
                 }
-                if (hadErrorBefore) {
+                if (hadRecoverableError) {
                     _resyncEpoch.update { it + 1L }
                 }
                 true
@@ -541,20 +616,56 @@ object CloudSyncMonitor {
             val fsEx = FirestoreQueryUtils.unwrapFirestoreException(e)
             val errMsg = fsEx?.localizedMessage ?: e.localizedMessage ?: e.message.orEmpty()
             Log.w(TAG, "Auto-resync attempt ${attempt + 1} failed: $errMsg")
+            activeStreamErrors[KEY_HEARTBEAT] = StreamErrorEntry(
+                message = errMsg,
+                isPermissionDenied = fsEx?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED ||
+                    errMsg.isPermissionDeniedMessage(),
+                recordedAtMs = System.currentTimeMillis()
+            )
             _status.update { current ->
                 current.copy(
                     isServingFromCache = true,
-                    lastError = errMsg
+                    lastError = buildLastErrorSummary()
                 )
             }
             false
         }
     }
 
-    private fun String.isAuthOrPermissionError(): Boolean =
+    private fun clearTransientAndHeartbeatErrors() {
+        activeStreamErrors.entries.removeIf { (key, entry) ->
+            key == KEY_HEARTBEAT || !entry.isPermissionDenied
+        }
+    }
+
+    private fun hasTransientOrHeartbeatError(): Boolean =
+        activeStreamErrors.any { (key, entry) -> key == KEY_HEARTBEAT || !entry.isPermissionDenied }
+
+    private fun buildLastErrorSummary(): String {
+        if (activeStreamErrors.isEmpty()) return ""
+        val selected = activeStreamErrors.entries
+            .sortedWith(
+                compareBy<Map.Entry<String, StreamErrorEntry>> { !it.value.isPermissionDenied }
+                    .thenBy { it.value.recordedAtMs }
+                    .thenBy { it.key }
+            )
+            .lastOrNull() ?: return ""
+        val key = selected.key
+        val msg = selected.value.message
+        if (msg.isBlank()) return ""
+        return if (key == KEY_DEFAULT || key == KEY_HEARTBEAT || msg.startsWith("[$key]")) {
+            msg
+        } else {
+            "[$key] $msg"
+        }
+    }
+
+    private fun String.isPermissionDeniedMessage(): Boolean =
         contains("PERMISSION_DENIED", ignoreCase = true) ||
-            contains("UNAUTHENTICATED", ignoreCase = true) ||
             contains("Missing or insufficient permissions", ignoreCase = true)
+
+    private fun String.isAuthOrPermissionError(): Boolean =
+        isPermissionDeniedMessage() || contains("UNAUTHENTICATED", ignoreCase = true)
 
     @VisibleForTesting
     internal fun resetForTesting() {
@@ -565,6 +676,7 @@ object CloudSyncMonitor {
         connectivityJob?.cancel()
         connectivityJob = null
         detachHeartbeatListener()
+        activeStreamErrors.clear()
         started = false
         authListenerRegistered = false
         appContextRef = null

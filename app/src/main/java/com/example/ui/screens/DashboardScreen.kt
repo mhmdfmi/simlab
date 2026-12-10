@@ -270,7 +270,6 @@ fun DashboardScreen(
     val recentBookings = remember(activeBookings) { activeBookings.take(3) }
     val topPendingReports = remember(pendingReports) { pendingReports.take(2) }
     val totalCapacity = remember(scopedLabs) { scopedLabs.sumOf { it.capacity } }
-    val isServerAdmin = userProfile?.isProgramAdmin == true
     val canClearDummy = userProfile?.canClearDummyData == true
     val canSeeOpname = remember(userProfile) { AccessPolicy.canSee(SimlabNavDestination.STOCK_OPNAME, userProfile) }
     val canSeeMaintenance = remember(userProfile) { AccessPolicy.canSee(SimlabNavDestination.MAINTENANCE, userProfile) }
@@ -309,7 +308,8 @@ fun DashboardScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MaterialTheme.colorScheme.background)
+            .testTag("dashboard_scroll_list"),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -358,19 +358,17 @@ fun DashboardScreen(
             }
         }
 
-        if (isServerAdmin || sharedCloudSyncStatus.state != com.example.data.repository.CloudSyncState.ONLINE_SYNCED) {
-            item(key = "infra_monitor") {
-                DashboardInfrastructureMonitorSection(
-                    deviceModel = deviceModel,
-                    androidVersion = androidVersion,
-                    memoryInfo = memoryInfo,
-                    storageInfo = storageInfo,
-                    cloudSyncStatus = sharedCloudSyncStatus,
-                    pushConfig = sharedPushConfig,
-                    timeZoneTag = effectiveGeneralInfo.shortZoneTag,
-                    onOpenStorageSync = { onNavigate(SimlabNavDestination.STORAGE_SYNC) }
-                )
-            }
+        item(key = "infra_monitor") {
+            DashboardInfrastructureMonitorSection(
+                deviceModel = deviceModel,
+                androidVersion = androidVersion,
+                memoryInfo = memoryInfo,
+                storageInfo = storageInfo,
+                cloudSyncStatus = sharedCloudSyncStatus,
+                pushConfig = sharedPushConfig,
+                timeZoneTag = effectiveGeneralInfo.shortZoneTag,
+                onOpenStorageSync = { onNavigate(SimlabNavDestination.STORAGE_SYNC) }
+            )
         }
 
         item(key = "kpi_grid") {
