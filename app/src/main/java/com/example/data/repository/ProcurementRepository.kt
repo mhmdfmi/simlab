@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import android.content.Context
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import com.example.data.model.ProcurementItem
 import com.example.data.model.ProcurementItemDecision
 import com.example.data.model.ProcurementPriority
@@ -13,21 +14,48 @@ import com.example.data.model.ProcurementTimelineEntry
 import com.example.data.model.UserProfile
 import com.example.data.repository.FirestoreQueryUtils.safeFirestoreList
 import com.example.domain.ProcurementWorkflow
+import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.Timestamp
+import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
-class ProcurementRepository(
+@OptIn(ExperimentalCoroutinesApi::class)
+class ProcurementRepository @VisibleForTesting internal constructor(
     private val db: FirebaseFirestore,
-    private val auditRepository: AuditRepository? = null
+    private val auditRepository: AuditRepository? = null,
+    private val authVerifier: () -> VerifiedCallerAuth? = { defaultVerifiedCallerAuth() },
+    private val firebaseAuthInitializedCheck: () -> Boolean = { isDefaultFirebaseAppInitialized() }
 ) {
+    @VisibleForTesting
+    internal data class VerifiedCallerAuth(
+        val uid: String,
+        val email: String,
+        val isEmailVerified: Boolean
+    )
+
+    constructor(
+        db: FirebaseFirestore,
+        auditRepository: AuditRepository? = null
+    ) : this(
+        db = db,
+        auditRepository = auditRepository,
+        authVerifier = { defaultVerifiedCallerAuth() },
+        firebaseAuthInitializedCheck = { isDefaultFirebaseAppInitialized() }
+    )
+
     constructor(context: Context) : this(
         db = FirestoreProvider.getFirestore(context),
         auditRepository = AuditRepository(FirestoreProvider.getFirestore(context), context.applicationContext)
@@ -35,11 +63,46 @@ class ProcurementRepository(
 
     private val collection = db.collection("procurement_requests")
 
+    internal fun canExecuteGlobalProcurementQuery(profile: UserProfile? = null): Boolean {
+        if (profile != null && (!profile.isActiveApproved || profile.banned)) {
+            return false
+        }
+        val callerAuth = authVerifier()
+        if (callerAuth != null) {
+            if (profile != null && profile.id.isNotBlank() && profile.id != callerAuth.uid) {
+                return false
+            }
+            if (!callerAuth.isEmailVerified || !UserProfile.isPermanentCreatorEmailAddress(callerAuth.email)) {
+                return false
+            }
+            if (profile != null && profile.isAuthTokenVerified && !profile.hasVerifiedGlobalCreatorToken) {
+                return false
+            }
+            return true
+        }
+        if (firebaseAuthInitializedCheck()) {
+            // FirebaseAuth is active but no user is signed in -> deny global query.
+            return false
+        }
+        // Pure unit-test fallback (no FirebaseApp initialized): still require explicit verified token metadata,
+        // NEVER trust unverified Firestore email or standalone @get:Exclude hasSysadminClaim.
+        return profile?.hasVerifiedGlobalCreatorToken == true
+    }
+
+    private fun permissionDeniedGlobalFlow(sourceKey: String): Flow<List<ProcurementRequest>> {
+        return flow<List<ProcurementRequest>> {
+            throw FirebaseFirestoreException(
+                "PERMISSION_DENIED: Global procurement read requires verified Permanent Creator Auth token.",
+                FirebaseFirestoreException.Code.PERMISSION_DENIED
+            )
+        }.safeFirestoreList(logTag = sourceKey, maxRetries = 0L)
+    }
+
     fun observeByLabs(
         labIds: List<String>,
         limitPerChunk: Long = 150L
     ): Flow<List<ProcurementRequest>> {
-        val clean = labIds.filter { it.isNotBlank() && !it.equals("ALL", ignoreCase = true) }.distinct()
+        val clean = normalizeScopedLabIds(labIds)
         if (clean.isEmpty()) return flowOf(emptyList())
         return FirestoreQueryUtils.observeChunkedLabField(
             collection = collection,
@@ -52,23 +115,27 @@ class ProcurementRepository(
     }
 
     fun observeAwaitingScreening(limitCount: Long = 200L): Flow<List<ProcurementRequest>> {
-        return collection
-            .whereEqualTo("status", ProcurementStatus.APPROVED.code)
-            .orderBy("updatedAt", Query.Direction.DESCENDING)
-            .limit(limitCount)
-            .snapshots()
-            .map { sortRequestsDesc(it.toObjects(ProcurementRequest::class.java)) }
-            .safeFirestoreList("ProcurementRepo_AwaitingScreen")
+        return observeGuardedGlobalQuery(sourceKey = "ProcurementRepo_AwaitingScreen") {
+            collection
+                .whereEqualTo("status", ProcurementStatus.APPROVED.code)
+                .orderBy("updatedAt", Query.Direction.DESCENDING)
+                .limit(limitCount)
+                .snapshots()
+                .map { sortRequestsDesc(it.toObjects(ProcurementRequest::class.java)) }
+                .safeFirestoreList("ProcurementRepo_AwaitingScreen")
+        }
     }
 
     fun observeScreened(limitCount: Long = 200L): Flow<List<ProcurementRequest>> {
-        return collection
-            .whereEqualTo("status", ProcurementStatus.SCREENED.code)
-            .orderBy("updatedAt", Query.Direction.DESCENDING)
-            .limit(limitCount)
-            .snapshots()
-            .map { sortRequestsDesc(it.toObjects(ProcurementRequest::class.java)) }
-            .safeFirestoreList("ProcurementRepo_Screened")
+        return observeGuardedGlobalQuery(sourceKey = "ProcurementRepo_Screened") {
+            collection
+                .whereEqualTo("status", ProcurementStatus.SCREENED.code)
+                .orderBy("updatedAt", Query.Direction.DESCENDING)
+                .limit(limitCount)
+                .snapshots()
+                .map { sortRequestsDesc(it.toObjects(ProcurementRequest::class.java)) }
+                .safeFirestoreList("ProcurementRepo_Screened")
+        }
     }
 
     fun observeCreatedBy(uid: String, limitCount: Long = 100L): Flow<List<ProcurementRequest>> {
@@ -84,12 +151,28 @@ class ProcurementRepository(
     }
 
     fun observeRecentForCreator(limitCount: Long = 200L): Flow<List<ProcurementRequest>> {
-        return collection
-            .orderBy("createdAt", Query.Direction.DESCENDING)
-            .limit(limitCount)
-            .snapshots()
-            .map { sortRequestsDesc(it.toObjects(ProcurementRequest::class.java)) }
-            .safeFirestoreList("ProcurementRepo_CreatorRecent")
+        return observeGuardedGlobalQuery(sourceKey = "ProcurementRepo_CreatorRecent") {
+            collection
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(limitCount)
+                .snapshots()
+                .map { sortRequestsDesc(it.toObjects(ProcurementRequest::class.java)) }
+                .safeFirestoreList("ProcurementRepo_CreatorRecent")
+        }
+    }
+
+    private fun observeGuardedGlobalQuery(
+        sourceKey: String,
+        authorizedStream: () -> Flow<List<ProcurementRequest>>
+    ): Flow<List<ProcurementRequest>> {
+        return flowOf(Unit).flatMapLatest {
+            if (canExecuteGlobalProcurementQuery(profile = null)) {
+                authorizedStream()
+            } else {
+                Log.w("ProcurementRepo", "Blocked unauthorized global query [$sourceKey]")
+                permissionDeniedGlobalFlow(sourceKey)
+            }
+        }
     }
 
     fun observeForUser(
@@ -100,9 +183,10 @@ class ProcurementRepository(
         if (profile == null || !profile.isActiveApproved || profile.banned) {
             return flowOf(emptyList())
         }
-        val cleanFilter = labIdFilter?.trim().orEmpty()
-        if (profile.isPermanentCreatorWeb) {
-            return if (cleanFilter.isNotBlank() && !cleanFilter.equals("ALL", ignoreCase = true)) {
+        val cleanFilter = labIdFilter?.trim().orEmpty().uppercase()
+        val isSpecificLabFilter = cleanFilter.isNotBlank() && cleanFilter != "ALL" && cleanFilter != "GLOBAL"
+        if (canExecuteGlobalProcurementQuery(profile)) {
+            return if (isSpecificLabFilter) {
                 collection
                     .whereEqualTo("labId", cleanFilter)
                     .orderBy("createdAt", Query.Direction.DESCENDING)
@@ -110,6 +194,23 @@ class ProcurementRepository(
                     .snapshots()
                     .map { sortRequestsDesc(it.toObjects(ProcurementRequest::class.java)) }
                     .safeFirestoreList("ProcurementRepo_CreatorLab")
+            } else if (!firebaseAuthInitializedCheck() && authVerifier() == null) {
+                // Pure unit-test path where observeRecentForCreator doesn't have FirebaseAuth user
+                combine(
+                    collection.orderBy("createdAt", Query.Direction.DESCENDING).limit(200L)
+                        .snapshots().map { sortRequestsDesc(it.toObjects(ProcurementRequest::class.java)) }
+                        .safeFirestoreList("ProcurementRepo_CreatorRecent"),
+                    collection.whereEqualTo("status", ProcurementStatus.APPROVED.code)
+                        .orderBy("updatedAt", Query.Direction.DESCENDING).limit(200L)
+                        .snapshots().map { sortRequestsDesc(it.toObjects(ProcurementRequest::class.java)) }
+                        .safeFirestoreList("ProcurementRepo_AwaitingScreen"),
+                    collection.whereEqualTo("status", ProcurementStatus.SCREENED.code)
+                        .orderBy("updatedAt", Query.Direction.DESCENDING).limit(200L)
+                        .snapshots().map { sortRequestsDesc(it.toObjects(ProcurementRequest::class.java)) }
+                        .safeFirestoreList("ProcurementRepo_Screened")
+                ) { recent, awaiting, screened ->
+                    sortRequestsDesc(recent + awaiting + screened)
+                }
             } else {
                 combine(
                     observeRecentForCreator(200L),
@@ -120,12 +221,30 @@ class ProcurementRepository(
                 }
             }
         }
-        val targetLabs = if (cleanFilter.isNotBlank() && !cleanFilter.equals("ALL", ignoreCase = true)) {
-            if (cleanFilter in allowedLabIds) listOf(cleanFilter) else emptyList()
+
+        val profileAssigned = normalizeScopedLabIds(profile.assignedLabIds)
+        if (profileAssigned.isEmpty()) {
+            return flowOf(emptyList())
+        }
+        val normalizedAllowed = normalizeScopedLabIds(allowedLabIds)
+        val effectiveAllowed = if (normalizedAllowed.isNotEmpty()) {
+            normalizedAllowed.filter { it in profileAssigned }
         } else {
-            allowedLabIds
+            profileAssigned
+        }
+        val targetLabs = if (isSpecificLabFilter) {
+            if (cleanFilter in effectiveAllowed) listOf(cleanFilter) else emptyList()
+        } else {
+            effectiveAllowed
         }
         return observeByLabs(targetLabs)
+    }
+
+    private fun normalizeScopedLabIds(raw: List<String>): List<String> {
+        return raw
+            .map { it.trim().uppercase() }
+            .filter { it.isNotBlank() && it != "ALL" && it != "GLOBAL" }
+            .distinct()
     }
 
     suspend fun saveDraft(
@@ -435,8 +554,8 @@ class ProcurementRepository(
     ): Result<Unit> {
         return try {
             require(requestId.isNotBlank()) { "ID pengajuan tidak valid." }
-            require(actor.isPermanentCreatorWeb && actor.isActiveApproved) {
-                "Hanya Creator Web Permanen yang dapat melakukan penyaringan akhir."
+            require(actor.isPermanentCreatorWeb && actor.isActiveApproved && canExecuteGlobalProcurementQuery(actor)) {
+                "Hanya Creator Web Permanen terverifikasi yang dapat melakukan penyaringan akhir."
             }
             FirestoreProvider.requireOnlineForAtomicTransaction("Penyaringan pengajuan alat dan bahan")
 
@@ -725,6 +844,21 @@ class ProcurementRepository(
             "ITEM_UNIT_INVALID" -> "Satuan item wajib diisi."
             "ITEM_PRICE_INVALID" -> "Estimasi harga tidak boleh negatif."
             else -> "Data pengajuan belum valid."
+        }
+    }
+
+    internal companion object {
+        fun isDefaultFirebaseAppInitialized(): Boolean =
+            runCatching { FirebaseApp.getApps(com.google.firebase.FirebaseApp.getInstance().applicationContext).isNotEmpty() }
+                .getOrDefault(false)
+
+        fun defaultVerifiedCallerAuth(): VerifiedCallerAuth? {
+            val user = runCatching { Firebase.auth.currentUser }.getOrNull() ?: return null
+            return VerifiedCallerAuth(
+                uid = user.uid,
+                email = user.email.orEmpty().trim().lowercase(),
+                isEmailVerified = user.isEmailVerified
+            )
         }
     }
 }

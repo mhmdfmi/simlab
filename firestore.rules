@@ -2248,7 +2248,7 @@ service cloud.firestore {
     }
 
     function procCanUpdate(oldData, newData) {
-      return isPermEmail(callerEmail())
+      return isPermanentCreatorEmail()
         ? (
             procValidScreen(oldData, newData) ||
             procValidCancel(oldData, newData) ||
@@ -2262,7 +2262,10 @@ service cloud.firestore {
     }
 
     match /procurement_requests/{reqId} {
-      allow read: if isPermEmail(callerEmail()) || hasLabScope(resource.data.labId);
+      allow read: if isPermanentCreatorEmail() || (
+        userExists() &&
+        userHasLabScope(callerUserData(), resource.data.labId)
+      );
       allow create: if isValidId(reqId) &&
         isValidProcurement(request.resource.data) &&
         request.resource.data.createdBy == request.auth.uid &&
@@ -2273,10 +2276,10 @@ service cloud.firestore {
         request.resource.data.get('revisionCount', 0) == 0 &&
         (request.resource.data.status == 'DRAFT' || request.resource.data.get('submittedAt', null) != null) && (
           (
-            isPermEmail(callerEmail()) &&
+            isPermanentCreatorEmail() &&
             procAreFreshApprovalsForRole(request.resource.data.approvals, false, false, request.auth.uid)
           ) || (
-            !isPermEmail(callerEmail()) &&
+            !isPermanentCreatorEmail() &&
             !isNonPermMaintenanceReadOnly() &&
             userExists() &&
             procNonCreatorCreateAllowed(request.resource.data)
@@ -2287,7 +2290,7 @@ service cloud.firestore {
         procCanUpdate(resource.data, request.resource.data);
       allow delete: if resource != null &&
         isValidId(reqId) && (
-          isPermEmail(callerEmail()) || (
+          isPermanentCreatorEmail() || (
             !isNonPermMaintenanceReadOnly() &&
             userExists() &&
             userCanOperateLab(callerUserData(), resource.data.labId) &&

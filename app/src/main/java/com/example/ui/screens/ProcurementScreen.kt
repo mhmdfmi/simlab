@@ -152,7 +152,7 @@ fun ProcurementScreen(
 
     val scopedRequests = remember(allRequests, selectedLabId, allowedLabIds, isCreator) {
         allRequests.filter { req ->
-            val inUserScope = isCreator || req.labId in allowedLabIds
+            val inUserScope = isCreator || allowedLabIds.any { it.equals(req.labId, ignoreCase = true) }
             val matchesSelected = selectedLabId.isBlank() ||
                 selectedLabId.equals("ALL", ignoreCase = true) ||
                 req.labId.equals(selectedLabId, ignoreCase = true)

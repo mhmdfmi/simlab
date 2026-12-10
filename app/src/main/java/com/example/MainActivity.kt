@@ -237,8 +237,8 @@ fun SimlabApp(
         }
     }
 
-    LaunchedEffect(observedProfile, syncedProfile) {
-        if (observedProfile != null || syncedProfile != null) {
+    LaunchedEffect(syncCompleted, observedProfile, syncedProfile) {
+        if (syncCompleted && (observedProfile != null || syncedProfile != null)) {
             wasEverResolved = true
         }
     }
@@ -259,7 +259,7 @@ fun SimlabApp(
         !integrityStatus.isTrusted -> AppGateStage.Tampered
         clientPolicy.isUpdateRequired(BuildConfig.VERSION_CODE) -> AppGateStage.UpdateRequired
         activeUid == null -> AppGateStage.Unauthenticated
-        !syncCompleted && resolvedProfile == null -> AppGateStage.Loading(activeUid)
+        !syncCompleted && !wasEverResolved -> AppGateStage.Loading(activeUid)
         syncFailedOrTimedOut -> AppGateStage.SyncDiagnostics(activeUid)
         resolvedProfile == null || resolvedProfile.isRejected -> AppGateStage.Rejected(activeUid)
         resolvedProfile.banned -> AppGateStage.Banned(activeUid)

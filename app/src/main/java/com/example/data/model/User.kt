@@ -46,15 +46,33 @@ data class UserProfile(
     val lastLoginDevice: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
-    @get:Exclude val hasSysadminClaim: Boolean = false
+    @get:Exclude val hasSysadminClaim: Boolean = false,
+    @get:Exclude val isAuthTokenVerified: Boolean = false,
+    @get:Exclude val authTokenEmail: String = "",
+    @get:Exclude val isAuthEmailVerified: Boolean = false
 ) {
     val userRole: UserRole
         get() = UserRole.fromCode(role)
 
+    /**
+     * Selaras dengan `isPermanentCreatorEmail()` pada firestore.rules:
+     * saat token Firebase Auth sudah diverifikasi/dibaca (`isAuthTokenVerified == true`),
+     * status Creator Permanen HANYA ditentukan oleh `email_verified == true` dan email token resmi
+     * (tidak mempercayai field `email` dokumen Firestore atau flag lokal `hasSysadminClaim` saja).
+     */
     val isPermanentCreatorWeb: Boolean
-        get() = hasSysadminClaim ||
-            email.equals("muhamadfahmi3240@gmail.com", ignoreCase = true) ||
-            email.equals("who.am.i1636@gmail.com", ignoreCase = true)
+        get() = if (isAuthTokenVerified) {
+            isAuthEmailVerified && isPermanentCreatorEmailAddress(authTokenEmail)
+        } else {
+            hasSysadminClaim || isPermanentCreatorEmailAddress(email)
+        }
+
+    val hasVerifiedGlobalCreatorToken: Boolean
+        get() = !banned &&
+            isActiveApproved &&
+            isAuthTokenVerified &&
+            isAuthEmailVerified &&
+            isPermanentCreatorEmailAddress(authTokenEmail)
 
     val effectiveStatus: String
         get() = when {
@@ -115,14 +133,22 @@ data class UserProfile(
     fun hasLabScope(labId: String): Boolean {
         if (!isActiveApproved) return false
         if (hasGlobalLabAccess) return true
-        return assignedLabIds.any { it.equals(labId, ignoreCase = true) }
+        val cleanLab = labId.trim()
+        if (cleanLab.isBlank() || cleanLab.equals("ALL", ignoreCase = true) || cleanLab.equals("GLOBAL", ignoreCase = true)) {
+            return false
+        }
+        return assignedLabIds.any { it.equals(cleanLab, ignoreCase = true) }
     }
 
     fun canAdminLab(labId: String): Boolean {
         if (!isActiveApproved) return false
         if (hasGlobalLabAccess) return true
+        val cleanLab = labId.trim()
+        if (cleanLab.isBlank() || cleanLab.equals("ALL", ignoreCase = true) || cleanLab.equals("GLOBAL", ignoreCase = true)) {
+            return false
+        }
         return (isCreatorWeb || userRole == UserRole.KEPALA_LAB_TIK || userRole == UserRole.KAPROG) &&
-            assignedLabIds.any { it.equals(labId, ignoreCase = true) }
+            assignedLabIds.any { it.equals(cleanLab, ignoreCase = true) }
     }
 
     val canManageRooms: Boolean
@@ -147,6 +173,16 @@ data class UserProfile(
         get() = isActiveApproved && isPermanentCreatorWeb
 
     companion object {
+        val PERMANENT_CREATOR_EMAILS = setOf(
+            "muhamadfahmi3240@gmail.com",
+            "who.am.i1636@gmail.com"
+        )
+
+        fun isPermanentCreatorEmailAddress(email: String?): Boolean {
+            val normalized = email?.trim()?.lowercase().orEmpty()
+            return normalized in PERMANENT_CREATOR_EMAILS
+        }
+
         const val ROLE_PENDING = "pending"
         const val STATUS_ACTIVE = "ACTIVE"
         const val STATUS_PENDING_APPROVAL = "PENDING_APPROVAL"

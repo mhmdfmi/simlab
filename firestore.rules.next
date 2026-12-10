@@ -24,6 +24,7 @@ service cloud.firestore {
 
     function hasSysadminClaim() {
       return request.auth != null &&
+        request.auth.token.get('email_verified', false) == true &&
         request.auth.token.get('sysadmin', false) == true;
     }
 

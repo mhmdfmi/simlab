@@ -1769,6 +1769,147 @@ test("Procurement requests (live rules): lifecycle, dual parallel approval, crea
   await assertSucceeds(creatorDb.collection("procurement_requests").doc("proc_ro_creator").set(makePayload(CREATOR_UID, "creator_web", "TKJ1", "DRAFT")));
 });
 
+test("Procurement requests (live rules): read authorization & query scope matrix (9 scenarios)", async () => {
+  await seedLabAndUsers();
+  const assert = require("node:assert/strict");
+  const now = new Date(Date.now() - 2000);
+  const EMPTY_LAB_UID = "staf_empty_lab_uid";
+  const ALL_LAB_UID = "staf_all_lab_uid";
+  const PENDING_UID = "pending_proc_uid";
+  const REJECTED_UID = "rejected_proc_uid";
+  const BANNED_UID = "banned_proc_uid";
+  const SYSADMIN_CLAIM_OTHER_UID = "sysadmin_claim_non_perm_uid";
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    const seedUser = (uid, email, overrides = {}) =>
+      db.collection("users").doc(uid).set({
+        email,
+        name: uid,
+        role: "staf_lab",
+        status: "ACTIVE",
+        assignedMajorId: "MAJOR_TKJ",
+        assignedMajorCode: "TKJ",
+        assignedLabIds: ["TKJ1"],
+        banned: false,
+        isSystemOwner: false,
+        createdAt: now,
+        updatedAt: now,
+        ...overrides,
+      });
+
+    await seedUser(EMPTY_LAB_UID, "empty.lab@smk.sch.id", { assignedLabIds: [] });
+    await seedUser(ALL_LAB_UID, "all.lab@smk.sch.id", { assignedLabIds: ["ALL"] });
+    await seedUser(PENDING_UID, "pending.proc@smk.sch.id", { status: "PENDING_APPROVAL", assignedLabIds: ["TKJ1"] });
+    await seedUser(REJECTED_UID, "rejected.proc@smk.sch.id", { status: "REJECTED", assignedLabIds: ["TKJ1"] });
+    await seedUser(BANNED_UID, "banned.proc@smk.sch.id", { status: "ACTIVE", banned: true, assignedLabIds: ["TKJ1"] });
+    await seedUser(SYSADMIN_CLAIM_OTHER_UID, "sysadmin.fake@smk.sch.id", {
+      role: "creator_web",
+      assignedMajorId: "ALL",
+      assignedMajorCode: "ALL",
+      assignedLabIds: ["ALL"],
+    });
+
+    const baseReq = (id, labId, status) => ({
+      requestNo: `PGJ-20261210-${id}`,
+      labId,
+      labName: labId === "TKJ1" ? "Lab TKJ 1" : "Lab TKR 1",
+      majorId: labId === "TKJ1" ? "MAJOR_TKJ" : "MAJOR_TKR",
+      majorCode: labId === "TKJ1" ? "TKJ" : "TKR",
+      title: `Pengadaan ${labId}`,
+      reason: "Praktikum",
+      priority: "NORMAL",
+      items: [{ name: "Kabel UTP", itemType: "CONSUMABLE", category: "Jaringan", quantity: 2, unit: "box", estUnitPrice: 350000, specification: "Cat6" }],
+      status,
+      approvals: {
+        kepalaLab: { state: status === "APPROVED" ? "APPROVED" : "PENDING", byUid: "", byName: "", byRole: "", at: null, note: "" },
+        kaprog: { state: status === "APPROVED" ? "APPROVED" : "PENDING", byUid: "", byName: "", byRole: "", at: null, note: "" },
+      },
+      itemDecisions: {},
+      creatorReview: { state: "", byUid: "", byName: "", byRole: "", at: null, note: "" },
+      timeline: [],
+      revisionCount: 0,
+      createdBy: CREATOR_UID,
+      createdByName: "Creator",
+      createdByRole: "creator_web",
+      submittedAt: now,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("procurement_requests").doc("proc_read_tkj").set(baseReq("TKJ", "TKJ1", "APPROVED"));
+    await db.collection("procurement_requests").doc("proc_read_tkr").set(baseReq("TKR", "TKR1", "SUBMITTED"));
+  });
+
+  const creatorVerifiedDb = testEnv.authenticatedContext(CREATOR_UID, { email: CREATOR_EMAIL, email_verified: true }).firestore();
+  const creatorUnverifiedDb = testEnv.authenticatedContext(CREATOR_UID, { email: CREATOR_EMAIL, email_verified: false }).firestore();
+  const sysadminNonPermDb = testEnv.authenticatedContext(SYSADMIN_CLAIM_OTHER_UID, { email: "sysadmin.fake@smk.sch.id", email_verified: true, sysadmin: true }).firestore();
+  const stafDb = testEnv.authenticatedContext(STAF_UID, { email: STAF_EMAIL, email_verified: true }).firestore();
+  const emptyLabDb = testEnv.authenticatedContext(EMPTY_LAB_UID, { email: "empty.lab@smk.sch.id", email_verified: true }).firestore();
+  const allLabDb = testEnv.authenticatedContext(ALL_LAB_UID, { email: "all.lab@smk.sch.id", email_verified: true }).firestore();
+  const pendingDb = testEnv.authenticatedContext(PENDING_UID, { email: "pending.proc@smk.sch.id", email_verified: true }).firestore();
+  const rejectedDb = testEnv.authenticatedContext(REJECTED_UID, { email: "rejected.proc@smk.sch.id", email_verified: true }).firestore();
+  const bannedDb = testEnv.authenticatedContext(BANNED_UID, { email: "banned.proc@smk.sch.id", email_verified: true }).firestore();
+
+  // 1. Verified Permanent Creator reads cross-lab via global query & doc gets
+  const globalSnap = await assertSucceeds(
+    creatorVerifiedDb.collection("procurement_requests").orderBy("createdAt", "desc").limit(200).get()
+  );
+  assert.equal(globalSnap.docs.length, 2);
+  const statusSnap = await assertSucceeds(
+    creatorVerifiedDb.collection("procurement_requests").where("status", "==", "APPROVED").orderBy("updatedAt", "desc").limit(200).get()
+  );
+  assert.equal(statusSnap.docs.length, 1);
+  await assertSucceeds(creatorVerifiedDb.collection("procurement_requests").doc("proc_read_tkj").get());
+  await assertSucceeds(creatorVerifiedDb.collection("procurement_requests").doc("proc_read_tkr").get());
+
+  // 2. Unverified Permanent Creator & non-perm sysadmin claim denied global list & doc get
+  await assertFails(creatorUnverifiedDb.collection("procurement_requests").orderBy("createdAt", "desc").limit(200).get());
+  await assertFails(creatorUnverifiedDb.collection("procurement_requests").doc("proc_read_tkj").get());
+  await assertFails(sysadminNonPermDb.collection("procurement_requests").orderBy("createdAt", "desc").limit(200).get());
+  await assertFails(sysadminNonPermDb.collection("procurement_requests").doc("proc_read_tkj").get());
+
+  // 3. Active non-permanent user reads assigned lab (TKJ1)
+  await assertSucceeds(stafDb.collection("procurement_requests").doc("proc_read_tkj").get());
+  const tkjQuery = await assertSucceeds(
+    stafDb.collection("procurement_requests").where("labId", "==", "TKJ1").orderBy("createdAt", "desc").limit(150).get()
+  );
+  assert.equal(tkjQuery.docs.length, 1);
+
+  // 4. Non-permanent user denied unassigned lab (TKR1)
+  await assertFails(stafDb.collection("procurement_requests").doc("proc_read_tkr").get());
+
+  // 5. User with assignedLabIds: [] or ["ALL"] denied reading/listing procurement_requests
+  for (const deniedDb of [emptyLabDb, allLabDb]) {
+    await assertFails(deniedDb.collection("procurement_requests").doc("proc_read_tkj").get());
+    await assertFails(deniedDb.collection("procurement_requests").where("labId", "==", "TKJ1").get());
+    await assertFails(deniedDb.collection("procurement_requests").where("labId", "==", "ALL").get());
+    await assertFails(deniedDb.collection("procurement_requests").orderBy("createdAt", "desc").limit(200).get());
+  }
+
+  // 6. PENDING_APPROVAL, REJECTED, and banned users denied
+  for (const inactiveDb of [pendingDb, rejectedDb, bannedDb]) {
+    await assertFails(inactiveDb.collection("procurement_requests").doc("proc_read_tkj").get());
+    await assertFails(inactiveDb.collection("procurement_requests").where("labId", "==", "TKJ1").get());
+  }
+
+  // 7. Non-permanent user global queries rejected (mirrors observeRecentForCreator & observeAwaitingScreening)
+  await assertFails(stafDb.collection("procurement_requests").orderBy("createdAt", "desc").limit(200).get());
+  await assertFails(stafDb.collection("procurement_requests").where("status", "==", "APPROVED").orderBy("updatedAt", "desc").limit(200).get());
+
+  // 8. Scoped filter where labId == TKJ1 succeeds, TKR1 fails, mixed `in` fails
+  await assertSucceeds(stafDb.collection("procurement_requests").where("labId", "in", ["TKJ1"]).get());
+  await assertFails(stafDb.collection("procurement_requests").where("labId", "==", "TKR1").get());
+  await assertFails(stafDb.collection("procurement_requests").where("labId", "in", ["TKJ1", "TKR1"]).get());
+
+  // 9. Account switch from verified Permanent Creator -> non-permanent user drops global read access
+  const switchedStafDb = testEnv.authenticatedContext(STAF_UID, { email: STAF_EMAIL, email_verified: true }).firestore();
+  await assertFails(switchedStafDb.collection("procurement_requests").orderBy("createdAt", "desc").limit(200).get());
+  const switchedScoped = await assertSucceeds(
+    switchedStafDb.collection("procurement_requests").where("labId", "==", "TKJ1").get()
+  );
+  assert.equal(switchedScoped.docs.length, 1);
+});
+
 describe("FASE B Hardened Rules (firestore.rules.next)", () => {
   let nextEnv;
   const NEXT_PROJECT_ID = `${PROJECT_ID}-fase-b`;

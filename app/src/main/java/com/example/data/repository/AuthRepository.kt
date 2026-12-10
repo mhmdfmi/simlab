@@ -60,13 +60,21 @@ sealed interface ProfileSyncResult {
 private class SessionChangedDuringSyncException :
     IllegalStateException("Sesi akun Firebase berubah saat sinkronisasi profil berlangsung.")
 
+private data class VerifiedAuthTokenState(
+    val email: String = "",
+    val emailVerified: Boolean = false,
+    val hasSysadminClaim: Boolean = false,
+    val isTokenResolved: Boolean = true
+)
+
 class AuthRepository(
     private val db: FirebaseFirestore,
     private val appContext: Context? = null
 ) {
     constructor(context: Context) : this(FirestoreProvider.getFirestore(context), context.applicationContext)
 
-    private val auth: FirebaseAuth = Firebase.auth
+    private val auth: FirebaseAuth
+        get() = Firebase.auth
 
     @Volatile
     private var activeDb: FirebaseFirestore = db
@@ -80,13 +88,38 @@ class AuthRepository(
     private val _currentUserProfile = MutableStateFlow<UserProfile?>(null)
     val currentUserProfile: Flow<UserProfile?> = _currentUserProfile.asStateFlow()
 
-    private val latestSysadminClaimByUid = ConcurrentHashMap<String, Boolean>()
+    private val verifiedTokenStateByUid = ConcurrentHashMap<String, VerifiedAuthTokenState>()
 
-    private suspend fun resolveSysadminClaim(user: FirebaseUser): Boolean {
-        val tokenResult = runCatching { user.getIdToken(false).await() }.getOrNull()
-        val hasClaim = tokenResult?.claims?.get("sysadmin") == true
-        latestSysadminClaimByUid[user.uid] = hasClaim
-        return hasClaim
+    private fun UserProfile.withVerifiedAuthState(tokenState: VerifiedAuthTokenState): UserProfile {
+        return copy(
+            hasSysadminClaim = tokenState.hasSysadminClaim,
+            isAuthTokenVerified = tokenState.isTokenResolved,
+            authTokenEmail = tokenState.email,
+            isAuthEmailVerified = tokenState.emailVerified
+        )
+    }
+
+    private suspend fun resolveAuthTokenState(
+        user: FirebaseUser,
+        forceRefresh: Boolean = false
+    ): VerifiedAuthTokenState {
+        val tokenResult = runCatching { user.getIdToken(forceRefresh).await() }.getOrNull()
+        val tokenEmail = ((tokenResult?.claims?.get("email") as? String) ?: user.email)
+            .orEmpty()
+            .trim()
+            .lowercase()
+        val claimEmailVerified = (tokenResult?.claims?.get("email_verified") as? Boolean)
+            ?: user.isEmailVerified
+        val effectiveEmailVerified = user.isEmailVerified && claimEmailVerified
+        val hasSysadmin = effectiveEmailVerified && (tokenResult?.claims?.get("sysadmin") == true)
+        val state = VerifiedAuthTokenState(
+            email = tokenEmail,
+            emailVerified = effectiveEmailVerified,
+            hasSysadminClaim = hasSysadmin,
+            isTokenResolved = true
+        )
+        verifiedTokenStateByUid[user.uid] = state
+        return state
     }
 
     fun observeUserProfile(userId: String): Flow<UserProfile?> {
@@ -94,18 +127,28 @@ class AuthRepository(
         activeDb = targetDb
         return targetDb.collection("users").document(userId).snapshots()
             .map { snapshot ->
-                if (!snapshot.exists()) {
+                val currentAuthUser = runCatching { auth.currentUser }.getOrNull()
+                if (currentAuthUser == null || currentAuthUser.uid != userId) {
+                    null
+                } else if (!snapshot.exists()) {
                     _currentUserProfile.value = null
                     null
                 } else {
+                    val tokenState = verifiedTokenStateByUid[userId]
+                        ?: resolveAuthTokenState(currentAuthUser, forceRefresh = false)
                     snapshot.toObject(UserProfile::class.java)
-                        ?.copy(hasSysadminClaim = latestSysadminClaimByUid[userId] == true)
+                        ?.withVerifiedAuthState(tokenState)
                         ?.also { _currentUserProfile.value = it }
                 }
             }
             .catch { error ->
                 Log.w("AuthRepo", "Gagal memantau profil pengguna: ${error.message}")
-                emit(_currentUserProfile.value)
+                val activeUid = runCatching { auth.currentUser?.uid }.getOrNull()
+                if (activeUid == userId) {
+                    emit(_currentUserProfile.value?.takeIf { it.id == userId || it.id.isBlank() })
+                } else {
+                    emit(null)
+                }
             }
     }
 
@@ -120,6 +163,9 @@ class AuthRepository(
                 firestoreCode = FirebaseFirestoreException.Code.UNAUTHENTICATED
             )
         }
+        if (_currentUserProfile.value?.id?.takeIf { it.isNotBlank() } != initialUser.uid) {
+            _currentUserProfile.value = null
+        }
         StartupBreadcrumbs.record("syncUserProfile.start(uid=${initialUser.uid.take(8)})")
 
         if (appContext != null) {
@@ -130,8 +176,17 @@ class AuthRepository(
             timeoutMs = timeoutMs,
             maxAttempts = 3,
             onBeforeLoop = {
-                if (!initialUser.isEmailVerified) {
-                    runCatching { initialUser.reload().await() }
+                val needsTokenCheck = verifiedTokenStateByUid[initialUser.uid] == null ||
+                    !initialUser.isEmailVerified
+                if (needsTokenCheck) {
+                    withTimeoutOrNull(2_500L) {
+                        runCatching { initialUser.reload().await() }
+                    }
+                    if (com.example.worker.NetworkConnectivityMonitor.isOnline.value) {
+                        withTimeoutOrNull(3_000L) {
+                            runCatching { initialUser.getIdToken(true).await() }
+                        }
+                    }
                 }
             },
             onRetryRefreshToken = { attempt, fsEx ->
@@ -141,8 +196,9 @@ class AuthRepository(
                 )
                 val user = auth.currentUser
                 if (user != null && user.uid == initialUser.uid) {
-                    runCatching { user.reload().await() }
-                    runCatching { user.getIdToken(true).await() }
+                    verifiedTokenStateByUid.remove(user.uid)
+                    withTimeoutOrNull(2_500L) { runCatching { user.reload().await() } }
+                    withTimeoutOrNull(3_000L) { runCatching { user.getIdToken(true).await() } }
                 }
             },
             onRetryTerminatedClient = {
@@ -297,6 +353,9 @@ class AuthRepository(
     private suspend fun getDocumentServerPreferred(
         docRef: com.google.firebase.firestore.DocumentReference
     ): com.google.firebase.firestore.DocumentSnapshot {
+        if (!com.example.worker.NetworkConnectivityMonitor.isOnline.value) {
+            return docRef.get().await()
+        }
         return try {
             docRef.get(Source.SERVER).await()
         } catch (e: Exception) {
@@ -314,16 +373,15 @@ class AuthRepository(
         val docRef = usersCollection.document(user.uid)
         val snapshot = getDocumentServerPreferred(docRef)
 
-        val hasSysadminClaim = resolveSysadminClaim(user)
-        val creatorEmails = setOf("muhamadfahmi3240@gmail.com", "who.am.i1636@gmail.com")
-        val normalizedEmail = user.email?.trim()?.lowercase() ?: ""
-        val isCreatorEmail = hasSysadminClaim ||
-            creatorEmails.any { it.equals(normalizedEmail, ignoreCase = true) }
+        val tokenState = resolveAuthTokenState(user, forceRefresh = false)
+        val normalizedEmail = tokenState.email
+        val isVerifiedPermCreator = tokenState.emailVerified &&
+            UserProfile.isPermanentCreatorEmailAddress(normalizedEmail)
 
             val profile: UserProfile
             if (snapshot.exists()) {
                 val existing = snapshot.toObject(UserProfile::class.java)
-                if (isCreatorEmail && (
+                if (isVerifiedPermCreator && (
                         existing?.role != UserRole.CREATOR_WEB.code ||
                             !existing.isSystemOwner ||
                             existing.banned ||
@@ -364,11 +422,12 @@ class AuthRepository(
                         role = UserProfile.ROLE_PENDING,
                         status = UserProfile.STATUS_PENDING_APPROVAL
                     )
-                    if (!isCreatorEmail && profile.isPendingApproval) {
-                        ensurePendingAccessRequestExists(user, profile)
+                    val verifiedExisting = profile.withVerifiedAuthState(tokenState)
+                    if (!isVerifiedPermCreator && verifiedExisting.isPendingApproval) {
+                        ensurePendingAccessRequestExists(user, verifiedExisting)
                     }
                 }
-            } else if (isCreatorEmail) {
+            } else if (isVerifiedPermCreator) {
                 val creatorName = user.displayName?.ifBlank { null } ?: "Creator Web"
                 profile = UserProfile(
                     id = user.uid,
@@ -413,7 +472,7 @@ class AuthRepository(
                 if (claimed) {
                     val claimedSnap = getDocumentServerPreferred(docRef)
                     val claimedProfile = claimedSnap.toObject(UserProfile::class.java)
-                        ?.copy(hasSysadminClaim = hasSysadminClaim)
+                        ?.withVerifiedAuthState(tokenState)
                     if (claimedProfile != null) {
                         _currentUserProfile.value = claimedProfile
                         return claimedProfile
@@ -535,7 +594,7 @@ class AuthRepository(
                     }
                 }
             }
-            val enrichedProfile = profile.copy(hasSysadminClaim = hasSysadminClaim)
+            val enrichedProfile = profile.withVerifiedAuthState(tokenState)
             _currentUserProfile.value = enrichedProfile
             return enrichedProfile
     }
@@ -697,7 +756,7 @@ class AuthRepository(
         }
         CloudSyncMonitor.beginSignOut()
         _currentUserProfile.value = null
-        latestSysadminClaimByUid.clear()
+        verifiedTokenStateByUid.clear()
         val appCtx = context?.applicationContext
         scope.launch {
             withContext(NonCancellable) {
