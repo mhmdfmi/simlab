@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -29,8 +33,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
@@ -70,6 +77,7 @@ import com.example.data.model.ProcurementStatus
 import com.example.data.model.SchoolMajor
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
+import com.example.data.repository.CloudSyncMonitor
 import com.example.data.repository.ProcurementRepository
 import com.example.domain.AccessAction
 import com.example.domain.AccessPolicy
@@ -87,7 +95,9 @@ import com.example.ui.components.computeAdaptiveColumns
 import com.example.ui.components.formatRupiah
 import com.example.ui.components.simlabAdaptiveGridRows
 import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.StatusRedBg
 import com.example.ui.theme.StatusRedText
 import com.example.ui.theme.labelFor
 import com.example.util.ExcelExportHelper
@@ -120,8 +130,11 @@ fun ProcurementScreen(
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
+    val reduceMotion = LocalReduceMotion.current
     val scope = rememberCoroutineScope()
     val primary = MaterialTheme.colorScheme.primary
+    val accessState by procurementRepository.accessState.collectAsStateWithLifecycle()
+    val isAccessDenied = accessState is ProcurementRepository.ProcurementAccessState.Denied
 
     val isCreator = userProfile?.isPermanentCreatorWeb == true
     val writeAllowed = !isReadOnlyMaintenance || isCreator
@@ -637,29 +650,113 @@ fun ProcurementScreen(
                     }
                 }
 
+                if (isAccessDenied) {
+                    item(key = "proc_access_denied") {
+                        AnimatedVisibility(
+                            visible = true,
+                            enter = fadeIn(tween(if (reduceMotion) 0 else 200)),
+                            exit = fadeOut(tween(if (reduceMotion) 0 else 150))
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(StatusRedBg)
+                                    .border(1.dp, StatusRedText.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                                    .padding(16.dp)
+                                    .testTag("procurement_access_denied_card"),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Warning,
+                                        contentDescription = SimlabStrings.pick(
+                                            lang,
+                                            "Peringatan akses ditolak",
+                                            "Access denied warning"
+                                        ),
+                                        tint = StatusRedText,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Text(
+                                        text = SimlabStrings.pick(
+                                            lang,
+                                            "Akses Data Pengajuan Ditolak",
+                                            "Procurement Access Denied"
+                                        ),
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = StatusRedText
+                                    )
+                                }
+                                Text(
+                                    text = SimlabStrings.pick(
+                                        lang,
+                                        "Server menolak akses data Pengajuan. Kemungkinan aturan keamanan Firestore versi 3.4.3 belum dipublikasikan. Hubungi admin sistem.",
+                                        "The server denied access to Procurement data. Firestore security rules v3.4.3 may not be published yet. Contact your system administrator."
+                                    ),
+                                    fontSize = 12.5.sp,
+                                    lineHeight = 18.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Button(
+                                    onClick = {
+                                        procurementRepository.clearAccessError()
+                                        CloudSyncMonitor.forceRefreshFromNetwork(context)
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = StatusRedText,
+                                        contentColor = Color.White
+                                    ),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("btn_retry_procurement_access")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Refresh,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = SimlabStrings.pick(lang, "Coba lagi", "Retry"),
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if (displayedRequests.isEmpty()) {
-                    item(key = "proc_empty") {
-                        SimlabEmptyState(
-                            title = SimlabStrings.pick(lang, "Belum Ada Pengajuan", "No Requests Yet"),
-                            subtitle = when (activeTab) {
-                                ProcurementTab.APPROVAL_QUEUE -> SimlabStrings.pick(
-                                    lang,
-                                    "Tidak ada pengajuan yang menunggu persetujuan peran Anda.",
-                                    "No requests awaiting your role approval."
-                                )
-                                ProcurementTab.CREATOR_QUEUE -> SimlabStrings.pick(
-                                    lang,
-                                    "Belum ada pengajuan yang masuk antrean Creator.",
-                                    "No requests in the Creator queue yet."
-                                )
-                                ProcurementTab.REQUESTS -> SimlabStrings.pick(
-                                    lang,
-                                    "Tekan tombol + untuk membuat pengajuan alat atau bahan lab.",
-                                    "Tap + to create a lab equipment or supply request."
-                                )
-                            },
-                            icon = Icons.Default.ShoppingCart
-                        )
+                    if (!isAccessDenied) {
+                        item(key = "proc_empty") {
+                            SimlabEmptyState(
+                                title = SimlabStrings.pick(lang, "Belum Ada Pengajuan", "No Requests Yet"),
+                                subtitle = when (activeTab) {
+                                    ProcurementTab.APPROVAL_QUEUE -> SimlabStrings.pick(
+                                        lang,
+                                        "Tidak ada pengajuan yang menunggu persetujuan peran Anda.",
+                                        "No requests awaiting your role approval."
+                                    )
+                                    ProcurementTab.CREATOR_QUEUE -> SimlabStrings.pick(
+                                        lang,
+                                        "Belum ada pengajuan yang masuk antrean Creator.",
+                                        "No requests in the Creator queue yet."
+                                    )
+                                    ProcurementTab.REQUESTS -> SimlabStrings.pick(
+                                        lang,
+                                        "Tekan tombol + untuk membuat pengajuan alat atau bahan lab.",
+                                        "Tap + to create a lab equipment or supply request."
+                                    )
+                                },
+                                icon = Icons.Default.ShoppingCart
+                            )
+                        }
                     }
                 } else {
                     simlabAdaptiveGridRows(

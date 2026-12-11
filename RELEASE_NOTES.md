@@ -1,5 +1,13 @@
 # Catatan Rilis SIMLAB Android
 
+## v3.4.4
+- **Versi:** 3.4.4 (`versionCode = 19`)
+- **Tanggal:** 2026-12-10
+
+Pembaruan **v3.4.4** mengisolasi penolakan akses (`PERMISSION_DENIED`) pada listener modul Pengajuan (`procurement_requests`) agar tidak lagi menjatuhkan status sinkronisasi cloud seluruh aplikasi (`CloudSyncMonitor`) menjadi *Gangguan Server* ketika koleksi atau modul lain berjalan normal. Saat server menolak akses Pengajuan, aplikasi menampilkan kartu peringatan yang jelas beserta tombol *Coba lagi* langsung di layar Pengajuan (menggantikan keadaan kosong yang menyesatkan). Perlu dicatat bahwa perubahan ini bersifat peredaman dampak di sisi klien saja dan **bukan pengganti** kewajiban mempublikasikan `firestore.rules` serta `firestore.indexes.json` dari v3.4.3 ke Firebase produksi.
+
+---
+
 ## v3.4.3
 - **Versi:** 3.4.3 (`versionCode = 18`)
 - **Tanggal:** 2026-12-09

@@ -10,6 +10,7 @@ import com.example.data.model.ProcurementStatus
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
 import com.google.firebase.Timestamp
+import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -191,8 +192,15 @@ class ProcurementRepositoryAuthorizationTest : FirestoreEmulatorTestBase() {
 
         val recent = withTimeout(TIMEOUT_MS) { repo.observeRecentForCreator().first() }
         assertTrue(recent.isEmpty())
-        assertTrue(CloudSyncMonitor.hasStreamError("ProcurementRepo_CreatorRecent"))
-        assertTrue(CloudSyncMonitor.status.value.lastError.contains("PERMISSION_DENIED"))
+        val deniedState = repo.accessState.value
+        assertTrue(deniedState is ProcurementRepository.ProcurementAccessState.Denied)
+        assertEquals(
+            "ProcurementRepo_CreatorRecent",
+            (deniedState as ProcurementRepository.ProcurementAccessState.Denied).sourceKey
+        )
+        assertFalse(CloudSyncMonitor.hasStreamError("ProcurementRepo_CreatorRecent"))
+        assertEquals("", CloudSyncMonitor.status.value.lastError)
+        assertEquals(CloudSyncState.ONLINE_SYNCED, CloudSyncMonitor.status.value.state)
 
         val forUser = withTimeout(TIMEOUT_MS) {
             repo.observeForUser(unverifiedProfile, allowedLabIds = listOf("TKJ1"), labIdFilter = "ALL").first()
@@ -225,7 +233,14 @@ class ProcurementRepositoryAuthorizationTest : FirestoreEmulatorTestBase() {
 
         val recent = withTimeout(TIMEOUT_MS) { repo.observeRecentForCreator().first() }
         assertTrue(recent.isEmpty())
-        assertTrue(CloudSyncMonitor.hasStreamError("ProcurementRepo_CreatorRecent"))
+        val deniedState = repo.accessState.value
+        assertTrue(deniedState is ProcurementRepository.ProcurementAccessState.Denied)
+        assertEquals(
+            "ProcurementRepo_CreatorRecent",
+            (deniedState as ProcurementRepository.ProcurementAccessState.Denied).sourceKey
+        )
+        assertFalse(CloudSyncMonitor.hasStreamError("ProcurementRepo_CreatorRecent"))
+        assertEquals("", CloudSyncMonitor.status.value.lastError)
 
         val scoped = withTimeout(TIMEOUT_MS) {
             repo.observeForUser(forgedProfile, allowedLabIds = listOf("ALL"), labIdFilter = "ALL").first()
@@ -311,6 +326,59 @@ class ProcurementRepositoryAuthorizationTest : FirestoreEmulatorTestBase() {
             assertTrue("Expected emptyList for blocked profile $blocked", result.isEmpty())
         }
         assertEquals("", CloudSyncMonitor.status.value.lastError)
+    }
+
+    @Test
+    fun accessState_isolatesPermissionDenied_recoversOnSuccessEmission_andIgnoresNonPermissionErrors() = runBlocking {
+        signInTestUser(permCreatorEmail)
+        val repo = ProcurementRepository(firestore)
+        assertEquals(ProcurementRepository.ProcurementAccessState.Ok, repo.accessState.value)
+
+        // 1) PERMISSION_DENIED sets accessState to Denied(sourceKey) and does NOT pollute CloudSyncMonitor
+        repo.handleListenerErrorForTesting(
+            tag = "ProcurementRepo_AwaitingScreen",
+            error = FirebaseFirestoreException(
+                "Missing or insufficient permissions.",
+                FirebaseFirestoreException.Code.PERMISSION_DENIED
+            )
+        )
+        val denied = repo.accessState.value
+        assertTrue(denied is ProcurementRepository.ProcurementAccessState.Denied)
+        assertEquals("ProcurementRepo_AwaitingScreen", (denied as ProcurementRepository.ProcurementAccessState.Denied).sourceKey)
+        assertEquals("", CloudSyncMonitor.status.value.lastError)
+        assertEquals(CloudSyncState.ONLINE_SYNCED, CloudSyncMonitor.status.value.state)
+
+        // 2) Emission on a DIFFERENT sourceKey does NOT clear Denied for ProcurementRepo_AwaitingScreen
+        repo.markEmissionSuccessForTesting("ProcurementRepo_Screened")
+        assertTrue(repo.accessState.value is ProcurementRepository.ProcurementAccessState.Denied)
+
+        // 3) Successful emission on the SAME sourceKey returns accessState to Ok (also verified end-to-end via emulator snapshot)
+        repo.markEmissionSuccessForTesting("ProcurementRepo_AwaitingScreen")
+        assertEquals(ProcurementRepository.ProcurementAccessState.Ok, repo.accessState.value)
+
+        // Real emulator stream emission also clears matching Denied state back to Ok
+        repo.handleListenerErrorForTesting(
+            tag = "ProcurementRepo_CreatorRecent",
+            error = FirebaseFirestoreException(
+                "Missing or insufficient permissions.",
+                FirebaseFirestoreException.Code.PERMISSION_DENIED
+            )
+        )
+        assertTrue(repo.accessState.value is ProcurementRepository.ProcurementAccessState.Denied)
+        withTimeout(TIMEOUT_MS) { repo.observeRecentForCreator().first() }
+        assertEquals(ProcurementRepository.ProcurementAccessState.Ok, repo.accessState.value)
+
+        // 4) Non-permission error (UNAVAILABLE) does NOT alter accessState and reports normally to CloudSyncMonitor
+        repo.handleListenerErrorForTesting(
+            tag = "ProcurementRepo_AwaitingScreen",
+            error = FirebaseFirestoreException(
+                "Service unavailable",
+                FirebaseFirestoreException.Code.UNAVAILABLE
+            )
+        )
+        assertEquals(ProcurementRepository.ProcurementAccessState.Ok, repo.accessState.value)
+        assertTrue(CloudSyncMonitor.hasStreamError("ProcurementRepo_AwaitingScreen"))
+        assertEquals(CloudSyncState.SERVER_ERROR, CloudSyncMonitor.status.value.state)
     }
 
     private companion object {

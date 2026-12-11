@@ -184,12 +184,13 @@ object FirestoreQueryUtils {
     fun <T> Flow<List<T>>.safeFirestoreList(
         logTag: String,
         maxRetries: Long = 3L,
+        reportToSyncMonitor: Boolean = true,
         onError: ((Throwable) -> Unit)? = null
     ): Flow<List<T>> = safeObserve(
         fallback = emptyList(),
         logTag = logTag,
         maxRetries = maxRetries,
-        reportToSyncMonitor = true,
+        reportToSyncMonitor = reportToSyncMonitor,
         onError = onError
     )
 
@@ -201,6 +202,7 @@ object FirestoreQueryUtils {
         logTag: String,
         orderByDescField: String? = null,
         limitPerChunk: Long? = null,
+        reportToSyncMonitor: Boolean = true,
         onError: ((Throwable) -> Unit)? = null
     ): Flow<List<T>> {
         val cleanCodes = labCodes.filter { it.isNotBlank() }.distinct()
@@ -220,7 +222,11 @@ object FirestoreQueryUtils {
             }
             query.snapshots()
                 .map(mapper)
-                .safeFirestoreList(logTag = "$logTag[$fieldName:${chunk.size}]", onError = onError)
+                .safeFirestoreList(
+                    logTag = "$logTag[$fieldName:${chunk.size}]",
+                    reportToSyncMonitor = reportToSyncMonitor,
+                    onError = onError
+                )
         }
 
         return if (flows.size == 1) {

@@ -90,6 +90,7 @@ import com.example.data.repository.AuthRepository
 import com.example.data.repository.BookingRepository
 import com.example.data.repository.CategoryRepository
 import com.example.data.repository.CloudSyncStatus
+import com.example.data.repository.CloudSyncMonitor
 import com.example.data.repository.DamageReportRepository
 import com.example.data.repository.InventoryRepository
 import com.example.data.repository.LoanRepository
@@ -106,6 +107,7 @@ import com.example.ui.components.QrScannerDialog
 import com.example.util.QrCodeUtils
 import com.example.worker.LabReminderNotificationDispatcher
 import com.example.ui.theme.SimlabTheme
+import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -1472,6 +1474,71 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
         composeRule.onNodeWithTag("procurement_lazy_list").performScrollToNode(hasText("Pengadaan Kabel LAN Cat6"))
         composeRule.onNodeWithTag("btn_quick_screen_proc-approved-1").assertIsDisplayed()
         composeRule.onNodeWithText("Pengadaan Kabel LAN Cat6").assertIsDisplayed()
+    }
+
+    @Test
+    fun procurementScreen_accessDenied_showsWarningBannerAndHidesEmptyState() {
+        val staf = UserProfile(
+            id = "uid-staf-proc-denied",
+            email = "staf@smk.sch.id",
+            name = "Budi Staf",
+            role = UserRole.STAF_LAB.code,
+            status = UserProfile.STATUS_ACTIVE,
+            assignedMajorId = "MAJOR_TKJ",
+            assignedMajorCode = "TKJ",
+            assignedLabIds = listOf("TKJ1")
+        )
+        val procRepo = ProcurementRepository(firestore)
+        procRepo.handleListenerErrorForTesting(
+            tag = "ProcurementRepo",
+            error = FirebaseFirestoreException(
+                "Missing or insufficient permissions.",
+                FirebaseFirestoreException.Code.PERMISSION_DENIED
+            )
+        )
+        val procLabs = listOf(
+            Lab(
+                id = "TKJ1",
+                code = "TKJ1",
+                name = "Lab TKJ 1",
+                majorId = "MAJOR_TKJ",
+                majorCode = "TKJ",
+                location = "Lt. 2",
+                capacity = 36,
+                isActive = true
+            )
+        )
+
+        composeRule.setContent {
+            SimlabTheme {
+                Box(modifier = Modifier.width(420.dp).height(860.dp)) {
+                    ProcurementScreen(
+                        userProfile = staf,
+                        labs = procLabs,
+                        majors = listOf(SchoolMajor(id = "MAJOR_TKJ", code = "TKJ", name = "TKJ")),
+                        selectedLabId = "ALL",
+                        procurementRepository = procRepo,
+                        sharedProcurementRequests = emptyList()
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("procurement_access_denied_card").assertIsDisplayed()
+        composeRule.onNodeWithText("Akses Data Pengajuan Ditolak").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "Server menolak akses data Pengajuan. Kemungkinan aturan keamanan Firestore versi 3.4.3 belum dipublikasikan. Hubungi admin sistem."
+        ).assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_retry_procurement_access").assertIsDisplayed()
+        composeRule.onNodeWithTag("fab_create_procurement").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("Belum Ada Pengajuan").fetchSemanticsNodes().isEmpty())
+
+        // Tapping Retry clears accessError state cleanly
+        composeRule.onNodeWithTag("btn_retry_procurement_access").performClick()
+        composeRule.waitForIdle()
+        assertEquals(ProcurementRepository.ProcurementAccessState.Ok, procRepo.accessState.value)
+        composeRule.onNodeWithText("Belum Ada Pengajuan").assertIsDisplayed()
     }
 
     @Test

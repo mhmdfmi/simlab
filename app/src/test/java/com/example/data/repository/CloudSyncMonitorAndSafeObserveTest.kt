@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.repository.FirestoreQueryUtils.safeFirestoreList
 import com.example.data.repository.FirestoreQueryUtils.safeObserve
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.flow.first
@@ -255,6 +256,49 @@ class CloudSyncMonitorAndSafeObserveTest {
         assertEquals(CloudSyncState.ONLINE_SYNCED, CloudSyncMonitor.status.value.state)
         assertEquals("", CloudSyncMonitor.status.value.lastError)
         assertEquals(stableEpoch, CloudSyncMonitor.resyncEpoch.value)
+    }
+
+    @Test
+    fun safeFirestoreList_reportToSyncMonitorFalse_suppressesCloudSyncError_whileDefaultReports() = runTest {
+        CloudSyncMonitor.authStateProvider = { true }
+        CloudSyncMonitor.onAuthenticatedSessionStarted(context, "uid_proc_isolation")
+        CloudSyncMonitor.applyHeartbeatSnapshot(fromCache = false, pending = false)
+
+        // (a) reportToSyncMonitor = false -> PERMISSION_DENIED emits emptyList(), calls onError, does NOT pollute CloudSyncMonitor
+        var isolatedError: Throwable? = null
+        val isolatedResult = flow<List<String>> {
+            throw FirebaseFirestoreException(
+                "Missing or insufficient permissions.",
+                FirebaseFirestoreException.Code.PERMISSION_DENIED
+            )
+        }.safeFirestoreList(
+            logTag = "ProcurementRepo_AwaitingScreen",
+            maxRetries = 0L,
+            reportToSyncMonitor = false,
+            onError = { err -> isolatedError = err }
+        ).first()
+
+        assertEquals(emptyList<String>(), isolatedResult)
+        assertTrue(isolatedError is FirebaseFirestoreException)
+        assertEquals("", CloudSyncMonitor.status.value.lastError)
+        assertFalse(CloudSyncMonitor.hasStreamError("ProcurementRepo_AwaitingScreen"))
+        assertEquals(CloudSyncState.ONLINE_SYNCED, CloudSyncMonitor.status.value.state)
+
+        // (b) Default parameter (reportToSyncMonitor = true) continues reporting to CloudSyncMonitor for other collections
+        val defaultResult = flow<List<String>> {
+            throw FirebaseFirestoreException(
+                "Missing or insufficient permissions.",
+                FirebaseFirestoreException.Code.PERMISSION_DENIED
+            )
+        }.safeFirestoreList(
+            logTag = "InventoryRepo_Assets",
+            maxRetries = 0L
+        ).first()
+
+        assertEquals(emptyList<String>(), defaultResult)
+        assertTrue(CloudSyncMonitor.hasStreamError("InventoryRepo_Assets"))
+        assertTrue(CloudSyncMonitor.status.value.lastError.contains("[InventoryRepo_Assets]"))
+        assertEquals(CloudSyncState.SERVER_ERROR, CloudSyncMonitor.status.value.state)
     }
 }
 

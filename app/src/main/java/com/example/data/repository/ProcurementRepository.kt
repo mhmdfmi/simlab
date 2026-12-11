@@ -25,6 +25,9 @@ import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -39,6 +42,11 @@ class ProcurementRepository @VisibleForTesting internal constructor(
     private val authVerifier: () -> VerifiedCallerAuth? = { defaultVerifiedCallerAuth() },
     private val firebaseAuthInitializedCheck: () -> Boolean = { isDefaultFirebaseAppInitialized() }
 ) {
+    sealed interface ProcurementAccessState {
+        data object Ok : ProcurementAccessState
+        data class Denied(val sourceKey: String, val message: String) : ProcurementAccessState
+    }
+
     @VisibleForTesting
     internal data class VerifiedCallerAuth(
         val uid: String,
@@ -62,6 +70,50 @@ class ProcurementRepository @VisibleForTesting internal constructor(
     )
 
     private val collection = db.collection("procurement_requests")
+
+    private val _accessState = MutableStateFlow<ProcurementAccessState>(ProcurementAccessState.Ok)
+    val accessState: StateFlow<ProcurementAccessState> = _accessState.asStateFlow()
+
+    fun clearAccessError() {
+        _accessState.value = ProcurementAccessState.Ok
+    }
+
+    @VisibleForTesting
+    internal fun handleListenerErrorForTesting(tag: String, error: Throwable) {
+        markDenied(tag, error)
+    }
+
+    @VisibleForTesting
+    internal fun markEmissionSuccessForTesting(tag: String) {
+        clearDeniedIfSource(tag)
+    }
+
+    private fun isPermissionDeniedError(error: Throwable): Boolean {
+        val code = FirestoreQueryUtils.unwrapFirestoreException(error)?.code
+        if (code == FirebaseFirestoreException.Code.PERMISSION_DENIED) return true
+        return error.message.orEmpty().contains("PERMISSION_DENIED", ignoreCase = true)
+    }
+
+    private fun markDenied(tag: String, error: Throwable) {
+        if (isPermissionDeniedError(error)) {
+            Log.w("ProcurementRepo", "Akses Firestore pengajuan ditolak [$tag]: ${error.message}")
+            _accessState.value = ProcurementAccessState.Denied(
+                sourceKey = tag,
+                message = error.message.orEmpty()
+            )
+        } else {
+            if (CloudSyncMonitor.isSessionCurrentlyAuthenticated()) {
+                CloudSyncMonitor.reportServerError(error, sourceKey = tag)
+            }
+        }
+    }
+
+    private fun clearDeniedIfSource(tag: String) {
+        val current = _accessState.value
+        if (current is ProcurementAccessState.Denied && current.sourceKey == tag) {
+            _accessState.value = ProcurementAccessState.Ok
+        }
+    }
 
     internal fun canExecuteGlobalProcurementQuery(profile: UserProfile? = null): Boolean {
         if (profile != null && (!profile.isActiveApproved || profile.banned)) {
@@ -95,7 +147,12 @@ class ProcurementRepository @VisibleForTesting internal constructor(
                 "PERMISSION_DENIED: Global procurement read requires verified Permanent Creator Auth token.",
                 FirebaseFirestoreException.Code.PERMISSION_DENIED
             )
-        }.safeFirestoreList(logTag = sourceKey, maxRetries = 0L)
+        }.safeFirestoreList(
+            logTag = sourceKey,
+            maxRetries = 0L,
+            reportToSyncMonitor = false,
+            onError = { err -> markDenied(sourceKey, err) }
+        )
     }
 
     fun observeByLabs(
@@ -104,60 +161,98 @@ class ProcurementRepository @VisibleForTesting internal constructor(
     ): Flow<List<ProcurementRequest>> {
         val clean = normalizeScopedLabIds(labIds)
         if (clean.isEmpty()) return flowOf(emptyList())
+        val sourceKey = "ProcurementRepo"
         return FirestoreQueryUtils.observeChunkedLabField(
             collection = collection,
             labCodes = clean,
-            mapper = { snap -> snap.toObjects(ProcurementRequest::class.java) },
-            logTag = "ProcurementRepo",
+            mapper = { snap ->
+                clearDeniedIfSource(sourceKey)
+                snap.toObjects(ProcurementRequest::class.java)
+            },
+            logTag = sourceKey,
             orderByDescField = "createdAt",
-            limitPerChunk = limitPerChunk
+            limitPerChunk = limitPerChunk,
+            reportToSyncMonitor = false,
+            onError = { err -> markDenied(sourceKey, err) }
         ).map { sortRequestsDesc(it) }
     }
 
     fun observeAwaitingScreening(limitCount: Long = 200L): Flow<List<ProcurementRequest>> {
-        return observeGuardedGlobalQuery(sourceKey = "ProcurementRepo_AwaitingScreen") {
+        val sourceKey = "ProcurementRepo_AwaitingScreen"
+        return observeGuardedGlobalQuery(sourceKey = sourceKey) {
             collection
                 .whereEqualTo("status", ProcurementStatus.APPROVED.code)
                 .orderBy("updatedAt", Query.Direction.DESCENDING)
                 .limit(limitCount)
                 .snapshots()
-                .map { sortRequestsDesc(it.toObjects(ProcurementRequest::class.java)) }
-                .safeFirestoreList("ProcurementRepo_AwaitingScreen")
+                .map { snap ->
+                    clearDeniedIfSource(sourceKey)
+                    sortRequestsDesc(snap.toObjects(ProcurementRequest::class.java))
+                }
+                .safeFirestoreList(
+                    logTag = sourceKey,
+                    reportToSyncMonitor = false,
+                    onError = { err -> markDenied(sourceKey, err) }
+                )
         }
     }
 
     fun observeScreened(limitCount: Long = 200L): Flow<List<ProcurementRequest>> {
-        return observeGuardedGlobalQuery(sourceKey = "ProcurementRepo_Screened") {
+        val sourceKey = "ProcurementRepo_Screened"
+        return observeGuardedGlobalQuery(sourceKey = sourceKey) {
             collection
                 .whereEqualTo("status", ProcurementStatus.SCREENED.code)
                 .orderBy("updatedAt", Query.Direction.DESCENDING)
                 .limit(limitCount)
                 .snapshots()
-                .map { sortRequestsDesc(it.toObjects(ProcurementRequest::class.java)) }
-                .safeFirestoreList("ProcurementRepo_Screened")
+                .map { snap ->
+                    clearDeniedIfSource(sourceKey)
+                    sortRequestsDesc(snap.toObjects(ProcurementRequest::class.java))
+                }
+                .safeFirestoreList(
+                    logTag = sourceKey,
+                    reportToSyncMonitor = false,
+                    onError = { err -> markDenied(sourceKey, err) }
+                )
         }
     }
 
     fun observeCreatedBy(uid: String, limitCount: Long = 100L): Flow<List<ProcurementRequest>> {
         val cleanUid = uid.trim()
         if (cleanUid.isBlank()) return flowOf(emptyList())
+        val sourceKey = "ProcurementRepo_ByOwner"
         return collection
             .whereEqualTo("createdBy", cleanUid)
             .orderBy("createdAt", Query.Direction.DESCENDING)
             .limit(limitCount)
             .snapshots()
-            .map { sortRequestsDesc(it.toObjects(ProcurementRequest::class.java)) }
-            .safeFirestoreList("ProcurementRepo_ByOwner")
+            .map { snap ->
+                clearDeniedIfSource(sourceKey)
+                sortRequestsDesc(snap.toObjects(ProcurementRequest::class.java))
+            }
+            .safeFirestoreList(
+                logTag = sourceKey,
+                reportToSyncMonitor = false,
+                onError = { err -> markDenied(sourceKey, err) }
+            )
     }
 
     fun observeRecentForCreator(limitCount: Long = 200L): Flow<List<ProcurementRequest>> {
-        return observeGuardedGlobalQuery(sourceKey = "ProcurementRepo_CreatorRecent") {
+        val sourceKey = "ProcurementRepo_CreatorRecent"
+        return observeGuardedGlobalQuery(sourceKey = sourceKey) {
             collection
                 .orderBy("createdAt", Query.Direction.DESCENDING)
                 .limit(limitCount)
                 .snapshots()
-                .map { sortRequestsDesc(it.toObjects(ProcurementRequest::class.java)) }
-                .safeFirestoreList("ProcurementRepo_CreatorRecent")
+                .map { snap ->
+                    clearDeniedIfSource(sourceKey)
+                    sortRequestsDesc(snap.toObjects(ProcurementRequest::class.java))
+                }
+                .safeFirestoreList(
+                    logTag = sourceKey,
+                    reportToSyncMonitor = false,
+                    onError = { err -> markDenied(sourceKey, err) }
+                )
         }
     }
 
@@ -187,27 +282,62 @@ class ProcurementRepository @VisibleForTesting internal constructor(
         val isSpecificLabFilter = cleanFilter.isNotBlank() && cleanFilter != "ALL" && cleanFilter != "GLOBAL"
         if (canExecuteGlobalProcurementQuery(profile)) {
             return if (isSpecificLabFilter) {
+                val sourceKey = "ProcurementRepo_CreatorLab"
                 collection
                     .whereEqualTo("labId", cleanFilter)
                     .orderBy("createdAt", Query.Direction.DESCENDING)
                     .limit(200L)
                     .snapshots()
-                    .map { sortRequestsDesc(it.toObjects(ProcurementRequest::class.java)) }
-                    .safeFirestoreList("ProcurementRepo_CreatorLab")
+                    .map { snap ->
+                        clearDeniedIfSource(sourceKey)
+                        sortRequestsDesc(snap.toObjects(ProcurementRequest::class.java))
+                    }
+                    .safeFirestoreList(
+                        logTag = sourceKey,
+                        reportToSyncMonitor = false,
+                        onError = { err -> markDenied(sourceKey, err) }
+                    )
             } else if (!firebaseAuthInitializedCheck() && authVerifier() == null) {
                 // Pure unit-test path where observeRecentForCreator doesn't have FirebaseAuth user
+                val recentTag = "ProcurementRepo_CreatorRecent"
+                val awaitingTag = "ProcurementRepo_AwaitingScreen"
+                val screenedTag = "ProcurementRepo_Screened"
                 combine(
                     collection.orderBy("createdAt", Query.Direction.DESCENDING).limit(200L)
-                        .snapshots().map { sortRequestsDesc(it.toObjects(ProcurementRequest::class.java)) }
-                        .safeFirestoreList("ProcurementRepo_CreatorRecent"),
+                        .snapshots()
+                        .map { snap ->
+                            clearDeniedIfSource(recentTag)
+                            sortRequestsDesc(snap.toObjects(ProcurementRequest::class.java))
+                        }
+                        .safeFirestoreList(
+                            logTag = recentTag,
+                            reportToSyncMonitor = false,
+                            onError = { err -> markDenied(recentTag, err) }
+                        ),
                     collection.whereEqualTo("status", ProcurementStatus.APPROVED.code)
                         .orderBy("updatedAt", Query.Direction.DESCENDING).limit(200L)
-                        .snapshots().map { sortRequestsDesc(it.toObjects(ProcurementRequest::class.java)) }
-                        .safeFirestoreList("ProcurementRepo_AwaitingScreen"),
+                        .snapshots()
+                        .map { snap ->
+                            clearDeniedIfSource(awaitingTag)
+                            sortRequestsDesc(snap.toObjects(ProcurementRequest::class.java))
+                        }
+                        .safeFirestoreList(
+                            logTag = awaitingTag,
+                            reportToSyncMonitor = false,
+                            onError = { err -> markDenied(awaitingTag, err) }
+                        ),
                     collection.whereEqualTo("status", ProcurementStatus.SCREENED.code)
                         .orderBy("updatedAt", Query.Direction.DESCENDING).limit(200L)
-                        .snapshots().map { sortRequestsDesc(it.toObjects(ProcurementRequest::class.java)) }
-                        .safeFirestoreList("ProcurementRepo_Screened")
+                        .snapshots()
+                        .map { snap ->
+                            clearDeniedIfSource(screenedTag)
+                            sortRequestsDesc(snap.toObjects(ProcurementRequest::class.java))
+                        }
+                        .safeFirestoreList(
+                            logTag = screenedTag,
+                            reportToSyncMonitor = false,
+                            onError = { err -> markDenied(screenedTag, err) }
+                        )
                 ) { recent, awaiting, screened ->
                     sortRequestsDesc(recent + awaiting + screened)
                 }

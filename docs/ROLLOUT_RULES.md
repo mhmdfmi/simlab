@@ -78,3 +78,20 @@ Berbeda dari perubahan breaking pada `v3.4`, pembaruan **`v3.4.3`** bersifat mem
 3. **Catatan Rollback `v3.4.3`:**
    - Karena rules koleksi lama hanya melonggarkan izin Staf pada lab scope-nya dan menambah koleksi terpisah `procurement_requests`, deployment rules ini tetap kompatibel mundur dengan klien `v3.4.1` dan `v3.4.2`. Jika terjadi insiden pada `procurement_requests`, kembalikan `firestore.rules` ke tag rilis sebelumnya sesuai langkah Section 4.
 
+---
+
+## 6. Pemecahan masalah: `PERMISSION_DENIED` pada `ProcurementRepo_*`
+
+- **Gejala:**
+  - Aplikasi (atau layar **Pengajuan Alat & Bahan** pada v3.4.4+) melaporkan penolakan akses dari server pada salah satu tag listener `ProcurementRepo_*` (`ProcurementRepo`, `ProcurementRepo_AwaitingScreen`, `ProcurementRepo_Screened`, `ProcurementRepo_CreatorRecent`, `ProcurementRepo_ByOwner`, atau `ProcurementRepo_CreatorLab`) dengan pesan `PERMISSION_DENIED: Missing or insufficient permissions.`
+  - Pada v3.4.3 (build 18), error ini ikut menandai status global `CloudSyncMonitor` sebagai `SERVER_ERROR`. Mulai **v3.4.4 (`versionCode = 19`)**, error diisolasi sebagai kartu peringatan pada layar **Pengajuan** agar status sinkronisasi modul lain tetap akurat, namun data Pengajuan tetap tidak bisa dibaca sampai sisi server diperbarui.
+- **Penyebab Paling Mungkin:**
+  - `firestore.rules` dan/atau `firestore.indexes.json` versi `v3.4.3` belum dipublikasikan ke proyek Firebase produksi yang digunakan APK (`ci-release.yml` dan `deploy-vercel-push.yml` tidak men-deploy rules/indexes Firestore secara otomatis).
+- **Cara Memeriksa di Firebase Console:**
+  1. Buka **Firebase Console → Firestore Database → tab Rules** pada database proyek (`ai-studio-android-simlabtk-13ff2da3-0298-4a32-999a-c12ddfa9c3a1`), cari blok `match /procurement_requests/{reqId}`, lalu periksa tanggal **Published** untuk memastikan versi `v3.4.3` sudah aktif.
+  2. Buka tab **Indexes** dan pastikan ketiga indeks komposit untuk koleksi `procurement_requests` (`labId` + `createdAt`, `status` + `updatedAt`, dan `createdBy` + `createdAt`) sudah ada dan seluruhnya berstatus **`Enabled`** (`READY`).
+- **Perintah Deploy Rules & Indexes:**
+  ```bash
+  firebase deploy --only firestore:rules,firestore:indexes
+  ```
+
