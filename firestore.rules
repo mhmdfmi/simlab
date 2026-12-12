@@ -630,6 +630,36 @@ service cloud.firestore {
       allow delete: if isPermanentCreatorEmail();
     }
 
+    // --- REPORT SIGNATURES (Tanda tangan digital opt-in per operator untuk laporan cetak) ---
+    function isValidReportSignature(d, uid) {
+      return d.keys().hasAll(['uid', 'signatureBase64', 'allowReportUse', 'updatedAt']) &&
+        d.keys().hasOnly(['uid', 'name', 'nip', 'role', 'signatureBase64', 'allowReportUse', 'widthPx', 'heightPx', 'updatedAt']) &&
+        d.uid == uid &&
+        d.signatureBase64 is string && d.signatureBase64.size() >= 100 && d.signatureBase64.size() <= 90000 &&
+        d.allowReportUse is bool &&
+        (!('name' in d) || (d.name is string && d.name.size() <= 120)) &&
+        (!('nip' in d) || (d.nip is string && d.nip.size() <= 50)) &&
+        (!('role' in d) || (d.role is string && d.role.size() <= 40)) &&
+        (!('widthPx' in d) || (d.widthPx is int && d.widthPx > 0 && d.widthPx <= 600)) &&
+        (!('heightPx' in d) || (d.heightPx is int && d.heightPx > 0 && d.heightPx <= 300));
+    }
+
+    match /report_signatures/{uid} {
+      allow get: if isSignedIn() && (
+        request.auth.uid == uid || isPermanentCreatorEmail() || (
+          isNotBanned() && userExists() &&
+          isUserRecordActiveApproved(callerUserData()) &&
+          isUserOperator(callerUserData())
+        )
+      );
+      allow list: if false;
+      allow create, update: if isSignedIn() && request.auth.uid == uid &&
+        !isNonPermMaintenanceReadOnly() &&
+        (isPermanentCreatorEmail() || (userExists() && isUserOperator(callerUserData()))) &&
+        isValidReportSignature(request.resource.data, uid);
+      allow delete: if isSignedIn() && (request.auth.uid == uid || isPermanentCreatorEmail());
+    }
+
     // --- ASSET CATEGORIES ---
     match /asset_categories/{categoryId} {
       allow read: if isNotBanned();

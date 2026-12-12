@@ -49,6 +49,7 @@ import com.example.ui.screens.NotificationQuietHoursScreen
 import com.example.ui.screens.NotificationScheduleSubScreen
 import com.example.ui.screens.NotificationSettingsHubScreen
 import com.example.ui.screens.NotificationSoundSubScreen
+import com.example.ui.screens.OfficialReportsScreen
 import com.example.ui.screens.PreferencesSettingsScreen
 import com.example.ui.screens.ProcurementScreen
 import com.example.ui.screens.ProfileScreen
@@ -115,6 +116,12 @@ fun SimlabNavRouter(
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
     val reduceMotion = LocalReduceMotion.current
+    val schoolLogoFlow = remember(repositories.systemConfigRepository, context) {
+        repositories.systemConfigRepository.observeSchoolLogoBase64(context)
+    }
+    val schoolLogoBase64 by schoolLogoFlow.collectAsStateWithLifecycle(
+        initialValue = repositories.systemConfigRepository.getCachedSchoolLogoBase64(context)
+    )
 
     LaunchedEffect(currentDestination, userProfile, lang) {
         if (
@@ -229,7 +236,13 @@ fun SimlabNavRouter(
                 defaultViewMode = appPreferences.defaultViewMode,
                 isReadOnlyMaintenance = isReadOnlyMaintenance,
                 numberingQrPolicy = uiState.numberingQrPolicy,
-                reportSignatory = uiState.reportSignatory
+                reportSignatory = uiState.reportSignatory,
+                majors = uiState.majors,
+                consumableRepository = repositories.consumableRepository,
+                reportSignatureRepository = repositories.reportSignatureRepository,
+                appPreferencesRepository = repositories.appPreferencesRepository,
+                generalInfo = uiState.generalInfo,
+                schoolLogoBase64 = schoolLogoBase64
             )
             SimlabNavDestination.CONSUMABLES -> ConsumablesScreen(
                 userProfile = userProfile,
@@ -337,7 +350,16 @@ fun SimlabNavRouter(
                 selectedLabId = selectedLabId,
                 procurementRepository = repositories.procurementRepository,
                 sharedProcurementRequests = uiState.sharedProcurementRequests,
-                isReadOnlyMaintenance = isReadOnlyMaintenance
+                isReadOnlyMaintenance = isReadOnlyMaintenance,
+                generalInfo = uiState.generalInfo,
+                reportSignatory = uiState.reportSignatory,
+                schoolLogoBase64 = schoolLogoBase64,
+                inventoryRepository = repositories.inventoryRepository,
+                consumableRepository = repositories.consumableRepository,
+                workstationRepository = repositories.workstationRepository,
+                reportSignatureRepository = repositories.reportSignatureRepository,
+                appPreferencesRepository = repositories.appPreferencesRepository,
+                auditRepository = repositories.auditRepository
             )
             SimlabNavDestination.STOCK_OPNAME -> StockOpnameScreen(
                 userProfile = userProfile,
@@ -372,6 +394,22 @@ fun SimlabNavRouter(
                 userProfile = userProfile,
                 defaultViewMode = appPreferences.defaultViewMode
             )
+            SimlabNavDestination.OFFICIAL_REPORTS -> OfficialReportsScreen(
+                userProfile = userProfile,
+                labs = uiState.allLabs,
+                majors = uiState.majors,
+                selectedLabId = selectedLabId,
+                sharedProcurementRequests = uiState.sharedProcurementRequests,
+                generalInfo = uiState.generalInfo,
+                reportSignatory = uiState.reportSignatory,
+                schoolLogoBase64 = schoolLogoBase64,
+                inventoryRepository = repositories.inventoryRepository,
+                consumableRepository = repositories.consumableRepository,
+                workstationRepository = repositories.workstationRepository,
+                reportSignatureRepository = repositories.reportSignatureRepository,
+                appPreferencesRepository = repositories.appPreferencesRepository,
+                auditRepository = repositories.auditRepository
+            )
             SimlabNavDestination.SETTINGS -> {
                 SettingsScreen(
                     userProfile = userProfile,
@@ -401,21 +439,12 @@ fun SimlabNavRouter(
                 cloudSyncStatus = uiState.cloudSyncStatus,
                 generalInfo = uiState.generalInfo
             )
-            SimlabNavDestination.ABOUT_GUIDES -> {
-                val ctx = LocalContext.current
-                val logoFlow = remember(repositories.systemConfigRepository, ctx) {
-                    repositories.systemConfigRepository.observeSchoolLogoBase64(ctx)
-                }
-                val schoolLogoBase64 by logoFlow.collectAsStateWithLifecycle(
-                    initialValue = repositories.systemConfigRepository.getCachedSchoolLogoBase64(ctx)
-                )
-                AboutAndGuidesScreen(
-                    userProfile = userProfile,
-                    schoolName = uiState.generalInfo.schoolName,
-                    schoolLogoBase64 = schoolLogoBase64,
-                    onCheckAppUpdates = onCheckAppUpdates
-                )
-            }
+            SimlabNavDestination.ABOUT_GUIDES -> AboutAndGuidesScreen(
+                userProfile = userProfile,
+                schoolName = uiState.generalInfo.schoolName,
+                schoolLogoBase64 = schoolLogoBase64,
+                onCheckAppUpdates = onCheckAppUpdates
+            )
             SimlabNavDestination.NOTIFICATION_SETTINGS -> NotificationSettingsHubScreen(
                 userProfile = userProfile,
                 preferences = uiState.reminderPreferences,
@@ -651,7 +680,9 @@ fun SimlabNavRouter(
                         currentUserProfile = userProfile,
                         reportSignatory = uiState.reportSignatory,
                         systemPoliciesRepository = repositories.systemPoliciesRepository,
-                        auditRepository = repositories.auditRepository
+                        auditRepository = repositories.auditRepository,
+                        majors = uiState.majors,
+                        userRepository = repositories.userRepository
                     )
                 } else {
                     LaunchedEffect(Unit) { onNavigate(SimlabNavDestination.DASHBOARD) }
@@ -665,7 +696,8 @@ fun SimlabNavRouter(
                         labRepository = repositories.labRepository,
                         auditRepository = repositories.auditRepository,
                         majors = uiState.majors,
-                        schoolName = uiState.generalInfo.schoolName
+                        schoolName = uiState.generalInfo.schoolName,
+                        userRepository = repositories.userRepository
                     )
                 } else {
                     LaunchedEffect(Unit) { onNavigate(SimlabNavDestination.DASHBOARD) }
@@ -769,6 +801,7 @@ fun SimlabNavRouter(
                         "STOCK_OPNAME" -> SimlabNavDestination.STOCK_OPNAME
                         "DOCUMENT", "DOCUMENT_FOLDER" -> SimlabNavDestination.DOCUMENTS
                         "PROCUREMENT_REQUEST" -> SimlabNavDestination.PROCUREMENT
+                        "REPORT" -> SimlabNavDestination.OFFICIAL_REPORTS
                         else -> null
                     }
                     if (target != null) onNavigate(target)
@@ -781,7 +814,8 @@ fun SimlabNavRouter(
                 onSignOutComplete = onSignOutComplete,
                 labs = uiState.allLabs,
                 generalInfo = uiState.generalInfo,
-                recentLoginHistory = uiState.recentLoginHistory
+                recentLoginHistory = uiState.recentLoginHistory,
+                reportSignatureRepository = repositories.reportSignatureRepository
             )
         }
     }

@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.QrCodeScanner
@@ -72,14 +73,19 @@ import com.example.data.model.EquipmentLoan
 import com.example.data.model.Lab
 import com.example.data.model.LoanStatus
 import com.example.data.model.MaintenanceTask
+import com.example.data.model.SchoolMajor
 import com.example.data.model.StockOpnameSession
 import com.example.data.model.UserProfile
 import com.example.data.model.WorkstationUnit
+import com.example.data.repository.AppPreferencesRepository
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.CategoryRepository
+import com.example.data.repository.ConsumableRepository
 import com.example.data.repository.DefaultListViewMode
 import com.example.data.repository.InventoryRepository
 import com.example.data.repository.LoanRepository
+import com.example.data.repository.ReportSignatureRepository
+import com.example.data.repository.SystemGeneralInfo
 import com.example.data.repository.SystemNumberingQrPolicy
 import com.example.data.repository.SystemReportSignatory
 import com.example.data.repository.WorkstationRepository
@@ -87,10 +93,12 @@ import com.example.domain.AccessAction
 import com.example.domain.AccessPolicy
 import com.example.domain.AssetStockPolicy
 import com.example.domain.MultiMajorScopePolicy
+import com.example.report.ReportType
 import com.example.ui.components.AssetItemCardWithActions
 import com.example.ui.components.ConditionFilterChip
 import com.example.ui.components.InventoryDataTable
 import com.example.ui.components.InventoryDialogHost
+import com.example.ui.components.PrintReportDialog
 import com.example.ui.components.SimlabEmptyState
 import com.example.ui.components.SimlabFocusTableButton
 import com.example.ui.components.SimlabFocusTableDialog
@@ -143,7 +151,13 @@ fun InventoryScreen(
     defaultViewMode: DefaultListViewMode = DefaultListViewMode.TABLE,
     isReadOnlyMaintenance: Boolean = false,
     numberingQrPolicy: SystemNumberingQrPolicy = SystemNumberingQrPolicy(),
-    reportSignatory: SystemReportSignatory = SystemReportSignatory()
+    reportSignatory: SystemReportSignatory = SystemReportSignatory(),
+    majors: List<SchoolMajor> = emptyList(),
+    consumableRepository: ConsumableRepository? = null,
+    reportSignatureRepository: ReportSignatureRepository? = null,
+    appPreferencesRepository: AppPreferencesRepository? = null,
+    generalInfo: SystemGeneralInfo = SystemGeneralInfo(),
+    schoolLogoBase64: String = ""
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
@@ -214,8 +228,14 @@ fun InventoryScreen(
     var assetToDelete by remember { mutableStateOf<Asset?>(null) }
     var showExportCategoryDialog by remember { mutableStateOf(false) }
     var showPrintLabelsDialog by remember { mutableStateOf(false) }
+    var showPrintOfficialReportDialog by remember { mutableStateOf(false) }
     var showFocusTableDialog by remember { mutableStateOf(false) }
     var isFocusWideMode by remember { mutableStateOf(true) }
+    val canPrintOfficialReport = scopedLabs.isNotEmpty() &&
+        consumableRepository != null &&
+        workstationRepository != null &&
+        reportSignatureRepository != null &&
+        appPreferencesRepository != null
 
     LaunchedEffect(highlightedAssetId, assets) {
         val targetId = highlightedAssetId?.trim().orEmpty()
@@ -608,6 +628,25 @@ fun InventoryScreen(
                             }
                         }
                     }
+
+                    if (canPrintOfficialReport) {
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0x181D4ED8))
+                                .border(1.dp, Color(0xFF1D4ED8).copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                                .clickable { showPrintOfficialReportDialog = true }
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .testTag("btn_print_official_inventory_report"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Default.Description, contentDescription = localizedText("Cetak Laporan Inventaris", "Print Inventory Report"), tint = Color(0xFF1D4ED8), modifier = Modifier.size(15.dp))
+                                Text(localizedText("Cetak Laporan", "Print Report"), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8))
+                            }
+                        }
+                    }
                 }
 
                 Row(
@@ -790,5 +829,36 @@ fun InventoryScreen(
                 }
             )
         }
+    }
+
+    if (showPrintOfficialReportDialog &&
+        consumableRepository != null &&
+        workstationRepository != null &&
+        reportSignatureRepository != null &&
+        appPreferencesRepository != null
+    ) {
+        val initialLab = remember(scopedLabs, selectedLabId) {
+            scopedLabs.firstOrNull { it.code.equals(selectedLabId, ignoreCase = true) }
+                ?: scopedLabs.firstOrNull()
+        }
+        PrintReportDialog(
+            initialType = ReportType.INVENTORY,
+            initialLab = initialLab,
+            lockTargetType = true,
+            userProfile = userProfile,
+            labs = labs,
+            majors = majors,
+            generalInfo = generalInfo,
+            reportSignatory = reportSignatory,
+            schoolLogoBase64 = schoolLogoBase64,
+            requests = emptyList(),
+            inventoryRepository = inventoryRepository,
+            consumableRepository = consumableRepository,
+            workstationRepository = workstationRepository,
+            reportSignatureRepository = reportSignatureRepository,
+            appPreferencesRepository = appPreferencesRepository,
+            auditRepository = auditRepository,
+            onDismiss = { showPrintOfficialReportDialog = false }
+        )
     }
 }

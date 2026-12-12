@@ -67,6 +67,22 @@ class WorkstationRepository(private val db: FirebaseFirestore) {
             }
     }
 
+    suspend fun getUnitsForReport(labId: String): List<WorkstationUnit> {
+        val cleanLab = labId.trim()
+        if (cleanLab.isBlank()) return emptyList()
+        return try {
+            collection
+                .whereEqualTo("labId", cleanLab)
+                .get()
+                .await()
+                .toObjects(WorkstationUnit::class.java)
+                .distinctBy { it.id }
+        } catch (e: Exception) {
+            Log.w("WorkstationRepo", "Gagal mengambil unit workstation laporan untuk $cleanLab: ${e.message}")
+            emptyList()
+        }
+    }
+
     suspend fun upsertWorkstation(
         unit: WorkstationUnit,
         syncToParentAsset: Boolean = true

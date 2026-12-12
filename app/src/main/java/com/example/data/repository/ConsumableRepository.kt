@@ -63,6 +63,22 @@ class ConsumableRepository(private val db: FirebaseFirestore) {
             }
     }
 
+    suspend fun getConsumablesForReport(labId: String): List<ConsumableItem> {
+        val cleanLab = labId.trim()
+        if (cleanLab.isBlank()) return emptyList()
+        return try {
+            consumablesCol
+                .whereEqualTo("labId", cleanLab)
+                .get()
+                .await()
+                .toObjects(ConsumableItem::class.java)
+                .distinctBy { it.id }
+        } catch (e: Exception) {
+            Log.w("ConsumableRepo", "Gagal mengambil BHP laporan untuk $cleanLab: ${e.message}")
+            emptyList()
+        }
+    }
+
     fun observeConsumableLogs(
         labIdFilter: String? = null,
         allowedLabIds: List<String>? = null

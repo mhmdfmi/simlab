@@ -1910,6 +1910,130 @@ test("Procurement requests (live rules): read authorization & query scope matrix
   assert.equal(switchedScoped.docs.length, 1);
 });
 
+test("Report Signatures (live rules v3.5.0): opt-in owner write, operator-only get, no list, payload/key/uid guards", async () => {
+  await seedLabAndUsers();
+  const KEPALA_SIG_UID = "kepala_sig_uid";
+  const KEPALA_SIG_EMAIL = "kepala.sig@smk.sch.id";
+  const PENDING_SIG_UID = "pending_sig_uid";
+  const PENDING_SIG_EMAIL = "pending.sig@smk.sch.id";
+  const BANNED_SIG_UID = "banned_sig_uid";
+  const BANNED_SIG_EMAIL = "banned.sig@smk.sch.id";
+  const now = new Date(Date.now() - 1000);
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("users").doc(KEPALA_SIG_UID).set({
+      email: KEPALA_SIG_EMAIL,
+      name: "Kepala Lab Sig",
+      role: "kepala_lab_tik",
+      status: "ACTIVE",
+      assignedMajorId: "MAJOR_TKJ",
+      assignedMajorCode: "TKJ",
+      assignedLabIds: ["TKJ1"],
+      banned: false,
+      isSystemOwner: false,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("users").doc(PENDING_SIG_UID).set({
+      email: PENDING_SIG_EMAIL,
+      name: "Pending User",
+      role: "staf_lab",
+      status: "PENDING_APPROVAL",
+      assignedMajorId: "MAJOR_TKJ",
+      assignedMajorCode: "TKJ",
+      assignedLabIds: ["TKJ1"],
+      banned: false,
+      isSystemOwner: false,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("users").doc(BANNED_SIG_UID).set({
+      email: BANNED_SIG_EMAIL,
+      name: "Banned User",
+      role: "staf_lab",
+      status: "ACTIVE",
+      assignedMajorId: "MAJOR_TKJ",
+      assignedMajorCode: "TKJ",
+      assignedLabIds: ["TKJ1"],
+      banned: true,
+      isSystemOwner: false,
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+
+  const stafDb = testEnv.authenticatedContext(STAF_UID, { email: STAF_EMAIL, email_verified: true }).firestore();
+  const kepalaDb = testEnv.authenticatedContext(KEPALA_SIG_UID, { email: KEPALA_SIG_EMAIL, email_verified: true }).firestore();
+  const creatorDb = testEnv.authenticatedContext(CREATOR_UID, { email: CREATOR_EMAIL, email_verified: true }).firestore();
+  const pendingDb = testEnv.authenticatedContext(PENDING_SIG_UID, { email: PENDING_SIG_EMAIL, email_verified: true }).firestore();
+  const bannedDb = testEnv.authenticatedContext(BANNED_SIG_UID, { email: BANNED_SIG_EMAIL, email_verified: true }).firestore();
+  const strangerDb = testEnv.authenticatedContext(STRANGER_UID, { email: STRANGER_EMAIL, email_verified: true }).firestore();
+
+  const validSig = (uid, allowReportUse = false, b64Len = 256) => ({
+    uid,
+    name: "Staf TKJ 1",
+    nip: "199001012015011001",
+    role: "staf_lab",
+    signatureBase64: "A".repeat(b64Len),
+    widthPx: 320,
+    heightPx: 140,
+    allowReportUse,
+    updatedAt: now,
+  });
+
+  // 1. Owner (approved operator) can create and update own signature
+  await assertSucceeds(stafDb.collection("report_signatures").doc(STAF_UID).set(validSig(STAF_UID, false)));
+  await assertSucceeds(stafDb.collection("report_signatures").doc(STAF_UID).update({
+    allowReportUse: true,
+    updatedAt: now,
+  }));
+
+  // 2. Another user (even Kepala Lab or Creator) cannot create or update under another uid
+  await assertFails(kepalaDb.collection("report_signatures").doc(STAF_UID).set(validSig(STAF_UID, true)));
+  await assertFails(creatorDb.collection("report_signatures").doc(STAF_UID).set(validSig(STAF_UID, true)));
+
+  // 3. Another active approved operator & Creator can get (read single doc)
+  await assertSucceeds(kepalaDb.collection("report_signatures").doc(STAF_UID).get());
+  await assertSucceeds(creatorDb.collection("report_signatures").doc(STAF_UID).get());
+
+  // 4. Non-operator (pending/stranger) and banned user denied get and writes
+  await assertFails(pendingDb.collection("report_signatures").doc(STAF_UID).get());
+  await assertFails(bannedDb.collection("report_signatures").doc(STAF_UID).get());
+  await assertFails(strangerDb.collection("report_signatures").doc(STAF_UID).get());
+  await assertFails(pendingDb.collection("report_signatures").doc(PENDING_SIG_UID).set(validSig(PENDING_SIG_UID)));
+  await assertFails(bannedDb.collection("report_signatures").doc(BANNED_SIG_UID).set(validSig(BANNED_SIG_UID)));
+  await assertFails(strangerDb.collection("report_signatures").doc(STRANGER_UID).set(validSig(STRANGER_UID)));
+
+  // 5. Collection list denied for everyone (even Creator)
+  await assertFails(stafDb.collection("report_signatures").get());
+  await assertFails(kepalaDb.collection("report_signatures").get());
+  await assertFails(creatorDb.collection("report_signatures").get());
+
+  // 6. Oversized (> 90,000) or too-short (< 100) base64 rejected
+  await assertFails(kepalaDb.collection("report_signatures").doc(KEPALA_SIG_UID).set(validSig(KEPALA_SIG_UID, false, 90001)));
+  await assertFails(kepalaDb.collection("report_signatures").doc(KEPALA_SIG_UID).set(validSig(KEPALA_SIG_UID, false, 50)));
+
+  // 7. Extra unexpected keys rejected (hasOnly)
+  await assertFails(
+    kepalaDb.collection("report_signatures").doc(KEPALA_SIG_UID).set({
+      ...validSig(KEPALA_SIG_UID, false),
+      extraField: "not_allowed",
+    })
+  );
+
+  // 8. Mismatched d.uid != uid rejected
+  await assertFails(
+    kepalaDb.collection("report_signatures").doc(KEPALA_SIG_UID).set(validSig(STAF_UID, false))
+  );
+
+  // 9. Owner or Creator can delete; another non-creator operator cannot delete
+  await assertSucceeds(kepalaDb.collection("report_signatures").doc(KEPALA_SIG_UID).set(validSig(KEPALA_SIG_UID, true)));
+  await assertFails(kepalaDb.collection("report_signatures").doc(STAF_UID).delete());
+  await assertSucceeds(stafDb.collection("report_signatures").doc(STAF_UID).delete());
+  await assertSucceeds(creatorDb.collection("report_signatures").doc(KEPALA_SIG_UID).delete());
+});
+
 describe("FASE B Hardened Rules (firestore.rules.next)", () => {
   let nextEnv;
   const NEXT_PROJECT_ID = `${PROJECT_ID}-fase-b`;

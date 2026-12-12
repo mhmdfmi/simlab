@@ -72,6 +72,7 @@ import com.example.data.model.SchoolMajor
 import com.example.data.model.UserProfile
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.LabRepository
+import com.example.data.repository.UserRepository
 import com.example.ui.components.AddLabDialog
 import com.example.ui.components.BadgeVariant
 import com.example.ui.components.ConditionFilterChip
@@ -90,6 +91,7 @@ import com.example.ui.theme.TealDark
 import com.example.ui.theme.localizedText
 import com.example.util.LabelPrintHelper
 import com.example.util.QrCodeUtils
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 @Composable
@@ -99,7 +101,8 @@ fun RoomsManagementScreen(
     labRepository: LabRepository,
     auditRepository: AuditRepository,
     majors: List<SchoolMajor> = emptyList(),
-    schoolName: String = "SIMLAB"
+    schoolName: String = "SIMLAB",
+    userRepository: UserRepository? = null
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
@@ -114,6 +117,10 @@ fun RoomsManagementScreen(
     val onPrimary = MaterialTheme.colorScheme.onPrimary
 
     val allLabs by labRepository.observeAllLabs().collectAsStateWithLifecycle(initialValue = labs)
+    val allUsersFlow = remember(userRepository) {
+        userRepository?.observeAllUsers() ?: flowOf(emptyList())
+    }
+    val allUsers by allUsersFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val isCreator = currentUserProfile?.canManageRooms == true
 
     val filteredLabs = remember(allLabs, selectedMajorFilter) {
@@ -340,6 +347,7 @@ fun RoomsManagementScreen(
     if (showAddDialog) {
         AddLabDialog(
             majors = majors,
+            users = allUsers,
             onDismiss = { showAddDialog = false },
             onSubmit = { newLab ->
                 coroutineScope.launch {
@@ -384,8 +392,9 @@ fun RoomsManagementScreen(
         EditLabDialog(
             lab = currentLab,
             majors = majors,
+            users = allUsers,
             onDismiss = { labToEdit = null },
-            onSubmit = { updatedName, capacity, location, picName, isActive, majorId, majorCode, isSharedRoom ->
+            onSubmit = { updatedName, capacity, location, picName, isActive, majorId, majorCode, isSharedRoom, picUserId, picNip, picPosition ->
                 coroutineScope.launch {
                     val res = labRepository.updateLab(
                         code = currentLab.code,
@@ -396,7 +405,10 @@ fun RoomsManagementScreen(
                         isActive = isActive,
                         majorId = majorId,
                         majorCode = majorCode,
-                        isSharedRoom = isSharedRoom
+                        isSharedRoom = isSharedRoom,
+                        picUserId = picUserId,
+                        picNip = picNip,
+                        picPosition = picPosition
                     )
                     if (res.isSuccess) {
                         auditRepository.logActivity(

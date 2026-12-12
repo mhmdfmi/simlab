@@ -78,6 +78,22 @@ class InventoryRepository(private val db: FirebaseFirestore) {
         }.safeFirestoreList("InventoryRepo")
     }
 
+    suspend fun getAssetsForReport(labId: String): List<Asset> {
+        val cleanLab = labId.trim()
+        if (cleanLab.isBlank()) return emptyList()
+        return try {
+            assetsCollection
+                .whereEqualTo("labId", cleanLab)
+                .get()
+                .await()
+                .toObjects(Asset::class.java)
+                .distinctBy { it.id }
+        } catch (e: Exception) {
+            Log.w("InventoryRepo", "Gagal mengambil aset laporan untuk $cleanLab: ${e.message}")
+            emptyList()
+        }
+    }
+
     suspend fun getNextAssetCode(labId: String, prefix: String = "AST"): String {
         val cleanLab = labId.trim().uppercase().ifBlank { "LAB" }
         val cleanPfx = InventoryCodeHelper.cleanPrefix(prefix)

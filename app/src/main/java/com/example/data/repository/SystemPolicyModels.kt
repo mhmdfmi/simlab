@@ -76,6 +76,13 @@ data class SystemMaintenanceMode(
     val updatedByName: String = ""
 )
 
+data class ReportSignatoryPerson(
+    val uid: String = "",
+    val name: String = "",
+    val nip: String = "",
+    val position: String = ""
+)
+
 data class SystemReportSignatory(
     val headOfLabName: String = "",
     val headOfLabNip: String = "",
@@ -83,5 +90,7 @@ data class SystemReportSignatory(
     val signLocationCity: String = "Cileungsi, Kab. Bogor",
     val stampImageBase64: String = "",
     val includeSignatoryInPdf: Boolean = true,
-    val updatedByName: String = ""
+    val updatedByName: String = "",
+    val headOfLabUid: String = "",
+    val kaprogSignatories: Map<String, ReportSignatoryPerson> = emptyMap()
 )

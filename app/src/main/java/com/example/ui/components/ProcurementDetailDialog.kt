@@ -13,15 +13,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Print
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -72,6 +76,7 @@ fun ProcurementDetailDialog(
     onDeleteRequest: () -> Unit,
     onApproveStage: (stage: String, state: ProcurementStageState, note: String) -> Unit,
     onOpenScreenDialog: () -> Unit,
+    onPrintForm: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val lang = LocalAppLanguage.current
@@ -404,6 +409,23 @@ fun ProcurementDetailDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                if (onPrintForm != null) {
+                    OutlinedButton(
+                        enabled = !isProcessing,
+                        onClick = onPrintForm,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("btn_print_procurement_form")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Print,
+                            contentDescription = SimlabStrings.pick(lang, "Cetak Formulir", "Print Form"),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(SimlabStrings.pick(lang, "Cetak Formulir", "Print Form"), fontWeight = FontWeight.SemiBold)
+                    }
+                }
                 if (canScreen) {
                     Button(
                         enabled = !isProcessing,

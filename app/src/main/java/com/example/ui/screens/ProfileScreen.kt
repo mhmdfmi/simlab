@@ -56,19 +56,29 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import com.example.BuildConfig
 import com.example.data.model.Lab
 import com.example.data.model.LoginHistoryEntry
 import com.example.data.model.UserProfile
+import com.example.data.model.UserRole
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.AuthRepository
 import com.example.data.repository.CloudSyncMonitor
+import com.example.data.repository.ReportSignatureRepository
 import com.example.data.repository.SystemConfigRepository
 import com.example.data.repository.SystemGeneralInfo
 import com.example.ui.components.BadgeVariant
@@ -76,6 +86,7 @@ import com.example.ui.components.DetailRow
 import com.example.ui.components.EditFullProfileDialog
 import com.example.ui.components.JurusanBadge
 import com.example.ui.components.LogoutConfirmDialog
+import com.example.ui.components.SignaturePadDialog
 import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabStatusBadge
 import com.example.ui.components.encodeSchoolLogoFromUri
@@ -84,6 +95,7 @@ import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.effectiveMajorLabelFor
 import com.example.ui.theme.effectiveRoleShortLabelFor
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -96,17 +108,40 @@ fun ProfileScreen(
     onSignOutComplete: () -> Unit,
     labs: List<Lab> = emptyList(),
     generalInfo: SystemGeneralInfo = SystemGeneralInfo(),
-    recentLoginHistory: List<LoginHistoryEntry> = emptyList()
+    recentLoginHistory: List<LoginHistoryEntry> = emptyList(),
+    reportSignatureRepository: ReportSignatureRepository? = null
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
     var showEditProfileDialog by remember { mutableStateOf(false) }
+    var showSignaturePadDialog by remember { mutableStateOf(false) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
     var isSigningOut by remember { mutableStateOf(false) }
     var isUploadingAvatar by remember { mutableStateOf(false) }
+    var isSavingSignature by remember { mutableStateOf(false) }
     val cloudSyncStatus by CloudSyncMonitor.status.collectAsStateWithLifecycle()
+
+    val isOperator = remember(userProfile) {
+        userProfile != null && userProfile.isActiveApproved && (
+            userProfile.isPermanentCreatorWeb ||
+                userProfile.userRole in setOf(
+                    UserRole.STAF_LAB,
+                    UserRole.KEPALA_LAB_TIK,
+                    UserRole.KAPROG,
+                    UserRole.CREATOR_WEB
+                )
+            )
+    }
+    val signatureFlow = remember(reportSignatureRepository, userProfile?.id, isOperator) {
+        if (reportSignatureRepository != null && isOperator && userProfile != null) {
+            reportSignatureRepository.observe(userProfile.id)
+        } else {
+            flowOf(null)
+        }
+    }
+    val mySignature by signatureFlow.collectAsStateWithLifecycle(initialValue = null)
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -379,6 +414,230 @@ fun ProfileScreen(
             }
         }
 
+        // My Signature Card (Operators Only)
+        if (isOperator && reportSignatureRepository != null && userProfile != null) {
+            val signatureBitmap = rememberAsyncBase64ImageBitmap(mySignature?.signatureBase64.orEmpty())
+            val allowReportUse = mySignature?.allowReportUse == true
+            val switchContentDesc = SimlabStrings.pick(
+                lang,
+                "Izinkan tanda tangan saya dicetak otomatis pada laporan SIMLAB",
+                "Allow my signature to be printed automatically on SIMLAB reports"
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                    .padding(16.dp)
+                    .testTag("card_profile_my_signature")
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Draw, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = SimlabStrings.pick(lang, "Tanda Tangan Saya", "My Signature"),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        SimlabStatusBadge(
+                            text = when {
+                                signatureBitmap == null -> SimlabStrings.pick(lang, "Belum Ada", "None")
+                                allowReportUse -> SimlabStrings.pick(lang, "Aktif Cetak", "Print Allowed")
+                                else -> SimlabStrings.pick(lang, "Izin Mati", "Print Off")
+                            },
+                            variant = when {
+                                signatureBitmap == null -> BadgeVariant.NEUTRAL
+                                allowReportUse -> BadgeVariant.SUCCESS
+                                else -> BadgeVariant.WARNING
+                            },
+                            fontSize = 10.sp
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(104.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                            val cellPx = 10.dp.toPx()
+                            val cols = kotlin.math.ceil(size.width / cellPx).toInt()
+                            val rows = kotlin.math.ceil(size.height / cellPx).toInt()
+                            for (r in 0 until rows) {
+                                for (c in 0 until cols) {
+                                    drawRect(
+                                        color = if ((r + c) % 2 == 0) Color(0xFFFAFAFA) else Color(0xFFEDF0F5),
+                                        topLeft = androidx.compose.ui.geometry.Offset(c * cellPx, r * cellPx),
+                                        size = androidx.compose.ui.geometry.Size(cellPx, cellPx)
+                                    )
+                                }
+                            }
+                        }
+                        if (signatureBitmap != null) {
+                            Image(
+                                bitmap = signatureBitmap,
+                                contentDescription = SimlabStrings.pick(lang, "Pratinjau Tanda Tangan Saya", "My Signature Preview"),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(10.dp),
+                                contentScale = ContentScale.Fit
+                            )
+                        } else {
+                            Text(
+                                text = SimlabStrings.pick(lang, "Belum ada gambar tanda tangan", "No saved signature image"),
+                                fontSize = 11.5.sp,
+                                color = Color(0xFF64748B)
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showSignaturePadDialog = true },
+                            enabled = !isSavingSignature,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("btn_draw_replace_signature")
+                        ) {
+                            Icon(Icons.Default.Draw, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = SimlabStrings.pick(lang, "Gambar / Ganti", "Draw / Replace"),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        if (mySignature != null) {
+                            OutlinedButton(
+                                onClick = {
+                                    coroutineScope.launch {
+                                        isSavingSignature = true
+                                        val res = reportSignatureRepository.delete(userProfile.id)
+                                        isSavingSignature = false
+                                        if (res.isSuccess) {
+                                            Toast.makeText(
+                                                context,
+                                                SimlabStrings.pick(lang, "Tanda tangan dihapus.", "Signature deleted."),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        } else {
+                                            val err = SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang)
+                                            Toast.makeText(
+                                                context,
+                                                SimlabStrings.pick(lang, "Gagal menghapus: $err", "Delete failed: $err"),
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        }
+                                    }
+                                },
+                                enabled = !isSavingSignature,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("btn_delete_signature")
+                            ) {
+                                Icon(
+                                    Icons.Default.DeleteOutline,
+                                    contentDescription = SimlabStrings.delete(lang),
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = SimlabStrings.delete(lang),
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.error,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                text = switchContentDesc,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            if (mySignature == null) {
+                                Text(
+                                    text = SimlabStrings.pick(
+                                        lang,
+                                        "Gambar dan simpan tanda tangan terlebih dahulu untuk mengaktifkan izin ini.",
+                                        "Draw and save your signature first to enable this permission."
+                                    ),
+                                    fontSize = 10.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = allowReportUse,
+                            enabled = mySignature != null && !isSavingSignature,
+                            onCheckedChange = { checked ->
+                                coroutineScope.launch {
+                                    isSavingSignature = true
+                                    val res = reportSignatureRepository.setAllowReportUse(userProfile.id, checked)
+                                    isSavingSignature = false
+                                    if (res.isFailure) {
+                                        val err = SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang)
+                                        Toast.makeText(
+                                            context,
+                                            SimlabStrings.pick(lang, "Gagal mengubah izin: $err", "Failed to update permission: $err"),
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                                }
+                            },
+                            colors = SwitchDefaults.colors(checkedThumbColor = onAccentColor, checkedTrackColor = accentColor),
+                            modifier = Modifier
+                                .semantics {
+                                    role = Role.Switch
+                                    contentDescription = switchContentDesc
+                                }
+                                .testTag("switch_signature_allow_report")
+                        )
+                    }
+
+                    Text(
+                        text = SimlabStrings.pick(
+                            lang,
+                            "Tanda tangan digital hanya berupa gambar (bukan tanda tangan elektronik tersertifikasi). Bila izin ini aktif, siapa pun operator lab yang mencetak laporan dapat menyertakannya. Anda dapat mematikan izin atau menghapusnya kapan saja.",
+                            "Digital signature is an image only (not a certified electronic signature). When enabled, any lab operator printing official reports can include it. You can disable permission or delete it at any time."
+                        ),
+                        fontSize = 10.5.sp,
+                        lineHeight = 14.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
         // Assigned Labs / Lab Responsibilities Card
         Box(
             modifier = Modifier
@@ -570,6 +829,44 @@ fun ProfileScreen(
                         Toast.makeText(
                             context,
                             SimlabStrings.pick(lang, "Gagal update: $msg", "Update failed: $msg"),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }
+        )
+    }
+
+    if (showSignaturePadDialog && userProfile != null && reportSignatureRepository != null) {
+        SignaturePadDialog(
+            isSavingExternal = isSavingSignature,
+            onDismiss = { showSignaturePadDialog = false },
+            onSave = { encoded ->
+                coroutineScope.launch {
+                    isSavingSignature = true
+                    val res = reportSignatureRepository.save(
+                        uid = userProfile.id,
+                        name = userProfile.name,
+                        nip = userProfile.nipNim,
+                        role = userProfile.role,
+                        pngBytes = encoded.pngBytes,
+                        widthPx = encoded.widthPx,
+                        heightPx = encoded.heightPx,
+                        allowReportUse = mySignature?.allowReportUse ?: false
+                    )
+                    isSavingSignature = false
+                    if (res.isSuccess) {
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Tanda tangan berhasil disimpan.", "Signature saved."),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        showSignaturePadDialog = false
+                    } else {
+                        val err = SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang)
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Gagal menyimpan tanda tangan: $err", "Failed to save signature: $err"),
                             Toast.LENGTH_LONG
                         ).show()
                     }

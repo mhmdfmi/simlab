@@ -56,7 +56,9 @@ object ProcurementWorkflow {
     fun initialApprovals(
         creatorRole: String,
         uid: String,
-        name: String
+        name: String,
+        nip: String = "",
+        position: String = ""
     ): Map<String, ProcurementStage> {
         val ownStage = stageForRole(creatorRole)
         val approvedStage = ProcurementStage(
@@ -65,7 +67,9 @@ object ProcurementWorkflow {
             byName = name.trim(),
             byRole = creatorRole.trim().lowercase(),
             at = null,
-            note = ""
+            note = "",
+            byNip = nip.trim(),
+            byPosition = position.trim()
         )
         return mapOf(
             STAGE_KEPALA_LAB to if (ownStage == STAGE_KEPALA_LAB) approvedStage else ProcurementStage(),

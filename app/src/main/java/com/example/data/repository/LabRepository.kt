@@ -55,7 +55,10 @@ class LabRepository(private val db: FirebaseFirestore) {
         isActive: Boolean,
         majorId: String = Lab.SHARED_MAJOR_ID,
         majorCode: String = Lab.SHARED_MAJOR_CODE,
-        isSharedRoom: Boolean = false
+        isSharedRoom: Boolean = false,
+        picUserId: String = "",
+        picNip: String = "",
+        picPosition: String = ""
     ): Result<Unit> {
         return try {
             require(code.isNotBlank()) { "Kode laboratorium tidak valid." }
@@ -72,6 +75,9 @@ class LabRepository(private val db: FirebaseFirestore) {
                     "capacity" to capacity,
                     "location" to location.trim(),
                     "picName" to picName.trim(),
+                    "picUserId" to picUserId.trim(),
+                    "picNip" to picNip.trim(),
+                    "picPosition" to picPosition.trim(),
                     "isActive" to isActive,
                     "majorId" to resolvedMajorId,
                     "majorCode" to resolvedMajorCode,
@@ -110,6 +116,9 @@ class LabRepository(private val db: FirebaseFirestore) {
                     "location" to lab.location.trim(),
                     "isActive" to lab.isActive,
                     "picName" to lab.picName.trim(),
+                    "picUserId" to lab.picUserId.trim(),
+                    "picNip" to lab.picNip.trim(),
+                    "picPosition" to lab.picPosition.trim(),
                     "majorId" to resolvedMajorId,
                     "majorCode" to resolvedMajorCode,
                     "isSharedRoom" to resolvedShared,

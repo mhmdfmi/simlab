@@ -407,11 +407,16 @@ class ProcurementRepository @VisibleForTesting internal constructor(
             val cleanMajorId = draft.majorId.trim().ifBlank { scopeMeta.majorId }
             val cleanMajorCode = draft.majorCode.trim().ifBlank { scopeMeta.majorCode }
 
+            val actorNip = actor.nipNim.trim().take(50)
+            val actorPosition = actor.position.trim().take(80)
+
             val approvals = if (submitNow) {
                 buildInitialApprovalsWithTimestamp(
                     creatorRole = if (actor.isPermanentCreatorWeb) "" else actorRole,
                     uid = actorUid,
                     name = actorName,
+                    nip = actorNip,
+                    position = actorPosition,
                     nowTs = nowTs
                 )
             } else {
@@ -474,6 +479,8 @@ class ProcurementRepository @VisibleForTesting internal constructor(
                     "createdBy" to actorUid,
                     "createdByName" to actorName,
                     "createdByRole" to actorRole,
+                    "createdByNip" to actorNip,
+                    "createdByPosition" to actorPosition,
                     "submittedAt" to if (submitNow) nowTs else null,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
@@ -535,6 +542,8 @@ class ProcurementRepository @VisibleForTesting internal constructor(
                     "approvals" to approvals.mapValues { stageToMap(it.value) },
                     "timeline" to updatedTimeline.map(::timelineToMap),
                     "revisionCount" to nextRevCount,
+                    "createdByNip" to actorNip,
+                    "createdByPosition" to actorPosition,
                     "submittedAt" to if (submitNow) nowTs else existing.submittedAt,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -626,7 +635,9 @@ class ProcurementRepository @VisibleForTesting internal constructor(
                     byName = actorName,
                     byRole = actorRole,
                     at = nowTs,
-                    note = cleanNote
+                    note = cleanNote,
+                    byNip = actor.nipNim.trim().take(50),
+                    byPosition = actor.position.trim().take(80)
                 )
                 val mergedApprovals = existing.approvals.toMutableMap().apply {
                     put(stage, decidedStage)
@@ -734,7 +745,9 @@ class ProcurementRepository @VisibleForTesting internal constructor(
                     byName = actorName,
                     byRole = actor.role.trim().lowercase().ifBlank { "creator_web" },
                     at = nowTs,
-                    note = cleanOverallNote
+                    note = cleanOverallNote,
+                    byNip = actor.nipNim.trim().take(50),
+                    byPosition = actor.position.trim().take(80)
                 )
                 val updatedTimeline = (existing.timeline + ProcurementTimelineEntry(
                     action = "CREATOR_SCREENED",
@@ -897,9 +910,11 @@ class ProcurementRepository @VisibleForTesting internal constructor(
         creatorRole: String,
         uid: String,
         name: String,
+        nip: String,
+        position: String,
         nowTs: Timestamp
     ): Map<String, ProcurementStage> {
-        val base = ProcurementWorkflow.initialApprovals(creatorRole, uid, name)
+        val base = ProcurementWorkflow.initialApprovals(creatorRole, uid, name, nip, position)
         return base.mapValues { (_, stage) ->
             if (stage.state == ProcurementStageState.APPROVED.code) {
                 stage.copy(at = nowTs)
@@ -939,7 +954,9 @@ class ProcurementRepository @VisibleForTesting internal constructor(
         "byName" to stage.byName,
         "byRole" to stage.byRole,
         "at" to stage.at,
-        "note" to stage.note
+        "note" to stage.note,
+        "byNip" to stage.byNip,
+        "byPosition" to stage.byPosition
     )
 
     private fun timelineToMap(entry: ProcurementTimelineEntry): Map<String, Any?> = mapOf(

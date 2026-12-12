@@ -264,6 +264,24 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
     fun observeReportSignatory(context: Context? = null): Flow<SystemReportSignatory> {
         return reportSignatoryDoc.snapshots()
             .map { snap ->
+                val rawKaprog = snap.get("kaprogSignatories") as? Map<*, *>
+                val kaprogMap = buildMap<String, ReportSignatoryPerson> {
+                    rawKaprog?.forEach { (k, v) ->
+                        val key = (k as? String)?.trim().orEmpty()
+                        val m = v as? Map<*, *>
+                        if (key.isNotBlank() && m != null) {
+                            put(
+                                key,
+                                ReportSignatoryPerson(
+                                    uid = (m["uid"] as? String).orEmpty().trim(),
+                                    name = (m["name"] as? String).orEmpty().trim(),
+                                    nip = (m["nip"] as? String).orEmpty().trim(),
+                                    position = (m["position"] as? String).orEmpty().trim()
+                                )
+                            )
+                        }
+                    }
+                }
                 val sig = SystemReportSignatory(
                     headOfLabName = snap.getString("headOfLabName").orEmpty(),
                     headOfLabNip = snap.getString("headOfLabNip").orEmpty(),
@@ -271,7 +289,9 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
                     signLocationCity = snap.getString("signLocationCity")?.takeIf { it.isNotBlank() } ?: "Cileungsi, Kab. Bogor",
                     stampImageBase64 = snap.getString("stampImageBase64").orEmpty(),
                     includeSignatoryInPdf = snap.getBoolean("includeSignatoryInPdf") ?: true,
-                    updatedByName = snap.getString("updatedByName").orEmpty()
+                    updatedByName = snap.getString("updatedByName").orEmpty(),
+                    headOfLabUid = snap.getString("headOfLabUid").orEmpty().trim(),
+                    kaprogSignatories = kaprogMap
                 )
                 saveCachedReportSignatory(context, sig)
                 sig
@@ -292,20 +312,44 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
             require(signatory.stampImageBase64.length <= SystemConfigRepository.MAX_LOGO_BASE64_CHARS) {
                 "Ukuran gambar stempel terlalu besar setelah dikompresi (maksimal ~500 KB)."
             }
+            val sanitizedKaprog = signatory.kaprogSignatories.entries
+                .mapNotNull { (rawKey, person) ->
+                    val key = rawKey.trim().take(60)
+                    if (key.isBlank()) null
+                    else key to ReportSignatoryPerson(
+                        uid = person.uid.trim().take(128),
+                        name = person.name.trim().take(120),
+                        nip = person.nip.trim().take(50),
+                        position = person.position.trim().take(80)
+                    )
+                }
+                .toMap()
             val sanitized = signatory.copy(
+                headOfLabUid = signatory.headOfLabUid.trim().take(128),
                 headOfLabName = signatory.headOfLabName.trim().take(120),
                 headOfLabNip = signatory.headOfLabNip.trim().take(50),
                 headOfLabTitle = signatory.headOfLabTitle.trim().ifBlank { "Kepala Laboratorium" }.take(80),
                 signLocationCity = signatory.signLocationCity.trim().ifBlank { "Cileungsi, Kab. Bogor" }.take(80),
+                kaprogSignatories = sanitizedKaprog,
                 updatedByName = actorName
             )
+            val kaprogPayload = sanitized.kaprogSignatories.mapValues { (_, person) ->
+                mapOf(
+                    "uid" to person.uid,
+                    "name" to person.name,
+                    "nip" to person.nip,
+                    "position" to person.position
+                )
+            }
             val payload = mapOf(
+                "headOfLabUid" to sanitized.headOfLabUid,
                 "headOfLabName" to sanitized.headOfLabName,
                 "headOfLabNip" to sanitized.headOfLabNip,
                 "headOfLabTitle" to sanitized.headOfLabTitle,
                 "signLocationCity" to sanitized.signLocationCity,
                 "stampImageBase64" to sanitized.stampImageBase64,
                 "includeSignatoryInPdf" to sanitized.includeSignatoryInPdf,
+                "kaprogSignatories" to kaprogPayload,
                 "updatedBy" to actorId,
                 "updatedByName" to actorName,
                 "updatedAt" to FieldValue.serverTimestamp()
@@ -469,6 +513,27 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
                     .orEmpty()
                 if (raw.isBlank()) return SystemReportSignatory()
                 val obj = JSONObject(raw)
+                val kaprogObj = obj.optJSONObject("kaprogSignatories")
+                val kaprogMap = buildMap<String, ReportSignatoryPerson> {
+                    if (kaprogObj != null) {
+                        val keys = kaprogObj.keys()
+                        while (keys.hasNext()) {
+                            val k = keys.next().trim()
+                            val pObj = kaprogObj.optJSONObject(k)
+                            if (k.isNotBlank() && pObj != null) {
+                                put(
+                                    k,
+                                    ReportSignatoryPerson(
+                                        uid = pObj.optString("uid"),
+                                        name = pObj.optString("name"),
+                                        nip = pObj.optString("nip"),
+                                        position = pObj.optString("position")
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
                 SystemReportSignatory(
                     headOfLabName = obj.optString("headOfLabName"),
                     headOfLabNip = obj.optString("headOfLabNip"),
@@ -476,7 +541,9 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
                     signLocationCity = obj.optString("signLocationCity").ifBlank { "Cileungsi, Kab. Bogor" },
                     stampImageBase64 = obj.optString("stampImageBase64"),
                     includeSignatoryInPdf = obj.optBoolean("includeSignatoryInPdf", true),
-                    updatedByName = obj.optString("updatedByName")
+                    updatedByName = obj.optString("updatedByName"),
+                    headOfLabUid = obj.optString("headOfLabUid"),
+                    kaprogSignatories = kaprogMap
                 )
             }.getOrDefault(SystemReportSignatory())
         }
@@ -484,13 +551,26 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
         private fun saveCachedReportSignatory(context: Context?, signatory: SystemReportSignatory) {
             if (context == null) return
             runCatching {
+                val kaprogObj = JSONObject()
+                signatory.kaprogSignatories.forEach { (key, person) ->
+                    kaprogObj.put(
+                        key,
+                        JSONObject()
+                            .put("uid", person.uid)
+                            .put("name", person.name)
+                            .put("nip", person.nip)
+                            .put("position", person.position)
+                    )
+                }
                 val json = JSONObject()
+                    .put("headOfLabUid", signatory.headOfLabUid)
                     .put("headOfLabName", signatory.headOfLabName)
                     .put("headOfLabNip", signatory.headOfLabNip)
                     .put("headOfLabTitle", signatory.headOfLabTitle)
                     .put("signLocationCity", signatory.signLocationCity)
                     .put("stampImageBase64", signatory.stampImageBase64)
                     .put("includeSignatoryInPdf", signatory.includeSignatoryInPdf)
+                    .put("kaprogSignatories", kaprogObj)
                     .put("updatedByName", signatory.updatedByName)
                 context.applicationContext
                     .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

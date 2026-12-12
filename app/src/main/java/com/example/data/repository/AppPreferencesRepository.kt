@@ -339,6 +339,45 @@ class AppPreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun getReportSignerOptions(
+        uid: String,
+        reportType: com.example.report.ReportType
+    ): com.example.report.SignerOptions {
+        val cleanUid = uid.trim().ifBlank { "anonymous" }
+        val key = stringPreferencesKey("report_signer_prefs_${cleanUid}_${reportType.name}")
+        val raw = runCatching { context.appPreferencesDataStore.data.first()[key] }.getOrNull().orEmpty()
+        if (raw.isBlank()) return com.example.report.defaultSignerOptions()
+        val parsed = com.example.report.defaultSignerOptions().toMutableMap()
+        raw.split("|").forEach { entry ->
+            val parts = entry.split(":")
+            if (parts.size == 3) {
+                val signerKey = com.example.report.SignerKey.entries.firstOrNull { it.name == parts[0] }
+                val enabled = parts[1].toBooleanStrictOrNull()
+                val mode = com.example.report.SignerMode.entries.firstOrNull { it.name == parts[2] }
+                if (signerKey != null && enabled != null && mode != null) {
+                    parsed[signerKey] = com.example.report.SignerOption(enabled = enabled, mode = mode)
+                }
+            }
+        }
+        return parsed
+    }
+
+    suspend fun saveReportSignerOptions(
+        uid: String,
+        reportType: com.example.report.ReportType,
+        options: com.example.report.SignerOptions
+    ) {
+        val cleanUid = uid.trim().ifBlank { "anonymous" }
+        val key = stringPreferencesKey("report_signer_prefs_${cleanUid}_${reportType.name}")
+        val encoded = com.example.report.SignerKey.entries.joinToString("|") { signerKey ->
+            val opt = options[signerKey] ?: com.example.report.SignerOption()
+            "${signerKey.name}:${opt.enabled}:${opt.mode.name}"
+        }
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[key] = encoded
+        }
+    }
+
     suspend fun enableOrUpdatePin(pin: String): Result<Unit> {
         val clean = pin.trim()
         if (clean.length != 6 || !clean.all { it.isDigit() }) {

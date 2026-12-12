@@ -678,6 +678,7 @@ fun LabNotification.entityLabelFor(lang: AppLanguage): String = when (entityType
     "LAB_SHIFT_LOG" -> SimlabStrings.shiftLogbook(lang)
     "GLOBAL_ANNOUNCEMENT" -> SimlabStrings.globalAnnouncements(lang)
     "PROCUREMENT_REQUEST" -> SimlabStrings.procurement(lang)
+    "REPORT" -> SimlabStrings.pick(lang, "Cetak Laporan", "Official Report")
     else -> SimlabStrings.pick(lang, "Data Lab", "Lab Data")
 }
 

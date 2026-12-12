@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.MeetingRoom
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsPaused
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.Schedule
@@ -115,6 +116,7 @@ enum class SimlabNavDestination(
     STOCK_OPNAME("stock_opname", "Opname Stok", "Stock Opname", "Opname Stok", "Opname", Icons.AutoMirrored.Filled.FactCheck, false, false, true),
     MAINTENANCE("maintenance", "Perawatan", "Maintenance", "Perawatan", "Maintenance", Icons.Default.Build, false, false, true),
     AUDIT("audit", "Riwayat Aktivitas", "Activity Audit", "Riwayat", "Audit", Icons.Default.History, false, false, true),
+    OFFICIAL_REPORTS("official_reports", "Cetak Laporan", "Print Reports", "Cetak", "Print", Icons.Default.Print, false, false, true),
     USERS("users", "Manajemen Pengguna", "User Management", "Pengguna", "Users", Icons.Default.AdminPanelSettings, true, false, true),
     SETTINGS("settings", "Pengaturan", "Settings", "Pengaturan", "Settings", Icons.Default.Settings, false, false, true),
     STORAGE_SYNC("storage_sync", "Penyimpanan & Sinkronisasi", "Storage & Offline Sync", "Penyimpanan", "Storage", Icons.Default.CloudSync, false, false, false),

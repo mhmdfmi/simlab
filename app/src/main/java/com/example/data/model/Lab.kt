@@ -21,6 +21,8 @@ data class Lab(
     val isActive: Boolean = true,
     val picName: String = "",
     val picUserId: String = "",
+    val picNip: String = "",
+    val picPosition: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {

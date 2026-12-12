@@ -1,5 +1,21 @@
 # Catatan Rilis SIMLAB Android
 
+## v3.5.0
+- **Versi:** 3.5.0 (`versionCode = 20`)
+- **Tanggal:** 2026-12-12
+
+### Fitur Baru: Cetak Laporan Resmi (PDF & Word `.docx`)
+- **Menu Cetak Laporan (`OFFICIAL_REPORTS`) & Titik Masuk Kontekstual:** Seluruh peran operator (Staf Lab sesuai scope lab, Kepala Lab, Kaprog, dan Creator Web) kini dapat mencetak **Laporan Inventaris Laboratorium** (A4 Lanskap) dan **Formulir Pengajuan Alat dan Bahan** (A4 Potret) melalui menu *Cetak Laporan*, tombol *Cetak Laporan* di layar Inventaris, serta tombol *Cetak Formulir* pada dialog detail Pengajuan.
+- **Format PDF & Word (`.docx`) Tanpa Dependensi Tambahan:** Renderer PDF dua lintasan (`PdfDocument` + penomoran *"Halaman X dari Y"*, pengulangan header tabel, pencegahan baris terpotong, blok pengesahan utuh) dan penulis Word OpenXML murni menghasilkan dokumen resmi berstandar tata naskah Indonesia lengkap dengan rekap kondisi aset, daftar BHP, lampiran unit workstation, rincian item pengajuan, dan terbilang Rupiah.
+- **Kontrol Penandatangan Fleksibel (Mati / Manual / Digital):** Switch independen untuk **Pengelola Lab → Kepala Lab → Kaprog** (aturan penempatan otomatis bila 0/1/2/3 aktif), preferensi tersimpan per pengguna & jenis laporan, serta fallback aman *Digital → Manual* disertai peringatan jelas jika izin/data tanda tangan belum memenuhi syarat.
+- **Tanda Tangan Saya (`report_signatures/{uid}`) & Konfigurasi Pejabat:** Operator dapat menggambar dan mengelola tanda tangan digital PNG (*opt-in* eksplisit, default mati) dari menu **Profil**, sedangkan Creator Web dapat memilih penandatangan Kepala Lab, Kaprog per jurusan, dan Pengelola Lab dari daftar akun pengguna aktif.
+- **Jejak Audit Pencetakan:** Setiap pencetakan laporan dicatat otomatis di `audit_logs` (`PRINT_REPORT` / `PRINT_REPORT_DIGITAL_SIGNATURE`).
+
+### Catatan Rollout Rilis v3.5.0
+- **Deploy `firestore.rules` terlebih dahulu** (penambahan aturan `report_signatures/{uid}` bersifat menambah dan aman bagi APK versi sebelumnya) sebelum mempublikasikan APK `v3.5.0` (`versionCode = 20`). Tetap biarkan `firestore.rules.next` tidak di-deploy.
+
+---
+
 ## v3.4.4
 - **Versi:** 3.4.4 (`versionCode = 19`)
 - **Tanggal:** 2026-12-10

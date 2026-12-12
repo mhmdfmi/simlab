@@ -307,7 +307,8 @@ fun SimlabAppShell(
                 SimlabNavDestination.PROCUREMENT,
                 SimlabNavDestination.STOCK_OPNAME,
                 SimlabNavDestination.MAINTENANCE,
-                SimlabNavDestination.AUDIT
+                SimlabNavDestination.AUDIT,
+                SimlabNavDestination.OFFICIAL_REPORTS
             )
             if (
                 preferred != null &&

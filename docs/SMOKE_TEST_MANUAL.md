@@ -84,3 +84,23 @@ Error **`INSTALL_FAILED_UPDATE_INCOMPATIBLE`** berarti sertifikat penandatangana
 Jika ingin smoke test APK R8 tetap berjalan otomatis di pipeline:
 - **Runner dengan KVM:** Gunakan GitHub *larger runner* Linux atau *self-hosted runner* yang mengaktifkan nested virtualization (`/dev/kvm`). Langkah `Detect KVM` di `ci-release.yml` akan otomatis mengenali `/dev/kvm` dan menjalankan emulator.
 - **Firebase Test Lab:** Unggah `app-release.apk` ke Firebase Test Lab (uji *Robo* pada perangkat fisik Android API 34+) melalui proyek Firebase terkait untuk memverifikasi peluncuran APK rilis tanpa bergantung pada KVM di runner GitHub standar.
+
+---
+
+## 6. Uji Manual Fitur Cetak Laporan Resmi (`v3.5.0`)
+
+Setelah memastikan APK `v3.5.0` (`versionCode = 20`) terpasang dan lolos startup 25 detik, jalankan skenario verifikasi berikut:
+
+1. **Laporan Inventaris Lab TKJ 2 (PDF & Word `.docx`) — Variasi Switch Penandatangan:**
+   - Buka **Cetak Laporan** (atau tombol **Cetak Laporan** pada layar **Inventaris** dengan ruang **TKJ 2**).
+   - Uji pencetakan dengan kombinasi switch aktif **0** (tanpa blok TTD), **1** (kolom kanan), **2** (kiri & kanan), dan **3** (Pengelola Lab → Kepala Lab → Kaprog).
+   - Verifikasi hasil **PDF** dan **Word (.docx)** pada aplikasi pembuka eksternal (WPS Office, Microsoft Word, LibreOffice, atau Google Docs/PDF Viewer): kop surat, margin A4 lanskap, header tabel berulang di tiap halaman, tidak ada baris terpotong, rekap kondisi aset, daftar BHP, dan lampiran workstation tampil rapi tanpa tumpang tindih.
+2. **Tanda Tangan Digital *Opt-In* & Fallback Manual:**
+   - Pada menu **Profil**, gambar tanda tangan baru lewat **Tanda Tangan Saya**, simpan dengan switch *Izinkan tanda tangan saya dicetak otomatis pada laporan SIMLAB* **mati** terlebih dahulu. Cetak dengan mode **Digital** dan pastikan sistem otomatis turun ke **Manual** disertai peringatan jelas pada dialog.
+   - Aktifkan izin tanda tangan pada Profil, cetak ulang dengan mode **Digital**, dan pastikan gambar PNG tanda tangan serta tanggal tampil di PDF maupun DOCX.
+3. **Formulir Pengajuan Alat & Bahan (Berbagai Status & Peran Pemohon):**
+   - Cetak formulir untuk pengajuan berstatus **`SUBMITTED`** (kolom *Keputusan* belum tampil + catatan status belum final), **`APPROVED`**, dan **`SCREENED`** (kolom *Keputusan* + baris *Penyaringan Creator* tampil, serta nilai total disetujui & terbilang akurat).
+   - Uji kasus pengajuan yang dibuat oleh **Kepala Lab**: pastikan nama Kepala Lab tidak tercetak ganda sebagai pemohon dan pemeriksa bila aturan penandatangan menghindarinya.
+4. **Ketersediaan Data Offline (Cache) vs Online:**
+   - Buka menu terkait saat **online** agar cache lokal terisi, lalu putuskan koneksi (Mode Pesawat) dan ulangi cetak laporan: pastikan dokumen PDF/DOCX tetap dapat dibuat dari data cache (untuk mode Manual/Mati atau cache lokal) tanpa crash.
+

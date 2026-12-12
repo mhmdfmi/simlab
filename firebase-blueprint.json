@@ -716,6 +716,23 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["requestNo", "labId", "title", "priority", "items", "status", "approvals", "revisionCount", "createdBy"]
+    },
+    "ReportSignature": {
+      "title": "ReportSignature",
+      "description": "Tanda tangan digital opt-in per operator untuk laporan resmi PDF dan Word",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "name": { "type": "string" },
+        "nip": { "type": "string" },
+        "role": { "type": "string" },
+        "signatureBase64": { "type": "string" },
+        "widthPx": { "type": "integer" },
+        "heightPx": { "type": "integer" },
+        "allowReportUse": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "signatureBase64", "allowReportUse", "updatedAt"]
     }
   },
   "firestore": {
@@ -838,6 +855,10 @@
     "/procurement_requests/{requestId}": {
       "schema": { "$ref": "#/entities/ProcurementRequest" },
       "description": "Pengajuan kebutuhan alat dan bahan lab dengan persetujuan Kepala Lab, Kaprog, dan penyaringan Creator Web"
+    },
+    "/report_signatures/{uid}": {
+      "schema": { "$ref": "#/entities/ReportSignature" },
+      "description": "Tanda tangan digital opt-in terisolasi per operator untuk laporan resmi cetak"
     }
   }
 }

@@ -77,12 +77,22 @@ import com.example.data.model.ProcurementStatus
 import com.example.data.model.SchoolMajor
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
+import com.example.data.repository.AppPreferencesRepository
+import com.example.data.repository.AuditRepository
 import com.example.data.repository.CloudSyncMonitor
+import com.example.data.repository.ConsumableRepository
+import com.example.data.repository.InventoryRepository
 import com.example.data.repository.ProcurementRepository
+import com.example.data.repository.ReportSignatureRepository
+import com.example.data.repository.SystemGeneralInfo
+import com.example.data.repository.SystemReportSignatory
+import com.example.data.repository.WorkstationRepository
 import com.example.domain.AccessAction
 import com.example.domain.AccessPolicy
 import com.example.domain.MultiMajorScopePolicy
 import com.example.domain.ProcurementWorkflow
+import com.example.report.ReportType
+import com.example.ui.components.PrintReportDialog
 import com.example.ui.components.ProcurementDetailDialog
 import com.example.ui.components.ProcurementFormDialog
 import com.example.ui.components.ProcurementRequestCard
@@ -126,7 +136,16 @@ fun ProcurementScreen(
     selectedLabId: String,
     procurementRepository: ProcurementRepository,
     sharedProcurementRequests: List<ProcurementRequest>? = null,
-    isReadOnlyMaintenance: Boolean = false
+    isReadOnlyMaintenance: Boolean = false,
+    generalInfo: SystemGeneralInfo = SystemGeneralInfo(),
+    reportSignatory: SystemReportSignatory = SystemReportSignatory(),
+    schoolLogoBase64: String = "",
+    inventoryRepository: InventoryRepository? = null,
+    consumableRepository: ConsumableRepository? = null,
+    workstationRepository: WorkstationRepository? = null,
+    reportSignatureRepository: ReportSignatureRepository? = null,
+    appPreferencesRepository: AppPreferencesRepository? = null,
+    auditRepository: AuditRepository? = null
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
@@ -227,8 +246,15 @@ fun ProcurementScreen(
     var selectedDetailRequest by remember { mutableStateOf<ProcurementRequest?>(null) }
     var requestToScreen by remember { mutableStateOf<ProcurementRequest?>(null) }
     var requestToDelete by remember { mutableStateOf<ProcurementRequest?>(null) }
+    var requestToPrint by remember { mutableStateOf<ProcurementRequest?>(null) }
     var showBulkApproveDialog by remember { mutableStateOf(false) }
     var isMutating by remember { mutableStateOf(false) }
+    val canPrintForm = inventoryRepository != null &&
+        consumableRepository != null &&
+        workstationRepository != null &&
+        reportSignatureRepository != null &&
+        appPreferencesRepository != null &&
+        auditRepository != null
 
     val availableTabs = remember(canSeeApprovalTab, canSeeCreatorTab) {
         buildList {
@@ -883,6 +909,12 @@ fun ProcurementScreen(
                 selectedDetailRequest = null
                 requestToScreen = liveDetailRequest
             },
+            onPrintForm = if (canPrintForm) {
+                {
+                    selectedDetailRequest = null
+                    requestToPrint = liveDetailRequest
+                }
+            } else null,
             onDismiss = { selectedDetailRequest = null }
         )
     }
@@ -984,6 +1016,36 @@ fun ProcurementScreen(
                 }
             },
             onDismiss = { showBulkApproveDialog = false }
+        )
+    }
+
+    val printTarget = requestToPrint
+    if (printTarget != null &&
+        inventoryRepository != null &&
+        consumableRepository != null &&
+        workstationRepository != null &&
+        reportSignatureRepository != null &&
+        appPreferencesRepository != null &&
+        auditRepository != null
+    ) {
+        PrintReportDialog(
+            initialType = ReportType.PROCUREMENT,
+            initialRequest = printTarget,
+            lockTargetType = true,
+            userProfile = userProfile,
+            labs = labs,
+            majors = majors,
+            generalInfo = generalInfo,
+            reportSignatory = reportSignatory,
+            schoolLogoBase64 = schoolLogoBase64,
+            requests = allRequests,
+            inventoryRepository = inventoryRepository,
+            consumableRepository = consumableRepository,
+            workstationRepository = workstationRepository,
+            reportSignatureRepository = reportSignatureRepository,
+            appPreferencesRepository = appPreferencesRepository,
+            auditRepository = auditRepository,
+            onDismiss = { requestToPrint = null }
         )
     }
 }

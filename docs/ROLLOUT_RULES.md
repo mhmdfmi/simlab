@@ -95,3 +95,22 @@ Berbeda dari perubahan breaking pada `v3.4`, pembaruan **`v3.4.3`** bersifat mem
   firebase deploy --only firestore:rules,firestore:indexes
   ```
 
+---
+
+## 7. Urutan Wajib Rollout `v3.5.0` (`versionCode = 20` — Cetak Laporan Resmi & `report_signatures`)
+
+Pembaruan **`v3.5.0`** menambahkan fitur cetak laporan resmi PDF & Word (`.docx`), identitas penandatangan laporan, serta koleksi terisolasi **`report_signatures/{uid}`** untuk tanda tangan digital *opt-in* per operator.
+
+1. **Sifat Perubahan Rules (`Additive` / Tidak Memutus Klien Lama):**
+   - `firestore.rules` hanya **menambahkan** blok `match /report_signatures/{uid}` beserta validator `isValidReportSignature(d, uid)`.
+   - Tidak ada perubahan aturan pada `procurement_requests`, `labs`, `system_config`, maupun koleksi operasional lainnya sehingga tetap 100% kompatibel mundur dengan APK `v3.4.x`.
+   - Tidak ada indeks komposit baru yang ditambahkan (`list` pada `report_signatures` dinonaktifkan dengan `allow list: if false`).
+2. **Deploy Rules Tetap Manual & Dilakukan Sebelum Rilis APK:**
+   - Karena workflow CI tidak men-deploy rules secara otomatis, jalankan uji emulator terlebih dahulu lalu deploy `firestore.rules` secara manual **sebelum** mendistribusikan APK `v3.5.0` (`versionCode = 20`):
+     ```bash
+     firebase emulators:exec --project demo-no-project --only auth,firestore "node --test firestore.test.js"
+     firebase deploy --only firestore:rules
+     ```
+   - Tetap **jangan** men-deploy `firestore.rules.next`.
+3. **Publikasikan APK `v3.5.0` (`versionCode = 20`) Melalui CI Rilis:**
+   - Apabila deploy `firestore.rules` tertunda setelah pengguna memasang APK `v3.5.0`, fitur cetak PDF/Word tetap berjalan menggunakan mode **Manual** / **Mati**, sedangkan fitur **Tanda Tangan Saya** di Profil (`report_signatures`) akan menerima penolakan server sampai rules terbaru dipublikasikan.

@@ -89,7 +89,9 @@ data class ProcurementStage(
     val byName: String = "",
     val byRole: String = "",
     val at: Timestamp? = null,
-    val note: String = ""
+    val note: String = "",
+    val byNip: String = "",
+    val byPosition: String = ""
 ) {
     @get:Exclude
     val stageState: ProcurementStageState
@@ -137,7 +139,9 @@ data class ProcurementRequest(
     val createdByRole: String = "",
     val submittedAt: Timestamp? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+    val createdByNip: String = "",
+    val createdByPosition: String = ""
 ) {
     @get:Exclude
     val statusEnum: ProcurementStatus

@@ -8,10 +8,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.PersonSearch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -31,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.Lab
 import com.example.data.model.SchoolMajor
+import com.example.data.model.UserProfile
+import com.example.data.model.UserRole
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
@@ -39,6 +50,7 @@ import com.example.ui.theme.TealLight
 @Composable
 fun AddLabDialog(
     majors: List<SchoolMajor>,
+    users: List<UserProfile> = emptyList(),
     onDismiss: () -> Unit,
     onSubmit: (Lab) -> Unit
 ) {
@@ -47,12 +59,17 @@ fun AddLabDialog(
     var name by remember { mutableStateOf("") }
     var capacityStr by remember { mutableStateOf("36") }
     var location by remember { mutableStateOf(SimlabStrings.pick(lang, "Gedung A Lt. 2", "Building A Fl. 2")) }
-    var picName by remember { mutableStateOf(SimlabStrings.pick(lang, "Staf Lab", "Lab Staff")) }
+    var picUserId by remember { mutableStateOf("") }
+    var picName by remember { mutableStateOf("") }
+    var picNip by remember { mutableStateOf("") }
+    var picPosition by remember { mutableStateOf("") }
+    var showPickPicDialog by remember { mutableStateOf(false) }
     var isSharedRoom by remember { mutableStateOf(majors.isEmpty()) }
     var selectedMajorId by remember(majors) { mutableStateOf(majors.firstOrNull()?.id.orEmpty()) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     val selectedMajor = majors.firstOrNull { it.id == selectedMajorId }
+    val activeUsers = remember(users) { users.filter { it.isActiveApproved && !it.banned } }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -157,10 +174,54 @@ fun AddLabDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (activeUsers.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = { showPickPicDialog = true },
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        ) {
+                            Icon(Icons.Default.PersonSearch, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                SimlabStrings.pick(lang, "Pilih Pengelola Lab", "Pick Lab Manager"),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        if (picUserId.isNotBlank()) {
+                            TextButton(
+                                onClick = { picUserId = "" },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Icon(Icons.Default.LinkOff, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(SimlabStrings.pick(lang, "Lepas", "Unlink"), fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = picName,
                     onValueChange = { picName = it },
-                    label = { Text(SimlabStrings.pick(lang, "Nama Penanggung Jawab (PIC)", "Person In Charge (PIC)")) },
+                    label = { Text(SimlabStrings.pick(lang, "Nama Pengelola Lab (PIC)", "Lab Manager Name (PIC)")) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = picNip,
+                    onValueChange = { picNip = it.take(50) },
+                    label = { Text(SimlabStrings.pick(lang, "NIP / NBM Pengelola", "Manager NIP / NBM")) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = picPosition,
+                    onValueChange = { picPosition = it.take(80) },
+                    label = { Text(SimlabStrings.pick(lang, "Jabatan Tertulis (opsional)", "Written Position (optional)")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -200,7 +261,10 @@ fun AddLabDialog(
                         capacity = cap,
                         location = location.ifBlank { SimlabStrings.pick(lang, "Gedung Sekolah", "School Building") },
                         isActive = true,
-                        picName = picName.ifBlank { SimlabStrings.pick(lang, "Pengelola", "Manager") }
+                        picName = picName.trim(),
+                        picUserId = picUserId.trim(),
+                        picNip = picNip.trim(),
+                        picPosition = picPosition.trim()
                     )
                     onSubmit(newLab)
                 },
@@ -215,12 +279,41 @@ fun AddLabDialog(
             }
         }
     )
+
+    if (showPickPicDialog) {
+        val cleanCode = code.trim().uppercase()
+        val primaryStaff = remember(activeUsers, cleanCode) {
+            activeUsers.filter { u ->
+                u.userRole == UserRole.STAF_LAB &&
+                    (cleanCode.isBlank() || u.assignedLabIds.any { it.equals(cleanCode, ignoreCase = true) })
+            }
+        }
+        ReportUserPickerDialog(
+            title = SimlabStrings.pick(lang, "Pilih Pengelola Lab", "Select Lab Manager"),
+            primaryUsers = primaryStaff,
+            fallbackUsers = activeUsers,
+            emptyPrimaryHint = SimlabStrings.pick(
+                lang,
+                "Belum ada Staf Lab dengan cakupan kode lab ini. Menampilkan semua akun aktif.",
+                "No Lab Staff currently scoped to this lab code. Showing all active accounts."
+            ),
+            onDismiss = { showPickPicDialog = false },
+            onSelect = { user ->
+                picUserId = user.id
+                if (user.name.isNotBlank()) picName = user.name
+                if (user.nipNim.isNotBlank()) picNip = user.nipNim
+                if (user.position.isNotBlank()) picPosition = user.position
+                showPickPicDialog = false
+            }
+        )
+    }
 }
 
 @Composable
 fun EditLabDialog(
     lab: Lab,
     majors: List<SchoolMajor>,
+    users: List<UserProfile> = emptyList(),
     onDismiss: () -> Unit,
     onSubmit: (
         name: String,
@@ -230,14 +323,21 @@ fun EditLabDialog(
         isActive: Boolean,
         majorId: String,
         majorCode: String,
-        isSharedRoom: Boolean
+        isSharedRoom: Boolean,
+        picUserId: String,
+        picNip: String,
+        picPosition: String
     ) -> Unit
 ) {
     val lang = LocalAppLanguage.current
     var name by remember { mutableStateOf(lab.name) }
     var capacityStr by remember { mutableStateOf(lab.capacity.toString()) }
     var location by remember { mutableStateOf(lab.location) }
+    var picUserId by remember { mutableStateOf(lab.picUserId) }
     var picName by remember { mutableStateOf(lab.picName) }
+    var picNip by remember { mutableStateOf(lab.picNip) }
+    var picPosition by remember { mutableStateOf(lab.picPosition) }
+    var showPickPicDialog by remember { mutableStateOf(false) }
     var isActive by remember { mutableStateOf(lab.isActive) }
     var isSharedRoom by remember { mutableStateOf(lab.isSharedRoom || lab.majorId == Lab.SHARED_MAJOR_ID) }
     var selectedMajorId by remember(lab, majors) {
@@ -250,6 +350,7 @@ fun EditLabDialog(
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     val selectedMajor = majors.firstOrNull { it.id == selectedMajorId }
+    val activeUsers = remember(users) { users.filter { it.isActiveApproved && !it.banned } }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -326,10 +427,66 @@ fun EditLabDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (activeUsers.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = { showPickPicDialog = true },
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        ) {
+                            Icon(Icons.Default.PersonSearch, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                SimlabStrings.pick(lang, "Pilih Pengelola Lab", "Pick Lab Manager"),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        if (picUserId.isNotBlank()) {
+                            TextButton(
+                                onClick = { picUserId = "" },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Icon(Icons.Default.LinkOff, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(SimlabStrings.pick(lang, "Lepas", "Unlink"), fontSize = 11.sp)
+                            }
+                        }
+                    }
+                    if (picUserId.isNotBlank()) {
+                        val linkedUser = activeUsers.firstOrNull { it.id == picUserId }
+                        Text(
+                            text = SimlabStrings.pick(
+                                lang,
+                                "Akun tertaut: ${linkedUser?.name?.ifBlank { picUserId } ?: picUserId}",
+                                "Linked account: ${linkedUser?.name?.ifBlank { picUserId } ?: picUserId}"
+                            ),
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
                 OutlinedTextField(
                     value = picName,
                     onValueChange = { picName = it },
-                    label = { Text(SimlabStrings.pick(lang, "Nama Penanggung Jawab (PIC)", "Person In Charge (PIC)")) },
+                    label = { Text(SimlabStrings.pick(lang, "Nama Pengelola Lab (PIC)", "Lab Manager Name (PIC)")) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = picNip,
+                    onValueChange = { picNip = it.take(50) },
+                    label = { Text(SimlabStrings.pick(lang, "NIP / NBM Pengelola", "Manager NIP / NBM")) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = picPosition,
+                    onValueChange = { picPosition = it.take(80) },
+                    label = { Text(SimlabStrings.pick(lang, "Jabatan Tertulis (opsional)", "Written Position (optional)")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -368,7 +525,19 @@ fun EditLabDialog(
                     val cap = (capacityStr.toIntOrNull() ?: lab.capacity).coerceAtLeast(1)
                     val targetMajorId = if (isSharedRoom) Lab.SHARED_MAJOR_ID else selectedMajor!!.id
                     val targetMajorCode = if (isSharedRoom) Lab.SHARED_MAJOR_CODE else selectedMajor!!.code
-                    onSubmit(name, cap, location, picName, isActive, targetMajorId, targetMajorCode, isSharedRoom)
+                    onSubmit(
+                        name,
+                        cap,
+                        location,
+                        picName,
+                        isActive,
+                        targetMajorId,
+                        targetMajorCode,
+                        isSharedRoom,
+                        picUserId,
+                        picNip,
+                        picPosition
+                    )
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = TealDark)
             ) {
@@ -381,4 +550,31 @@ fun EditLabDialog(
             }
         }
     )
+
+    if (showPickPicDialog) {
+        val primaryStaff = remember(activeUsers, lab.code) {
+            activeUsers.filter { u ->
+                u.userRole == UserRole.STAF_LAB &&
+                    u.assignedLabIds.any { it.equals(lab.code, ignoreCase = true) }
+            }
+        }
+        ReportUserPickerDialog(
+            title = SimlabStrings.pick(lang, "Pilih Pengelola ${lab.code}", "Select Manager for ${lab.code}"),
+            primaryUsers = primaryStaff,
+            fallbackUsers = activeUsers,
+            emptyPrimaryHint = SimlabStrings.pick(
+                lang,
+                "Tidak ada Staf Lab yang ditugaskan ke ${lab.code}. Menampilkan semua akun aktif.",
+                "No Lab Staff assigned to ${lab.code}. Showing all active accounts."
+            ),
+            onDismiss = { showPickPicDialog = false },
+            onSelect = { user ->
+                picUserId = user.id
+                if (user.name.isNotBlank()) picName = user.name
+                if (user.nipNim.isNotBlank()) picNip = user.nipNim
+                if (user.position.isNotBlank()) picPosition = user.position
+                showPickPicDialog = false
+            }
+        )
+    }
 }
