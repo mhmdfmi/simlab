@@ -98,6 +98,7 @@ fun QrScannerDialog(
     title: String? = null,
     subtitle: String? = null,
     onDismiss: () -> Unit,
+    onDocumentQrDetected: ((String) -> Unit)? = null,
     onAssetFound: (asset: Asset, scannedViaQr: Boolean) -> Unit
 ) {
     val context = LocalContext.current
@@ -227,18 +228,22 @@ fun QrScannerDialog(
                             torchEnabled = torchEnabled,
                             onQrDetected = { rawValue ->
                                 if (rawValue != lastRejectedRaw) {
-                                    val matched = QrCodeUtils.findMatchingAsset(rawValue, assets)
-                                    if (matched != null) {
-                                        onAssetFound(matched, true)
+                                    if (onDocumentQrDetected != null && QrCodeUtils.isDocVerificationQr(rawValue)) {
+                                        onDocumentQrDetected(rawValue)
                                     } else {
-                                        lastRejectedRaw = rawValue
-                                        val parsed = QrCodeUtils.parseQrPayload(rawValue)
-                                        val display = parsed.assetCode ?: parsed.raw
-                                        scanErrorMessage = SimlabStrings.pick(
-                                            lang,
-                                            "QR \"$display\" tidak ditemukan di cakupan aset lab Anda.",
-                                            "QR \"$display\" was not found in your lab asset scope."
-                                        )
+                                        val matched = QrCodeUtils.findMatchingAsset(rawValue, assets)
+                                        if (matched != null) {
+                                            onAssetFound(matched, true)
+                                        } else {
+                                            lastRejectedRaw = rawValue
+                                            val parsed = QrCodeUtils.parseQrPayload(rawValue)
+                                            val display = parsed.assetCode ?: parsed.raw
+                                            scanErrorMessage = SimlabStrings.pick(
+                                                lang,
+                                                "QR \"$display\" tidak ditemukan di cakupan aset lab Anda.",
+                                                "QR \"$display\" was not found in your lab asset scope."
+                                            )
+                                        }
                                     }
                                 }
                             },
@@ -401,19 +406,23 @@ fun QrScannerDialog(
                         )
                         Button(
                             onClick = {
-                                val matched = QrCodeUtils.findMatchingAsset(manualCodeQuery, assets)
-                                    ?: assets.firstOrNull {
-                                        it.code.contains(manualCodeQuery.trim(), ignoreCase = true) ||
-                                            it.name.contains(manualCodeQuery.trim(), ignoreCase = true)
-                                    }
-                                if (matched != null) {
-                                    onAssetFound(matched, false)
+                                if (onDocumentQrDetected != null && QrCodeUtils.isDocVerificationQr(manualCodeQuery)) {
+                                    onDocumentQrDetected(manualCodeQuery.trim())
                                 } else {
-                                    scanErrorMessage = SimlabStrings.pick(
-                                        lang,
-                                        "Aset dengan kode/nama \"${manualCodeQuery.trim()}\" tidak ditemukan.",
-                                        "Asset with code/name \"${manualCodeQuery.trim()}\" was not found."
-                                    )
+                                    val matched = QrCodeUtils.findMatchingAsset(manualCodeQuery, assets)
+                                        ?: assets.firstOrNull {
+                                            it.code.contains(manualCodeQuery.trim(), ignoreCase = true) ||
+                                                it.name.contains(manualCodeQuery.trim(), ignoreCase = true)
+                                        }
+                                    if (matched != null) {
+                                        onAssetFound(matched, false)
+                                    } else {
+                                        scanErrorMessage = SimlabStrings.pick(
+                                            lang,
+                                            "Aset dengan kode/nama \"${manualCodeQuery.trim()}\" tidak ditemukan.",
+                                            "Asset with code/name \"${manualCodeQuery.trim()}\" was not found."
+                                        )
+                                    }
                                 }
                             },
                             enabled = manualCodeQuery.isNotBlank(),
@@ -470,7 +479,7 @@ fun QrScannerDialog(
 }
 
 @Composable
-private fun CameraQrPreviewBox(
+internal fun CameraQrPreviewBox(
     torchEnabled: Boolean,
     onQrDetected: (String) -> Unit,
     modifier: Modifier = Modifier

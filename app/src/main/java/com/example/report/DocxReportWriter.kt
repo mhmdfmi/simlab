@@ -293,6 +293,9 @@ object DocxReportWriter {
                 is ReportBlock.SignatureBlock -> {
                     appendSignatureTable(this, block, contentWidthTwips, mediaByKey) { docPrCounter++ }
                 }
+                is ReportBlock.VerificationBlock -> {
+                    appendVerificationBox(this, block, contentWidthTwips, mediaByKey) { docPrCounter++ }
+                }
             }
         }
 
@@ -324,23 +327,32 @@ object DocxReportWriter {
         mediaByKey: Map<String, MediaEntry>,
         nextDocPrId: () -> Int
     ) {
-        val logoMedia = block.logoImageKey?.let { mediaByKey[it] }
+        val leftMedia = block.logoImageKey?.let { mediaByKey[it] }
+        val rightMedia = block.rightLogoImageKey?.let { mediaByKey[it] }
         sb.append("<w:tbl><w:tblPr>")
         sb.append("""<w:tblW w:w="$contentWidthTwips" w:type="dxa"/><w:tblLayout w:type="fixed"/>""")
         sb.append("""<w:tblBorders><w:top w:val="none"/><w:left w:val="none"/><w:bottom w:val="double" w:sz="8" w:space="0" w:color="000000"/><w:right w:val="none"/><w:insideH w:val="none"/><w:insideV w:val="none"/></w:tblBorders>""")
         sb.append("""<w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:bottom w:w="90" w:type="dxa"/><w:left w:w="40" w:type="dxa"/><w:right w:w="40" w:type="dxa"/></w:tblCellMar>""")
         sb.append("</w:tblPr>")
 
-        if (logoMedia != null) {
-            val logoColW = cmToTwips(2.3f)
-            val textColW = contentWidthTwips - logoColW
-            sb.append("""<w:tblGrid><w:gridCol w:w="$logoColW"/><w:gridCol w:w="$textColW"/></w:tblGrid>""")
+        if (leftMedia != null || rightMedia != null) {
+            val sideColW = cmToTwips(2.3f)
+            val textColW = contentWidthTwips - sideColW * 2
+            sb.append("""<w:tblGrid><w:gridCol w:w="$sideColW"/><w:gridCol w:w="$textColW"/><w:gridCol w:w="$sideColW"/></w:tblGrid>""")
             sb.append("<w:tr><w:trPr><w:cantSplit/></w:trPr>")
-            sb.append("""<w:tc><w:tcPr><w:tcW w:w="$logoColW" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>""")
-            sb.append("""<w:p><w:pPr><w:jc w:val="center"/></w:pPr>""")
-            appendInlineDrawing(sb, logoMedia, maxWCm = 2.1f, maxHCm = 2.1f, docPrId = nextDocPrId())
-            sb.append("</w:p></w:tc>")
 
+            // Top-left logo slot (SMK logo)
+            sb.append("""<w:tc><w:tcPr><w:tcW w:w="$sideColW" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>""")
+            if (leftMedia != null) {
+                sb.append("""<w:p><w:pPr><w:jc w:val="center"/></w:pPr>""")
+                appendInlineDrawing(sb, leftMedia, maxWCm = 2.1f, maxHCm = 2.1f, docPrId = nextDocPrId())
+                sb.append("</w:p>")
+            } else {
+                appendParagraphText(sb, "", fontSizePt = 9f, align = CellAlign.CENTER)
+            }
+            sb.append("</w:tc>")
+
+            // Center school & major header text
             sb.append("""<w:tc><w:tcPr><w:tcW w:w="$textColW" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>""")
             appendParagraphText(sb, block.schoolName, fontSizePt = 15f, bold = true, align = CellAlign.CENTER, spaceAfterTwips = 20)
             if (block.unitLine.isNotBlank()) {
@@ -348,6 +360,17 @@ object DocxReportWriter {
             }
             if (block.contactLine.isNotBlank()) {
                 appendParagraphText(sb, block.contactLine, fontSizePt = 9f, colorHex = ReportPalette.TEXT_CONTACT, align = CellAlign.CENTER, spaceAfterTwips = 0)
+            }
+            sb.append("</w:tc>")
+
+            // Top-right logo slot (Major logo)
+            sb.append("""<w:tc><w:tcPr><w:tcW w:w="$sideColW" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>""")
+            if (rightMedia != null) {
+                sb.append("""<w:p><w:pPr><w:jc w:val="center"/></w:pPr>""")
+                appendInlineDrawing(sb, rightMedia, maxWCm = 2.1f, maxHCm = 2.1f, docPrId = nextDocPrId())
+                sb.append("</w:p>")
+            } else {
+                appendParagraphText(sb, "", fontSizePt = 9f, align = CellAlign.CENTER)
             }
             sb.append("</w:tc></w:tr>")
         } else {
@@ -723,6 +746,52 @@ object DocxReportWriter {
         sb.append("""<w:tc><w:tcPr><w:tcW w:w="$widthTwips" w:type="dxa"/></w:tcPr>""")
         appendParagraphText(sb, "", fontSizePt = 9.5f, keepNext = keepNext)
         sb.append("</w:tc>")
+    }
+
+    private fun appendVerificationBox(
+        sb: StringBuilder,
+        block: ReportBlock.VerificationBlock,
+        contentWidthTwips: Int,
+        mediaByKey: Map<String, MediaEntry>,
+        nextDocPrId: () -> Int
+    ) {
+        val qrMedia = block.qrImageKey?.let { mediaByKey[it] }
+        val qrColW = cmToTwips(2.2f)
+        val infoColW = contentWidthTwips - qrColW
+
+        sb.append("<w:tbl><w:tblPr>")
+        sb.append("""<w:tblW w:w="$contentWidthTwips" w:type="dxa"/><w:tblLayout w:type="fixed"/>""")
+        sb.append("""<w:tblBorders>""")
+        sb.append("""<w:top w:val="single" w:sz="6" w:space="0" w:color="9AA5B4"/>""")
+        sb.append("""<w:left w:val="single" w:sz="6" w:space="0" w:color="9AA5B4"/>""")
+        sb.append("""<w:bottom w:val="single" w:sz="6" w:space="0" w:color="9AA5B4"/>""")
+        sb.append("""<w:right w:val="single" w:sz="6" w:space="0" w:color="9AA5B4"/>""")
+        sb.append("""<w:insideH w:val="none"/><w:insideV w:val="none"/>""")
+        sb.append("</w:tblBorders>")
+        sb.append("""<w:tblCellMar><w:top w:w="90" w:type="dxa"/><w:bottom w:w="90" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar>""")
+        sb.append("</w:tblPr>")
+        sb.append("""<w:tblGrid><w:gridCol w:w="$qrColW"/><w:gridCol w:w="$infoColW"/></w:tblGrid>""")
+
+        sb.append("<w:tr><w:trPr><w:cantSplit/></w:trPr>")
+
+        sb.append("""<w:tc><w:tcPr><w:tcW w:w="$qrColW" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="F8FAFC"/><w:vAlign w:val="center"/></w:tcPr>""")
+        if (qrMedia != null) {
+            sb.append("""<w:p><w:pPr><w:jc w:val="center"/></w:pPr>""")
+            appendInlineDrawing(sb, qrMedia, maxWCm = 1.8f, maxHCm = 1.8f, docPrId = nextDocPrId())
+            sb.append("</w:p>")
+        } else {
+            appendParagraphText(sb, block.verificationCode, fontSizePt = 8.5f, bold = true, align = CellAlign.CENTER)
+        }
+        sb.append("</w:tc>")
+
+        sb.append("""<w:tc><w:tcPr><w:tcW w:w="$infoColW" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="F8FAFC"/><w:vAlign w:val="center"/></w:tcPr>""")
+        appendParagraphText(sb, "VERIFIKASI KEASLIAN DOKUMEN RESMI", fontSizePt = 8.5f, bold = true, colorHex = "0F766E", align = CellAlign.LEFT, spaceAfterTwips = 25)
+        appendParagraphText(sb, "Kode Verifikasi: ${block.verificationCode}  •  No. Dokumen: ${block.docNo}", fontSizePt = 9.0f, bold = true, colorHex = ReportPalette.TEXT_DARK, align = CellAlign.LEFT, spaceAfterTwips = 20)
+        appendParagraphText(sb, "Diterbitkan: ${block.issuedAtText}  •  Oleh: ${block.issuedByText}", fontSizePt = 8.0f, colorHex = ReportPalette.TEXT_MUTED, align = CellAlign.LEFT, spaceAfterTwips = 20)
+        appendParagraphText(sb, block.captionText, fontSizePt = 7.5f, italic = true, colorHex = ReportPalette.TEXT_CONTACT, align = CellAlign.LEFT, spaceAfterTwips = 0)
+        sb.append("</w:tc>")
+
+        sb.append("</w:tr></w:tbl>")
     }
 
     private fun appendNoteParagraph(sb: StringBuilder, block: ReportBlock.NoteBlock) {

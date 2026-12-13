@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
+private const val MAX_MAJOR_LOGO_BASE64_CHARS = 250_000
+
 class AcademicMajorClassRepository(private val db: FirebaseFirestore) {
 
     private val majorsCollection = db.collection("school_majors")
@@ -44,15 +46,22 @@ class AcademicMajorClassRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun addMajor(code: String, name: String, description: String): Result<String> {
+    suspend fun addMajor(
+        code: String,
+        name: String,
+        description: String,
+        logoBase64: String = ""
+    ): Result<String> {
         return try {
             val normalizedCode = code.trim().uppercase()
             val trimmedName = name.trim()
+            val cleanLogo = logoBase64.trim()
             require(normalizedCode.isNotBlank()) { "Kode jurusan wajib diisi (mis. TKJ)." }
             require(normalizedCode.length <= 20) { "Kode jurusan maksimal 20 karakter." }
             require(!normalizedCode.contains(" ")) { "Kode jurusan tidak boleh mengandung spasi (mis. TKJ, ANIMASI)." }
             require(trimmedName.isNotBlank()) { "Nama jurusan wajib diisi." }
             require(trimmedName.length <= 100) { "Nama jurusan maksimal 100 karakter." }
+            require(cleanLogo.length <= MAX_MAJOR_LOGO_BASE64_CHARS) { "Ukuran logo jurusan terlalu besar (maks 250 KB Base64)." }
 
             val existing = majorsCollection.get().await().toObjects(SchoolMajor::class.java)
             if (existing.any { it.code.trim().equals(normalizedCode, ignoreCase = true) }) {
@@ -65,6 +74,7 @@ class AcademicMajorClassRepository(private val db: FirebaseFirestore) {
                     "code" to normalizedCode,
                     "name" to trimmedName,
                     "description" to description.trim(),
+                    "logoBase64" to cleanLogo,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -80,17 +90,22 @@ class AcademicMajorClassRepository(private val db: FirebaseFirestore) {
         majorId: String,
         code: String,
         name: String,
-        description: String
+        description: String,
+        logoBase64: String? = null
     ): Result<Unit> {
         return try {
             require(majorId.isNotBlank()) { "ID jurusan tidak valid." }
             val normalizedCode = code.trim().uppercase()
             val trimmedName = name.trim()
+            val cleanLogo = logoBase64?.trim()
             require(normalizedCode.isNotBlank()) { "Kode jurusan wajib diisi." }
             require(normalizedCode.length <= 20) { "Kode jurusan maksimal 20 karakter." }
             require(!normalizedCode.contains(" ")) { "Kode jurusan tidak boleh mengandung spasi." }
             require(trimmedName.isNotBlank()) { "Nama jurusan wajib diisi." }
             require(trimmedName.length <= 100) { "Nama jurusan maksimal 100 karakter." }
+            if (cleanLogo != null) {
+                require(cleanLogo.length <= MAX_MAJOR_LOGO_BASE64_CHARS) { "Ukuran logo jurusan terlalu besar (maks 250 KB Base64)." }
+            }
 
             val docRef = majorsCollection.document(majorId)
             val current = docRef.get().await().toObject(SchoolMajor::class.java)
@@ -102,15 +117,17 @@ class AcademicMajorClassRepository(private val db: FirebaseFirestore) {
                 return Result.failure(IllegalStateException("Kode jurusan '$normalizedCode' sudah digunakan oleh jurusan lain."))
             }
 
-            docRef.set(
-                mapOf(
-                    "code" to normalizedCode,
-                    "name" to trimmedName,
-                    "description" to description.trim(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                ),
-                SetOptions.merge()
-            ).await()
+            val updates = mutableMapOf<String, Any>(
+                "code" to normalizedCode,
+                "name" to trimmedName,
+                "description" to description.trim(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (cleanLogo != null) {
+                updates["logoBase64"] = cleanLogo
+            }
+
+            docRef.set(updates, SetOptions.merge()).await()
 
             if (!current.code.equals(normalizedCode, ignoreCase = true)) {
                 val linkedClasses = classesCollection.whereEqualTo("majorId", majorId).get().await()

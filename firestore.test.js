@@ -2042,6 +2042,147 @@ test("Report Signatures (live rules v3.5.0): opt-in owner write, operator-only g
   await assertSucceeds(creatorDb.collection("report_signatures").doc(KEPALA_SIG_UID).delete());
 });
 
+test("School Majors Logo & Report Verifications (live rules): logo limit, immutable code ledger, bounded list", async () => {
+  await seedLabAndUsers();
+  const PENDING_UID = "pending_verif_uid";
+  const PENDING_EMAIL = "pending.verif@smk.sch.id";
+  const BANNED_UID = "banned_verif_uid";
+  const BANNED_EMAIL = "banned.verif@smk.sch.id";
+  const now = new Date(Date.now() - 1000);
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("users").doc(PENDING_UID).set({
+      email: PENDING_EMAIL,
+      name: "Pending Verifier",
+      role: "staf_lab",
+      status: "PENDING_APPROVAL",
+      assignedMajorId: "MAJOR_TKJ",
+      assignedMajorCode: "TKJ",
+      assignedLabIds: ["TKJ1"],
+      banned: false,
+      isSystemOwner: false,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("users").doc(BANNED_UID).set({
+      email: BANNED_EMAIL,
+      name: "Banned Verifier",
+      role: "staf_lab",
+      status: "ACTIVE",
+      assignedMajorId: "MAJOR_TKJ",
+      assignedMajorCode: "TKJ",
+      assignedLabIds: ["TKJ1"],
+      banned: true,
+      isSystemOwner: false,
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+
+  const stafDb = testEnv.authenticatedContext(STAF_UID, { email: STAF_EMAIL, email_verified: true }).firestore();
+  const creatorDb = testEnv.authenticatedContext(CREATOR_UID, { email: CREATOR_EMAIL, email_verified: true }).firestore();
+  const pendingDb = testEnv.authenticatedContext(PENDING_UID, { email: PENDING_EMAIL, email_verified: true }).firestore();
+  const bannedDb = testEnv.authenticatedContext(BANNED_UID, { email: BANNED_EMAIL, email_verified: true }).firestore();
+  const strangerDb = testEnv.authenticatedContext(STRANGER_UID, { email: STRANGER_EMAIL, email_verified: true }).firestore();
+
+  // 1. SchoolMajor logoBase64: Creator can write valid logo; > 250KB rejected; non-creator rejected
+  await assertSucceeds(
+    creatorDb.collection("school_majors").doc("MAJOR_TKJ").set({
+      code: "TKJ",
+      name: "Teknik Komputer dan Jaringan",
+      description: "Prodi TKJ",
+      logoBase64: "A".repeat(2048),
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    creatorDb.collection("school_majors").doc("MAJOR_TKJ").set({
+      code: "TKJ",
+      name: "Teknik Komputer dan Jaringan",
+      description: "Oversize logo",
+      logoBase64: "A".repeat(250001),
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    stafDb.collection("school_majors").doc("MAJOR_TKJ").set({
+      code: "TKJ",
+      name: "TKJ",
+      logoBase64: "A".repeat(512),
+    })
+  );
+
+  // 2. Report Verifications: valid immutable record creation
+  const CODE_1 = "SLV-A7K9M2P4";
+  const CODE_2 = "SLV-B8N4P3Q7";
+  const validVerification = (code, uid, docNo = "INV/TKJ1/20261213-0800") => ({
+    verificationCode: code,
+    docNo,
+    reportType: "INVENTORY",
+    format: "PDF",
+    fileName: "Laporan_Inventaris_TKJ1_20261213.pdf",
+    fileSha256: "a".repeat(64),
+    labId: "TKJ1",
+    labName: "Lab TKJ 1",
+    majorId: "MAJOR_TKJ",
+    majorCode: "TKJ",
+    title: "Laporan Inventaris Lab TKJ 1",
+    issuedByUid: uid,
+    issuedByName: "Operator Lab",
+    issuedByRole: "staf_lab",
+    issuedAtMs: Date.now(),
+    signerSummary: "Pengelola: Staf TKJ (Digital)",
+    itemCount: 12,
+    createdAt: now,
+  });
+
+  // Operator can create valid record for own uid; Creator can create too
+  await assertSucceeds(stafDb.collection("report_verifications").doc(CODE_1).set(validVerification(CODE_1, STAF_UID)));
+  await assertSucceeds(creatorDb.collection("report_verifications").doc(CODE_2).set(validVerification(CODE_2, CREATOR_UID, "PGJ-2026-001")));
+
+  // Invalid verification codes, spoofed uid, bad sha256, or extra fields rejected
+  await assertFails(stafDb.collection("report_verifications").doc("BADCODE").set(validVerification("BADCODE", STAF_UID)));
+  await assertFails(stafDb.collection("report_verifications").doc("SLV-C1D2E3F4").set(validVerification("SLV-C1D2E3F4", CREATOR_UID)));
+  await assertFails(
+    stafDb.collection("report_verifications").doc("SLV-C1D2E3F4").set({
+      ...validVerification("SLV-C1D2E3F4", STAF_UID),
+      fileSha256: "short",
+    })
+  );
+  await assertFails(
+    stafDb.collection("report_verifications").doc("SLV-C1D2E3F4").set({
+      ...validVerification("SLV-C1D2E3F4", STAF_UID),
+      tampered: true,
+    })
+  );
+
+  // Pending, banned, or stranger cannot create or read
+  await assertFails(pendingDb.collection("report_verifications").doc("SLV-P1D2E3F4").set(validVerification("SLV-P1D2E3F4", PENDING_UID)));
+  await assertFails(bannedDb.collection("report_verifications").doc("SLV-B1D2E3F4").set(validVerification("SLV-B1D2E3F4", BANNED_UID)));
+  await assertFails(strangerDb.collection("report_verifications").doc("SLV-S1D2E3F4").set(validVerification("SLV-S1D2E3F4", STRANGER_UID)));
+
+  // Active approved user can get by code and list with limit <= 10; unbounded list fails
+  await assertSucceeds(stafDb.collection("report_verifications").doc(CODE_1).get());
+  await assertSucceeds(
+    stafDb.collection("report_verifications").where("docNo", "==", "INV/TKJ1/20261213-0800").limit(10).get()
+  );
+  await assertFails(stafDb.collection("report_verifications").get());
+  await assertFails(stafDb.collection("report_verifications").where("docNo", "==", "INV/TKJ1/20261213-0800").limit(11).get());
+  await assertFails(pendingDb.collection("report_verifications").doc(CODE_1).get());
+  await assertFails(bannedDb.collection("report_verifications").doc(CODE_1).get());
+  await assertFails(strangerDb.collection("report_verifications").doc(CODE_1).get());
+
+  // Immutable: nobody (even Creator) can update an existing verification record
+  await assertFails(creatorDb.collection("report_verifications").doc(CODE_1).update({ title: "Tampered Title" }));
+  await assertFails(stafDb.collection("report_verifications").doc(CODE_1).set(validVerification(CODE_1, STAF_UID)));
+
+  // Delete restricted to Permanent Creator Web only
+  await assertFails(stafDb.collection("report_verifications").doc(CODE_1).delete());
+  await assertSucceeds(creatorDb.collection("report_verifications").doc(CODE_1).delete());
+  await assertSucceeds(creatorDb.collection("report_verifications").doc(CODE_2).delete());
+});
+
 describe("FASE B Hardened Rules (firestore.rules.next)", () => {
   let nextEnv;
   const NEXT_PROJECT_ID = `${PROJECT_ID}-fase-b`;

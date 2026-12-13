@@ -290,7 +290,8 @@ fun SimlabNavRouter(
                 reportSignatureRepository = repositories.reportSignatureRepository,
                 appPreferencesRepository = repositories.appPreferencesRepository,
                 generalInfo = uiState.generalInfo,
-                schoolLogoBase64 = schoolLogoBase64
+                schoolLogoBase64 = schoolLogoBase64,
+                reportVerificationRepository = repositories.reportVerificationRepository
             )
             SimlabNavDestination.CONSUMABLES -> ConsumablesScreen(
                 userProfile = userProfile,
@@ -407,7 +408,8 @@ fun SimlabNavRouter(
                 workstationRepository = repositories.workstationRepository,
                 reportSignatureRepository = repositories.reportSignatureRepository,
                 appPreferencesRepository = repositories.appPreferencesRepository,
-                auditRepository = repositories.auditRepository
+                auditRepository = repositories.auditRepository,
+                reportVerificationRepository = repositories.reportVerificationRepository
             )
             SimlabNavDestination.STOCK_OPNAME -> StockOpnameScreen(
                 userProfile = userProfile,
@@ -456,7 +458,8 @@ fun SimlabNavRouter(
                 workstationRepository = repositories.workstationRepository,
                 reportSignatureRepository = repositories.reportSignatureRepository,
                 appPreferencesRepository = repositories.appPreferencesRepository,
-                auditRepository = repositories.auditRepository
+                auditRepository = repositories.auditRepository,
+                reportVerificationRepository = repositories.reportVerificationRepository
             )
             SimlabNavDestination.SETTINGS -> {
                 SettingsScreen(

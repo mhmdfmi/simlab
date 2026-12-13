@@ -23,7 +23,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -54,17 +56,20 @@ import com.example.data.repository.AuditRepository
 import com.example.data.repository.ConsumableRepository
 import com.example.data.repository.InventoryRepository
 import com.example.data.repository.ReportSignatureRepository
+import com.example.data.repository.ReportVerificationRepository
 import com.example.data.repository.SystemGeneralInfo
 import com.example.data.repository.SystemReportSignatory
 import com.example.data.repository.WorkstationRepository
 import com.example.domain.AccessPolicy
 import com.example.report.IndonesianNumber
 import com.example.report.ReportType
+import com.example.ui.components.DocumentVerificationDialog
 import com.example.ui.components.PrintReportDialog
 import com.example.ui.components.SimlabEmptyState
 import com.example.ui.components.SimlabPageHeader
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.StatusGreenText
 import com.example.ui.theme.labelFor
 
 @Composable
@@ -82,7 +87,8 @@ fun OfficialReportsScreen(
     workstationRepository: WorkstationRepository,
     reportSignatureRepository: ReportSignatureRepository,
     appPreferencesRepository: AppPreferencesRepository,
-    auditRepository: AuditRepository
+    auditRepository: AuditRepository,
+    reportVerificationRepository: ReportVerificationRepository? = null
 ) {
     val lang = LocalAppLanguage.current
 
@@ -102,6 +108,7 @@ fun OfficialReportsScreen(
 
     var activeDialogType by remember { mutableStateOf<ReportType?>(null) }
     var dialogInitialRequest by remember { mutableStateOf<ProcurementRequest?>(null) }
+    var showVerifyDocumentDialog by remember { mutableStateOf(false) }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -125,6 +132,89 @@ fun OfficialReportsScreen(
                     ),
                     leadingIcon = Icons.Default.Print
                 )
+            }
+
+            if (reportVerificationRepository != null) {
+                item(key = "card_verify_document") {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("card_verify_official_document"),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(
+                                    1.dp,
+                                    StatusGreenText.copy(alpha = 0.35f),
+                                    RoundedCornerShape(16.dp)
+                                )
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = StatusGreenText.copy(alpha = 0.14f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.VerifiedUser,
+                                        contentDescription = null,
+                                        tint = StatusGreenText,
+                                        modifier = Modifier
+                                            .padding(10.dp)
+                                            .size(24.dp)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = SimlabStrings.pick(
+                                            lang,
+                                            "Verifikasi Keaslian Dokumen",
+                                            "Document Authenticity Verification"
+                                        ),
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = SimlabStrings.pick(
+                                            lang,
+                                            "Pindai QR atau masukkan Kode Verifikasi / Nomor Dokumen untuk memeriksa keaslian laporan resmi.",
+                                            "Scan a QR code or enter a Verification Code / Document No. to verify official reports."
+                                        ),
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = { showVerifyDocumentDialog = true },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("btn_open_verify_document_dialog")
+                            ) {
+                                Icon(Icons.Default.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = SimlabStrings.pick(
+                                        lang,
+                                        "Pindai QR / Cek Kode Dokumen",
+                                        "Scan QR / Check Document Code"
+                                    ),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             // Card 1: Inventory Report
@@ -381,10 +471,18 @@ fun OfficialReportsScreen(
             reportSignatureRepository = reportSignatureRepository,
             appPreferencesRepository = appPreferencesRepository,
             auditRepository = auditRepository,
+            reportVerificationRepository = reportVerificationRepository,
             onDismiss = {
                 activeDialogType = null
                 dialogInitialRequest = null
             }
+        )
+    }
+
+    if (showVerifyDocumentDialog && reportVerificationRepository != null) {
+        DocumentVerificationDialog(
+            reportVerificationRepository = reportVerificationRepository,
+            onDismiss = { showVerifyDocumentDialog = false }
         )
     }
 }

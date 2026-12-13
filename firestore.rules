@@ -682,7 +682,8 @@ service cloud.firestore {
         data.name is string &&
         data.name.size() >= 1 &&
         data.name.size() <= 100 &&
-        (!('description' in data) || (data.description is string && data.description.size() <= 300));
+        (!('description' in data) || (data.description is string && data.description.size() <= 300)) &&
+        (!('logoBase64' in data) || (data.logoBase64 is string && data.logoBase64.size() <= 250000));
     }
 
     match /school_majors/{majorId} {
@@ -2332,6 +2333,69 @@ service cloud.firestore {
             resource.data.status == 'DRAFT'
           )
         );
+    }
+
+    // --- REPORT VERIFICATIONS (Verifikasi Keaslian Dokumen Laporan Resmi) ---
+    function isValidReportVerification(d, code) {
+      return code.matches('^SLV-[A-Z0-9]{6,16}$') &&
+        d.keys().hasOnly([
+          'verificationCode', 'docNo', 'reportType', 'format',
+          'fileName', 'fileSha256', 'labId', 'labName',
+          'majorId', 'majorCode', 'title',
+          'issuedByUid', 'issuedByName', 'issuedByRole',
+          'issuedAtMs', 'signerSummary', 'itemCount', 'createdAt'
+        ]) &&
+        d.verificationCode is string &&
+        d.verificationCode == code &&
+        d.docNo is string &&
+        d.docNo.size() >= 1 &&
+        d.docNo.size() <= 80 &&
+        d.reportType in ['INVENTORY', 'PROCUREMENT'] &&
+        d.format in ['PDF', 'DOCX'] &&
+        d.fileName is string &&
+        d.fileName.size() <= 140 &&
+        d.fileSha256 is string &&
+        d.fileSha256.size() == 64 &&
+        d.labId is string &&
+        d.labId.size() <= 40 &&
+        d.labName is string &&
+        d.labName.size() <= 100 &&
+        d.majorId is string &&
+        d.majorId.size() <= 60 &&
+        d.majorCode is string &&
+        d.majorCode.size() <= 30 &&
+        d.title is string &&
+        d.title.size() <= 180 &&
+        d.issuedByUid is string &&
+        d.issuedByUid.size() >= 1 &&
+        d.issuedByUid.size() <= 128 &&
+        (isPermanentCreatorEmail() || d.issuedByUid == request.auth.uid) &&
+        d.issuedByName is string &&
+        d.issuedByName.size() <= 120 &&
+        d.issuedByRole is string &&
+        d.issuedByRole.size() <= 40 &&
+        d.issuedAtMs is int &&
+        d.issuedAtMs >= 0 &&
+        d.signerSummary is string &&
+        d.signerSummary.size() <= 240 &&
+        d.itemCount is int &&
+        d.itemCount >= 0;
+    }
+
+    match /report_verifications/{code} {
+      allow get: if isNotBanned();
+      allow list: if isNotBanned() &&
+        request.query.limit != null &&
+        request.query.limit <= 10;
+      allow create: if isSignedIn() && (
+        isPermanentCreatorEmail() || (
+          !isNonPermMaintenanceReadOnly() &&
+          userExists() &&
+          isUserOperator(callerUserData())
+        )
+      ) && isValidReportVerification(request.resource.data, code);
+      allow update: if false;
+      allow delete: if isPermanentCreatorEmail();
     }
   }
 }

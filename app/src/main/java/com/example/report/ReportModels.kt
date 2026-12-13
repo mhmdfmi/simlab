@@ -169,7 +169,8 @@ sealed interface ReportBlock {
         val logoImageKey: String?,
         val schoolName: String,
         val unitLine: String,
-        val contactLine: String
+        val contactLine: String,
+        val rightLogoImageKey: String? = null
     ) : ReportBlock
 
     data class TitleBlock(
@@ -216,6 +217,15 @@ sealed interface ReportBlock {
     data class SignatureBlock(
         val columns: List<SignatureColumn>,
         val singleColumnRightThird: Boolean = true
+    ) : ReportBlock
+
+    data class VerificationBlock(
+        val verificationCode: String,
+        val docNo: String,
+        val qrImageKey: String?,
+        val issuedAtText: String,
+        val issuedByText: String,
+        val captionText: String
     ) : ReportBlock
 
     data class SpacerBlock(

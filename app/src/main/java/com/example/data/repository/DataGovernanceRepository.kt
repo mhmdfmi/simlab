@@ -255,6 +255,7 @@ class DataGovernanceRepository(private val db: FirebaseFirestore) {
                         "code" to m.code,
                         "name" to m.name,
                         "description" to m.description,
+                        "logoBase64" to m.logoBase64,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )

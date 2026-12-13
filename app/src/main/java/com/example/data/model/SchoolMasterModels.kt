@@ -12,6 +12,7 @@ data class SchoolMajor(
     val code: String = "",
     val name: String = "",
     val description: String = "",
+    val logoBase64: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )

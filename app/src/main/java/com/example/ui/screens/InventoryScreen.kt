@@ -85,6 +85,7 @@ import com.example.data.repository.DefaultListViewMode
 import com.example.data.repository.InventoryRepository
 import com.example.data.repository.LoanRepository
 import com.example.data.repository.ReportSignatureRepository
+import com.example.data.repository.ReportVerificationRepository
 import com.example.data.repository.SystemGeneralInfo
 import com.example.data.repository.SystemNumberingQrPolicy
 import com.example.data.repository.SystemReportSignatory
@@ -157,7 +158,8 @@ fun InventoryScreen(
     reportSignatureRepository: ReportSignatureRepository? = null,
     appPreferencesRepository: AppPreferencesRepository? = null,
     generalInfo: SystemGeneralInfo = SystemGeneralInfo(),
-    schoolLogoBase64: String = ""
+    schoolLogoBase64: String = "",
+    reportVerificationRepository: ReportVerificationRepository? = null
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
@@ -858,6 +860,7 @@ fun InventoryScreen(
             reportSignatureRepository = reportSignatureRepository,
             appPreferencesRepository = appPreferencesRepository,
             auditRepository = auditRepository,
+            reportVerificationRepository = reportVerificationRepository,
             onDismiss = { showPrintOfficialReportDialog = false }
         )
     }

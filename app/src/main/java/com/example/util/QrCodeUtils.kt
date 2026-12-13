@@ -34,10 +34,18 @@ data class ParsedLabQr(
     val raw: String = ""
 )
 
+data class ParsedDocQr(
+    val verificationCode: String? = null,
+    val docNo: String? = null,
+    val raw: String = ""
+)
+
 object QrCodeUtils {
 
     private const val QR_PREFIX = "SIMLAB:AST:"
     private const val LAB_QR_PREFIX = "SIMLAB:LAB:"
+    const val DOC_QR_PREFIX = "SIMLAB:DOC:"
+    private val VERIFY_CODE_REGEX = Regex("^SLV-[A-Z0-9]{6,16}$")
 
     fun encodeAssetQrPayload(asset: Asset): String {
         val safeId = asset.id.trim()
@@ -51,6 +59,41 @@ object QrCodeUtils {
         val safeName = lab.name.trim()
         val safeMajor = lab.effectiveMajorCode()
         return "$LAB_QR_PREFIX$safeCode|$safeName|$safeMajor"
+    }
+
+    fun encodeDocQrPayload(verificationCode: String, docNo: String): String {
+        val safeCode = verificationCode.trim().uppercase()
+        val safeDocNo = docNo.trim()
+        return "$DOC_QR_PREFIX$safeCode|$safeDocNo"
+    }
+
+    fun parseDocQrPayload(raw: String): ParsedDocQr {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ParsedDocQr(raw = "")
+        if (trimmed.startsWith(DOC_QR_PREFIX, ignoreCase = true)) {
+            val body = trimmed.substring(DOC_QR_PREFIX.length)
+            val parts = body.split("|")
+            val code = parts.getOrNull(0)?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+            val docNo = parts.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
+            return ParsedDocQr(
+                verificationCode = code,
+                docNo = docNo,
+                raw = trimmed
+            )
+        }
+        val upper = trimmed.uppercase()
+        return if (VERIFY_CODE_REGEX.matches(upper)) {
+            ParsedDocQr(verificationCode = upper, docNo = null, raw = trimmed)
+        } else {
+            ParsedDocQr(verificationCode = null, docNo = trimmed, raw = trimmed)
+        }
+    }
+
+    fun isDocVerificationQr(raw: String): Boolean {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return false
+        return trimmed.startsWith(DOC_QR_PREFIX, ignoreCase = true) ||
+            VERIFY_CODE_REGEX.matches(trimmed.uppercase())
     }
 
     fun parseQrPayload(raw: String): ParsedAssetQr {

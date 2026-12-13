@@ -15,17 +15,22 @@ import java.util.Locale
 data class ProcurementReportInput(
     val generalInfo: SystemGeneralInfo,
     val schoolLogoBytes: ByteArray? = null,
+    val majorLogoBytes: ByteArray? = null,
     val request: ProcurementRequest,
     val majorName: String,
     val options: SignerOptions = defaultSignerOptions(),
     val resolvedSigners: List<ResolvedSigner> = emptyList(),
     val printedAtMs: Long = System.currentTimeMillis(),
-    val printedByName: String = ""
+    val printedByName: String = "",
+    val verificationCode: String = "",
+    val verificationQrBytes: ByteArray? = null
 )
 
 object ProcurementReportBuilder {
 
     const val LOGO_IMAGE_KEY = "school_logo"
+    const val MAJOR_LOGO_IMAGE_KEY = "major_logo"
+    const val VERIFY_QR_IMAGE_KEY = "verify_qr"
 
     fun buildFileName(requestNo: String, format: ReportFormat): String {
         val cleanNo = requestNo.trim().replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "PENGAJUAN" }
@@ -70,6 +75,18 @@ object ProcurementReportBuilder {
             images[LOGO_IMAGE_KEY] = input.schoolLogoBytes
             LOGO_IMAGE_KEY
         } else null
+        val majorLogoKey = if (input.majorLogoBytes != null && input.majorLogoBytes.isNotEmpty()) {
+            images[MAJOR_LOGO_IMAGE_KEY] = input.majorLogoBytes
+            MAJOR_LOGO_IMAGE_KEY
+        } else null
+        val cleanVerificationCode = input.verificationCode.trim().uppercase(Locale.ROOT)
+        val verifyQrKey = if (cleanVerificationCode.isNotBlank() &&
+            input.verificationQrBytes != null &&
+            input.verificationQrBytes.isNotEmpty()
+        ) {
+            images[VERIFY_QR_IMAGE_KEY] = input.verificationQrBytes
+            VERIFY_QR_IMAGE_KEY
+        } else null
 
         for (signer in input.resolvedSigners) {
             if (signer.enabled &&
@@ -96,7 +113,8 @@ object ProcurementReportBuilder {
             logoImageKey = logoKey,
             schoolName = schoolName,
             unitLine = unitLine,
-            contactLine = contactLine
+            contactLine = contactLine,
+            rightLogoImageKey = majorLogoKey
         )
         blocks += ReportBlock.SpacerBlock(0.25f)
         blocks += ReportBlock.TitleBlock(
@@ -415,7 +433,22 @@ object ProcurementReportBuilder {
         val docNo = req.requestNo.trim().ifBlank { req.id.ifBlank { "-" } }
         val printerName = input.printedByName.trim().ifBlank { "Pengguna SIMLAB" }
         val printedAtStr = IndonesianNumber.formatDateTimeWib(input.printedAtMs, tz)
-        val footerLeft = "Dicetak oleh $printerName melalui SIMLAB • $printedAtStr • No. $docNo"
+        if (cleanVerificationCode.isNotBlank()) {
+            blocks += ReportBlock.SpacerBlock(0.35f)
+            blocks += ReportBlock.VerificationBlock(
+                verificationCode = cleanVerificationCode,
+                docNo = docNo,
+                qrImageKey = verifyQrKey,
+                issuedAtText = printedAtStr,
+                issuedByText = printerName,
+                captionText = "Pindai QR atau masukkan Kode Verifikasi di menu Verifikasi Dokumen pada aplikasi SIMLAB untuk memastikan keaslian dokumen."
+            )
+        }
+        val footerLeft = if (cleanVerificationCode.isNotBlank()) {
+            "Dicetak oleh $printerName melalui SIMLAB • $printedAtStr • No. $docNo • Verifikasi: $cleanVerificationCode"
+        } else {
+            "Dicetak oleh $printerName melalui SIMLAB • $printedAtStr • No. $docNo"
+        }
 
         return ReportDocument(
             orientation = Orientation.PORTRAIT,

@@ -1,5 +1,9 @@
 package com.example.ui.components
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.graphics.Bitmap
 import android.util.Base64
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
@@ -30,10 +34,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -64,6 +70,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -71,6 +78,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.Lab
 import com.example.data.model.ProcurementRequest
+import com.example.data.model.ReportVerificationRecord
 import com.example.data.model.SchoolMajor
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
@@ -80,6 +88,7 @@ import com.example.data.repository.ConsumableRepository
 import com.example.data.repository.InventoryRepository
 import com.example.data.repository.ReportSignatoryPerson
 import com.example.data.repository.ReportSignatureRepository
+import com.example.data.repository.ReportVerificationRepository
 import com.example.data.repository.SystemGeneralInfo
 import com.example.data.repository.SystemReportSignatory
 import com.example.data.repository.WorkstationRepository
@@ -105,19 +114,26 @@ import com.example.report.defaultSignerOptions
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.StatusAmberBg
 import com.example.ui.theme.StatusAmberText
+import com.example.ui.theme.StatusGreenBg
 import com.example.ui.theme.StatusGreenText
 import com.example.ui.theme.labelFor
+import com.example.util.QrCodeUtils
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 private data class GeneratedReportArtifact(
     val file: File,
     val format: ReportFormat,
     val docNo: String,
-    val document: ReportDocument
+    val document: ReportDocument,
+    val verificationCode: String = "",
+    val verificationRegistered: Boolean = false,
+    val verificationError: String? = null
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -140,6 +156,7 @@ fun PrintReportDialog(
     reportSignatureRepository: ReportSignatureRepository,
     appPreferencesRepository: AppPreferencesRepository,
     auditRepository: AuditRepository,
+    reportVerificationRepository: ReportVerificationRepository? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -436,6 +453,91 @@ fun PrintReportDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
+                        if (artifact.verificationCode.isNotBlank()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (artifact.verificationRegistered) StatusGreenBg else StatusAmberBg)
+                                    .border(
+                                        1.dp,
+                                        (if (artifact.verificationRegistered) StatusGreenText else StatusAmberText).copy(alpha = 0.45f),
+                                        RoundedCornerShape(12.dp)
+                                    )
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (artifact.verificationRegistered) {
+                                                Icons.Default.VerifiedUser
+                                            } else {
+                                                Icons.Default.WarningAmber
+                                            },
+                                            contentDescription = null,
+                                            tint = if (artifact.verificationRegistered) StatusGreenText else StatusAmberText,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = "Kode Verifikasi: ${artifact.verificationCode}",
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.sp,
+                                            modifier = Modifier.testTag("txt_generated_verification_code")
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = Icons.Default.ContentCopy,
+                                        contentDescription = SimlabStrings.pick(lang, "Salin Kode Verifikasi", "Copy Verification Code"),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .clickable {
+                                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                                cm?.setPrimaryClip(
+                                                    ClipData.newPlainText("Kode Verifikasi SIMLAB", artifact.verificationCode)
+                                                )
+                                                Toast.makeText(
+                                                    context,
+                                                    SimlabStrings.pick(lang, "Kode verifikasi disalin", "Verification code copied"),
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                            .testTag("btn_copy_generated_verification_code")
+                                    )
+                                }
+                                Text(
+                                    text = when {
+                                        artifact.verificationRegistered -> SimlabStrings.pick(
+                                            lang,
+                                            "Kode & QR verifikasi terdaftar pada server verifikasi dokumen SIMLAB.",
+                                            "Verification code & QR registered in SIMLAB document ledger."
+                                        )
+                                        artifact.verificationError != null -> SimlabStrings.pick(
+                                            lang,
+                                            "Gagal mendaftarkan verifikasi ke server: ${artifact.verificationError}",
+                                            "Failed to register verification on server: ${artifact.verificationError}"
+                                        )
+                                        else -> SimlabStrings.pick(
+                                            lang,
+                                            "QR verifikasi disematkan di dokumen.",
+                                            "Verification QR embedded in document."
+                                        )
+                                    },
+                                    fontSize = 10.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                         Text(
                             text = if (externalViewers.isEmpty()) {
                                 SimlabStrings.pick(
@@ -932,12 +1034,11 @@ fun PrintReportDialog(
                                     reportType = selectedType,
                                     options = currentOptions
                                 )
-                                val logoBytes = schoolLogoBase64.trim()
-                                    .substringAfter("base64,", schoolLogoBase64.trim())
-                                    .takeIf { it.isNotBlank() }
-                                    ?.let { runCatching { Base64.decode(it, Base64.DEFAULT) }.getOrNull() }
+                                val logoBytes = decodeBase64ImageBytes(schoolLogoBase64)
                                 val nowMs = System.currentTimeMillis()
                                 val tz = generalInfo.timeZoneId.ifBlank { "Asia/Jakarta" }
+                                val verificationCode = ReportVerificationRepository.generateVerificationCode()
+                                val signerSummary = buildSignerSummary(resolvedSigners)
 
                                 when (selectedType) {
                                     ReportType.INVENTORY -> {
@@ -947,6 +1048,7 @@ fun PrintReportDialog(
                                                 it.code.equals(lab.effectiveMajorCode(), true)
                                         }
                                         val majorName = majorObj?.name?.trim().orEmpty().ifBlank { lab.effectiveMajorCode() }
+                                        val majorLogoBytes = decodeBase64ImageBytes(majorObj?.logoBase64.orEmpty())
                                         val (assets, consumables, workstations) = coroutineScope {
                                             val aDef = async { inventoryRepository.getAssetsForReport(lab.code) }
                                             val cDef = async {
@@ -961,10 +1063,15 @@ fun PrintReportDialog(
                                         }
                                         val docNo = InventoryReportBuilder.buildDocNo(lab.code, nowMs, tz)
                                         val fileName = InventoryReportBuilder.buildFileName(lab.code, nowMs, selectedFormat, tz)
+                                        val verifyQrBytes = generateQrPngBytes(
+                                            QrCodeUtils.encodeDocQrPayload(verificationCode, docNo),
+                                            320
+                                        )
                                         val doc = InventoryReportBuilder.build(
                                             InventoryReportInput(
                                                 generalInfo = generalInfo,
                                                 schoolLogoBytes = logoBytes,
+                                                majorLogoBytes = majorLogoBytes,
                                                 lab = lab,
                                                 majorName = majorName,
                                                 assets = assets,
@@ -975,22 +1082,56 @@ fun PrintReportDialog(
                                                 options = currentOptions,
                                                 resolvedSigners = resolvedSigners,
                                                 printedAtMs = nowMs,
-                                                printedByName = actor.name.ifBlank { actor.email }
+                                                printedByName = actor.name.ifBlank { actor.email },
+                                                verificationCode = verificationCode,
+                                                verificationQrBytes = verifyQrBytes
                                             )
                                         )
                                         val file = ReportFileHelper.generateReportFile(context, doc, fileName, selectedFormat)
+                                        val sha256 = ReportVerificationRepository.computeSha256Hex(file)
+                                        val regRes = reportVerificationRepository?.registerVerification(
+                                            ReportVerificationRecord(
+                                                id = verificationCode,
+                                                verificationCode = verificationCode,
+                                                docNo = docNo,
+                                                reportType = "INVENTORY",
+                                                format = selectedFormat.name,
+                                                fileName = file.name,
+                                                fileSha256 = sha256,
+                                                labId = lab.code,
+                                                labName = lab.name,
+                                                majorId = lab.effectiveMajorId(),
+                                                majorCode = lab.effectiveMajorCode(),
+                                                title = "Laporan Inventaris ${lab.name.ifBlank { lab.code }}",
+                                                issuedByUid = actor.id,
+                                                issuedByName = actor.name.ifBlank { actor.email },
+                                                issuedByRole = actor.role,
+                                                issuedAtMs = nowMs,
+                                                signerSummary = signerSummary,
+                                                itemCount = assets.size
+                                            )
+                                        )
                                         logReportAudit(
                                             auditRepository = auditRepository,
                                             actor = actor,
                                             typeLabel = "Inventaris",
                                             format = selectedFormat,
                                             docNo = docNo,
+                                            verificationCode = verificationCode,
                                             labId = lab.code,
                                             majorId = lab.effectiveMajorId(),
                                             majorCode = lab.effectiveMajorCode(),
                                             resolvedSigners = resolvedSigners
                                         )
-                                        GeneratedReportArtifact(file, selectedFormat, docNo, doc)
+                                        GeneratedReportArtifact(
+                                            file = file,
+                                            format = selectedFormat,
+                                            docNo = docNo,
+                                            document = doc,
+                                            verificationCode = verificationCode,
+                                            verificationRegistered = regRes?.isSuccess == true,
+                                            verificationError = regRes?.exceptionOrNull()?.message
+                                        )
                                     }
 
                                     ReportType.PROCUREMENT -> {
@@ -1000,33 +1141,73 @@ fun PrintReportDialog(
                                                 it.code.equals(req.majorCode, true)
                                         }
                                         val majorName = majorObj?.name?.trim().orEmpty().ifBlank { req.majorCode }
+                                        val majorLogoBytes = decodeBase64ImageBytes(majorObj?.logoBase64.orEmpty())
                                         val docNo = req.requestNo.trim().ifBlank { req.id }
                                         val fileName = ProcurementReportBuilder.buildFileName(docNo, selectedFormat)
+                                        val verifyQrBytes = generateQrPngBytes(
+                                            QrCodeUtils.encodeDocQrPayload(verificationCode, docNo),
+                                            320
+                                        )
                                         val doc = ProcurementReportBuilder.build(
                                             ProcurementReportInput(
                                                 generalInfo = generalInfo,
                                                 schoolLogoBytes = logoBytes,
+                                                majorLogoBytes = majorLogoBytes,
                                                 request = req,
                                                 majorName = majorName,
                                                 options = currentOptions,
                                                 resolvedSigners = resolvedSigners,
                                                 printedAtMs = nowMs,
-                                                printedByName = actor.name.ifBlank { actor.email }
+                                                printedByName = actor.name.ifBlank { actor.email },
+                                                verificationCode = verificationCode,
+                                                verificationQrBytes = verifyQrBytes
                                             )
                                         )
                                         val file = ReportFileHelper.generateReportFile(context, doc, fileName, selectedFormat)
+                                        val sha256 = ReportVerificationRepository.computeSha256Hex(file)
+                                        val regRes = reportVerificationRepository?.registerVerification(
+                                            ReportVerificationRecord(
+                                                id = verificationCode,
+                                                verificationCode = verificationCode,
+                                                docNo = docNo,
+                                                reportType = "PROCUREMENT",
+                                                format = selectedFormat.name,
+                                                fileName = file.name,
+                                                fileSha256 = sha256,
+                                                labId = req.labId,
+                                                labName = req.labName,
+                                                majorId = req.majorId,
+                                                majorCode = req.majorCode,
+                                                title = req.title.ifBlank { "Formulir Pengajuan $docNo" },
+                                                issuedByUid = actor.id,
+                                                issuedByName = actor.name.ifBlank { actor.email },
+                                                issuedByRole = actor.role,
+                                                issuedAtMs = nowMs,
+                                                signerSummary = signerSummary,
+                                                itemCount = req.items.size
+                                            )
+                                        )
                                         logReportAudit(
                                             auditRepository = auditRepository,
                                             actor = actor,
                                             typeLabel = "Pengajuan",
                                             format = selectedFormat,
                                             docNo = docNo,
+                                            verificationCode = verificationCode,
                                             labId = req.labId,
                                             majorId = req.majorId,
                                             majorCode = req.majorCode,
                                             resolvedSigners = resolvedSigners
                                         )
-                                        GeneratedReportArtifact(file, selectedFormat, docNo, doc)
+                                        GeneratedReportArtifact(
+                                            file = file,
+                                            format = selectedFormat,
+                                            docNo = docNo,
+                                            document = doc,
+                                            verificationCode = verificationCode,
+                                            verificationRegistered = regRes?.isSuccess == true,
+                                            verificationError = regRes?.exceptionOrNull()?.message
+                                        )
                                     }
                                 }
                             }.onSuccess { artifact ->
@@ -1111,12 +1292,44 @@ fun PrintReportDialog(
     }
 }
 
+private fun decodeBase64ImageBytes(raw: String): ByteArray? {
+    val clean = raw.trim().substringAfter("base64,", raw.trim())
+    if (clean.isBlank()) return null
+    return runCatching { Base64.decode(clean, Base64.DEFAULT) }
+        .getOrNull()
+        ?.takeIf { it.isNotEmpty() }
+}
+
+private fun generateQrPngBytes(payload: String, sizePx: Int = 320): ByteArray? {
+    val bitmap = QrCodeUtils.generateQrBitmap(payload, sizePx) ?: return null
+    return ByteArrayOutputStream().use { out ->
+        bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        out.toByteArray()
+    }.takeIf { it.isNotEmpty() }
+}
+
+private fun buildSignerSummary(resolvedSigners: List<ResolvedSigner>): String {
+    val enabledSigners = resolvedSigners.filter { it.enabled }
+    if (enabledSigners.isEmpty()) return "Tanpa blok tanda tangan"
+    return enabledSigners.joinToString("; ") { signer ->
+        val role = when (signer.key) {
+            SignerKey.PENGELOLA -> "Pengelola"
+            SignerKey.KEPALA_LAB -> "Kepala Lab"
+            SignerKey.KAPROG -> "Kaprog"
+        }
+        val mode = if (signer.effectiveMode == SignerMode.DIGITAL) "Digital" else "Manual"
+        val person = signer.name.trim().ifBlank { "-" }
+        "$role: $person ($mode)"
+    }.take(240)
+}
+
 private suspend fun logReportAudit(
     auditRepository: AuditRepository,
     actor: UserProfile,
     typeLabel: String,
     format: ReportFormat,
     docNo: String,
+    verificationCode: String,
     labId: String,
     majorId: String,
     majorCode: String,
@@ -1135,7 +1348,7 @@ private suspend fun logReportAudit(
         }
     }
 
-    val details = "$typeLabel • $formatLabel • TTD: Pengelola=${signerStateLabel(SignerKey.PENGELOLA)}, Kepala Lab=${signerStateLabel(SignerKey.KEPALA_LAB)}, Kaprog=${signerStateLabel(SignerKey.KAPROG)}"
+    val details = "$typeLabel • $formatLabel • Verifikasi: $verificationCode • TTD: Pengelola=${signerStateLabel(SignerKey.PENGELOLA)}, Kepala Lab=${signerStateLabel(SignerKey.KEPALA_LAB)}, Kaprog=${signerStateLabel(SignerKey.KAPROG)}"
     auditRepository.logActivity(
         actorId = actor.id,
         actorName = actor.name.ifBlank { actor.email },

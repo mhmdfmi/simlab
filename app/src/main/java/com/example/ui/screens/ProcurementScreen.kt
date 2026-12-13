@@ -84,6 +84,7 @@ import com.example.data.repository.ConsumableRepository
 import com.example.data.repository.InventoryRepository
 import com.example.data.repository.ProcurementRepository
 import com.example.data.repository.ReportSignatureRepository
+import com.example.data.repository.ReportVerificationRepository
 import com.example.data.repository.SystemGeneralInfo
 import com.example.data.repository.SystemReportSignatory
 import com.example.data.repository.WorkstationRepository
@@ -145,7 +146,8 @@ fun ProcurementScreen(
     workstationRepository: WorkstationRepository? = null,
     reportSignatureRepository: ReportSignatureRepository? = null,
     appPreferencesRepository: AppPreferencesRepository? = null,
-    auditRepository: AuditRepository? = null
+    auditRepository: AuditRepository? = null,
+    reportVerificationRepository: ReportVerificationRepository? = null
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
@@ -1045,6 +1047,7 @@ fun ProcurementScreen(
             reportSignatureRepository = reportSignatureRepository,
             appPreferencesRepository = appPreferencesRepository,
             auditRepository = auditRepository,
+            reportVerificationRepository = reportVerificationRepository,
             onDismiss = { requestToPrint = null }
         )
     }

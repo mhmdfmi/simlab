@@ -604,18 +604,27 @@ private fun DocxInAppContent(
                         when (block) {
                             is ReportBlock.KopBlock -> {
                                 val logo = block.logoImageKey?.let { decodedImages[it] }
+                                val rightLogo = block.rightLogoImageKey?.let { decodedImages[it] }
+                                val hasAnyLogo = logo != null || rightLogo != null
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    if (logo != null) {
-                                        Image(
-                                            bitmap = logo,
-                                            contentDescription = "Logo Sekolah",
+                                    if (hasAnyLogo) {
+                                        Box(
                                             modifier = Modifier.size(46.dp),
-                                            contentScale = ContentScale.Fit
-                                        )
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (logo != null) {
+                                                Image(
+                                                    bitmap = logo,
+                                                    contentDescription = "Logo Sekolah",
+                                                    modifier = Modifier.size(46.dp),
+                                                    contentScale = ContentScale.Fit
+                                                )
+                                            }
+                                        }
                                     }
                                     Column(
                                         modifier = Modifier.weight(1f),
@@ -647,6 +656,21 @@ private fun DocxInAppContent(
                                                 color = Color(0xFF555555),
                                                 textAlign = TextAlign.Center
                                             )
+                                        }
+                                    }
+                                    if (hasAnyLogo) {
+                                        Box(
+                                            modifier = Modifier.size(46.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (rightLogo != null) {
+                                                Image(
+                                                    bitmap = rightLogo,
+                                                    contentDescription = "Logo Jurusan",
+                                                    modifier = Modifier.size(46.dp),
+                                                    contentScale = ContentScale.Fit
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -868,6 +892,70 @@ private fun DocxInAppContent(
                                                 color = Color(0xFF334155)
                                             )
                                         }
+                                    }
+                                }
+                            }
+
+                            is ReportBlock.VerificationBlock -> {
+                                val qrBitmap = block.qrImageKey?.let { decodedImages[it] }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(Color(0xFFF8FAFC))
+                                        .border(0.75.dp, TableGridBorder, RoundedCornerShape(4.dp))
+                                        .padding(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    if (qrBitmap != null) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(56.dp)
+                                                .background(Color.White)
+                                                .border(0.5.dp, PaperBorder)
+                                                .padding(2.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Image(
+                                                bitmap = qrBitmap,
+                                                contentDescription = "QR Verifikasi ${block.verificationCode}",
+                                                modifier = Modifier.fillMaxSize(),
+                                                contentScale = ContentScale.Fit
+                                            )
+                                        }
+                                    }
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = "VERIFIKASI KEASLIAN DOKUMEN RESMI",
+                                            fontSize = 8.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = FontFamily.Serif,
+                                            color = Color(0xFF0F766E)
+                                        )
+                                        Text(
+                                            text = "Kode Verifikasi: ${block.verificationCode}  •  No. Dokumen: ${block.docNo}",
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = FontFamily.Serif,
+                                            color = Color(0xFF111111)
+                                        )
+                                        Text(
+                                            text = "Diterbitkan: ${block.issuedAtText}  •  Oleh: ${block.issuedByText}",
+                                            fontSize = 8.sp,
+                                            fontFamily = FontFamily.Serif,
+                                            color = Color(0xFF475569)
+                                        )
+                                        Text(
+                                            text = block.captionText,
+                                            fontSize = 7.5.sp,
+                                            fontStyle = FontStyle.Italic,
+                                            fontFamily = FontFamily.Serif,
+                                            color = Color(0xFF64748B)
+                                        )
                                     }
                                 }
                             }

@@ -68,8 +68,10 @@ class SchoolAcademicRepository(private val db: FirebaseFirestore) {
     // Majors
     fun observeMajors(): Flow<List<SchoolMajor>> = majorClassRepo.observeMajors()
     suspend fun getMajorsOnce(): List<SchoolMajor> = majorClassRepo.getMajorsOnce()
-    suspend fun addMajor(code: String, name: String, description: String): Result<String> = majorClassRepo.addMajor(code, name, description)
-    suspend fun updateMajor(majorId: String, code: String, name: String, description: String): Result<Unit> = majorClassRepo.updateMajor(majorId, code, name, description)
+    suspend fun addMajor(code: String, name: String, description: String, logoBase64: String = ""): Result<String> =
+        majorClassRepo.addMajor(code, name, description, logoBase64)
+    suspend fun updateMajor(majorId: String, code: String, name: String, description: String, logoBase64: String? = null): Result<Unit> =
+        majorClassRepo.updateMajor(majorId, code, name, description, logoBase64)
     suspend fun deleteMajor(majorId: String): Result<Unit> = majorClassRepo.deleteMajor(majorId)
 
     // Class Letters

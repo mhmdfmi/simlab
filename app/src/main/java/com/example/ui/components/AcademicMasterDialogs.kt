@@ -1,5 +1,9 @@
 package com.example.ui.components
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -7,16 +11,27 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -24,10 +39,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -39,6 +58,7 @@ import com.example.data.model.SchoolMajor
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun AddEditClassDialog(
@@ -147,14 +167,45 @@ internal fun AddEditClassDialog(
 internal fun AddEditMajorDialog(
     initialMajor: SchoolMajor?,
     onDismiss: () -> Unit,
-    onSave: (code: String, name: String, description: String) -> Unit
+    onSave: (code: String, name: String, description: String, logoBase64: String) -> Unit
 ) {
+    val context = LocalContext.current
     val lang = LocalAppLanguage.current
+    val scope = rememberCoroutineScope()
     var code by remember { mutableStateOf(initialMajor?.code ?: "") }
     var name by remember { mutableStateOf(initialMajor?.name ?: "") }
     var description by remember { mutableStateOf(initialMajor?.description ?: "") }
+    var logoBase64 by remember { mutableStateOf(initialMajor?.logoBase64 ?: "") }
+    var isProcessingLogo by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
     val isEdit = initialMajor != null
+
+    val logoBitmap = rememberAsyncBase64ImageBitmap(logoBase64)
+    val logoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        isProcessingLogo = true
+        validationError = null
+        scope.launch {
+            encodeSchoolLogoFromUri(
+                context = context,
+                uri = uri,
+                maxDimensionPx = 384,
+                maxBase64Chars = 200_000
+            ).onSuccess { encoded ->
+                logoBase64 = encoded
+            }.onFailure { err ->
+                validationError = SimlabStrings.localizeMessage(
+                    err.message,
+                    lang,
+                    "Gagal memproses logo jurusan.",
+                    "Failed to process major logo."
+                )
+            }
+            isProcessingLogo = false
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -166,7 +217,12 @@ internal fun AddEditMajorDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 OutlinedTextField(
                     value = code,
                     onValueChange = { code = it.uppercase().replace(" ", ""); validationError = null },
@@ -191,18 +247,132 @@ internal fun AddEditMajorDialog(
                     maxLines = 3,
                     modifier = Modifier.fillMaxWidth().testTag("input_major_desc")
                 )
+
+                // Logo Jurusan (Opsional -> muncul di pojok kanan atas kop laporan)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = SimlabStrings.pick(
+                            lang,
+                            "Logo Jurusan (Opsional)",
+                            "Major Logo (Optional)"
+                        ),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = SimlabStrings.pick(
+                            lang,
+                            "Ditampilkan di pojok kanan atas kop surat dokumen resmi sejajar dengan logo SMK.",
+                            "Displayed at the top-right corner of official report letterheads aligned with the school logo."
+                        ),
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color.White)
+                                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            when {
+                                isProcessingLogo -> CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                                logoBitmap != null -> Image(
+                                    bitmap = logoBitmap,
+                                    contentDescription = SimlabStrings.pick(lang, "Pratinjau Logo Jurusan", "Major Logo Preview"),
+                                    modifier = Modifier.size(50.dp),
+                                    contentScale = ContentScale.Fit
+                                )
+                                else -> Icon(
+                                    imageVector = Icons.Default.Image,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        }
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            OutlinedButton(
+                                enabled = !isProcessingLogo,
+                                onClick = {
+                                    logoPicker.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("btn_upload_major_logo")
+                            ) {
+                                Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = if (logoBase64.isBlank()) {
+                                        SimlabStrings.pick(lang, "Unggah Logo", "Upload Logo")
+                                    } else {
+                                        SimlabStrings.pick(lang, "Ganti Logo", "Change Logo")
+                                    },
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            if (logoBase64.isNotBlank()) {
+                                TextButton(
+                                    enabled = !isProcessingLogo,
+                                    onClick = { logoBase64 = "" },
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("btn_remove_major_logo")
+                                ) {
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = null,
+                                        tint = Color(0xFFEF4444),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = SimlabStrings.pick(lang, "Hapus Logo", "Remove Logo"),
+                                        color = Color(0xFFEF4444),
+                                        fontSize = 11.5.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 validationError?.let { Text(it, color = Color(0xFFEF4444), fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
             }
         },
         confirmButton = {
             Button(
+                enabled = !isProcessingLogo,
                 onClick = {
                     val normCode = code.trim().uppercase()
                     val normName = name.trim()
                     when {
                         normCode.isBlank() -> validationError = SimlabStrings.pick(lang, "Kode jurusan wajib diisi (tanpa spasi).", "Major code is required (no spaces).")
                         normName.isBlank() -> validationError = SimlabStrings.pick(lang, "Nama lengkap jurusan wajib diisi.", "Full major name is required.")
-                        else -> onSave(normCode, normName, description.trim())
+                        else -> onSave(normCode, normName, description.trim(), logoBase64)
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = TealDark),

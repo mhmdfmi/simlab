@@ -284,6 +284,15 @@ object PdfReportRenderer {
                     canvas?.let { drawSignatureBlock(it, block, bitmaps, leftX, cursorY, contentWidth) }
                     cursorY += h
                 }
+
+                is ReportBlock.VerificationBlock -> {
+                    val h = measureVerificationBlockHeight(block, contentWidth)
+                    if (cursorY > topY && cursorY + h > contentBottomY) {
+                        nextPage()
+                    }
+                    canvas?.let { drawVerificationBlock(it, block, bitmaps, leftX, cursorY, contentWidth) }
+                    cursorY += h
+                }
             }
             idx++
         }
@@ -342,7 +351,8 @@ object PdfReportRenderer {
 
     // --- KOP ---
     private fun measureKopHeight(block: ReportBlock.KopBlock, contentWidth: Float): Float {
-        val textWidth = if (block.logoImageKey != null) (contentWidth - cm(2.3f)).coerceAtLeast(100f) else contentWidth
+        val hasAnyLogo = block.logoImageKey != null || block.rightLogoImageKey != null
+        val textWidth = if (hasAnyLogo) (contentWidth - cm(2.3f) * 2f).coerceAtLeast(100f) else contentWidth
         val schoolH = buildSingleParagraphLayout(block.schoolName, textWidth, 15f, true, false, ReportPalette.TEXT_DARK, CellAlign.CENTER).height
         val unitH = if (block.unitLine.isNotBlank()) {
             buildSingleParagraphLayout(block.unitLine, textWidth, 11f, true, false, ReportPalette.TEXT_DARK, CellAlign.CENTER).height + 2
@@ -351,7 +361,7 @@ object PdfReportRenderer {
             buildSingleParagraphLayout(block.contactLine, textWidth, 9f, false, false, ReportPalette.TEXT_CONTACT, CellAlign.CENTER).height + 2
         } else 0
         val textTotal = (schoolH + unitH + contactH).toFloat()
-        val logoTotal = if (block.logoImageKey != null) cm(2.1f) else 0f
+        val logoTotal = if (hasAnyLogo) cm(2.1f) else 0f
         return max(textTotal, logoTotal) + 12f // + spacing & double rule
     }
 
@@ -363,10 +373,12 @@ object PdfReportRenderer {
         startY: Float,
         contentWidth: Float
     ) {
-        val hasLogo = block.logoImageKey != null
-        val logoSlotW = if (hasLogo) cm(2.3f) else 0f
+        val hasLeftLogo = block.logoImageKey != null
+        val hasRightLogo = block.rightLogoImageKey != null
+        val hasAnyLogo = hasLeftLogo || hasRightLogo
+        val logoSlotW = if (hasAnyLogo) cm(2.3f) else 0f
         val textLeft = leftX + logoSlotW
-        val textWidth = (contentWidth - logoSlotW).coerceAtLeast(100f)
+        val textWidth = (contentWidth - logoSlotW * 2f).coerceAtLeast(100f)
 
         val schoolLayout = buildSingleParagraphLayout(block.schoolName, textWidth, 15f, true, false, ReportPalette.TEXT_DARK, CellAlign.CENTER)
         val unitLayout = if (block.unitLine.isNotBlank()) {
@@ -379,14 +391,21 @@ object PdfReportRenderer {
         val textTotalH = schoolLayout.height +
             (unitLayout?.let { it.height + 2 } ?: 0) +
             (contactLayout?.let { it.height + 2 } ?: 0)
-        val blockInnerH = max(textTotalH.toFloat(), if (hasLogo) cm(2.1f) else 0f)
+        val blockInnerH = max(textTotalH.toFloat(), if (hasAnyLogo) cm(2.1f) else 0f)
+        val logoBoxSize = cm(2.1f)
+        val logoTop = startY + (blockInnerH - logoBoxSize) / 2f
 
-        if (hasLogo) {
-            val logoBoxSize = cm(2.1f)
+        if (hasLeftLogo) {
             val bmp = bitmaps[block.logoImageKey]
-            val logoTop = startY + (blockInnerH - logoBoxSize) / 2f
             if (bmp != null && !bmp.isRecycled) {
                 drawBitmapFitCenter(canvas, bmp, RectF(leftX, logoTop, leftX + logoBoxSize, logoTop + logoBoxSize))
+            }
+        }
+        if (hasRightLogo) {
+            val rightBmp = bitmaps[block.rightLogoImageKey]
+            if (rightBmp != null && !rightBmp.isRecycled) {
+                val rightBoxLeft = leftX + contentWidth - logoBoxSize
+                drawBitmapFitCenter(canvas, rightBmp, RectF(rightBoxLeft, logoTop, rightBoxLeft + logoBoxSize, logoTop + logoBoxSize))
             }
         }
 
@@ -889,6 +908,80 @@ object PdfReportRenderer {
             canvas.translate(colLeft + 4f, nipTop)
             nipLay.draw(canvas)
             canvas.restore()
+        }
+    }
+
+    // --- VERIFICATION BLOCK ---
+    private fun measureVerificationBlockHeight(
+        block: ReportBlock.VerificationBlock,
+        contentWidth: Float
+    ): Float {
+        val pad = 8f
+        val qrSize = cm(1.8f)
+        val textW = (contentWidth - qrSize - pad * 3f).coerceAtLeast(100f)
+        val hdrH = buildSingleParagraphLayout("VERIFIKASI KEASLIAN DOKUMEN RESMI", textW, 8.5f, true, false, "#0F766E", CellAlign.LEFT).height
+        val codeH = buildSingleParagraphLayout("Kode Verifikasi: ${block.verificationCode}  •  No. Dokumen: ${block.docNo}", textW, 9.0f, true, false, ReportPalette.TEXT_DARK, CellAlign.LEFT).height
+        val metaH = buildSingleParagraphLayout("Diterbitkan: ${block.issuedAtText}  •  Oleh: ${block.issuedByText}", textW, 8.0f, false, false, ReportPalette.TEXT_MUTED, CellAlign.LEFT).height
+        val capH = buildSingleParagraphLayout(block.captionText, textW, 7.5f, false, true, ReportPalette.TEXT_CONTACT, CellAlign.LEFT).height
+        val textTotal = (hdrH + 3 + codeH + 2 + metaH + 2 + capH).toFloat()
+        return max(qrSize, textTotal) + pad * 2f + 4f
+    }
+
+    private fun drawVerificationBlock(
+        canvas: Canvas,
+        block: ReportBlock.VerificationBlock,
+        bitmaps: Map<String, Bitmap>,
+        leftX: Float,
+        startY: Float,
+        contentWidth: Float
+    ) {
+        val pad = 8f
+        val qrSize = cm(1.8f)
+        val textLeft = leftX + pad + qrSize + pad
+        val textW = (contentWidth - qrSize - pad * 3f).coerceAtLeast(100f)
+
+        val hdrLay = buildSingleParagraphLayout("VERIFIKASI KEASLIAN DOKUMEN RESMI", textW, 8.5f, true, false, "#0F766E", CellAlign.LEFT)
+        val codeLay = buildSingleParagraphLayout("Kode Verifikasi: ${block.verificationCode}  •  No. Dokumen: ${block.docNo}", textW, 9.0f, true, false, ReportPalette.TEXT_DARK, CellAlign.LEFT)
+        val metaLay = buildSingleParagraphLayout("Diterbitkan: ${block.issuedAtText}  •  Oleh: ${block.issuedByText}", textW, 8.0f, false, false, ReportPalette.TEXT_MUTED, CellAlign.LEFT)
+        val capLay = buildSingleParagraphLayout(block.captionText, textW, 7.5f, false, true, ReportPalette.TEXT_CONTACT, CellAlign.LEFT)
+
+        val textTotalH = hdrLay.height + 3 + codeLay.height + 2 + metaLay.height + 2 + capLay.height
+        val boxH = max(qrSize, textTotalH.toFloat()) + pad * 2f
+
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = parseColor("F8FAFC")
+        }
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = parseColor(ReportPalette.FOOTER_LINE_HEX)
+            strokeWidth = 0.8f
+        }
+        val boxRect = RectF(leftX, startY, leftX + contentWidth, startY + boxH)
+        canvas.drawRoundRect(boxRect, 4f, 4f, bgPaint)
+        canvas.drawRoundRect(boxRect, 4f, 4f, borderPaint)
+
+        val qrTop = startY + (boxH - qrSize) / 2f
+        val qrRect = RectF(leftX + pad, qrTop, leftX + pad + qrSize, qrTop + qrSize)
+        val whitePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = Color.WHITE
+        }
+        canvas.drawRect(qrRect, whitePaint)
+        canvas.drawRect(qrRect, borderPaint)
+
+        val qrBmp = block.qrImageKey?.let { bitmaps[it] }
+        if (qrBmp != null && !qrBmp.isRecycled) {
+            drawBitmapFitCenter(canvas, qrBmp, RectF(qrRect.left + 2f, qrRect.top + 2f, qrRect.right - 2f, qrRect.bottom - 2f))
+        }
+
+        var ty = startY + ((boxH - textTotalH) / 2f).coerceAtLeast(pad)
+        listOf(hdrLay to 3f, codeLay to 2f, metaLay to 2f, capLay to 0f).forEach { (lay, gap) ->
+            canvas.save()
+            canvas.translate(textLeft, ty)
+            lay.draw(canvas)
+            canvas.restore()
+            ty += lay.height + gap
         }
     }
 

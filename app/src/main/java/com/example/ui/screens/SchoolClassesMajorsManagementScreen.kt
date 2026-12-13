@@ -532,9 +532,9 @@ fun SchoolClassesMajorsManagementScreen(
     }
 
     if (showAddMajorDialog) {
-        AddEditMajorDialog(null, { showAddMajorDialog = false }) { code, name, desc ->
+        AddEditMajorDialog(null, { showAddMajorDialog = false }) { code, name, desc, logoBase64 ->
             coroutineScope.launch {
-                val res = academicRepository.addMajor(code, name, desc)
+                val res = academicRepository.addMajor(code, name, desc, logoBase64)
                 Toast.makeText(
                     context,
                     if (res.isSuccess) SimlabStrings.pick(lang, "Jurusan ditambahkan", "Major added")
@@ -549,9 +549,9 @@ fun SchoolClassesMajorsManagementScreen(
         }
     }
     majorToEdit?.let { editing ->
-        AddEditMajorDialog(editing, { majorToEdit = null }) { code, name, desc ->
+        AddEditMajorDialog(editing, { majorToEdit = null }) { code, name, desc, logoBase64 ->
             coroutineScope.launch {
-                val res = academicRepository.updateMajor(editing.id, code, name, desc)
+                val res = academicRepository.updateMajor(editing.id, code, name, desc, logoBase64)
                 Toast.makeText(
                     context,
                     if (res.isSuccess) SimlabStrings.pick(lang, "Jurusan diperbarui", "Major updated")

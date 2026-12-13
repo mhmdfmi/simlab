@@ -67,6 +67,7 @@ import com.example.domain.AccessPolicy
 import com.example.domain.MultiMajorScopePolicy
 import com.example.ui.components.AssetQuickActionSheet
 import com.example.ui.components.AssetTimelineSheet
+import com.example.ui.components.DocumentVerificationDialog
 import com.example.ui.components.QrScannerDialog
 import com.example.ui.theme.localizedText
 import com.example.worker.FcmTopicSyncManager
@@ -140,6 +141,7 @@ fun SimlabAppShell(
         mutableStateOf(LabReminderNotificationDispatcher.canPostNotifications(context))
     }
     var showGlobalQrScanner by remember { mutableStateOf(false) }
+    var scannedDocQrRaw by remember { mutableStateOf<String?>(null) }
     var scannedAssetForQuickAction by remember { mutableStateOf<Asset?>(null) }
     var prefilledLoanAsset by remember { mutableStateOf<Asset?>(null) }
     var prefilledReportAsset by remember { mutableStateOf<Asset?>(null) }
@@ -575,10 +577,23 @@ fun SimlabAppShell(
         QrScannerDialog(
             assets = scopedAssets,
             onDismiss = { showGlobalQrScanner = false },
+            onDocumentQrDetected = { rawDocQr ->
+                showGlobalQrScanner = false
+                scannedDocQrRaw = rawDocQr
+            },
             onAssetFound = { asset, _ ->
                 showGlobalQrScanner = false
                 scannedAssetForQuickAction = asset
             }
+        )
+    }
+
+    val activeDocVerifyQuery = scannedDocQrRaw
+    if (activeDocVerifyQuery != null) {
+        DocumentVerificationDialog(
+            reportVerificationRepository = repositories.reportVerificationRepository,
+            initialQuery = activeDocVerifyQuery,
+            onDismiss = { scannedDocQrRaw = null }
         )
     }
 

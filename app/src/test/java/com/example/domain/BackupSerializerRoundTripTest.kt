@@ -59,7 +59,13 @@ class BackupSerializerRoundTripTest {
                 AssetCategory(id = "cat_net", name = "Jaringan", description = "Router & Switch")
             ),
             majors = listOf(
-                SchoolMajor(id = "MAJOR_TKJ", code = "TKJ", name = "Teknik Komputer dan Jaringan", description = "Prodi TKJ")
+                SchoolMajor(
+                    id = "MAJOR_TKJ",
+                    code = "TKJ",
+                    name = "Teknik Komputer dan Jaringan",
+                    description = "Prodi TKJ",
+                    logoBase64 = "data:image/png;base64,iVBORw0KGgo="
+                )
             ),
             classes = listOf(
                 SchoolClass(id = "cls_11_tkj_a", name = "XI TKJ A", gradeLevel = "XI", majorId = "MAJOR_TKJ", majorCode = "TKJ", section = "A")
@@ -353,6 +359,7 @@ class BackupSerializerRoundTripTest {
         assertEquals("Lab TKJ 1", decoded.labs.single().name)
         assertEquals("Jaringan", decoded.categories.single().name)
         assertEquals("TKJ", decoded.majors.single().code)
+        assertEquals("data:image/png;base64,iVBORw0KGgo=", decoded.majors.single().logoBase64)
         assertEquals("XI TKJ A", decoded.classes.single().name)
         assertEquals(listOf("XI TKJ A"), decoded.subjects.single().targetClassNames)
         assertEquals("Budi Santoso, S.Kom", decoded.personnel.single().name)

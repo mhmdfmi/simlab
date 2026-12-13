@@ -97,12 +97,15 @@ class DocxReportWriterTest {
             InventoryReportInput(
                 generalInfo = SystemGeneralInfo(schoolName = "SMK & Lab <Uji>"),
                 schoolLogoBytes = samplePng,
+                majorLogoBytes = samplePng,
                 lab = lab,
                 majorName = "TKJ",
                 assets = assets,
                 options = options,
                 resolvedSigners = resolved,
-                printedByName = "Tester"
+                printedByName = "Tester",
+                verificationCode = "SLV-AB12CD34",
+                verificationQrBytes = samplePng
             )
         )
 
@@ -131,9 +134,12 @@ class DocxReportWriterTest {
 
         val docXmlBytes = entries.getValue("word/document.xml")
         val docXml = String(docXmlBytes, StandardCharsets.UTF_8)
+        val footerXml = String(entries.getValue("word/footer1.xml"), StandardCharsets.UTF_8)
         assertTrue(docXml.contains("""w:orient="landscape""""))
         assertTrue(docXml.contains("SMK &amp; LAB &lt;UJI&gt;"))
         assertTrue(docXml.contains("Times New Roman"))
+        assertTrue(docXml.contains("SLV-AB12CD34"))
+        assertTrue(footerXml.contains("Verifikasi: SLV-AB12CD34"))
 
         val parsedDoc = parseXml(docXmlBytes)
         // Landscape content width = 16838 - 1134*2 = 14570 twips
@@ -162,10 +168,14 @@ class DocxReportWriterTest {
         val reportDoc = ProcurementReportBuilder.build(
             ProcurementReportInput(
                 generalInfo = SystemGeneralInfo(),
+                schoolLogoBytes = samplePng,
+                majorLogoBytes = samplePng,
                 request = req,
                 majorName = "TKJ",
                 resolvedSigners = resolved,
-                printedByName = "Admin"
+                printedByName = "Admin",
+                verificationCode = "SLV-XY98ZW76",
+                verificationQrBytes = samplePng
             )
         )
 
@@ -182,6 +192,7 @@ class DocxReportWriterTest {
         assertFalse(docXml.contains("""w:orient="landscape""""))
         assertTrue(docXml.contains("&gt;&gt;&gt;80.000rpm &amp; &lt;clean&gt;"))
         assertTrue(docXml.contains("Pengadaan &amp; Pembaruan &lt;Alat&gt;"))
+        assertTrue(docXml.contains("SLV-XY98ZW76"))
 
         val parsedDoc = parseXml(docXmlBytes)
         // Portrait content width = 11906 - 1134*2 = 9638 twips
