@@ -27,6 +27,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,7 +42,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.Lab
 import com.example.data.model.SchoolMajor
 import com.example.data.model.UserProfile
-import com.example.data.model.UserRole
+import com.example.domain.ReportSignatoryLinker
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
@@ -283,19 +284,16 @@ fun AddLabDialog(
     if (showPickPicDialog) {
         val cleanCode = code.trim().uppercase()
         val primaryStaff = remember(activeUsers, cleanCode) {
-            activeUsers.filter { u ->
-                u.userRole == UserRole.STAF_LAB &&
-                    (cleanCode.isBlank() || u.assignedLabIds.any { it.equals(cleanCode, ignoreCase = true) })
-            }
+            ReportSignatoryLinker.staffCandidatesForLab(cleanCode, activeUsers)
         }
         ReportUserPickerDialog(
-            title = SimlabStrings.pick(lang, "Pilih Pengelola Lab", "Select Lab Manager"),
+            title = SimlabStrings.pick(lang, "Pilih Pengelola Lab (Staf Lab)", "Select Lab Manager (Lab Staff)"),
             primaryUsers = primaryStaff,
-            fallbackUsers = activeUsers,
+            strictRoleOnly = true,
             emptyPrimaryHint = SimlabStrings.pick(
                 lang,
-                "Belum ada Staf Lab dengan cakupan kode lab ini. Menampilkan semua akun aktif.",
-                "No Lab Staff currently scoped to this lab code. Showing all active accounts."
+                "Belum ada akun Staf Lab aktif yang ditugaskan ke lab ini. Atur penugasan lab pada Manajemen Pengguna terlebih dahulu.",
+                "No active Lab Staff user assigned to this lab yet. Assign the lab in User Management first."
             ),
             onDismiss = { showPickPicDialog = false },
             onSelect = { user ->
@@ -350,7 +348,19 @@ fun EditLabDialog(
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     val selectedMajor = majors.firstOrNull { it.id == selectedMajorId }
-    val activeUsers = remember(users) { users.filter { it.isActiveApproved && !it.banned } }
+    val activeUsers = remember(users) { ReportSignatoryLinker.activeApprovedUsers(users) }
+
+    LaunchedEffect(lab.code, activeUsers) {
+        if (activeUsers.isNotEmpty() && picUserId.isBlank()) {
+            val staff = ReportSignatoryLinker.staffCandidatesForLab(lab.code, activeUsers).firstOrNull()
+            if (staff != null) {
+                picUserId = staff.id
+                if (picName.isBlank() && staff.name.isNotBlank()) picName = staff.name
+                if (picNip.isBlank() && staff.nipNim.isNotBlank()) picNip = staff.nipNim
+                if (picPosition.isBlank() && staff.position.isNotBlank()) picPosition = staff.position
+            }
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -553,19 +563,16 @@ fun EditLabDialog(
 
     if (showPickPicDialog) {
         val primaryStaff = remember(activeUsers, lab.code) {
-            activeUsers.filter { u ->
-                u.userRole == UserRole.STAF_LAB &&
-                    u.assignedLabIds.any { it.equals(lab.code, ignoreCase = true) }
-            }
+            ReportSignatoryLinker.staffCandidatesForLab(lab.code, activeUsers)
         }
         ReportUserPickerDialog(
-            title = SimlabStrings.pick(lang, "Pilih Pengelola ${lab.code}", "Select Manager for ${lab.code}"),
+            title = SimlabStrings.pick(lang, "Pilih Pengelola ${lab.code} (Staf Lab)", "Select Manager for ${lab.code} (Lab Staff)"),
             primaryUsers = primaryStaff,
-            fallbackUsers = activeUsers,
+            strictRoleOnly = true,
             emptyPrimaryHint = SimlabStrings.pick(
                 lang,
-                "Tidak ada Staf Lab yang ditugaskan ke ${lab.code}. Menampilkan semua akun aktif.",
-                "No Lab Staff assigned to ${lab.code}. Showing all active accounts."
+                "Belum ada Staf Lab aktif yang ditugaskan ke ${lab.code}. Tugaskan Staf Lab di Manajemen Pengguna.",
+                "No active Lab Staff assigned to ${lab.code}. Assign Lab Staff in User Management."
             ),
             onDismiss = { showPickPicDialog = false },
             onSelect = { user ->

@@ -68,6 +68,7 @@ import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import com.example.BuildConfig
@@ -90,6 +91,7 @@ import com.example.ui.components.SignaturePadDialog
 import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabStatusBadge
 import com.example.ui.components.encodeSchoolLogoFromUri
+import com.example.ui.components.encodeSignatureImageFromUri
 import com.example.ui.components.rememberAsyncBase64ImageBitmap
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
@@ -142,6 +144,55 @@ fun ProfileScreen(
         }
     }
     val mySignature by signatureFlow.collectAsStateWithLifecycle(initialValue = null)
+
+    val signaturePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null && userProfile != null && reportSignatureRepository != null) {
+            isSavingSignature = true
+            coroutineScope.launch {
+                val encodedRes = encodeSignatureImageFromUri(context, uri)
+                encodedRes.fold(
+                    onSuccess = { encoded ->
+                        val res = reportSignatureRepository.save(
+                            uid = userProfile.id,
+                            name = userProfile.name,
+                            nip = userProfile.nipNim,
+                            role = userProfile.role,
+                            pngBytes = encoded.pngBytes,
+                            widthPx = encoded.widthPx,
+                            heightPx = encoded.heightPx,
+                            allowReportUse = mySignature?.allowReportUse ?: true
+                        )
+                        isSavingSignature = false
+                        if (res.isSuccess) {
+                            Toast.makeText(
+                                context,
+                                SimlabStrings.pick(lang, "Gambar tanda tangan berhasil diunggah.", "Signature image uploaded."),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            val err = SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang)
+                            Toast.makeText(
+                                context,
+                                SimlabStrings.pick(lang, "Gagal mengunggah TTD: $err", "Failed to upload signature: $err"),
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    },
+                    onFailure = { err ->
+                        isSavingSignature = false
+                        val msg = SimlabStrings.localizeMessage(err.message, lang)
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Gagal memproses gambar TTD: $msg", "Failed to process signature image: $msg"),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                )
+            }
+        }
+    }
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -504,26 +555,53 @@ fun ProfileScreen(
                         }
                     }
 
-                    Row(
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedButton(
-                            onClick = { showSignaturePadDialog = true },
-                            enabled = !isSavingSignature,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .testTag("btn_draw_replace_signature")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Default.Draw, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = SimlabStrings.pick(lang, "Gambar / Ganti", "Draw / Replace"),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            OutlinedButton(
+                                onClick = { showSignaturePadDialog = true },
+                                enabled = !isSavingSignature,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("btn_draw_replace_signature")
+                            ) {
+                                Icon(Icons.Default.Draw, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = SimlabStrings.pick(lang, "Gambar / Ganti", "Draw / Replace"),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    signaturePickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                },
+                                enabled = !isSavingSignature,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("btn_upload_signature_image")
+                            ) {
+                                Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = SimlabStrings.pick(lang, "Unggah PNG/Foto", "Upload Image"),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
 
                         if (mySignature != null) {
@@ -552,6 +630,7 @@ fun ProfileScreen(
                                 enabled = !isSavingSignature,
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier
+                                    .fillMaxWidth()
                                     .heightIn(min = 48.dp)
                                     .testTag("btn_delete_signature")
                             ) {

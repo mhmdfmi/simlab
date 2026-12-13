@@ -1989,9 +1989,17 @@ test("Report Signatures (live rules v3.5.0): opt-in owner write, operator-only g
     updatedAt: now,
   }));
 
-  // 2. Another user (even Kepala Lab or Creator) cannot create or update under another uid
+  // 2. Another non-creator user (e.g. Kepala Lab) cannot write under another uid,
+  //    while Permanent Creator Web can manage (upload/update) signatures for any operator
   await assertFails(kepalaDb.collection("report_signatures").doc(STAF_UID).set(validSig(STAF_UID, true)));
-  await assertFails(creatorDb.collection("report_signatures").doc(STAF_UID).set(validSig(STAF_UID, true)));
+  await assertSucceeds(creatorDb.collection("report_signatures").doc(STAF_UID).set(validSig(STAF_UID, true)));
+  await assertSucceeds(creatorDb.collection("report_signatures").doc(STAF_UID).update({
+    allowReportUse: false,
+    updatedAt: now,
+  }));
+  // Creator still rejected if d.uid != doc uid or payload violates size/schema limits
+  await assertFails(creatorDb.collection("report_signatures").doc(STAF_UID).set(validSig(KEPALA_SIG_UID, true)));
+  await assertFails(creatorDb.collection("report_signatures").doc(STAF_UID).set(validSig(STAF_UID, true, 90001)));
 
   // 3. Another active approved operator & Creator can get (read single doc)
   await assertSucceeds(kepalaDb.collection("report_signatures").doc(STAF_UID).get());

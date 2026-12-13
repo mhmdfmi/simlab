@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.PersonSearch
 import androidx.compose.material.icons.filled.RestartAlt
@@ -42,6 +43,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,17 +60,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.model.Lab
 import com.example.data.model.SchoolMajor
 import com.example.data.model.UserProfile
-import com.example.data.model.UserRole
 import com.example.data.repository.AuditRepository
+import com.example.data.repository.LabRepository
 import com.example.data.repository.ReportSignatoryPerson
+import com.example.data.repository.ReportSignatureRepository
 import com.example.data.repository.SystemConfigRepository
 import com.example.data.repository.SystemPoliciesRepository
 import com.example.data.repository.SystemReportSignatory
 import com.example.data.repository.UserRepository
+import com.example.domain.ReportSignatoryLinker
 import com.example.ui.components.BadgeVariant
 import com.example.ui.components.ReportUserPickerDialog
+import com.example.ui.components.SignatoryDigitalSignaturesCard
 import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabStatusBadge
 import com.example.ui.components.encodeSchoolLogoFromUri
@@ -87,7 +93,10 @@ fun SystemReportSignatoryScreen(
     systemPoliciesRepository: SystemPoliciesRepository,
     auditRepository: AuditRepository,
     majors: List<SchoolMajor> = emptyList(),
-    userRepository: UserRepository? = null
+    labs: List<Lab> = emptyList(),
+    labRepository: LabRepository? = null,
+    userRepository: UserRepository? = null,
+    reportSignatureRepository: ReportSignatureRepository? = null
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
@@ -100,8 +109,8 @@ fun SystemReportSignatoryScreen(
         Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
             Text(
                 text = localizedText(
-                    "Akses ditolak. Identitas penandatangan & stempel PDF hanya untuk Creator Web Permanen.",
-                    "Access denied. Report signatory & stamp settings are restricted to Permanent Creator Web."
+                    "Akses ditolak. Pengaturan penandatangan & TTD digital hanya untuk Creator Web Permanen.",
+                    "Access denied. Report signatory & digital signature settings are restricted to Permanent Creator Web."
                 ),
                 color = MaterialTheme.colorScheme.error,
                 fontWeight = FontWeight.Bold
@@ -114,7 +123,10 @@ fun SystemReportSignatoryScreen(
         userRepository?.observeAllUsers() ?: flowOf(emptyList())
     }
     val allUsers by allUsersFlow.collectAsStateWithLifecycle(initialValue = emptyList())
-    val activeUsers = remember(allUsers) { allUsers.filter { it.isActiveApproved && !it.banned } }
+    val activeUsers = remember(allUsers) { ReportSignatoryLinker.activeApprovedUsers(allUsers) }
+    val activeLabs = remember(labs) {
+        labs.filter { it.isActive }.ifEmpty { labs }.sortedBy { it.code }
+    }
 
     var headUid by remember(reportSignatory.headOfLabUid) { mutableStateOf(reportSignatory.headOfLabUid) }
     var headName by remember(reportSignatory.headOfLabName) { mutableStateOf(reportSignatory.headOfLabName) }
@@ -126,10 +138,45 @@ fun SystemReportSignatoryScreen(
     var kaprogMap by remember(reportSignatory.kaprogSignatories) {
         mutableStateOf(reportSignatory.kaprogSignatories)
     }
+    var labDrafts by remember(activeLabs) {
+        mutableStateOf(activeLabs.associateBy { it.code })
+    }
+
     var showPickHeadDialog by remember { mutableStateOf(false) }
     var majorForKaprogPicker by remember { mutableStateOf<SchoolMajor?>(null) }
+    var labForStaffPicker by remember { mutableStateOf<Lab?>(null) }
     var isProcessingStamp by remember { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
+
+    fun applyAutoLinks() {
+        if (activeUsers.isEmpty()) return
+        val draftSignatory = SystemReportSignatory(
+            headOfLabName = headName,
+            headOfLabNip = headNip,
+            headOfLabTitle = headTitle,
+            signLocationCity = signCity,
+            stampImageBase64 = stampBase64,
+            includeSignatoryInPdf = includeInPdf,
+            headOfLabUid = headUid,
+            kaprogSignatories = kaprogMap
+        )
+        val reconciledSig = ReportSignatoryLinker.reconcileSignatory(draftSignatory, majors, activeUsers)
+        headUid = reconciledSig.headOfLabUid
+        headName = reconciledSig.headOfLabName
+        headNip = reconciledSig.headOfLabNip
+        headTitle = reconciledSig.headOfLabTitle
+        kaprogMap = reconciledSig.kaprogSignatories
+
+        labDrafts = labDrafts.mapValues { (_, lab) ->
+            ReportSignatoryLinker.reconcileLabManager(lab, activeUsers)
+        }
+    }
+
+    LaunchedEffect(activeUsers, majors, activeLabs) {
+        if (activeUsers.isNotEmpty()) {
+            applyAutoLinks()
+        }
+    }
 
     val stampBitmap = rememberAsyncBase64ImageBitmap(stampBase64)
 
@@ -176,10 +223,10 @@ fun SystemReportSignatoryScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         SimlabPageHeader(
-            title = localizedText("Kepala Lab & Stempel PDF", "Head of Lab & PDF Stamp"),
+            title = localizedText("Penandatangan & TTD Digital", "Signatories & Digital Signatures"),
             subtitle = localizedText(
-                "Blok tanda tangan resmi dan stempel pengesahan pada cetak PDF & label QR",
-                "Official signature block and lab stamp rendered on printed PDF & QR label sheets"
+                "Tautan otomatis Pengelola Lab (Staf Lab), Kepala Lab, Kaprog per jurusan & unggah TTD digital",
+                "Auto-linked Lab Staff managers, Head of Lab, Kaprog per major & digital signature uploads"
             ),
             leadingIcon = Icons.Default.Verified,
             trailingContent = {
@@ -187,6 +234,174 @@ fun SystemReportSignatoryScreen(
             }
         )
 
+        if (activeUsers.isNotEmpty()) {
+            OutlinedButton(
+                onClick = {
+                    applyAutoLinks()
+                    Toast.makeText(
+                        context,
+                        SimlabStrings.pick(
+                            lang,
+                            "Semua slot penandatangan disinkronkan dengan akun aktif sesuai role.",
+                            "All signatory slots synced with active role accounts."
+                        ),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                },
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("btn_auto_link_signatories")
+            ) {
+                Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = localizedText("Sinkronkan Otomatis Sesuai Role", "Auto-Link All by Role"),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        // Card 1: Pengelola Lab (STAF_LAB) per Ruang Lab
+        if (activeLabs.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = localizedText("Pengelola Lab per Ruang (Peran Staf Lab)", "Lab Managers per Room (Lab Staff Role)"),
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = localizedText(
+                        "Wajib tertaut ke pengguna aktif dengan peran Staf Lab yang ditugaskan di masing-masing lab.",
+                        "Must link to an active Lab Staff user assigned to each respective lab room."
+                    ),
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                activeLabs.forEachIndexed { idx, originalLab ->
+                    if (idx > 0) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                    }
+                    val draftLab = labDrafts[originalLab.code] ?: originalLab
+                    val linkedStaff = activeUsers.firstOrNull {
+                        it.id == draftLab.picUserId && it.userRole == com.example.data.model.UserRole.STAF_LAB
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${draftLab.code} • ${draftLab.name}",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = primary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            SimlabStatusBadge(
+                                text = if (linkedStaff != null) localizedText("Staf Lab Tertaut", "Staff Linked") else localizedText("Belum Tertaut", "Unlinked"),
+                                variant = if (linkedStaff != null) BadgeVariant.SUCCESS else BadgeVariant.WARNING,
+                                fontSize = 10.sp
+                            )
+                        }
+                        if (linkedStaff != null) {
+                            Text(
+                                text = localizedText(
+                                    "Akun tertaut: ${linkedStaff.name.ifBlank { linkedStaff.email }}",
+                                    "Linked account: ${linkedStaff.name.ifBlank { linkedStaff.email }}"
+                                ),
+                                fontSize = 11.sp,
+                                color = primary
+                            )
+                        }
+                        OutlinedTextField(
+                            value = draftLab.picName,
+                            onValueChange = { v ->
+                                labDrafts = labDrafts + (draftLab.code to draftLab.copy(picName = v.take(120)))
+                            },
+                            label = { Text(localizedText("Nama Pengelola Lab (${draftLab.code})", "Lab Manager Name (${draftLab.code})")) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("input_lab_pic_name_${draftLab.code}")
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = draftLab.picNip,
+                                onValueChange = { v ->
+                                    labDrafts = labDrafts + (draftLab.code to draftLab.copy(picNip = v.take(50)))
+                                },
+                                label = { Text(localizedText("NIP / NBM", "NIP / NBM")) },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = draftLab.picPosition,
+                                onValueChange = { v ->
+                                    labDrafts = labDrafts + (draftLab.code to draftLab.copy(picPosition = v.take(80)))
+                                },
+                                label = { Text(localizedText("Jabatan", "Position")) },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (userRepository != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedButton(
+                                    onClick = { labForStaffPicker = draftLab },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("btn_pick_lab_staff_${draftLab.code}")
+                                ) {
+                                    Icon(Icons.Default.PersonSearch, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = localizedText("Pilih Staf Lab ${draftLab.code}", "Select ${draftLab.code} Lab Staff"),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                if (draftLab.picUserId.isNotBlank()) {
+                                    TextButton(
+                                        onClick = {
+                                            labDrafts = labDrafts + (draftLab.code to draftLab.copy(picUserId = ""))
+                                        },
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) {
+                                        Icon(Icons.Default.LinkOff, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(localizedText("Lepas", "Unlink"), fontSize = 11.5.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Card 2: Kepala Lab (KEPALA_LAB_TIK) & Kota
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -228,7 +443,7 @@ fun SystemReportSignatoryScreen(
             OutlinedTextField(
                 value = headTitle,
                 onValueChange = { headTitle = it.take(80) },
-                label = { Text(localizedText("Jabatan Penandatangan", "Signatory Title")) },
+                label = { Text(localizedText("Jabatan Kepala Lab", "Head of Lab Title")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("input_signatory_title")
             )
@@ -266,7 +481,7 @@ fun SystemReportSignatoryScreen(
                         Icon(Icons.Default.PersonSearch, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = localizedText("Pilih dari pengguna", "Select from users"),
+                            text = localizedText("Pilih Akun Kepala Lab", "Select Head of Lab Account"),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -286,8 +501,8 @@ fun SystemReportSignatoryScreen(
                     val linkedUser = activeUsers.firstOrNull { it.id == headUid }
                     Text(
                         text = localizedText(
-                            "Akun TTD digital tertaut: ${linkedUser?.name?.ifBlank { headUid } ?: headUid}",
-                            "Linked digital signature account: ${linkedUser?.name?.ifBlank { headUid } ?: headUid}"
+                            "Akun Kepala Lab tertaut: ${linkedUser?.name?.ifBlank { headUid } ?: headUid}",
+                            "Linked Head of Lab account: ${linkedUser?.name?.ifBlank { headUid } ?: headUid}"
                         ),
                         fontSize = 11.sp,
                         color = primary
@@ -304,7 +519,7 @@ fun SystemReportSignatoryScreen(
             )
         }
 
-        // Kaprog per Jurusan Card
+        // Card 3: Kaprog per Jurusan (KAPROG)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -315,15 +530,15 @@ fun SystemReportSignatoryScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = localizedText("Kaprog per Jurusan", "Head of Program (Kaprog) per Major"),
+                text = localizedText("Kaprog per Jurusan (Wajib Peran Kaprog)", "Head of Program per Major (Kaprog Role Required)"),
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = localizedText(
-                    "Digunakan pada kolom penandatangan Kaprog saat mencetak Laporan Inventaris dan Formulir Pengajuan per jurusan.",
-                    "Used for the Kaprog signatory column when printing Inventory and Procurement Reports per major."
+                    "Setiap jurusan otomatis ditautkan dengan pengguna aktif berrole Kaprog pada jurusan tersebut.",
+                    "Each major automatically links to an active Kaprog user assigned to that major."
                 ),
                 fontSize = 11.sp,
                 lineHeight = 15.sp,
@@ -344,6 +559,9 @@ fun SystemReportSignatoryScreen(
                     val currentPerson = kaprogMap[major.id] ?: ReportSignatoryPerson(
                         position = "Kepala Program Jurusan ${major.code}"
                     )
+                    val linkedKaprog = activeUsers.firstOrNull {
+                        it.id == currentPerson.uid && it.userRole == com.example.data.model.UserRole.KAPROG
+                    }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -356,13 +574,21 @@ fun SystemReportSignatoryScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = primary
                             )
-                            if (currentPerson.uid.isNotBlank()) {
-                                SimlabStatusBadge(
-                                    text = localizedText("Tertaut", "Linked"),
-                                    variant = BadgeVariant.SUCCESS,
-                                    fontSize = 10.sp
-                                )
-                            }
+                            SimlabStatusBadge(
+                                text = if (linkedKaprog != null) localizedText("Kaprog Tertaut", "Kaprog Linked") else localizedText("Belum Tertaut", "Unlinked"),
+                                variant = if (linkedKaprog != null) BadgeVariant.SUCCESS else BadgeVariant.WARNING,
+                                fontSize = 10.sp
+                            )
+                        }
+                        if (linkedKaprog != null) {
+                            Text(
+                                text = localizedText(
+                                    "Akun tertaut: ${linkedKaprog.name.ifBlank { linkedKaprog.email }}",
+                                    "Linked account: ${linkedKaprog.name.ifBlank { linkedKaprog.email }}"
+                                ),
+                                fontSize = 11.sp,
+                                color = primary
+                            )
                         }
                         OutlinedTextField(
                             value = currentPerson.name,
@@ -413,7 +639,7 @@ fun SystemReportSignatoryScreen(
                                     Icon(Icons.Default.PersonSearch, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = localizedText("Pilih dari pengguna", "Select from users"),
+                                        text = localizedText("Pilih Akun Kaprog ${major.code}", "Select Kaprog ${major.code}"),
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -437,7 +663,15 @@ fun SystemReportSignatoryScreen(
             }
         }
 
-        // Stamp / Signature Image Upload Card
+        // Card 4: Creator Web Digital Signature Management for All Roles
+        if (reportSignatureRepository != null && userRepository != null) {
+            SignatoryDigitalSignaturesCard(
+                activeUsers = activeUsers,
+                reportSignatureRepository = reportSignatureRepository
+            )
+        }
+
+        // Card 5: Stamp / Official Seal Image Upload Card
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -448,7 +682,7 @@ fun SystemReportSignatoryScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = localizedText("Gambar Stempel / Tanda Tangan Digital", "Digital Stamp / Signature Image"),
+                text = localizedText("Gambar Stempel Resmi Sekolah", "Official School Stamp Image"),
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -483,8 +717,8 @@ fun SystemReportSignatoryScreen(
                 }
                 Text(
                     text = localizedText(
-                        "Pilih PNG transparan atau foto stempel/paraf yang bersih untuk disematkan di footer PDF.",
-                        "Pick a transparent PNG or clean stamp/signature image to render on PDF footers."
+                        "Pilih PNG transparan atau foto stempel sekolah yang bersih untuk disematkan di footer PDF.",
+                        "Pick a transparent PNG or clean school stamp image to render on PDF footers."
                     ),
                     fontSize = 11.sp,
                     lineHeight = 15.sp,
@@ -556,6 +790,20 @@ fun SystemReportSignatoryScreen(
                         actorName = currentUserProfile.name.ifBlank { currentUserProfile.email },
                         context = context
                     )
+                    if (labRepository != null) {
+                        activeLabs.forEach { orig ->
+                            val draft = labDrafts[orig.code] ?: return@forEach
+                            if (ReportSignatoryLinker.hasLabManagerChanges(orig, draft)) {
+                                labRepository.updateLabManagerLink(
+                                    code = draft.code,
+                                    picUserId = draft.picUserId,
+                                    picName = draft.picName,
+                                    picNip = draft.picNip,
+                                    picPosition = draft.picPosition
+                                )
+                            }
+                        }
+                    }
                     isSaving = false
                     res.onSuccess { saved ->
                         auditRepository.logActivity(
@@ -566,11 +814,11 @@ fun SystemReportSignatoryScreen(
                             entityType = "SYSTEM_CONFIG",
                             entityId = "report_signatory",
                             labId = "GLOBAL",
-                            details = "Memperbarui identitas Kepala Lab & Kaprog PDF (${saved.headOfLabName.ifBlank { "-" }}, kaprog=${saved.kaprogSignatories.size})"
+                            details = "Memperbarui penandatangan laporan (Kepala Lab=${saved.headOfLabName.ifBlank { "-" }}, kaprog=${saved.kaprogSignatories.size})"
                         )
                         Toast.makeText(
                             context,
-                            SimlabStrings.pick(lang, "Identitas & stempel laporan disimpan!", "Signatory & stamp saved!"),
+                            SimlabStrings.pick(lang, "Identitas & tautan penandatangan disimpan!", "Signatories & role links saved!"),
                             Toast.LENGTH_SHORT
                         ).show()
                     }.onFailure { err ->
@@ -602,17 +850,43 @@ fun SystemReportSignatoryScreen(
         Spacer(modifier = Modifier.height(16.dp))
     }
 
+    labForStaffPicker?.let { targetLab ->
+        val primaryStaff = remember(activeUsers, targetLab.code) {
+            ReportSignatoryLinker.staffCandidatesForLab(targetLab.code, activeUsers)
+        }
+        ReportUserPickerDialog(
+            title = localizedText("Pilih Staf Lab ${targetLab.code}", "Select ${targetLab.code} Lab Staff"),
+            primaryUsers = primaryStaff,
+            strictRoleOnly = true,
+            emptyPrimaryHint = localizedText(
+                "Belum ada akun aktif berrole Staf Lab yang ditugaskan ke lab ${targetLab.code}. Atur penugasan di Manajemen Pengguna terlebih dahulu.",
+                "No active Lab Staff user assigned to lab ${targetLab.code} yet. Assign them in User Management first."
+            ),
+            onDismiss = { labForStaffPicker = null },
+            onSelect = { user ->
+                val updated = targetLab.copy(
+                    picUserId = user.id,
+                    picName = user.name.ifBlank { targetLab.picName },
+                    picNip = user.nipNim.ifBlank { targetLab.picNip },
+                    picPosition = user.position.ifBlank { targetLab.picPosition.ifBlank { "Staf Laboratorium" } }
+                )
+                labDrafts = labDrafts + (targetLab.code to updated)
+                labForStaffPicker = null
+            }
+        )
+    }
+
     if (showPickHeadDialog) {
         val primaryHeadUsers = remember(activeUsers) {
-            activeUsers.filter { it.userRole == UserRole.KEPALA_LAB_TIK }
+            ReportSignatoryLinker.kepalaLabCandidates(activeUsers)
         }
         ReportUserPickerDialog(
             title = localizedText("Pilih Akun Kepala Lab", "Select Head of Lab Account"),
             primaryUsers = primaryHeadUsers,
-            fallbackUsers = activeUsers,
+            strictRoleOnly = true,
             emptyPrimaryHint = localizedText(
-                "Tidak ada pengguna aktif dengan peran Kepala Lab. Anda dapat memilih dari semua peran aktif.",
-                "No active users with Head of Lab role. You can select from all active roles."
+                "Belum ada pengguna aktif dengan peran Kepala Lab. Tetapkan peran Kepala Lab di Manajemen Pengguna terlebih dahulu.",
+                "No active users with Head of Lab role yet. Assign the Head of Lab role in User Management first."
             ),
             onDismiss = { showPickHeadDialog = false },
             onSelect = { user ->
@@ -627,20 +901,15 @@ fun SystemReportSignatoryScreen(
 
     majorForKaprogPicker?.let { major ->
         val primaryKaprogUsers = remember(activeUsers, major) {
-            activeUsers.filter { u ->
-                u.userRole == UserRole.KAPROG && (
-                    u.assignedMajorId == major.id ||
-                        u.assignedMajorCode.equals(major.code, ignoreCase = true)
-                    )
-            }
+            ReportSignatoryLinker.kaprogCandidatesForMajor(major, activeUsers)
         }
         ReportUserPickerDialog(
             title = localizedText("Pilih Kaprog ${major.code}", "Select Kaprog ${major.code}"),
             primaryUsers = primaryKaprogUsers,
-            fallbackUsers = activeUsers,
+            strictRoleOnly = true,
             emptyPrimaryHint = localizedText(
-                "Tidak ada pengguna Kaprog aktif pada jurusan ${major.code}. Menampilkan pilihan semua peran aktif.",
-                "No active Kaprog user assigned to ${major.code}. Showing all active roles."
+                "Belum ada pengguna aktif berrole Kaprog pada jurusan ${major.code}. Tetapkan akun Kaprog jurusan ${major.code} di Manajemen Pengguna terlebih dahulu.",
+                "No active Kaprog user assigned to ${major.code} yet. Assign a Kaprog account to ${major.code} in User Management first."
             ),
             onDismiss = { majorForKaprogPicker = null },
             onSelect = { user ->

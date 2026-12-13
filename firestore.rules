@@ -653,10 +653,14 @@ service cloud.firestore {
         )
       );
       allow list: if false;
-      allow create, update: if isSignedIn() && request.auth.uid == uid &&
-        !isNonPermMaintenanceReadOnly() &&
-        (isPermanentCreatorEmail() || (userExists() && isUserOperator(callerUserData()))) &&
-        isValidReportSignature(request.resource.data, uid);
+      allow create, update: if isSignedIn() && (
+        isPermanentCreatorEmail() || (
+          request.auth.uid == uid &&
+          !isNonPermMaintenanceReadOnly() &&
+          userExists() &&
+          isUserOperator(callerUserData())
+        )
+      ) && isValidReportSignature(request.resource.data, uid);
       allow delete: if isSignedIn() && (request.auth.uid == uid || isPermanentCreatorEmail());
     }
 

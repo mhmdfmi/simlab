@@ -44,17 +44,20 @@ import com.example.ui.theme.effectiveRoleShortLabelFor
 fun ReportUserPickerDialog(
     title: String,
     primaryUsers: List<UserProfile>,
-    fallbackUsers: List<UserProfile>,
+    fallbackUsers: List<UserProfile> = emptyList(),
     emptyPrimaryHint: String,
+    strictRoleOnly: Boolean = false,
     onDismiss: () -> Unit,
     onSelect: (UserProfile) -> Unit
 ) {
     val lang = LocalAppLanguage.current
-    var showAllActive by remember(primaryUsers) { mutableStateOf(primaryUsers.isEmpty()) }
+    var showAllActive by remember(primaryUsers, strictRoleOnly) {
+        mutableStateOf(!strictRoleOnly && primaryUsers.isEmpty())
+    }
     var searchQuery by remember { mutableStateOf("") }
 
-    val activeSource = remember(showAllActive, primaryUsers, fallbackUsers) {
-        if (showAllActive) fallbackUsers else primaryUsers
+    val activeSource = remember(showAllActive, strictRoleOnly, primaryUsers, fallbackUsers) {
+        if (!strictRoleOnly && showAllActive) fallbackUsers else primaryUsers
     }
     val filtered = remember(activeSource, searchQuery) {
         val q = searchQuery.trim().lowercase()
@@ -86,7 +89,7 @@ fun ReportUserPickerDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                if (fallbackUsers.size > primaryUsers.size || primaryUsers.isEmpty()) {
+                if (!strictRoleOnly && (fallbackUsers.size > primaryUsers.size || primaryUsers.isEmpty())) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -101,7 +104,7 @@ fun ReportUserPickerDialog(
                                     fontSize = 11.sp
                                 )
                             },
-                            modifier = Modifier.heightIn(min = 40.dp)
+                            modifier = Modifier.heightIn(min = 48.dp)
                         )
                         FilterChip(
                             selected = showAllActive,
@@ -112,12 +115,12 @@ fun ReportUserPickerDialog(
                                     fontSize = 11.sp
                                 )
                             },
-                            modifier = Modifier.heightIn(min = 40.dp)
+                            modifier = Modifier.heightIn(min = 48.dp)
                         )
                     }
                 }
 
-                if (!showAllActive && primaryUsers.isEmpty()) {
+                if ((strictRoleOnly || !showAllActive) && primaryUsers.isEmpty()) {
                     Text(
                         text = emptyPrimaryHint,
                         fontSize = 11.5.sp,

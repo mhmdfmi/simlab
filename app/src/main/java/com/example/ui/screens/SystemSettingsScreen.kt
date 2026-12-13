@@ -644,8 +644,11 @@ fun SystemSettingsScreen(
             )
 
             SettingsMenuCard(
-                title = localizedText("Kepala Lab & Stempel PDF", "Head of Lab & PDF Stamp"),
-                subtitle = localizedText("Identitas penandatangan & stempel resmi pada laporan PDF/QR", "Official signatory block & digital stamp on printed PDFs"),
+                title = localizedText("Penandatangan & TTD Digital", "Signatories & Digital Signatures"),
+                subtitle = localizedText(
+                    "Tautan Pengelola Lab, Kepala Lab, Kaprog, stempel & unggah TTD digital",
+                    "Link Lab Managers, Head of Lab, Kaprog, stamp & upload digital signatures"
+                ),
                 icon = Icons.Default.Verified,
                 accentColor = Color(0xFF059669),
                 testTag = "btn_sys_report_signatory",

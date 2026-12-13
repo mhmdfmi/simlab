@@ -65,6 +65,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
@@ -72,10 +73,12 @@ import com.example.data.model.Lab
 import com.example.data.model.ProcurementRequest
 import com.example.data.model.SchoolMajor
 import com.example.data.model.UserProfile
+import com.example.data.model.UserRole
 import com.example.data.repository.AppPreferencesRepository
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.ConsumableRepository
 import com.example.data.repository.InventoryRepository
+import com.example.data.repository.ReportSignatoryPerson
 import com.example.data.repository.ReportSignatureRepository
 import com.example.data.repository.SystemGeneralInfo
 import com.example.data.repository.SystemReportSignatory
@@ -87,6 +90,7 @@ import com.example.report.InventoryReportInput
 import com.example.report.LoadedSignatureAsset
 import com.example.report.ProcurementReportBuilder
 import com.example.report.ProcurementReportInput
+import com.example.report.ReportDocument
 import com.example.report.ReportFileHelper
 import com.example.report.ReportFormat
 import com.example.report.ReportPalette
@@ -112,7 +116,8 @@ import java.io.File
 private data class GeneratedReportArtifact(
     val file: File,
     val format: ReportFormat,
-    val docNo: String
+    val docNo: String,
+    val document: ReportDocument
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -176,6 +181,7 @@ fun PrintReportDialog(
     var isGenerating by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var generatedArtifact by remember { mutableStateOf<GeneratedReportArtifact?>(null) }
+    var showInAppViewer by remember { mutableStateOf(false) }
 
     val currentUserId = userProfile?.id.orEmpty()
     val activeLab = remember(selectedLabCode, operableLabs) {
@@ -186,6 +192,73 @@ fun PrintReportDialog(
         else sortedRequests.firstOrNull { it.id == selectedRequestId } ?: initialRequest
     }
 
+    val effectiveLab = remember(activeLab, userProfile) {
+        val lab = activeLab ?: return@remember null
+        if (lab.picUserId.isBlank() &&
+            userProfile != null &&
+            userProfile.isActiveApproved &&
+            !userProfile.banned &&
+            userProfile.userRole == UserRole.STAF_LAB &&
+            userProfile.assignedLabIds.any { it.equals(lab.code, ignoreCase = true) }
+        ) {
+            lab.copy(
+                picUserId = userProfile.id,
+                picName = lab.picName.ifBlank { userProfile.name },
+                picNip = lab.picNip.ifBlank { userProfile.nipNim },
+                picPosition = lab.picPosition.ifBlank { userProfile.position.ifBlank { "Staf Laboratorium" } }
+            )
+        } else {
+            lab
+        }
+    }
+
+    val effectiveSignatory = remember(reportSignatory, userProfile, effectiveLab, activeRequest, selectedType) {
+        if (userProfile == null || !userProfile.isActiveApproved || userProfile.banned) {
+            return@remember reportSignatory
+        }
+        var next = reportSignatory
+        if (next.headOfLabUid.isBlank() && userProfile.userRole == UserRole.KEPALA_LAB_TIK) {
+            next = next.copy(
+                headOfLabUid = userProfile.id,
+                headOfLabName = next.headOfLabName.ifBlank { userProfile.name },
+                headOfLabNip = next.headOfLabNip.ifBlank { userProfile.nipNim },
+                headOfLabTitle = next.headOfLabTitle.ifBlank { userProfile.position.ifBlank { "Kepala Laboratorium" } }
+            )
+        }
+        if (userProfile.userRole == UserRole.KAPROG) {
+            val targetMajorId = when (selectedType) {
+                ReportType.INVENTORY -> effectiveLab?.effectiveMajorId().orEmpty()
+                ReportType.PROCUREMENT -> activeRequest?.majorId.orEmpty()
+            }.ifBlank { userProfile.assignedMajorId.trim() }
+            val targetMajorCode = when (selectedType) {
+                ReportType.INVENTORY -> effectiveLab?.effectiveMajorCode().orEmpty()
+                ReportType.PROCUREMENT -> activeRequest?.majorCode.orEmpty()
+            }.ifBlank { userProfile.assignedMajorCode.trim() }
+            val matchesMajor =
+                (targetMajorId.isNotBlank() && userProfile.assignedMajorId.equals(targetMajorId, ignoreCase = true)) ||
+                    (targetMajorCode.isNotBlank() && userProfile.assignedMajorCode.equals(targetMajorCode, ignoreCase = true))
+            val existingKaprog = SignerResolver.resolveKaprogPerson(next, targetMajorId, targetMajorCode)
+            if (matchesMajor && existingKaprog?.uid.isNullOrBlank()) {
+                val mapKey = targetMajorId.ifBlank { userProfile.assignedMajorId.trim() }.ifBlank { targetMajorCode }
+                if (mapKey.isNotBlank()) {
+                    val updatedMap = next.kaprogSignatories.toMutableMap()
+                    updatedMap[mapKey] = ReportSignatoryPerson(
+                        uid = userProfile.id,
+                        name = existingKaprog?.name.orEmpty().ifBlank { userProfile.name },
+                        nip = existingKaprog?.nip.orEmpty().ifBlank { userProfile.nipNim },
+                        position = existingKaprog?.position.orEmpty().ifBlank {
+                            userProfile.position.ifBlank {
+                                "Kepala Program Jurusan ${targetMajorCode.ifBlank { userProfile.assignedMajorCode }}"
+                            }
+                        }
+                    )
+                    next = next.copy(kaprogSignatories = updatedMap)
+                }
+            }
+        }
+        next
+    }
+
     // Load saved preferences per user + reportType
     LaunchedEffect(currentUserId, selectedType) {
         val saved = appPreferencesRepository.getReportSignerOptions(currentUserId, selectedType)
@@ -194,16 +267,16 @@ fun PrintReportDialog(
     }
 
     // Identify UIDs needed for signature lookup & fetch once
-    val candidateUids = remember(selectedType, activeLab, activeRequest, reportSignatory) {
+    val candidateUids = remember(selectedType, effectiveLab, activeRequest, effectiveSignatory) {
         when (selectedType) {
             ReportType.INVENTORY -> {
-                val lab = activeLab
+                val lab = effectiveLab
                 val kaprogUid = if (lab != null) {
-                    SignerResolver.resolveKaprogPerson(reportSignatory, lab.effectiveMajorId(), lab.effectiveMajorCode())?.uid.orEmpty()
+                    SignerResolver.resolveKaprogPerson(effectiveSignatory, lab.effectiveMajorId(), lab.effectiveMajorCode())?.uid.orEmpty()
                 } else ""
                 listOfNotNull(
                     lab?.picUserId?.trim()?.takeIf { it.isNotBlank() },
-                    reportSignatory.headOfLabUid.trim().takeIf { it.isNotBlank() },
+                    effectiveSignatory.headOfLabUid.trim().takeIf { it.isNotBlank() },
                     kaprogUid.trim().takeIf { it.isNotBlank() }
                 ).distinct()
             }
@@ -244,20 +317,20 @@ fun PrintReportDialog(
 
     val resolvedSigners: List<ResolvedSigner> = remember(
         selectedType,
-        activeLab,
+        effectiveLab,
         activeRequest,
-        reportSignatory,
+        effectiveSignatory,
         currentOptions,
         loadedSignatures.toMap(),
         generalInfo.timeZoneId
     ) {
         when (selectedType) {
             ReportType.INVENTORY -> {
-                val lab = activeLab
+                val lab = effectiveLab
                 if (lab != null) {
                     SignerResolver.resolveForInventory(
                         lab = lab,
-                        signatory = reportSignatory,
+                        signatory = effectiveSignatory,
                         options = currentOptions,
                         signaturesByUid = loadedSignatures.toMap()
                     )
@@ -270,7 +343,7 @@ fun PrintReportDialog(
                 if (req != null) {
                     SignerResolver.resolveForProcurement(
                         request = req,
-                        signatory = reportSignatory,
+                        signatory = effectiveSignatory,
                         options = currentOptions,
                         signaturesByUid = loadedSignatures.toMap(),
                         timeZoneId = generalInfo.timeZoneId
@@ -324,6 +397,9 @@ fun PrintReportDialog(
                 label = "print_dialog_state"
             ) { artifact ->
                 if (artifact != null) {
+                    val externalViewers = remember(artifact.file.absolutePath, artifact.format) {
+                        ReportFileHelper.detectInstalledViewers(context, artifact.format, artifact.file)
+                    }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -338,15 +414,17 @@ fun PrintReportDialog(
                             modifier = Modifier.size(48.dp)
                         )
                         Text(
-                            text = SimlabStrings.pick(lang, "Laporan Siap Dibagikan", "Report Ready"),
+                            text = SimlabStrings.pick(lang, "Laporan Siap Dibaca & Dibagikan", "Report Ready to Read & Share"),
                             fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp
+                            fontSize = 16.sp,
+                            textAlign = TextAlign.Center
                         )
                         Text(
                             text = artifact.file.name,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.primary,
+                            textAlign = TextAlign.Center
                         )
                         Text(
                             text = SimlabStrings.pick(
@@ -355,29 +433,46 @@ fun PrintReportDialog(
                                 "Document No: ${artifact.docNo} • ${(artifact.file.length() / 1024L).coerceAtLeast(1)} KB"
                             ),
                             fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = if (externalViewers.isEmpty()) {
+                                SimlabStrings.pick(
+                                    lang,
+                                    "Pembaca internal SIMLAB siap membuka dokumen langsung (tidak ada aplikasi pembaca eksternal terdeteksi).",
+                                    "SIMLAB built-in reader is ready to open this document directly (no external viewer app detected)."
+                                )
+                            } else {
+                                val names = externalViewers.take(2).joinToString(", ") { it.appLabel } +
+                                    if (externalViewers.size > 2) " +${externalViewers.size - 2}" else ""
+                                SimlabStrings.pick(
+                                    lang,
+                                    "Dibuka langsung di aplikasi • ${externalViewers.size} aplikasi pembaca eksternal terdeteksi ($names).",
+                                    "Opens directly in-app • ${externalViewers.size} external viewer app(s) detected ($names)."
+                                )
+                            },
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.testTag("txt_detected_external_viewers")
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            OutlinedButton(
-                                onClick = {
-                                    ReportFileHelper.openReport(context, artifact.file, artifact.format, lang)
-                                        .onFailure { err ->
-                                            Toast.makeText(context, err.message ?: "Error", Toast.LENGTH_LONG).show()
-                                        }
-                                },
+                            Button(
+                                onClick = { showInAppViewer = true },
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
                                     .testTag("btn_open_generated_report")
                             ) {
-                                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.size(6.dp))
                                 Text(SimlabStrings.pick(lang, "Buka", "Open"), fontWeight = FontWeight.Bold)
                             }
-                            Button(
+                            OutlinedButton(
                                 onClick = {
                                     ReportFileHelper.shareReport(context, artifact.file, artifact.format, artifact.docNo, lang)
                                         .onFailure { err ->
@@ -392,6 +487,37 @@ fun PrintReportDialog(
                                 Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.size(6.dp))
                                 Text(SimlabStrings.pick(lang, "Bagikan", "Share"), fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        if (externalViewers.isNotEmpty()) {
+                            OutlinedButton(
+                                onClick = {
+                                    ReportFileHelper.openInExternalViewer(context, artifact.file, artifact.format, null, lang)
+                                        .onFailure { err ->
+                                            Toast.makeText(context, err.message ?: "Error", Toast.LENGTH_LONG).show()
+                                        }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("btn_open_external_viewer")
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.size(6.dp))
+                                val firstLabel = externalViewers.first().appLabel
+                                Text(
+                                    text = if (externalViewers.size == 1) {
+                                        SimlabStrings.pick(lang, "Buka di $firstLabel", "Open in $firstLabel")
+                                    } else {
+                                        SimlabStrings.pick(
+                                            lang,
+                                            "Buka di Aplikasi Lain (${externalViewers.size})",
+                                            "Open in External App (${externalViewers.size})"
+                                        )
+                                    },
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp
+                                )
                             }
                         }
                     }
@@ -815,7 +941,7 @@ fun PrintReportDialog(
 
                                 when (selectedType) {
                                     ReportType.INVENTORY -> {
-                                        val lab = activeLab ?: error("Laboratorium tidak ditemukan.")
+                                        val lab = effectiveLab ?: error("Laboratorium tidak ditemukan.")
                                         val majorObj = majors.firstOrNull {
                                             it.id.equals(lab.effectiveMajorId(), true) ||
                                                 it.code.equals(lab.effectiveMajorCode(), true)
@@ -864,7 +990,7 @@ fun PrintReportDialog(
                                             majorCode = lab.effectiveMajorCode(),
                                             resolvedSigners = resolvedSigners
                                         )
-                                        GeneratedReportArtifact(file, selectedFormat, docNo)
+                                        GeneratedReportArtifact(file, selectedFormat, docNo, doc)
                                     }
 
                                     ReportType.PROCUREMENT -> {
@@ -900,7 +1026,7 @@ fun PrintReportDialog(
                                             majorCode = req.majorCode,
                                             resolvedSigners = resolvedSigners
                                         )
-                                        GeneratedReportArtifact(file, selectedFormat, docNo)
+                                        GeneratedReportArtifact(file, selectedFormat, docNo, doc)
                                     }
                                 }
                             }.onSuccess { artifact ->
@@ -929,7 +1055,10 @@ fun PrintReportDialog(
                 }
             } else {
                 TextButton(
-                    onClick = { generatedArtifact = null },
+                    onClick = {
+                        showInAppViewer = false
+                        generatedArtifact = null
+                    },
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text(SimlabStrings.pick(lang, "Ubah Pengaturan", "Adjust Options"))
@@ -948,6 +1077,38 @@ fun PrintReportDialog(
             }
         }
     )
+
+    val viewerArtifact = generatedArtifact
+    if (showInAppViewer && viewerArtifact != null) {
+        val viewerApps = remember(viewerArtifact.file.absolutePath, viewerArtifact.format) {
+            ReportFileHelper.detectInstalledViewers(context, viewerArtifact.format, viewerArtifact.file)
+        }
+        ReportInAppViewerDialog(
+            file = viewerArtifact.file,
+            format = viewerArtifact.format,
+            docNo = viewerArtifact.docNo,
+            document = viewerArtifact.document,
+            externalViewers = viewerApps,
+            onShare = {
+                ReportFileHelper.shareReport(context, viewerArtifact.file, viewerArtifact.format, viewerArtifact.docNo, lang)
+                    .onFailure { err ->
+                        Toast.makeText(context, err.message ?: "Error", Toast.LENGTH_LONG).show()
+                    }
+            },
+            onOpenExternal = { selectedViewer ->
+                ReportFileHelper.openInExternalViewer(
+                    context = context,
+                    file = viewerArtifact.file,
+                    format = viewerArtifact.format,
+                    targetPackageName = selectedViewer?.packageName,
+                    language = lang
+                ).onFailure { err ->
+                    Toast.makeText(context, err.message ?: "Error", Toast.LENGTH_LONG).show()
+                }
+            },
+            onDismiss = { showInAppViewer = false }
+        )
+    }
 }
 
 private suspend fun logReportAudit(

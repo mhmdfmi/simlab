@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.application.ReminderSyncCoordinator
@@ -24,6 +25,9 @@ import com.example.data.model.UserProfile
 import com.example.data.repository.AppPreferences
 import com.example.data.repository.SimlabRepositories
 import com.example.domain.AccessPolicy
+import com.example.domain.ReportSignatoryLinker
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import com.example.ui.components.SecureScreenEffect
 import com.example.ui.screens.AboutAndGuidesScreen
 import com.example.ui.screens.AnalyticsScreen
@@ -139,6 +143,50 @@ fun SimlabNavRouter(
                 Toast.LENGTH_SHORT
             ).show()
             onNavigate(SimlabNavDestination.DASHBOARD)
+        }
+    }
+
+    val isVerifiedGlobalCreator = userProfile?.hasVerifiedGlobalCreatorToken == true
+    LaunchedEffect(isVerifiedGlobalCreator, repositories) {
+        if (!isVerifiedGlobalCreator) return@LaunchedEffect
+        combine(
+            repositories.userRepository.observeAllUsers(),
+            snapshotFlow { Triple(uiState.allLabs, uiState.majors, uiState.reportSignatory) }
+        ) { allUsers, (labsSnapshot, majorsSnapshot, sigSnapshot) ->
+            Triple(allUsers, labsSnapshot to majorsSnapshot, sigSnapshot)
+        }.collectLatest { (allUsers, labsAndMajors, sigSnapshot) ->
+            if (allUsers.isEmpty()) return@collectLatest
+            val (labsSnapshot, majorsSnapshot) = labsAndMajors
+            val actor = userProfile ?: return@collectLatest
+            val reconciledSig = ReportSignatoryLinker.reconcileSignatory(
+                current = sigSnapshot,
+                majors = majorsSnapshot,
+                users = allUsers
+            )
+            if (ReportSignatoryLinker.hasSignatoryChanges(sigSnapshot, reconciledSig)) {
+                runCatching {
+                    repositories.systemPoliciesRepository.updateReportSignatory(
+                        signatory = reconciledSig,
+                        actorId = actor.id,
+                        actorName = actor.name.ifBlank { actor.email },
+                        context = context
+                    )
+                }
+            }
+            labsSnapshot.forEach { lab ->
+                val reconciledLab = ReportSignatoryLinker.reconcileLabManager(lab, allUsers)
+                if (ReportSignatoryLinker.hasLabManagerChanges(lab, reconciledLab)) {
+                    runCatching {
+                        repositories.labRepository.updateLabManagerLink(
+                            code = lab.code,
+                            picUserId = reconciledLab.picUserId,
+                            picName = reconciledLab.picName,
+                            picNip = reconciledLab.picNip,
+                            picPosition = reconciledLab.picPosition
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -682,7 +730,10 @@ fun SimlabNavRouter(
                         systemPoliciesRepository = repositories.systemPoliciesRepository,
                         auditRepository = repositories.auditRepository,
                         majors = uiState.majors,
-                        userRepository = repositories.userRepository
+                        labs = uiState.allLabs,
+                        labRepository = repositories.labRepository,
+                        userRepository = repositories.userRepository,
+                        reportSignatureRepository = repositories.reportSignatureRepository
                     )
                 } else {
                     LaunchedEffect(Unit) { onNavigate(SimlabNavDestination.DASHBOARD) }

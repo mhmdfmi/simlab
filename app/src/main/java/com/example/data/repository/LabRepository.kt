@@ -92,6 +92,31 @@ class LabRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    suspend fun updateLabManagerLink(
+        code: String,
+        picUserId: String,
+        picName: String,
+        picNip: String,
+        picPosition: String
+    ): Result<Unit> {
+        return try {
+            require(code.isNotBlank()) { "Kode laboratorium tidak valid." }
+            labsCollection.document(code).update(
+                mapOf(
+                    "picUserId" to picUserId.trim(),
+                    "picName" to picName.trim(),
+                    "picNip" to picNip.trim(),
+                    "picPosition" to picPosition.trim(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e("LabRepo", "Gagal memperbarui penanggung jawab lab $code", e)
+            Result.failure(e)
+        }
+    }
+
     suspend fun addLab(lab: Lab): Result<Unit> {
         return try {
             val normalizedCode = lab.code.trim().uppercase()
