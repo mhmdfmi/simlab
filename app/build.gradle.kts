@@ -17,8 +17,8 @@ android {
     applicationId = "com.aistudio.simlabtkj.wzqpfx"
     minSdk = 24
     targetSdk = 36
-    versionCode = 20
-    versionName = "3.5.0"
+    versionCode = 21
+    versionName = "3.6.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     val envVercelUrl = (System.getenv("VERCEL_BACKEND_URL") ?: "")

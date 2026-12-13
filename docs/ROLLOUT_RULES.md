@@ -114,3 +114,23 @@ Pembaruan **`v3.5.0`** menambahkan fitur cetak laporan resmi PDF & Word (`.docx`
    - Tetap **jangan** men-deploy `firestore.rules.next`.
 3. **Publikasikan APK `v3.5.0` (`versionCode = 20`) Melalui CI Rilis:**
    - Apabila deploy `firestore.rules` tertunda setelah pengguna memasang APK `v3.5.0`, fitur cetak PDF/Word tetap berjalan menggunakan mode **Manual** / **Mati**, sedangkan fitur **Tanda Tangan Saya** di Profil maupun manajemen TTD digital operator (`report_signatures`) akan menerima penolakan server sampai rules terbaru dipublikasikan.
+
+---
+
+## 8. Urutan Wajib Rollout `v3.6.0` (`versionCode = 21` — Verifikasi Dokumen, Retensi Hybrid & Analitik Scope)
+
+Pembaruan **`v3.6.0`** menambahkan verifikasi dokumen cetak resmi (`report_verifications/{code}`), pembersihan retensi otomatis hybrid (*notifikasi terbaca > 24 jam*, *arsip log > 30 hari* ke `audit_logs_archive`, *hapus log > 90 hari*), serta perluasan akses Analitik berbasis scope untuk seluruh peran aktif.
+
+1. **Perubahan Rules & Backend (`Additive` / Aman Bagi Versi Sebelumnya):**
+   - `firestore.rules` menambahkan `match /report_verifications/{code}` (create oleh operator aktif, get/list oleh pengguna terautentikasi dengan batas query), aturan `audit_logs_archive/{logId}` (`read` sesuai scope admin/Creator), serta validasi stempel waktu `firstReadAtMs` / `readBy` pada `lab_notifications/{notifId}`.
+   - `vercel-push-backend` menjalankan tahap retensi melalui cron harian `GET /api/access-requests` (`0 17 * * *` UTC) yang dilindungi secret **`CRON_SECRET`**.
+2. **Deploy Rules & Backend Sebelum Distribusi APK:**
+   ```bash
+   firebase emulators:exec --project demo-no-project --only auth,firestore "node --test firestore.test.js"
+   firebase deploy --only firestore:rules
+   ```
+   - Pastikan workflow **`Deploy Vercel Push Backend (SIMLAB)`** sudah berjalan sukses dan secret `CRON_SECRET` telah diset di GitHub Secrets / Vercel Environment Variables.
+   - Tetap **jangan** men-deploy `firestore.rules.next`.
+3. **Publikasikan APK `v3.6.0` (`versionCode = 21`) Melalui CI Rilis:**
+   - Pastikan `versionCode = 21` lebih besar dari `v3.5.0` (`versionCode = 20`) dan sertifikat penandatanganan konsisten dengan `EXPECTED_RELEASE_CERT_SHA256`.
+

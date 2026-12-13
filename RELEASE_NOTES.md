@@ -1,5 +1,22 @@
 # Catatan Rilis SIMLAB Android
 
+## v3.6.0
+- **Versi:** 3.6.0 (`versionCode = 21`)
+- **Tanggal:** 2026-12-13
+
+### Fitur Baru & Peningkatan Utama
+- **Verifikasi Dokumen Resmi & Logo Jurusan:** Setiap dokumen laporan inventaris maupun formulir pengajuan (PDF & Word `.docx`) kini menyertakan nomor/kode dokumen unik dan QR Code verifikasi (`report_verifications/{code}`) yang dapat diverifikasi langsung lewat pemindai atau input kode di aplikasi. Admin juga dapat mengunggah logo khusus per jurusan yang tampil di sudut kanan atas kop dokumen sejajar dengan logo sekolah.
+- **Mode Fokus Tabel Lengkap (`Search`, `Filter`, `Sort`, `Tabel/Kartu`):** Seluruh 7 layar tabel operasional (*Inventaris*, *Peminjaman Alat*, *Peminjaman Lab*, *Perawatan*, *Laporan Kerusakan*, *Opname Stok*, dan *Riwayat Aktivitas*) kini membawa seluruh kontrol pencarian, penyaringan, pengurutan, dan pengalih tampilan Tabel/Kartu langsung ke dalam Mode Fokus layar penuh.
+- **UI Ergonomis & Bahasa Lebih Ringkas:** Penataan ulang bilah alat ringkas di atas, tombol aksi utama *Floating Action Button* (FAB) di kanan bawah yang mudah dijangkau ibu jari, serta perapihan teks antarmuka bahasa Indonesia agar lebih singkat, konsisten, dan rapi.
+- **Auto-Generate Unit Workstation Inventaris:** Penambahan dan pembaruan jumlah stok aset di form Inventaris otomatis menyinkronkan/membuat daftar unit workstation (mis. `PC-01` s.d. `PC-30`) agar langsung siap dipilih pada modul Perawatan dan Laporan Kerusakan (disertai opsi matikan sinkronisasi otomatis bila diperlukan).
+- **Analitik Terbuka Sesuai Scope & Relokasi Branding:** Analitik kini dapat diakses oleh seluruh akun aktif (*Staf Lab*, *Kepala Lab*, *Kaprog*, *Creator Web*) sesuai batas jurusan dan ruang lab tugasnya (kecuali Permanent Creator Web). Pengaturan Logo & Identitas Sekolah dipindahkan ke menu **Informasi Umum**, dan daftar *Changelog Rilis* di menu **Tentang** dibatasi ke 5 rilis GitHub terbaru.
+- **Retensi Data Otomatis Hybrid (Backend Cron + Lokal):** Pembersihan otomatis notifikasi yang telah dibaca lebih dari 24 jam, pengarsipan log aktivitas berusia > 1 bulan ke koleksi `audit_logs_archive`, dan penghapusan permanen riwayat log berusia > 3 bulan dijalankan oleh cron harian Vercel (`/api/access-requests`) dan worker lokal perangkat.
+
+### Catatan Rollout Rilis v3.6.0
+- **Deploy `firestore.rules` dan `vercel-push-backend` terlebih dahulu** (dukungan `report_verifications/{code}`, stempel waktu baca `lab_notifications`, akses baca `audit_logs_archive`, serta variabel `CRON_SECRET` di Vercel) sebelum mendistribusikan APK `v3.6.0` (`versionCode = 21`). Tetap biarkan `firestore.rules.next` tidak di-deploy.
+
+---
+
 ## v3.5.0
 - **Versi:** 3.5.0 (`versionCode = 20`)
 - **Tanggal:** 2026-12-12
