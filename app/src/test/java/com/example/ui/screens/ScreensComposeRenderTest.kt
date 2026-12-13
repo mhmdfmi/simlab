@@ -1034,7 +1034,9 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
 
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Inventaris Aset").assertIsDisplayed()
-        composeRule.onNodeWithTag("btn_sort_inventory").performScrollTo().assertIsDisplayed()
+        // Tombol urut kini berada di header tetap (bukan di dalam Row yang bisa di-scroll),
+        // jadi tidak ada ancestor scrollable untuk performScrollTo(); cukup pastikan terlihat.
+        composeRule.onNodeWithTag("btn_sort_inventory").assertIsDisplayed()
 
         // Mixed asset has minor damage -> Perlu Perbaikan (1)
         composeRule.onNodeWithTag("chip_filter_minor_damage").performScrollTo().assertIsDisplayed().performClick()
