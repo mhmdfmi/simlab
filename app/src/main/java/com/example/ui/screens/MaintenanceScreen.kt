@@ -265,8 +265,8 @@ fun MaintenanceScreen(
                 SimlabPageHeader(
                     title = localizedText("Jadwal Perawatan", "Maintenance Schedule"),
                     subtitle = localizedText(
-                        "Perawatan berkala per unit PC, seluruh unit aset, atau Ruang Lab",
-                        "Scheduled maintenance per PC unit, all asset units, or Lab Room"
+                        "Perawatan berkala PC, aset, atau Ruang Lab",
+                        "Scheduled maintenance for PCs, assets, or Lab Rooms"
                     ),
                     leadingIcon = Icons.Default.Build
                 )
@@ -288,7 +288,7 @@ fun MaintenanceScreen(
                     SimlabSearchFilterBar(
                         query = searchQuery,
                         onQueryChanged = { searchQuery = it },
-                        placeholder = localizedText("Cari judul, PC-01, nama aset, atau Ruang Lab...", "Search title, PC-01, asset name, or Lab Room...")
+                        placeholder = localizedText("Cari jadwal, PC-01, aset, atau Lab...", "Search task, PC-01, asset, or Lab...")
                     )
                     Row(
                         modifier = Modifier
@@ -297,9 +297,9 @@ fun MaintenanceScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         ConditionFilterChip(label = SimlabStrings.all(lang), count = tasks.size, isSelected = activeFilter == null, onClick = { activeFilter = null })
-                        ConditionFilterChip(label = localizedText("Per Unit / PC", "Per Unit / PC"), count = specificUnitCount, isSelected = activeFilter == MaintenanceScope.SPECIFIC_UNITS.code, onClick = { activeFilter = MaintenanceScope.SPECIFIC_UNITS.code })
-                        ConditionFilterChip(label = localizedText("Semua Unit Aset", "All Asset Units"), isSelected = activeFilter == MaintenanceScope.ALL_UNITS.code, onClick = { activeFilter = MaintenanceScope.ALL_UNITS.code })
-                        ConditionFilterChip(label = localizedText("Seluruh Ruang Lab", "Entire Lab Room"), isSelected = activeFilter == MaintenanceScope.LAB_WIDE.code, onClick = { activeFilter = MaintenanceScope.LAB_WIDE.code })
+                        ConditionFilterChip(label = localizedText("Per Unit / PC", "Per Unit"), count = specificUnitCount, isSelected = activeFilter == MaintenanceScope.SPECIFIC_UNITS.code, onClick = { activeFilter = MaintenanceScope.SPECIFIC_UNITS.code })
+                        ConditionFilterChip(label = localizedText("Semua Unit", "All Units"), isSelected = activeFilter == MaintenanceScope.ALL_UNITS.code, onClick = { activeFilter = MaintenanceScope.ALL_UNITS.code })
+                        ConditionFilterChip(label = localizedText("Seluruh Lab", "Lab-Wide"), isSelected = activeFilter == MaintenanceScope.LAB_WIDE.code, onClick = { activeFilter = MaintenanceScope.LAB_WIDE.code })
                         ConditionFilterChip(label = MaintenanceStatus.OVERDUE.labelFor(lang), count = overdueCount, isSelected = activeFilter == FILTER_OVERDUE, onClick = { activeFilter = FILTER_OVERDUE })
                         ConditionFilterChip(label = MaintenanceStatus.COMPLETED.labelFor(lang), count = completedCount, isSelected = activeFilter == FILTER_COMPLETED, onClick = { activeFilter = FILTER_COMPLETED })
                     }
@@ -370,16 +370,16 @@ fun MaintenanceScreen(
                         },
                         subtitle = if (tasks.isEmpty()) {
                             localizedText(
-                                "Buat jadwal perawatan preventif per satu PC, semua unit, atau seluruh Ruang Lab.",
-                                "Schedule preventive maintenance per PC unit, all units, or an entire Lab Room."
+                                "Buat jadwal perawatan per PC, unit aset, atau Ruang Lab.",
+                                "Create maintenance schedules per PC, asset unit, or Lab Room."
                             )
                         } else {
                             localizedText(
-                                "Tidak ada jadwal perawatan yang sesuai dengan filter atau pencarian saat ini.",
-                                "No maintenance tasks match your current filters or search query."
+                                "Tidak ada jadwal yang sesuai dengan filter atau pencarian.",
+                                "No schedules match your current filter or search."
                             )
                         },
-                        actionLabel = if (tasks.isEmpty() && canOperate) localizedText("Buat Jadwal Baru", "Create Schedule") else null,
+                        actionLabel = if (tasks.isEmpty() && canOperate) localizedText("Buat Jadwal", "Create Schedule") else null,
                         onActionClick = if (tasks.isEmpty() && canOperate) ({ showCreateDialog = true }) else null
                     )
                 }
@@ -617,22 +617,72 @@ fun MaintenanceScreen(
 
     if (showFocusTable) {
         SimlabFocusTableDialog(
-            title = localizedText("Tabel Jadwal Perawatan", "Maintenance Schedule Table"),
-            countLabel = localizedText("${filteredTasks.size} jadwal perawatan", "${filteredTasks.size} maintenance tasks"),
+            title = localizedText("Mode Fokus • Jadwal Perawatan", "Focus Mode • Maintenance"),
+            countLabel = localizedText("${filteredTasks.size} Jadwal", "${filteredTasks.size} Tasks"),
             isWideMode = isFocusWideMode,
             onToggleWideMode = { isFocusWideMode = !isFocusWideMode },
-            onDismiss = { showFocusTable = false }
+            onDismiss = { showFocusTable = false },
+            searchQuery = searchQuery,
+            onSearchQueryChange = { searchQuery = it },
+            searchPlaceholder = localizedText("Cari jadwal, PC-01, atau aset...", "Search task, PC-01, or asset..."),
+            filterContent = {
+                ConditionFilterChip(label = SimlabStrings.all(lang), count = tasks.size, isSelected = activeFilter == null, onClick = { activeFilter = null })
+                ConditionFilterChip(label = localizedText("Per Unit / PC", "Per Unit"), count = specificUnitCount, isSelected = activeFilter == MaintenanceScope.SPECIFIC_UNITS.code, onClick = { activeFilter = MaintenanceScope.SPECIFIC_UNITS.code })
+                ConditionFilterChip(label = localizedText("Semua Unit", "All Units"), isSelected = activeFilter == MaintenanceScope.ALL_UNITS.code, onClick = { activeFilter = MaintenanceScope.ALL_UNITS.code })
+                ConditionFilterChip(label = localizedText("Seluruh Lab", "Lab-Wide"), isSelected = activeFilter == MaintenanceScope.LAB_WIDE.code, onClick = { activeFilter = MaintenanceScope.LAB_WIDE.code })
+                ConditionFilterChip(label = MaintenanceStatus.OVERDUE.labelFor(lang), count = overdueCount, isSelected = activeFilter == FILTER_OVERDUE, onClick = { activeFilter = FILTER_OVERDUE })
+                ConditionFilterChip(label = MaintenanceStatus.COMPLETED.labelFor(lang), count = completedCount, isSelected = activeFilter == FILTER_COMPLETED, onClick = { activeFilter = FILTER_COMPLETED })
+            },
+            sortContent = {
+                SimlabSortMenuChip(
+                    options = OperationalSortOption.entries,
+                    selectedOption = sortOption,
+                    optionLabel = { it.labelFor(lang) },
+                    onSelect = { sortOption = it },
+                    testTag = "btn_focus_sort_maintenance"
+                )
+            },
+            isTableView = isTableMode,
+            onViewModeChange = { isTableMode = it }
         ) {
-            MaintenanceDataTable(
-                tasks = filteredTasks,
-                canOperate = canOperate,
-                canDelete = canDelete,
-                isWideMode = isFocusWideMode,
-                onComplete = { completingTask = it },
-                onEdit = { editingTask = it; prefillTargetAsset = null; showCreateDialog = true },
-                onDelete = { deletingTask = it },
-                modifier = Modifier.fillMaxSize()
-            )
+            if (filteredTasks.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    SimlabEmptyState(
+                        icon = Icons.Default.Build,
+                        title = localizedText("Jadwal Tidak Ditemukan", "No Matching Tasks"),
+                        subtitle = localizedText("Ubah filter atau kata kunci.", "Adjust filters or keywords.")
+                    )
+                }
+            } else if (isTableMode) {
+                MaintenanceDataTable(
+                    tasks = filteredTasks,
+                    canOperate = canOperate,
+                    canDelete = canDelete,
+                    isWideMode = isFocusWideMode,
+                    onComplete = { completingTask = it },
+                    onEdit = { editingTask = it; prefillTargetAsset = null; showCreateDialog = true },
+                    onDelete = { deletingTask = it },
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                SimlabAdaptiveCardGrid(
+                    items = filteredTasks,
+                    minCardWidth = 300.dp,
+                    maxColumns = 2,
+                    bottomPadding = 16.dp,
+                    key = { it.id },
+                    modifier = Modifier.fillMaxSize()
+                ) { task, _ ->
+                    MaintenanceTaskCard(
+                        task = task,
+                        canOperate = canOperate,
+                        canDelete = !isReadOnlyMaintenance && com.example.domain.AccessPolicy.canOperateLab(userProfile, task.labId, labs),
+                        onComplete = { completingTask = it },
+                        onEdit = { editingTask = it; prefillTargetAsset = null; showCreateDialog = true },
+                        onDelete = { deletingTask = it }
+                    )
+                }
+            }
         }
     }
 }

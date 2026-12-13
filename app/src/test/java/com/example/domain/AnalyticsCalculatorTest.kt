@@ -185,4 +185,56 @@ class AnalyticsCalculatorTest {
         assertEquals(3, allSummary.assetHealth.borrowedUnits)
         assertEquals(2, allSummary.majorComparisons.size)
     }
+
+    @Test
+    fun stafLab_analyticsIsScopedStrictlyToAssignedLabsAndMajor() {
+        val labTkj2 = Lab(id = "TKJ2", code = "TKJ2", name = "Lab TKJ 2", majorId = "major_tkj", majorCode = "TKJ")
+        val stafTkj1Only = UserProfile(
+            id = "u-staf-tkj1",
+            email = "staf.tkj1@school.sch.id",
+            role = UserRole.STAF_LAB.code,
+            assignedMajorId = "major_tkj",
+            assignedMajorCode = "TKJ",
+            assignedLabIds = listOf("TKJ1")
+        )
+        val extraBookingTkj2 = LabBooking(
+            id = "b-tkj2",
+            labId = "TKJ2",
+            majorId = "major_tkj",
+            bookingType = "KBM_TETAP",
+            dayOfWeek = "Kamis",
+            lessonHour = "08:00 - 10:00",
+            isRecurringKBM = true,
+            status = BookingStatus.APPROVED.code
+        )
+        val extraAssetTkj2 = Asset(
+            id = "a-tkj2",
+            labId = "TKJ2",
+            majorId = "major_tkj",
+            totalStock = 20,
+            availableStock = 20,
+            goodCount = 20
+        )
+
+        val summary = AnalyticsCalculator.calculate(
+            user = stafTkj1Only,
+            labs = labs + labTkj2,
+            majors = majors,
+            bookings = sampleBookings + extraBookingTkj2,
+            assets = sampleAssets + extraAssetTkj2,
+            loans = sampleLoans,
+            schoolHours = defaultHours,
+            period = AnalyticsPeriod.MONTH_30D,
+            selectedMajorId = "ALL",
+            nowMillis = nowMillis
+        )
+
+        assertEquals("TKJ", summary.activeMajorFilterCode)
+        assertEquals(1, summary.labUtilizations.size)
+        assertEquals("TKJ1", summary.labUtilizations.first().labCode)
+        assertEquals(1, summary.totalBookings)
+        assertEquals(10, summary.assetHealth.totalUnits)
+        assertEquals(1, summary.activeLoansCount)
+        assertEquals(1, summary.majorComparisons.size)
+    }
 }

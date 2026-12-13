@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,9 +28,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Domain
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -34,8 +42,10 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,20 +56,28 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.UserProfile
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.SystemConfigRepository
 import com.example.data.repository.SystemGeneralInfo
 import com.example.ui.components.BadgeVariant
+import com.example.ui.components.SchoolLogoImage
+import com.example.ui.components.SimlabConfirmDialog
 import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabStatusBadge
+import com.example.ui.components.encodeSchoolLogoFromUri
+import com.example.ui.components.rememberAsyncBase64ImageBitmap
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.localizedText
 import com.example.ui.theme.semesterLabelFor
 import com.example.ui.theme.timezoneLabelFor
 import kotlinx.coroutines.launch
@@ -95,6 +113,39 @@ fun SystemGeneralInfoScreen(
             )
         }
         return
+    }
+
+    val cachedLogo = remember { systemConfigRepository.getCachedSchoolLogoBase64(context) }
+    val schoolLogoBase64 by systemConfigRepository
+        .observeSchoolLogoBase64(context)
+        .collectAsStateWithLifecycle(initialValue = cachedLogo)
+
+    var pendingLogoBase64 by remember { mutableStateOf<String?>(null) }
+    var isProcessingLogo by remember { mutableStateOf(false) }
+    var showResetLogoConfirm by remember { mutableStateOf(false) }
+
+    // Zero-permission Android Photo Picker (Play Policy compliant)
+    val logoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            coroutineScope.launch {
+                isProcessingLogo = true
+                val encodedResult = encodeSchoolLogoFromUri(context, uri)
+                isProcessingLogo = false
+                encodedResult
+                    .onSuccess { encoded ->
+                        pendingLogoBase64 = encoded
+                    }
+                    .onFailure { err ->
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.localizeMessage(err.message, lang, "Gagal memproses file logo.", "Failed to process logo file."),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+            }
+        }
     }
 
     var schoolName by remember { mutableStateOf(generalInfo.schoolName) }
@@ -141,8 +192,8 @@ fun SystemGeneralInfoScreen(
             title = SimlabStrings.pick(lang, "Informasi Umum", "General Info"),
             subtitle = SimlabStrings.pick(
                 lang,
-                "Identitas sekolah, tahun ajaran, & zona waktu sistem",
-                "School identity, academic year, & system time zone"
+                "Logo, identitas sekolah, tahun ajaran & zona waktu",
+                "School logo, identity, academic year & time zone"
             ),
             leadingIcon = Icons.Default.Domain,
             trailingContent = {
@@ -150,7 +201,125 @@ fun SystemGeneralInfoScreen(
             }
         )
 
-        // Section 1: School Identity
+        // Section 1: School Logo & Branding
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                .padding(16.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Image,
+                            contentDescription = null,
+                            tint = primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = localizedText("Logo Sekolah & Branding", "School Logo & Branding"),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    SimlabStatusBadge(
+                        text = if (schoolLogoBase64.isNotBlank()) localizedText("Logo Kustom", "Custom Logo") else localizedText("Default Sistem", "System Default"),
+                        variant = if (schoolLogoBase64.isNotBlank()) BadgeVariant.SUCCESS else BadgeVariant.INFO
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(72.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(primary.copy(alpha = 0.12f))
+                            .border(1.5.dp, primary.copy(alpha = 0.45f), RoundedCornerShape(16.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        SchoolLogoImage(
+                            logoBase64 = schoolLogoBase64,
+                            contentDescription = localizedText("Preview Logo Sekolah", "School Logo Preview"),
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = schoolName.ifBlank { generalInfo.schoolName },
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "${appTitle.ifBlank { generalInfo.appTitle }} • T.A. $academicYear ($semester) • ${generalInfo.shortZoneTag}",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            logoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        enabled = !isProcessingLogo,
+                        colors = ButtonDefaults.buttonColors(containerColor = primary, contentColor = onPrimary),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("btn_upload_school_logo")
+                    ) {
+                        if (isProcessingLogo) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                color = onPrimary,
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(localizedText("Ubah Logo", "Change Logo"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    if (schoolLogoBase64.isNotBlank()) {
+                        OutlinedButton(
+                            onClick = { showResetLogoConfirm = true },
+                            enabled = !isProcessingLogo,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("btn_reset_school_logo")
+                        ) {
+                            Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Reset", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Section 2: School Identity
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -401,5 +570,150 @@ fun SystemGeneralInfoScreen(
         }
 
         Spacer(modifier = Modifier.height(16.dp))
+    }
+
+    pendingLogoBase64?.let { newBase64 ->
+        val previewBitmap = rememberAsyncBase64ImageBitmap(newBase64)
+        AlertDialog(
+            onDismissRequest = { if (!isProcessingLogo) pendingLogoBase64 = null },
+            title = { Text(localizedText("Simpan Logo Baru?", "Save New Logo?"), fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            text = {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (previewBitmap != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(110.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(primary.copy(alpha = 0.1f))
+                                .border(1.5.dp, primary, RoundedCornerShape(20.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                bitmap = previewBitmap,
+                                contentDescription = localizedText("Preview Logo Baru", "New Logo Preview"),
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                        }
+                    }
+                    Text(
+                        text = localizedText(
+                            "Logo baru akan langsung diterapkan ke seluruh perangkat.",
+                            "The new logo will be applied immediately across all devices."
+                        ),
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        coroutineScope.launch {
+                            isProcessingLogo = true
+                            val res = systemConfigRepository.updateSchoolLogo(
+                                logoBase64 = newBase64,
+                                actorId = currentUserProfile.id,
+                                actorName = currentUserProfile.name.ifBlank { currentUserProfile.email },
+                                context = context
+                            )
+                            isProcessingLogo = false
+                            if (res.isSuccess) {
+                                auditRepository.logActivity(
+                                    actorId = currentUserProfile.id,
+                                    actorName = currentUserProfile.name.ifBlank { "Creator Web" },
+                                    actorRole = currentUserProfile.role,
+                                    action = "UPDATE_SCHOOL_LOGO",
+                                    entityType = "SYSTEM_CONFIG",
+                                    entityId = "branding",
+                                    labId = "GLOBAL",
+                                    details = "Memperbarui logo resmi sekolah pada informasi umum"
+                                )
+                                pendingLogoBase64 = null
+                                Toast.makeText(
+                                    context,
+                                    SimlabStrings.pick(lang, "Logo sekolah tersimpan.", "School logo saved."),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal menyimpan logo.", "Failed to save logo."),
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+                    },
+                    enabled = !isProcessingLogo,
+                    colors = ButtonDefaults.buttonColors(containerColor = primary, contentColor = onPrimary),
+                    modifier = Modifier.testTag("btn_confirm_save_logo")
+                ) {
+                    Text(if (isProcessingLogo) SimlabStrings.saving(lang) else localizedText("Simpan Logo", "Save Logo"))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingLogoBase64 = null },
+                    enabled = !isProcessingLogo
+                ) {
+                    Text(SimlabStrings.cancel(lang))
+                }
+            }
+        )
+    }
+
+    if (showResetLogoConfirm) {
+        SimlabConfirmDialog(
+            title = localizedText("Reset Logo Sekolah?", "Reset School Logo?"),
+            message = localizedText(
+                "Kembalikan logo sekolah ke ikon bawaan sistem?",
+                "Restore school logo to the system default icon?"
+            ),
+            confirmText = localizedText("Reset Default", "Reset Default"),
+            dismissText = SimlabStrings.cancel(lang),
+            icon = Icons.Default.RestartAlt,
+            accentColor = Color(0xFFDC2626),
+            confirmButtonTag = "btn_confirm_reset_logo",
+            onDismiss = { showResetLogoConfirm = false },
+            onConfirm = {
+                showResetLogoConfirm = false
+                coroutineScope.launch {
+                    isProcessingLogo = true
+                    val res = systemConfigRepository.resetSchoolLogo(
+                        actorId = currentUserProfile.id,
+                        actorName = currentUserProfile.name.ifBlank { currentUserProfile.email },
+                        context = context
+                    )
+                    isProcessingLogo = false
+                    if (res.isSuccess) {
+                        auditRepository.logActivity(
+                            actorId = currentUserProfile.id,
+                            actorName = currentUserProfile.name.ifBlank { "Creator Web" },
+                            actorRole = currentUserProfile.role,
+                            action = "RESET_SCHOOL_LOGO",
+                            entityType = "SYSTEM_CONFIG",
+                            entityId = "branding",
+                            labId = "GLOBAL",
+                            details = "Mengembalikan logo sekolah ke ikon bawaan sistem"
+                        )
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(lang, "Logo dikembalikan ke default.", "Logo restored to default."),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    } else {
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal mereset logo.", "Failed to reset logo."),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }
+        )
     }
 }

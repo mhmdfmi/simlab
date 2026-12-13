@@ -843,6 +843,7 @@ fun SimlabNavRouter(
                 onOpenSettings = {
                     onNavigateWithReturn(SimlabNavDestination.NOTIFICATION_SETTINGS, SimlabNavDestination.NOTIFICATIONS)
                 },
+                currentUserId = uiState.userProfile?.id.orEmpty(),
                 onNavigateEntity = { entityType ->
                     val target = when (entityType.uppercase()) {
                         "ASSET" -> SimlabNavDestination.INVENTORY

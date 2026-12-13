@@ -41,6 +41,7 @@ class LabReminderWorker(
 
     override suspend fun doWork(): Result {
         val prefsRepo = ReminderPreferencesRepository(applicationContext)
+        prefsRepo.pruneExpiredReadState()
         val prefs = prefsRepo.getPreferencesOnce()
         val uid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
             ?.takeIf { it.isNotBlank() }
@@ -156,7 +157,12 @@ class LabReminderWorker(
                             notif.actorId != uid &&
                             createdMs > cutoffMs &&
                             notif.id !in prefs.dispatchedNotificationKeys &&
-                            notif.id !in prefs.readNotificationIds
+                            !notif.isReadForUser(
+                                userId = uid,
+                                localReadTimestamps = prefs.readNotificationTimestamps,
+                                localReadIds = prefs.readNotificationIds,
+                                markAllReadBeforeMs = prefs.markAllReadBeforeMs
+                            )
                     }
                     .sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
                     .take(5)

@@ -8,6 +8,7 @@ const {
   parseWebClientConfigFromEnv,
   verifyPermanentCreatorCaller,
 } = require("../lib/firebase-admin");
+const { runRetentionCleanup } = require("../lib/retention-cleanup");
 
 const VALID_ASSIGNABLE_ROLES = new Set([
   "staf_lab",
@@ -185,13 +186,24 @@ async function handleCleanup({ admin, deps, actorId, actorName, nowMs = Date.now
     }
   }
 
+  const retention = await runRetentionCleanup({
+    db,
+    fieldValue,
+    nowMs,
+    actorId: actorId || "VERCEL_CRON",
+    actorName: actorName || "SIMLAB Retention Auto-Cleanup",
+  });
+
   return res.status(200).json({
     ok: true,
     action: "cleanup",
     scannedCount,
     deletedCount,
-    errorCount: errors.length,
-    errors,
+    purgedNotifCount: retention.purgedNotifCount,
+    archivedLogCount: retention.archivedLogCount,
+    purgedLogCount: retention.purgedLogCount,
+    errorCount: errors.length + retention.errors.length,
+    errors: [...errors, ...retention.errors],
   });
 }
 

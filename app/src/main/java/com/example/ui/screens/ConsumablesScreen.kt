@@ -204,8 +204,8 @@ fun ConsumablesScreen(
             SimlabPageHeader(
                 title = SimlabStrings.consumables(lang),
                 subtitle = localizedText(
-                    "Kabel UTP, konektor RJ45, pasta termal & log mutasi stok lab",
-                    "UTP cables, RJ45 connectors, thermal paste & immutable stock ledger"
+                    "Stok bahan habis pakai & riwayat mutasi lab",
+                    "Consumable supplies & stock mutation ledger"
                 ),
                 leadingIcon = Icons.Default.Cable,
                 trailingContent = {
@@ -251,19 +251,19 @@ fun ConsumablesScreen(
                 Tab(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    text = { Text(localizedText("Stok Bahan (${scopedItems.size})", "Stock List (${scopedItems.size})"), fontSize = 12.sp) }
+                    text = { Text(localizedText("Stok (${scopedItems.size})", "Stock (${scopedItems.size})"), fontSize = 12.sp) }
                 )
                 Tab(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    text = { Text(localizedText("Riwayat Mutasi (${scopedLogs.size})", "Transaction Log (${scopedLogs.size})"), fontSize = 12.sp) }
+                    text = { Text(localizedText("Mutasi (${scopedLogs.size})", "Ledger (${scopedLogs.size})"), fontSize = 12.sp) }
                 )
             }
 
             SimlabSearchFilterBar(
                 query = searchQuery,
                 onQueryChanged = { searchQuery = it },
-                placeholder = localizedText("Cari nama bahan, kode, kategori, atau keperluan...", "Search item name, code, category, or purpose...")
+                placeholder = localizedText("Cari bahan, kode, atau kategori...", "Search item, code, or category...")
             )
 
             if (selectedTab == 0) {
@@ -280,10 +280,10 @@ fun ConsumablesScreen(
                     Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         SimlabEmptyState(
                             icon = Icons.Default.Cable,
-                            title = localizedText("Belum Ada Bahan Habis Pakai", "No Consumables Yet"),
+                            title = localizedText("Belum Ada Bahan", "No Consumables Yet"),
                             subtitle = localizedText(
-                                "Tambahkan item seperti Kabel UTP, Konektor RJ45, atau Pasta Termal untuk memantau stok & pemakaian.",
-                                "Add items such as UTP cables, RJ45 plugs, or thermal paste to track stock & usage."
+                                "Tambahkan Kabel UTP, RJ45, atau Pasta Termal untuk memantau stok.",
+                                "Add UTP cables, RJ45 plugs, or thermal paste to track stock."
                             )
                         )
                     }

@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,7 +49,8 @@ fun SimlabSearchFilterBar(
     query: String,
     onQueryChanged: (String) -> Unit,
     placeholder: String? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    inputTestTag: String? = null
 ) {
     val lang = LocalAppLanguage.current
     val resolvedPlaceholder = placeholder ?: localizedText("Cari data...", "Search records...")
@@ -123,6 +125,7 @@ fun SimlabSearchFilterBar(
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(if (!inputTestTag.isNullOrBlank()) Modifier.testTag(inputTestTag) else Modifier)
                         .onFocusChanged { isFocused = it.isFocused }
                 )
             }

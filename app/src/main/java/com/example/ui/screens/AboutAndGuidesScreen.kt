@@ -90,7 +90,9 @@ fun AboutAndGuidesScreen(
     val updater = remember { AppUpdater() }
     val integrity = remember { AppIntegrityGuard.verifyAppSigningIntegrity(context) }
 
-    var releases by remember { mutableStateOf(AppUpdater.getCachedReleaseHistory(context)) }
+    var releases by remember {
+        mutableStateOf(AppUpdater.getCachedReleaseHistory(context).take(AppUpdater.MAX_RELEASE_HISTORY))
+    }
     var isLoadingReleases by remember { mutableStateOf(true) }
     var releaseLoadError by remember { mutableStateOf<String?>(null) }
     var expandedReleaseTag by remember { mutableStateOf<String?>(null) }
@@ -102,12 +104,12 @@ fun AboutAndGuidesScreen(
         coroutineScope.launch {
             isLoadingReleases = true
             releaseLoadError = null
-            updater.fetchReleaseHistory(context = context, limit = 6)
+            updater.fetchReleaseHistory(context = context, limit = AppUpdater.MAX_RELEASE_HISTORY)
                 .onSuccess { list ->
                     if (list.isNotEmpty()) {
-                        releases = list
+                        releases = list.take(AppUpdater.MAX_RELEASE_HISTORY)
                         if (expandedReleaseTag == null) {
-                            expandedReleaseTag = list.first().tagName
+                            expandedReleaseTag = releases.first().tagName
                         }
                     }
                     isLoadingReleases = false
@@ -139,10 +141,10 @@ fun AboutAndGuidesScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         SimlabPageHeader(
-            title = localizedText("Tentang, Changelog & Panduan", "About, Changelog & Guides"),
+            title = localizedText("Tentang & Panduan", "About & Guides"),
             subtitle = localizedText(
-                "Versi aplikasi, catatan pembaruan GitHub, & matriks hak akses peran",
-                "App version, GitHub release changelog, & role permissions guide"
+                "Versi aplikasi, 5 rilis terbaru & hak akses peran",
+                "App version, latest 5 releases & role permissions"
             ),
             leadingIcon = Icons.Default.Info
         )
@@ -261,7 +263,7 @@ fun AboutAndGuidesScreen(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.HistoryEdu, contentDescription = null, tint = primary, modifier = Modifier.size(20.dp))
                     Text(
-                        text = localizedText("Changelog Rilis GitHub", "GitHub Release Changelog"),
+                        text = localizedText("Changelog Rilis (5 Terbaru)", "Release Changelog (Latest 5)"),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -381,7 +383,7 @@ fun AboutAndGuidesScreen(
                         SimlabStrings.pick(lang, "CRUD penuh pada 9 modul operasional lab dalam scope: Inventaris (+ workstation PC), BHP, Booking Ruang Lab, Peminjaman Alat, Jadwal & KBM, Buku Log Shift, Laporan Kerusakan, Opname Stok (draft/finalisasi), dan Perawatan.", "Full CRUD across 9 scoped operational modules: Inventory (+ PC workstations), Consumables, Lab Bookings, Equipment Loans, Schedules & KBM, Shift Logs, Damage Reports, Stock Opname (draft/finalize), and Maintenance."),
                         SimlabStrings.pick(lang, "Membuat, menyunting, menyetujui, mengembalikan pinjaman, hingga menghapus rekaman operasional sesuai batas keamanan (pinjaman hanya bisa dihapus saat status Kembali; opname Final tetap terkunci).", "Creates, edits, approves, processes returns, and deletes operational records within safety guards (loans require Returned status to delete; Finalized opname remains immutable)."),
                         SimlabStrings.pick(lang, "Pengajuan Alat & Bahan & Cetak Laporan: membuat pengajuan, mencetak Laporan Inventaris/Formulir Pengajuan (PDF/Word) untuk lab scope, serta mengatur tanda tangan digital opt-in di Profil.", "Procurement & Official Reports: creates requests, prints Inventory Reports/Procurement Forms (PDF/Word) for scoped labs, and manages opt-in digital signature in Profile."),
-                        SimlabStrings.pick(lang, "Menu Analitik tetap tersembunyi, Dokumen mengikuti aturan admin lab, dan log audit menampilkan aktivitas milik sendiri.", "Analytics remains hidden, Documents retain admin-only deletion rules, and activity audit shows personal history.")
+                        SimlabStrings.pick(lang, "Analitik terbuka khusus untuk lab & jurusan tugasnya, Dokumen mengikuti aturan admin lab, dan log audit menampilkan aktivitas milik sendiri.", "Analytics is scoped to assigned labs & major, Documents follow lab admin rules, and activity audit shows personal history.")
                     )
                 }
             }

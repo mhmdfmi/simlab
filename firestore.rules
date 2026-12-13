@@ -1727,6 +1727,25 @@ service cloud.firestore {
         );
     }
 
+    function canMarkLabNotifRead(newData, oldData) {
+      let changedTop = newData.diff(oldData).affectedKeys();
+      let oldReadBy = oldData.get('readBy', {});
+      let newReadBy = newData.get('readBy', {});
+      let existingFirst = oldData.get('firstReadAtMs', 0);
+      let nextFirst = newData.get('firstReadAtMs', 0);
+      return changedTop.hasOnly(['readBy', 'firstReadAtMs']) &&
+        newReadBy is map &&
+        request.auth.uid in newReadBy &&
+        newReadBy[request.auth.uid] is int &&
+        newReadBy[request.auth.uid] > 0 &&
+        newReadBy.diff(oldReadBy).affectedKeys().hasOnly([request.auth.uid]) &&
+        (
+          (existingFirst == null || existingFirst == 0)
+            ? (nextFirst is int && nextFirst > 0)
+            : nextFirst == existingFirst
+        );
+    }
+
     match /lab_notifications/{notifId} {
       allow get: if resource != null && (
         isPermanentCreatorEmail() ||
@@ -1736,7 +1755,10 @@ service cloud.firestore {
         userExists() && canListLabNotificationAsCaller()
       );
       allow create: if isSignedIn() && canCallerCreateLabNotif(request.resource.data);
-      allow update: if false;
+      allow update: if resource != null && isSignedIn() && (
+        isPermanentCreatorEmail() ||
+        (userExists() && canGetLabNotificationAsCaller())
+      ) && canMarkLabNotifRead(request.resource.data, resource.data);
       allow delete: if isPermanentCreatorEmail();
     }
 
@@ -1800,6 +1822,21 @@ service cloud.firestore {
       allow create: if isSignedIn() && canCallerCreateAuditLog(request.resource.data);
       allow update: if false;
       allow delete: if resource != null && isPermanentCreatorEmail() && resource.data.get('actorId', '') == 'system-seed';
+    }
+
+    match /audit_logs_archive/{logId} {
+      allow read: if isPermanentCreatorEmail() || (
+        userExists() &&
+        isUserRecordActiveApproved(callerUserData()) &&
+        userHasAdminRole(callerUserData()) && (
+          resource.data.actorId == request.auth.uid || (
+            resource.data.labId != 'ALL' &&
+            resource.data.labId != 'GLOBAL' &&
+            hasLabScope(resource.data.labId)
+          )
+        )
+      );
+      allow create, update, delete: if false;
     }
 
     // --- STOCK OPNAME SESSIONS & ITEMS ---

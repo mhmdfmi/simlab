@@ -97,7 +97,9 @@ fun WorkstationRegistrySheet(
     val scope = rememberCoroutineScope()
 
     val assetUnits = remember(workstations, asset.id) {
-        workstations.filter { it.assetId == asset.id }.sortedBy { it.unitLabel }
+        workstations
+            .filter { it.assetId == asset.id }
+            .sortedWith(compareBy(WorkstationRepository.naturalUnitComparator()) { it.unitLabel })
     }
     var searchQuery by remember { mutableStateOf("") }
     var conditionFilter by remember { mutableStateOf<String?>(null) }
@@ -615,7 +617,7 @@ private fun WorkstationBatchGenerateDialog(
     val lang = LocalAppLanguage.current
     var prefix by remember { mutableStateOf("PC") }
     var startText by remember { mutableStateOf(suggestedStart.coerceAtLeast(1).toString()) }
-    var countText by remember { mutableStateOf(asset.totalStock.coerceIn(1, 36).toString()) }
+    var countText by remember { mutableStateOf(asset.totalStock.coerceIn(1, WorkstationRepository.MAX_BATCH_GENERATE_UNITS).toString()) }
     var specs by remember { mutableStateOf("") }
 
     val startVal = startText.toIntOrNull() ?: 1
@@ -655,7 +657,7 @@ private fun WorkstationBatchGenerateDialog(
                     OutlinedTextField(
                         value = countText,
                         onValueChange = { countText = it.filter { c -> c.isDigit() } },
-                        label = { Text(localizedText("Jumlah (1-60)", "Count (1-60)")) },
+                        label = { Text(localizedText("Jumlah (1-${WorkstationRepository.MAX_BATCH_GENERATE_UNITS})", "Count (1-${WorkstationRepository.MAX_BATCH_GENERATE_UNITS})")) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -672,7 +674,7 @@ private fun WorkstationBatchGenerateDialog(
         confirmButton = {
             Button(
                 onClick = { onGenerate(prefix.ifBlank { "PC" }, startVal.coerceAtLeast(1), countVal, specs) },
-                enabled = !isSubmitting && countVal in 1..60,
+                enabled = !isSubmitting && countVal in 1..WorkstationRepository.MAX_BATCH_GENERATE_UNITS,
                 colors = ButtonDefaults.buttonColors(containerColor = TealDark)
             ) {
                 Text(localizedText("Generate", "Generate"))

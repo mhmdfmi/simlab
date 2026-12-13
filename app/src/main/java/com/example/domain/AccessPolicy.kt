@@ -37,17 +37,10 @@ object AccessPolicy {
         UserRole.CREATOR_WEB
     )
 
-    private val STAF_HIDDEN_DESTINATIONS = setOf(
-        SimlabNavDestination.ANALYTICS
-    )
-
     fun canSee(destination: SimlabNavDestination, userProfile: UserProfile?): Boolean {
         if (userProfile == null || !userProfile.isActiveApproved) return false
         if (userProfile.isPermanentCreatorWeb) return true
         if (destination.requiresCreatorWeb) return false
-        if (userProfile.userRole == UserRole.STAF_LAB && destination in STAF_HIDDEN_DESTINATIONS) {
-            return false
-        }
         return true
     }
 
@@ -148,7 +141,7 @@ object AccessPolicy {
             AccessAction.MANAGE_GLOBAL_ANNOUNCEMENTS -> isCreator
 
             AccessAction.VIEW_ANALYTICS -> {
-                isCreator || (userProfile.userRole != UserRole.STAF_LAB && inLabScope)
+                isCreator || inLabScope
             }
 
             AccessAction.MANAGE_STOCK_OPNAME,

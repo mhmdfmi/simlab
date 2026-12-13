@@ -273,7 +273,7 @@ fun StockOpnameScreen(
                 item(key = "header") {
                     SimlabPageHeader(
                         title = SimlabStrings.pick(lang, "Stock Opname Lab", "Lab Stock Opname"),
-                        subtitle = SimlabStrings.pick(lang, "Audit fisik berkala per Ruang Lab & sinkronisasi stok", "Periodic physical audit per Lab Room & stock sync"),
+                        subtitle = SimlabStrings.pick(lang, "Audit stok fisik per Ruang Lab", "Physical stock audit per Lab Room"),
                         leadingIcon = Icons.AutoMirrored.Filled.FactCheck
                     )
                 }
@@ -329,13 +329,13 @@ fun StockOpnameScreen(
                             subtitle = if (sessions.isEmpty()) {
                                 SimlabStrings.pick(
                                     lang,
-                                    "Mulai sesi opname baru untuk memeriksa kesesuaian stok fisik aset & PC di Ruang Lab.",
-                                    "Start a new opname session to verify physical asset & PC stock in the Lab Room."
+                                    "Mulai sesi untuk memeriksa stok fisik aset di Lab.",
+                                    "Start a session to verify physical asset stock in the Lab."
                                 )
                             } else {
-                                SimlabStrings.pick(lang, "Coba ubah filter status atau kata kunci pencarian.", "Try changing the status filter or search keywords.")
+                                SimlabStrings.pick(lang, "Ubah filter status atau kata kunci.", "Adjust status filter or search keywords.")
                             },
-                            actionLabel = if (sessions.isEmpty() && canOperate) SimlabStrings.pick(lang, "Buat Sesi Baru", "Create New Session") else null,
+                            actionLabel = if (sessions.isEmpty() && canOperate) SimlabStrings.pick(lang, "Buat Sesi", "New Session") else null,
                             onActionClick = if (sessions.isEmpty() && canOperate) ({ showCreateDialog = true }) else null
                         )
                     }
@@ -457,8 +457,8 @@ fun StockOpnameScreen(
                         Text(
                             text = SimlabStrings.pick(
                                 lang,
-                                "Terperiksa: ${sessionItems.size - pendingCount}/${sessionItems.size} aset • Sesuai: $matchCount • Penyesuaian: $adjustedCount",
-                                "Checked: ${sessionItems.size - pendingCount}/${sessionItems.size} assets • Matched: $matchCount • Adjusted: $adjustedCount"
+                                "Dicek: ${sessionItems.size - pendingCount}/${sessionItems.size} • Sesuai: $matchCount • Selisih: $adjustedCount",
+                                "Checked: ${sessionItems.size - pendingCount}/${sessionItems.size} • Match: $matchCount • Adjusted: $adjustedCount"
                             ),
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -726,8 +726,8 @@ fun StockOpnameScreen(
                 Text(
                     SimlabStrings.pick(
                         lang,
-                        "Seluruh hasil hitung fisik pada sesi '${selectedSession.title}' akan diperbarui secara atomik ke master Inventaris (termasuk stok tersedia dan status Nonaktif bila semua unit rusak berat/hilang). Sesi final tidak dapat diubah lagi.",
-                        "All physical counts in '${selectedSession.title}' will atomically update master Inventory (including available stock and Decommissioned status if all units are heavily damaged/lost). Finalized sessions cannot be edited."
+                        "Hasil hitung fisik '${selectedSession.title}' akan disinkronkan ke master Inventaris. Sesi final tidak dapat diubah.",
+                        "Physical counts in '${selectedSession.title}' will sync to master Inventory. Finalized sessions are locked."
                     ),
                     fontSize = 13.sp
                 )
@@ -828,24 +828,76 @@ fun StockOpnameScreen(
     }
 
     if (showFocusTableDialog && selectedSession != null) {
+        val pendingCount = remember(sessionItems) { sessionItems.count { it.itemStatus == OpnameItemCheckStatus.PENDING } }
+        val matchCount = remember(sessionItems) { sessionItems.count { it.itemStatus == OpnameItemCheckStatus.MATCH } }
+        val adjustedCount = remember(sessionItems) { sessionItems.count { it.itemStatus == OpnameItemCheckStatus.ADJUSTED } }
         SimlabFocusTableDialog(
-            title = SimlabStrings.pick(lang, "Tabel Audit: ${selectedSession.title}", "Audit Table: ${selectedSession.title}"),
-            countLabel = SimlabStrings.pick(lang, "${filteredItems.size} item aset", "${filteredItems.size} asset items"),
+            title = SimlabStrings.pick(lang, "Mode Fokus • ${selectedSession.title}", "Focus Mode • ${selectedSession.title}"),
+            countLabel = SimlabStrings.pick(lang, "${filteredItems.size} Item", "${filteredItems.size} Items"),
             isWideMode = isFocusWideMode,
             onToggleWideMode = { isFocusWideMode = !isFocusWideMode },
-            onDismiss = { showFocusTableDialog = false }
+            onDismiss = { showFocusTableDialog = false },
+            searchQuery = searchQuery,
+            onSearchQueryChange = { searchQuery = it },
+            searchPlaceholder = SimlabStrings.pick(lang, "Cari kode atau nama aset...", "Search asset code or name..."),
+            filterContent = {
+                ConditionFilterChip(label = SimlabStrings.all(lang), count = sessionItems.size, isSelected = itemStatusFilter == null, onClick = { itemStatusFilter = null })
+                ConditionFilterChip(label = OpnameItemCheckStatus.PENDING.labelFor(lang), count = pendingCount, isSelected = itemStatusFilter == OpnameItemCheckStatus.PENDING.code, onClick = { itemStatusFilter = OpnameItemCheckStatus.PENDING.code })
+                ConditionFilterChip(label = OpnameItemCheckStatus.MATCH.labelFor(lang), count = matchCount, isSelected = itemStatusFilter == OpnameItemCheckStatus.MATCH.code, onClick = { itemStatusFilter = OpnameItemCheckStatus.MATCH.code })
+                ConditionFilterChip(label = OpnameItemCheckStatus.ADJUSTED.labelFor(lang), count = adjustedCount, isSelected = itemStatusFilter == OpnameItemCheckStatus.ADJUSTED.code, onClick = { itemStatusFilter = OpnameItemCheckStatus.ADJUSTED.code })
+            },
+            sortContent = {
+                SimlabSortMenuChip(
+                    options = OperationalSortOption.entries,
+                    selectedOption = sortOption,
+                    optionLabel = { it.labelFor(lang) },
+                    onSelect = { sortOption = it },
+                    testTag = "btn_focus_sort_opname"
+                )
+            },
+            isTableView = isTableMode,
+            onViewModeChange = { isTableMode = it }
         ) {
-            OpnameSessionItemsDataTable(
-                items = filteredItems,
-                isWideMode = isFocusWideMode,
-                onItemClick = { item ->
-                    if (selectedSession.sessionStatus == OpnameSessionStatus.DRAFT && canOperate) {
-                        editingItem = item
-                        editingViaQr = item.scannedViaQr
-                    }
-                },
-                modifier = Modifier.fillMaxSize()
-            )
+            if (filteredItems.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    SimlabEmptyState(
+                        icon = Icons.Default.Inventory2,
+                        title = SimlabStrings.pick(lang, "Tidak Ada Item", "No Items Found"),
+                        subtitle = SimlabStrings.pick(lang, "Ubah filter atau kata kunci.", "Adjust filters or keywords.")
+                    )
+                }
+            } else if (isTableMode) {
+                OpnameSessionItemsDataTable(
+                    items = filteredItems,
+                    isWideMode = isFocusWideMode,
+                    onItemClick = { item ->
+                        if (selectedSession.sessionStatus == OpnameSessionStatus.DRAFT && canOperate) {
+                            editingItem = item
+                            editingViaQr = item.scannedViaQr
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                val isDraft = selectedSession.sessionStatus == OpnameSessionStatus.DRAFT
+                SimlabAdaptiveCardGrid(
+                    items = filteredItems,
+                    minCardWidth = 300.dp,
+                    maxColumns = 2,
+                    bottomPadding = 16.dp,
+                    key = { it.assetId.ifBlank { it.id } },
+                    modifier = Modifier.fillMaxSize()
+                ) { item, _ ->
+                    OpnameChecklistItemCard(
+                        item = item,
+                        isEditable = isDraft && canOperate,
+                        onClick = {
+                            editingItem = item
+                            editingViaQr = item.scannedViaQr
+                        }
+                    )
+                }
+            }
         }
     }
 }

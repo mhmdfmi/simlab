@@ -140,6 +140,34 @@ class AppUpdaterTest {
     }
 
     @Test
+    fun releaseHistory_isCappedAtFiveLatestReleases() {
+        assertEquals(5, AppUpdater.MAX_RELEASE_HISTORY)
+        val updater = AppUpdater()
+        assertTrue(updater.releasesHistoryEndpoint(limit = 20).endsWith("per_page=5"))
+        assertTrue(updater.releasesHistoryEndpoint(limit = 3).endsWith("per_page=3"))
+
+        val sevenReleasesJson = (1..7).joinToString(prefix = "[", postfix = "]") { idx ->
+            """
+            {
+              "tag_name": "v3.5.$idx",
+              "name": "SIMLAB v3.5.$idx",
+              "body": "Catatan rilis $idx",
+              "html_url": "https://github.com/mhmdfmi/simlab/releases/tag/v3.5.$idx",
+              "published_at": "2026-12-0${idx}T10:00:00Z",
+              "draft": false,
+              "prerelease": false,
+              "assets": []
+            }
+            """.trimIndent()
+        }
+
+        val parsed = AppUpdater.parseReleaseHistoryJson(sevenReleasesJson, limit = 10)
+        assertEquals(5, parsed.size)
+        assertEquals("v3.5.1", parsed.first().tagName)
+        assertEquals("v3.5.5", parsed.last().tagName)
+    }
+
+    @Test
     fun checkForUpdateAndDownloadApk_overwritesExistingFileAndCreatesInstallIntent() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val fakeApkBytes = ByteArray(32 * 1024) { (it % 127).toByte() }

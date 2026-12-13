@@ -134,26 +134,45 @@ fun InventoryDialogHost(
             inventoryRepository = inventoryRepository,
             assetCodePrefix = numberingQrPolicy.assetCodePrefix,
             onDismiss = onDismissAdd,
-            onSave = { newAsset ->
+            onSaveWithUnitSync = { newAsset, shouldGenerateUnits, unitPrefix ->
                 coroutineScope.launch {
                     val result = inventoryRepository.addAsset(newAsset, userProfile?.name ?: "Pengelola")
                     if (result.isSuccess) {
+                        val newAssetId = result.getOrDefault("")
+                        var unitNote = ""
+                        if (shouldGenerateUnits && newAsset.totalStock > 0 && newAssetId.isNotBlank() && workstationRepository != null) {
+                            val specs = listOf(newAsset.brand, newAsset.model).filter { it.isNotBlank() }.joinToString(" ")
+                            val syncRes = workstationRepository.syncUnitsForAssetStockChange(
+                                asset = newAsset.copy(id = newAssetId),
+                                prefix = unitPrefix,
+                                createdBy = userProfile?.id.orEmpty(),
+                                specsSummary = specs
+                            )
+                            val createdUnits = syncRes.getOrNull()?.createdCount ?: 0
+                            if (createdUnits > 0) {
+                                unitNote = SimlabStrings.pick(
+                                    lang,
+                                    " & $createdUnits unit dibuat",
+                                    " & $createdUnits units generated"
+                                )
+                            }
+                        }
                         auditRepository.logActivity(
                             actorId = userProfile?.id.orEmpty(),
                             actorName = userProfile?.name ?: "Pengelola Lab",
                             actorRole = userProfile?.role ?: "staf_lab",
                             action = "CREATE_ASSET",
                             entityType = "ASSET",
-                            entityId = result.getOrDefault(""),
+                            entityId = newAssetId,
                             labId = newAsset.labId,
-                            details = "Menambahkan aset inventaris ${newAsset.name} (${newAsset.code}) kategori ${newAsset.categoryName} sebanyak ${newAsset.totalStock} unit di Lab ${newAsset.labId}"
+                            details = "Menambahkan aset inventaris ${newAsset.name} (${newAsset.code}) kategori ${newAsset.categoryName} sebanyak ${newAsset.totalStock} unit di Lab ${newAsset.labId}$unitNote"
                         )
                         Toast.makeText(
                             context,
                             SimlabStrings.pick(
                                 lang,
-                                "Aset ${newAsset.name} (${newAsset.code}) berhasil ditambahkan",
-                                "Asset ${newAsset.name} (${newAsset.code}) added successfully"
+                                "Aset ${newAsset.name} (${newAsset.code}) disimpan$unitNote",
+                                "Asset ${newAsset.name} (${newAsset.code}) saved$unitNote"
                             ),
                             Toast.LENGTH_SHORT
                         ).show()
@@ -172,6 +191,12 @@ fun InventoryDialogHost(
 
     assetToEdit?.let { asset ->
         val editableLabs = (scopedLabs + labs.filter { it.code == asset.labId }).distinctBy { it.code }
+        val existingUnits = remember(workstations, asset.id) {
+            workstations.filter { it.assetId == asset.id }
+        }
+        val dominantPrefix = remember(existingUnits) {
+            WorkstationRepository.detectDominantPrefix(existingUnits.map { it.unitLabel }).orEmpty()
+        }
         EditAssetDialog(
             asset = asset,
             labs = editableLabs,
@@ -179,11 +204,40 @@ fun InventoryDialogHost(
             inventoryRepository = inventoryRepository,
             activeLoans = activeLoans,
             assetCodePrefix = numberingQrPolicy.assetCodePrefix,
+            existingWorkstationCount = existingUnits.size,
+            existingUnitPrefix = dominantPrefix,
             onDismiss = onDismissEdit,
-            onSave = { updatedAsset ->
+            onSaveWithUnitSync = { updatedAsset, shouldSyncUnits, unitPrefix ->
                 coroutineScope.launch {
                     val result = inventoryRepository.updateAsset(updatedAsset)
                     if (result.isSuccess) {
+                        var unitSummary = ""
+                        var warningNote: String? = null
+                        if (shouldSyncUnits && workstationRepository != null) {
+                            val specs = listOf(updatedAsset.brand, updatedAsset.model).filter { it.isNotBlank() }.joinToString(" ")
+                            val syncRes = workstationRepository.syncUnitsForAssetStockChange(
+                                asset = updatedAsset,
+                                prefix = unitPrefix,
+                                createdBy = userProfile?.id.orEmpty(),
+                                specsSummary = specs
+                            )
+                            syncRes.onSuccess { outcome ->
+                                if (outcome.createdCount > 0) {
+                                    unitSummary = SimlabStrings.pick(
+                                        lang,
+                                        " (+${outcome.createdCount} unit)",
+                                        " (+${outcome.createdCount} units)"
+                                    )
+                                } else if (outcome.removedCount > 0) {
+                                    unitSummary = SimlabStrings.pick(
+                                        lang,
+                                        " (-${outcome.removedCount} unit)",
+                                        " (-${outcome.removedCount} units)"
+                                    )
+                                }
+                                warningNote = outcome.warningMessage
+                            }
+                        }
                         auditRepository.logActivity(
                             actorId = userProfile?.id.orEmpty(),
                             actorName = userProfile?.name ?: "Pengelola Lab",
@@ -192,16 +246,17 @@ fun InventoryDialogHost(
                             entityType = "ASSET",
                             entityId = updatedAsset.id,
                             labId = updatedAsset.labId,
-                            details = "Memperbarui aset ${updatedAsset.name} (${updatedAsset.code}) • Kategori: ${updatedAsset.categoryName}, Kondisi: ${updatedAsset.condition}, Status: ${updatedAsset.status}, Stok: ${updatedAsset.availableStock}/${updatedAsset.totalStock}"
+                            details = "Memperbarui aset ${updatedAsset.name} (${updatedAsset.code}) • Kategori: ${updatedAsset.categoryName}, Kondisi: ${updatedAsset.condition}, Status: ${updatedAsset.status}, Stok: ${updatedAsset.availableStock}/${updatedAsset.totalStock}$unitSummary"
+                        )
+                        val toastMsg = warningNote ?: SimlabStrings.pick(
+                            lang,
+                            "Perubahan aset ${updatedAsset.code} disimpan$unitSummary",
+                            "Changes to asset ${updatedAsset.code} saved$unitSummary"
                         )
                         Toast.makeText(
                             context,
-                            SimlabStrings.pick(
-                                lang,
-                                "Perubahan aset ${updatedAsset.code} berhasil disimpan",
-                                "Changes to asset ${updatedAsset.code} saved"
-                            ),
-                            Toast.LENGTH_SHORT
+                            toastMsg,
+                            if (warningNote != null) Toast.LENGTH_LONG else Toast.LENGTH_SHORT
                         ).show()
                         onDismissEdit()
                     } else {

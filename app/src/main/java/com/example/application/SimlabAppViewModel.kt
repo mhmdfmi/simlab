@@ -168,6 +168,7 @@ private data class MasterMetadataBundle(
 
 private data class ReminderEvalOutput(
     val summary: ReminderSummary = ReminderSummary(),
+    val visibleTeamNotifications: List<LabNotification> = emptyList(),
     val nextDelayMs: Long? = null,
     val unreadCount: Int = 0
 )
@@ -200,6 +201,12 @@ class SimlabAppViewModel(
 
     private val analyticsPeriodState = MutableStateFlow(AnalyticsPeriod.MONTH_30D)
     private val analyticsMajorFilterState = MutableStateFlow("ALL")
+
+    init {
+        viewModelScope.launch {
+            reminderPreferencesRepository.pruneExpiredReadState()
+        }
+    }
 
     private val activeSessionTokenFlow = combine(
         userProfileFlow.map { profile ->
@@ -543,7 +550,9 @@ class SimlabAppViewModel(
         scopedDataFlow
     ) { profile, labs, rawAppState, remPrefs, bundle ->
         val hours = (rawAppState ?: SystemAppState()).operationalHours
-        val summary = LabReminderEvaluator.evaluate(
+        val nowMs = System.currentTimeMillis()
+        val uid = profile?.id.orEmpty()
+        val rawSummary = LabReminderEvaluator.evaluate(
             user = profile,
             labs = labs,
             loans = bundle.loans,
@@ -552,6 +561,19 @@ class SimlabAppViewModel(
             preferences = remPrefs,
             maintenanceTasks = bundle.maintenanceTasks
         )
+        val filteredSummary = rawSummary.copy(
+            kbmAlerts = rawSummary.kbmAlerts.filterNot { remPrefs.isLocalAlertExpiredRead("rem_${it.dedupeKey}", nowMs) },
+            loanAlerts = rawSummary.loanAlerts.filterNot { remPrefs.isLocalAlertExpiredRead("rem_${it.dedupeKey}", nowMs) },
+            maintenanceAlerts = rawSummary.maintenanceAlerts.filterNot { remPrefs.isLocalAlertExpiredRead("rem_${it.dedupeKey}", nowMs) }
+        )
+        val visibleTeam = bundle.teamNotifications.filterNot { notif ->
+            notif.isExpiredAfterRead(
+                userId = uid,
+                localReadTimestamps = remPrefs.readNotificationTimestamps,
+                markAllReadBeforeMs = remPrefs.markAllReadBeforeMs,
+                nowMs = nowMs
+            )
+        }
         val nextDelayMs = LabReminderEvaluator.nextTriggerDelayMillis(
             user = profile,
             labs = labs,
@@ -561,18 +583,22 @@ class SimlabAppViewModel(
             preferences = remPrefs,
             maintenanceTasks = bundle.maintenanceTasks
         )
-        val unreadTeamCount = bundle.teamNotifications.count { notif ->
-            notif.id !in remPrefs.readNotificationIds &&
-                (remPrefs.markAllReadBeforeMs <= 0L ||
-                    (notif.createdAt?.toDate()?.time ?: Long.MAX_VALUE) > remPrefs.markAllReadBeforeMs)
+        val unreadTeamCount = visibleTeam.count { notif ->
+            !notif.isReadForUser(
+                userId = uid,
+                localReadTimestamps = remPrefs.readNotificationTimestamps,
+                localReadIds = remPrefs.readNotificationIds,
+                markAllReadBeforeMs = remPrefs.markAllReadBeforeMs
+            )
         }
         val unreadAlertCount =
-            summary.kbmAlerts.count { "rem_${it.dedupeKey}" !in remPrefs.readNotificationIds } +
-                summary.loanAlerts.count { "rem_${it.dedupeKey}" !in remPrefs.readNotificationIds } +
-                summary.maintenanceAlerts.count { "rem_${it.dedupeKey}" !in remPrefs.readNotificationIds }
+            filteredSummary.kbmAlerts.count { !remPrefs.isLocalAlertRead("rem_${it.dedupeKey}") } +
+                filteredSummary.loanAlerts.count { !remPrefs.isLocalAlertRead("rem_${it.dedupeKey}") } +
+                filteredSummary.maintenanceAlerts.count { !remPrefs.isLocalAlertRead("rem_${it.dedupeKey}") }
 
         ReminderEvalOutput(
-            summary = summary,
+            summary = filteredSummary,
+            visibleTeamNotifications = visibleTeam,
             nextDelayMs = nextDelayMs,
             unreadCount = unreadTeamCount + unreadAlertCount
         )
@@ -636,7 +662,7 @@ class SimlabAppViewModel(
             reminderPreferences = remPrefs,
             reminderSummary = remEval.summary,
             nextReminderTriggerDelayMs = remEval.nextDelayMs,
-            teamNotifications = bundle.teamNotifications,
+            teamNotifications = remEval.visibleTeamNotifications,
             unreadNotificationCount = remEval.unreadCount,
             recentLoginHistory = bundle.recentLoginHistory,
             activeSessions = bundle.activeSessions,
@@ -735,22 +761,33 @@ class SimlabAppViewModel(
 
     fun markNotificationsRead(ids: Collection<String>) {
         if (ids.isEmpty()) return
-        viewModelScope.launch { reminderPreferencesRepository.markNotificationsRead(ids) }
+        val nowMs = System.currentTimeMillis()
+        val uid = userProfileFlow.value?.id.orEmpty()
+        viewModelScope.launch {
+            reminderPreferencesRepository.markNotificationsRead(ids, nowMs)
+            labNotificationRepository.markNotificationsReadRemote(uid, ids, nowMs)
+        }
     }
 
     fun markAllNotificationsRead() {
         viewModelScope.launch {
+            val nowMs = System.currentTimeMillis()
             val snapshot = uiState.value
+            val uid = snapshot.userProfile?.id.orEmpty()
+            val teamIds = snapshot.teamNotifications.mapNotNull { it.id.takeIf { id -> id.isNotBlank() } }
             val idsToRead = buildList {
-                addAll(snapshot.teamNotifications.mapNotNull { it.id.takeIf { id -> id.isNotBlank() } })
+                addAll(teamIds)
                 addAll(snapshot.reminderSummary.kbmAlerts.map { "rem_${it.dedupeKey}" })
                 addAll(snapshot.reminderSummary.loanAlerts.map { "rem_${it.dedupeKey}" })
                 addAll(snapshot.reminderSummary.maintenanceAlerts.map { "rem_${it.dedupeKey}" })
             }
             if (idsToRead.isNotEmpty()) {
-                reminderPreferencesRepository.markNotificationsRead(idsToRead)
+                reminderPreferencesRepository.markNotificationsRead(idsToRead, nowMs)
             }
-            reminderPreferencesRepository.markAllNotificationsRead(System.currentTimeMillis())
+            reminderPreferencesRepository.markAllNotificationsRead(nowMs)
+            if (teamIds.isNotEmpty()) {
+                labNotificationRepository.markNotificationsReadRemote(uid, teamIds, nowMs)
+            }
         }
     }
 }

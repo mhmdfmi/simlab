@@ -334,11 +334,10 @@ fun InventoryScreen(
         when (selectedConditionFilter) {
             AssetCondition.HEAVY_DAMAGE.code -> {
                 val heavyUnits = filteredAssets.sumOf { AssetStockPolicy.heavyDamageUnits(it) }
-                val totalScope = filteredAssets.sumOf { it.totalStock }
                 SimlabStrings.pick(
                     lang,
-                    "Rusak Berat: ${filteredAssets.size} aset • $heavyUnits unit rusak berat (dari total $totalScope unit, tidak dihitung tersedia)",
-                    "Heavy Damage: ${filteredAssets.size} assets • $heavyUnits heavy damage units (out of $totalScope total units, excluded from available stock)"
+                    "Rusak Berat: ${filteredAssets.size} aset • $heavyUnits unit (tidak tersedia)",
+                    "Heavy Damage: ${filteredAssets.size} assets • $heavyUnits units (unavailable)"
                 )
             }
             AssetCondition.MINOR_DAMAGE.code -> {
@@ -346,25 +345,24 @@ fun InventoryScreen(
                 val usable = filteredAssets.sumOf { AssetStockPolicy.usableUnits(it) }
                 SimlabStrings.pick(
                     lang,
-                    "Perlu Perbaikan: ${filteredAssets.size} aset • $mUnits unit rusak ringan (masih bisa dipakai, $usable unit siap pakai)",
-                    "Needs Repair: ${filteredAssets.size} assets • $mUnits minor damage units (still usable, $usable usable total)"
+                    "Rusak Ringan: ${filteredAssets.size} aset • $mUnits unit ($usable siap pakai)",
+                    "Minor Damage: ${filteredAssets.size} assets • $mUnits units ($usable usable)"
                 )
             }
             AssetCondition.LOST.code -> {
                 val lUnits = filteredAssets.sumOf { AssetStockPolicy.lostUnits(it) }
                 SimlabStrings.pick(
                     lang,
-                    "Hilang: ${filteredAssets.size} aset • $lUnits unit hilang (dikurangi dari stok tersedia)",
-                    "Lost: ${filteredAssets.size} assets • $lUnits lost units (deducted from available stock)"
+                    "Hilang: ${filteredAssets.size} aset • $lUnits unit (stok dikurangi)",
+                    "Lost: ${filteredAssets.size} assets • $lUnits units (deducted)"
                 )
             }
             FILTER_NONACTIVE_LOST -> {
                 val naUnits = filteredAssets.sumOf { AssetStockPolicy.nonActiveOrLostUnits(it) }
-                val totalScope = filteredAssets.sumOf { it.totalStock }
                 SimlabStrings.pick(
                     lang,
-                    "Nonaktif / Hilang: ${filteredAssets.size} aset • $naUnits unit rusak berat/hilang dari $totalScope total unit",
-                    "Inactive / Lost: ${filteredAssets.size} assets • $naUnits heavily damaged/lost out of $totalScope total units"
+                    "Nonaktif / Hilang: ${filteredAssets.size} aset • $naUnits unit",
+                    "Inactive / Lost: ${filteredAssets.size} assets • $naUnits units"
                 )
             }
             else -> null
@@ -445,7 +443,7 @@ fun InventoryScreen(
                     modifier = Modifier.testTag("chip_filter_good")
                 )
                 ConditionFilterChip(
-                    label = localizedText("Perlu Perbaikan ($repairItemCount)", "Needs Repair ($repairItemCount)"),
+                    label = localizedText("Rusak Ringan ($repairItemCount)", "Minor ($repairItemCount)"),
                     isSelected = selectedConditionFilter == AssetCondition.MINOR_DAMAGE.code,
                     onClick = {
                         selectedConditionFilter = if (selectedConditionFilter == AssetCondition.MINOR_DAMAGE.code) null else AssetCondition.MINOR_DAMAGE.code
@@ -469,7 +467,7 @@ fun InventoryScreen(
                     modifier = Modifier.testTag("chip_filter_lost")
                 )
                 ConditionFilterChip(
-                    label = localizedText("Nonaktif / Hilang ($nonActiveItemCount)", "Inactive / Lost ($nonActiveItemCount)"),
+                    label = localizedText("Nonaktif ($nonActiveItemCount)", "Inactive ($nonActiveItemCount)"),
                     isSelected = selectedConditionFilter == FILTER_NONACTIVE_LOST,
                     onClick = {
                         selectedConditionFilter = if (selectedConditionFilter == FILTER_NONACTIVE_LOST) null else FILTER_NONACTIVE_LOST
@@ -513,12 +511,12 @@ fun InventoryScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 2.dp, bottom = 6.dp),
+                    .padding(bottom = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -535,22 +533,105 @@ fun InventoryScreen(
                     )
                 }
 
+                SimlabSortMenuChip(
+                    options = AssetSortOption.entries,
+                    selectedOption = sortOption,
+                    optionLabel = { it.labelFor(lang) },
+                    onSelect = { sortOption = it },
+                    testTag = "btn_sort_inventory"
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState())
+                        .padding(end = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.horizontalScroll(rememberScrollState())
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    SimlabSortMenuChip(
-                        options = AssetSortOption.entries,
-                        selectedOption = sortOption,
-                        optionLabel = { it.labelFor(lang) },
-                        onSelect = { sortOption = it },
-                        testTag = "btn_sort_inventory"
-                    )
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 42.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0x1810B981))
+                            .border(1.dp, Color(0xFF10B981).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                            .clickable { showExportCategoryDialog = true }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(Icons.Default.Share, contentDescription = SimlabStrings.exportExcel(lang), tint = Color(0xFF10B981), modifier = Modifier.size(14.dp))
+                            Text(localizedText("Ekspor", "Export"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF10B981), maxLines = 1)
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 42.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                            .clickable { onOpenQrScanner() }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .testTag("btn_scan_qr_inventory"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(Icons.Default.QrCodeScanner, contentDescription = localizedText("Pindai QR Aset", "Scan Asset QR"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+                            Text(SimlabStrings.scanQr(lang), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                        }
+                    }
+
+                    if (assets.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 42.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0x180284C7))
+                                .border(1.dp, Color(0xFF0284C7).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                                .clickable { showPrintLabelsDialog = true }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .testTag("btn_print_inventory_labels"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Icon(Icons.Default.Print, contentDescription = localizedText("Cetak Label QR", "Print QR Labels"), tint = Color(0xFF0284C7), modifier = Modifier.size(14.dp))
+                                Text(localizedText("Label QR", "Labels"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7), maxLines = 1)
+                            }
+                        }
+                    }
+
+                    if (canPrintOfficialReport) {
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 42.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0x181D4ED8))
+                                .border(1.dp, Color(0xFF1D4ED8).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                                .clickable { showPrintOfficialReportDialog = true }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .testTag("btn_print_official_inventory_report"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Icon(Icons.Default.Description, contentDescription = localizedText("Cetak Laporan", "Print Report"), tint = Color(0xFF1D4ED8), modifier = Modifier.size(14.dp))
+                                Text(localizedText("Laporan", "Report"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8), maxLines = 1)
+                            }
+                        }
+                    }
+
                     if (userProfile?.canManageCategories == true) {
                         Box(
                             modifier = Modifier
-                                .heightIn(min = 38.dp)
+                                .heightIn(min = 42.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
                                 .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
@@ -560,92 +641,8 @@ fun InventoryScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Icon(Icons.Default.Category, contentDescription = localizedText("Kelola Kategori", "Manage Categories"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
-                                Text(localizedText("Kategori", "Categories"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
-                            }
-                        }
-                    }
-                }
-            }
-
-            FlowRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FlowRow(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0x1810B981))
-                            .border(1.dp, Color(0xFF10B981).copy(alpha = 0.45f), RoundedCornerShape(12.dp))
-                            .clickable { showExportCategoryDialog = true }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Default.Share, contentDescription = SimlabStrings.exportExcel(lang), tint = Color(0xFF10B981), modifier = Modifier.size(15.dp))
-                            Text(SimlabStrings.exportExcel(lang), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF10B981))
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
-                            .clickable { onOpenQrScanner() }
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                            .testTag("btn_scan_qr_inventory"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Default.QrCodeScanner, contentDescription = localizedText("Pindai QR Aset", "Scan Asset QR"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
-                            Text(SimlabStrings.scanQr(lang), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-
-                    if (assets.isNotEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0x180284C7))
-                                .border(1.dp, Color(0xFF0284C7).copy(alpha = 0.45f), RoundedCornerShape(12.dp))
-                                .clickable { showPrintLabelsDialog = true }
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                                .testTag("btn_print_inventory_labels"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Default.Print, contentDescription = localizedText("Cetak Label Semua Aset", "Print All Asset Labels"), tint = Color(0xFF0284C7), modifier = Modifier.size(15.dp))
-                                Text(localizedText("Cetak Label", "Print Labels"), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
-                            }
-                        }
-                    }
-
-                    if (canPrintOfficialReport) {
-                        Box(
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0x181D4ED8))
-                                .border(1.dp, Color(0xFF1D4ED8).copy(alpha = 0.45f), RoundedCornerShape(12.dp))
-                                .clickable { showPrintOfficialReportDialog = true }
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                                .testTag("btn_print_official_inventory_report"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Default.Description, contentDescription = localizedText("Cetak Laporan Inventaris", "Print Inventory Report"), tint = Color(0xFF1D4ED8), modifier = Modifier.size(15.dp))
-                                Text(localizedText("Cetak Laporan", "Print Report"), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8))
+                                Icon(Icons.Default.Category, contentDescription = localizedText("Kategori", "Categories"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+                                Text(localizedText("Kategori", "Categories"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1)
                             }
                         }
                     }
@@ -653,9 +650,9 @@ fun InventoryScreen(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    if (filteredAssets.isNotEmpty()) {
+                    if (assets.isNotEmpty()) {
                         SimlabFocusTableButton(
                             onClick = { showFocusTableDialog = true },
                             testTag = "btn_focus_inventory_table"
@@ -809,27 +806,141 @@ fun InventoryScreen(
     if (showFocusTableDialog) {
         SimlabFocusTableDialog(
             title = localizedText("Mode Fokus • Inventaris Aset", "Focus Mode • Asset Inventory"),
-            countLabel = localizedText("${filteredAssets.size} Aset Ditampilkan", "${filteredAssets.size} Assets Shown"),
+            countLabel = localizedText("${filteredAssets.size} Aset", "${filteredAssets.size} Assets"),
             isWideMode = isFocusWideMode,
             onToggleWideMode = { isFocusWideMode = !isFocusWideMode },
-            onDismiss = { showFocusTableDialog = false }
+            onDismiss = { showFocusTableDialog = false },
+            searchQuery = searchQuery,
+            onSearchQueryChange = { searchQuery = it },
+            searchPlaceholder = localizedText("Cari aset...", "Search assets..."),
+            filterContent = {
+                ConditionFilterChip(
+                    label = "${SimlabStrings.all(lang)} (${assets.size})",
+                    isSelected = selectedConditionFilter == null && selectedStatusFilter == null,
+                    onClick = {
+                        selectedConditionFilter = null
+                        selectedStatusFilter = null
+                    }
+                )
+                ConditionFilterChip(
+                    label = "${AssetCondition.GOOD.labelFor(lang)} ($goodItemCount)",
+                    isSelected = selectedConditionFilter == AssetCondition.GOOD.code,
+                    onClick = {
+                        selectedConditionFilter = if (selectedConditionFilter == AssetCondition.GOOD.code) null else AssetCondition.GOOD.code
+                    }
+                )
+                ConditionFilterChip(
+                    label = localizedText("Rusak Ringan ($repairItemCount)", "Minor ($repairItemCount)"),
+                    isSelected = selectedConditionFilter == AssetCondition.MINOR_DAMAGE.code,
+                    onClick = {
+                        selectedConditionFilter = if (selectedConditionFilter == AssetCondition.MINOR_DAMAGE.code) null else AssetCondition.MINOR_DAMAGE.code
+                    }
+                )
+                ConditionFilterChip(
+                    label = "${AssetCondition.HEAVY_DAMAGE.labelFor(lang)} ($heavyItemCount)",
+                    isSelected = selectedConditionFilter == AssetCondition.HEAVY_DAMAGE.code,
+                    onClick = {
+                        selectedConditionFilter = if (selectedConditionFilter == AssetCondition.HEAVY_DAMAGE.code) null else AssetCondition.HEAVY_DAMAGE.code
+                    }
+                )
+                ConditionFilterChip(
+                    label = "${AssetCondition.LOST.labelFor(lang)} ($lostItemCount)",
+                    isSelected = selectedConditionFilter == AssetCondition.LOST.code,
+                    onClick = {
+                        selectedConditionFilter = if (selectedConditionFilter == AssetCondition.LOST.code) null else AssetCondition.LOST.code
+                    }
+                )
+                ConditionFilterChip(
+                    label = localizedText("Nonaktif ($nonActiveItemCount)", "Inactive ($nonActiveItemCount)"),
+                    isSelected = selectedConditionFilter == FILTER_NONACTIVE_LOST,
+                    onClick = {
+                        selectedConditionFilter = if (selectedConditionFilter == FILTER_NONACTIVE_LOST) null else FILTER_NONACTIVE_LOST
+                    }
+                )
+                ConditionFilterChip(
+                    label = SimlabStrings.maintenance(lang),
+                    isSelected = selectedStatusFilter == AssetStatus.UNDER_REPAIR.code,
+                    onClick = {
+                        selectedStatusFilter = if (selectedStatusFilter == AssetStatus.UNDER_REPAIR.code) null else AssetStatus.UNDER_REPAIR.code
+                    }
+                )
+                ConditionFilterChip(
+                    label = "${AssetStatus.AVAILABLE.labelFor(lang)} ($availableItemCount)",
+                    isSelected = selectedStatusFilter == AssetStatus.AVAILABLE.code,
+                    onClick = {
+                        selectedStatusFilter = if (selectedStatusFilter == AssetStatus.AVAILABLE.code) null else AssetStatus.AVAILABLE.code
+                    }
+                )
+            },
+            sortContent = {
+                SimlabSortMenuChip(
+                    options = AssetSortOption.entries,
+                    selectedOption = sortOption,
+                    optionLabel = { it.labelFor(lang) },
+                    onSelect = { sortOption = it },
+                    testTag = "btn_focus_sort_inventory"
+                )
+            },
+            isTableView = viewMode == InventoryViewMode.TABLE,
+            onViewModeChange = { isTable -> viewMode = if (isTable) InventoryViewMode.TABLE else InventoryViewMode.CARD }
         ) {
-            InventoryDataTable(
-                assets = filteredAssets,
-                activeLoans = activeLoans,
-                labs = labs,
-                userProfile = userProfile,
-                isWideMode = isFocusWideMode,
-                isFocusMode = true,
-                modifier = Modifier.fillMaxSize(),
-                onEditAsset = { target ->
-                    if (!isReadOnlyMaintenance) assetToEdit = target
-                },
-                onViewDetail = { assetToViewDetail = it },
-                onDeleteAsset = { target ->
-                    if (!isReadOnlyMaintenance) assetToDelete = target
+            if (filteredAssets.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    SimlabEmptyState(
+                        icon = Icons.Default.Inventory2,
+                        title = localizedText("Tidak Ada Aset", "No Assets Found"),
+                        subtitle = localizedText("Ubah filter atau kata kunci.", "Adjust filters or keywords.")
+                    )
                 }
-            )
+            } else if (viewMode == InventoryViewMode.TABLE) {
+                InventoryDataTable(
+                    assets = filteredAssets,
+                    activeLoans = activeLoans,
+                    labs = labs,
+                    userProfile = userProfile,
+                    isWideMode = isFocusWideMode,
+                    isFocusMode = true,
+                    modifier = Modifier.fillMaxSize(),
+                    onEditAsset = { target ->
+                        if (!isReadOnlyMaintenance) assetToEdit = target
+                    },
+                    onViewDetail = { assetToViewDetail = it },
+                    onDeleteAsset = { target ->
+                        if (!isReadOnlyMaintenance) assetToDelete = target
+                    }
+                )
+            } else {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val isCompact = maxWidth < 380.dp
+                    val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 3)
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        simlabAdaptiveGridRows(
+                            items = filteredAssets,
+                            columns = columns,
+                            isCompact = isCompact,
+                            keyPrefix = "focus_inv",
+                            keySelector = { it.id.ifBlank { it.code } }
+                        ) { asset, compact ->
+                            val canEdit = !isReadOnlyMaintenance && AccessPolicy.canAct(AccessAction.MANAGE_ASSETS, userProfile, asset.labId, labs)
+                            val canDelete = !isReadOnlyMaintenance && AccessPolicy.canAct(AccessAction.DELETE_ASSET, userProfile, asset.labId, labs)
+                            AssetItemCardWithActions(
+                                asset = asset,
+                                activeLoans = activeLoans,
+                                canEdit = canEdit,
+                                canDelete = canDelete,
+                                isCompact = compact,
+                                onEdit = { assetToEdit = asset },
+                                onViewDetail = { assetToViewDetail = asset },
+                                onDelete = { assetToDelete = asset }
+                            )
+                        }
+                        item(key = "focus_inv_bottom") { Spacer(modifier = Modifier.height(16.dp)) }
+                    }
+                }
+            }
         }
     }
 

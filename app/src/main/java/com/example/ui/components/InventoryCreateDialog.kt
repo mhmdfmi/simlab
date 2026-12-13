@@ -24,8 +24,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,6 +51,7 @@ import com.example.data.model.AssetCondition
 import com.example.data.model.AssetStatus
 import com.example.data.model.Lab
 import com.example.data.repository.InventoryRepository
+import com.example.data.repository.WorkstationRepository
 import com.example.domain.AssetStockPolicy
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
@@ -123,7 +127,8 @@ fun AddAssetDialog(
     inventoryRepository: InventoryRepository,
     assetCodePrefix: String = "AST",
     onDismiss: () -> Unit,
-    onSave: (Asset) -> Unit
+    onSave: (Asset) -> Unit = {},
+    onSaveWithUnitSync: ((Asset, Boolean, String) -> Unit)? = null
 ) {
     val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
@@ -157,7 +162,20 @@ fun AddAssetDialog(
     var heavyCountStr by rememberSaveable { mutableStateOf("0") }
     var lostCountStr by rememberSaveable { mutableStateOf("0") }
     var notes by rememberSaveable { mutableStateOf("") }
+    var autoGenerateUnits by rememberSaveable { mutableStateOf(true) }
+    var customUnitPrefix by rememberSaveable { mutableStateOf("") }
     var validationError by remember { mutableStateOf<String?>(null) }
+
+    val suggestedUnitPrefix = remember(name, categoryName) {
+        WorkstationRepository.suggestUnitPrefix(name, categoryName)
+    }
+    val effectiveUnitPrefix = remember(customUnitPrefix, suggestedUnitPrefix) {
+        if (customUnitPrefix.isNotBlank()) {
+            WorkstationRepository.sanitizeUnitPrefix(customUnitPrefix)
+        } else {
+            suggestedUnitPrefix
+        }
+    }
 
     LaunchedEffect(labId, isAutoCode, cleanPrefix) {
         if (isAutoCode && labId.isNotBlank()) {
@@ -361,6 +379,72 @@ fun AddAssetDialog(
                     }
                 }
                 OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text(localizedText("Catatan / Keterangan", "Notes / Remarks")) }, modifier = Modifier.fillMaxWidth())
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = localizedText("Buat Data Unit Otomatis", "Auto-Generate Units"),
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = localizedText(
+                                    "Sesuai jumlah stok untuk pilih unit di Perawatan",
+                                    "Matches stock count for quick selection in Maintenance"
+                                ),
+                                fontSize = 10.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = autoGenerateUnits,
+                            onCheckedChange = { autoGenerateUnits = it },
+                            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = TealDark),
+                            modifier = Modifier.testTag("switch_auto_generate_units")
+                        )
+                    }
+                    if (autoGenerateUnits) {
+                        OutlinedTextField(
+                            value = customUnitPrefix,
+                            onValueChange = { customUnitPrefix = it.uppercase().filter { ch -> ch.isLetterOrDigit() }.take(6) },
+                            label = { Text(localizedText("Prefix Unit (Otomatis: $suggestedUnitPrefix)", "Unit Prefix (Auto: $suggestedUnitPrefix)")) },
+                            placeholder = { Text(suggestedUnitPrefix) },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("input_unit_prefix")
+                        )
+                        if (previewTotal > 0) {
+                            val capped = previewTotal.coerceAtMost(WorkstationRepository.MAX_BATCH_GENERATE_UNITS)
+                            val pad = if (capped >= 100) 3 else 2
+                            val firstLabel = WorkstationRepository.formatUnitLabel(effectiveUnitPrefix, 1, pad)
+                            val lastLabel = WorkstationRepository.formatUnitLabel(effectiveUnitPrefix, capped, pad)
+                            Text(
+                                text = localizedText(
+                                    "Akan dibuat: $firstLabel s/d $lastLabel ($capped unit)",
+                                    "Will generate: $firstLabel to $lastLabel ($capped units)"
+                                ),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = TealDark
+                            )
+                        }
+                    }
+                }
+
                 if (validationError != null) {
                     Text(text = validationError!!, color = Color(0xFFEF4444), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
@@ -403,28 +487,31 @@ fun AddAssetDialog(
                         prefix = cleanPrefix
                     )
                     val matchedLab = labs.firstOrNull { it.code.equals(labId, ignoreCase = true) }
-                    onSave(
-                        Asset(
-                            labId = labId,
-                            majorId = matchedLab?.effectiveMajorId().orEmpty(),
-                            majorCode = matchedLab?.effectiveMajorCode().orEmpty(),
-                            categoryId = selectedCategoryId,
-                            categoryName = categoryName,
-                            code = code.trim().ifBlank { fallbackNextCode },
-                            name = name.ifBlank { SimlabStrings.pick(lang, "Aset Baru", "New Asset") },
-                            brand = brand,
-                            model = model,
-                            totalStock = stock,
-                            availableStock = avail,
-                            goodCount = g,
-                            minorDamageCount = m,
-                            heavyDamageCount = h,
-                            lostCount = l,
-                            condition = summaryCond,
-                            status = resolvedStatus,
-                            notes = notes
-                        )
+                    val createdAsset = Asset(
+                        labId = labId,
+                        majorId = matchedLab?.effectiveMajorId().orEmpty(),
+                        majorCode = matchedLab?.effectiveMajorCode().orEmpty(),
+                        categoryId = selectedCategoryId,
+                        categoryName = categoryName,
+                        code = code.trim().ifBlank { fallbackNextCode },
+                        name = name.ifBlank { SimlabStrings.pick(lang, "Aset Baru", "New Asset") },
+                        brand = brand,
+                        model = model,
+                        totalStock = stock,
+                        availableStock = avail,
+                        goodCount = g,
+                        minorDamageCount = m,
+                        heavyDamageCount = h,
+                        lostCount = l,
+                        condition = summaryCond,
+                        status = resolvedStatus,
+                        notes = notes
                     )
+                    if (onSaveWithUnitSync != null) {
+                        onSaveWithUnitSync(createdAsset, autoGenerateUnits, effectiveUnitPrefix)
+                    } else {
+                        onSave(createdAsset)
+                    }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = TealDark)
             ) {

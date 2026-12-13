@@ -106,7 +106,7 @@ class AccessPolicyTest {
     }
 
     @Test
-    fun `staf lab has full operational CRUD across 9 modules while analytics document delete and lab audit stay restricted`() {
+    fun `staf lab has full operational CRUD and scoped analytics while document delete and lab audit stay restricted`() {
         val labs = listOf(
             Lab(id = "TKJ1", code = "TKJ1", name = "Lab TKJ 1", majorId = "MAJOR_TKJ", majorCode = "TKJ"),
             Lab(id = "TKR1", code = "TKR1", name = "Lab TKR 1", majorId = "MAJOR_TKR", majorCode = "TKR")
@@ -118,7 +118,7 @@ class AccessPolicyTest {
             assignedLabIds = listOf("TKJ1")
         )
 
-        assertFalse(AccessPolicy.canSee(SimlabNavDestination.ANALYTICS, staf))
+        assertTrue(AccessPolicy.canSee(SimlabNavDestination.ANALYTICS, staf))
         assertFalse(AccessPolicy.canSee(SimlabNavDestination.USERS, staf))
         assertFalse(AccessPolicy.canSee(SimlabNavDestination.SYSTEM_SETTINGS, staf))
 
@@ -141,7 +141,9 @@ class AccessPolicyTest {
 
         assertFalse(AccessPolicy.canAct(AccessAction.VIEW_LAB_AUDIT, staf))
         assertFalse(AccessPolicy.canAct(AccessAction.EXPORT_AUDIT_LOGS, staf))
-        assertFalse(AccessPolicy.canAct(AccessAction.VIEW_ANALYTICS, staf, "TKJ1", labs))
+        assertTrue(AccessPolicy.canAct(AccessAction.VIEW_ANALYTICS, staf, "TKJ1", labs))
+        assertFalse(AccessPolicy.canAct(AccessAction.VIEW_ANALYTICS, staf, "TKR1", labs))
+        assertFalse(AccessPolicy.canAct(AccessAction.VIEW_ANALYTICS, staf, "ALL", labs))
         assertFalse(AccessPolicy.canAct(AccessAction.DELETE_DOCUMENT, staf, "TKJ1", labs))
 
         val operationalActions = listOf(

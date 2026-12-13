@@ -297,12 +297,12 @@ fun EquipmentLoanScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 ConditionFilterChip(
-                    localizedText("Semua Peminjaman ($totalCount)", "All Loans ($totalCount)"),
+                    localizedText("Semua ($totalCount)", "All ($totalCount)"),
                     isSelected = selectedStatusFilter == null,
                     onClick = { selectedStatusFilter = null }
                 )
                 ConditionFilterChip(
-                    localizedText("Sedang Dipinjam ($borrowedCount)", "Borrowed ($borrowedCount)"),
+                    localizedText("Dipinjam ($borrowedCount)", "Borrowed ($borrowedCount)"),
                     isSelected = selectedStatusFilter == LoanStatus.BORROWED.code,
                     onClick = { selectedStatusFilter = if (selectedStatusFilter == LoanStatus.BORROWED.code) null else LoanStatus.BORROWED.code }
                 )
@@ -312,7 +312,7 @@ fun EquipmentLoanScreen(
                     onClick = { selectedStatusFilter = if (selectedStatusFilter == LoanStatus.OVERDUE.code) null else LoanStatus.OVERDUE.code }
                 )
                 ConditionFilterChip(
-                    localizedText("Dikembalikan ($returnedCount)", "Returned ($returnedCount)"),
+                    localizedText("Kembali ($returnedCount)", "Returned ($returnedCount)"),
                     isSelected = selectedStatusFilter == LoanStatus.RETURNED.code,
                     onClick = { selectedStatusFilter = if (selectedStatusFilter == LoanStatus.RETURNED.code) null else LoanStatus.RETURNED.code }
                 )
@@ -330,7 +330,7 @@ fun EquipmentLoanScreen(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(modifier = Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
                     Text(
-                        localizedText("${filteredLoans.size} Transaksi", "${filteredLoans.size} Transactions"),
+                        localizedText("${filteredLoans.size} Transaksi", "${filteredLoans.size} Loans"),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -373,7 +373,7 @@ fun EquipmentLoanScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (filteredLoans.isNotEmpty()) {
+                    if (allLoans.isNotEmpty()) {
                         SimlabFocusTableButton(
                             onClick = { showFocusTableDialog = true },
                             testTag = "btn_focus_loan_table"
@@ -515,26 +515,95 @@ fun EquipmentLoanScreen(
     if (showFocusTableDialog) {
         SimlabFocusTableDialog(
             title = "${localizedText("Mode Fokus", "Focus Mode")} • ${SimlabStrings.equipmentLoans(lang)}",
-            countLabel = localizedText(
-                "${filteredLoans.size} Transaksi Ditampilkan",
-                "${filteredLoans.size} Transactions Shown"
-            ),
+            countLabel = localizedText("${filteredLoans.size} Transaksi", "${filteredLoans.size} Loans"),
             isWideMode = isFocusWideMode,
             onToggleWideMode = { isFocusWideMode = !isFocusWideMode },
-            onDismiss = { showFocusTableDialog = false }
+            onDismiss = { showFocusTableDialog = false },
+            searchQuery = searchQuery,
+            onSearchQueryChange = { searchQuery = it },
+            searchPlaceholder = localizedText("Cari peminjam atau aset...", "Search borrower or asset..."),
+            filterContent = {
+                ConditionFilterChip(
+                    localizedText("Semua ($totalCount)", "All ($totalCount)"),
+                    isSelected = selectedStatusFilter == null,
+                    onClick = { selectedStatusFilter = null }
+                )
+                ConditionFilterChip(
+                    localizedText("Dipinjam ($borrowedCount)", "Borrowed ($borrowedCount)"),
+                    isSelected = selectedStatusFilter == LoanStatus.BORROWED.code,
+                    onClick = { selectedStatusFilter = if (selectedStatusFilter == LoanStatus.BORROWED.code) null else LoanStatus.BORROWED.code }
+                )
+                ConditionFilterChip(
+                    localizedText("Terlambat ($overdueCount)", "Overdue ($overdueCount)"),
+                    isSelected = selectedStatusFilter == LoanStatus.OVERDUE.code,
+                    onClick = { selectedStatusFilter = if (selectedStatusFilter == LoanStatus.OVERDUE.code) null else LoanStatus.OVERDUE.code }
+                )
+                ConditionFilterChip(
+                    localizedText("Kembali ($returnedCount)", "Returned ($returnedCount)"),
+                    isSelected = selectedStatusFilter == LoanStatus.RETURNED.code,
+                    onClick = { selectedStatusFilter = if (selectedStatusFilter == LoanStatus.RETURNED.code) null else LoanStatus.RETURNED.code }
+                )
+            },
+            sortContent = {
+                SimlabSortMenuChip(
+                    options = OperationalSortOption.entries,
+                    selectedOption = sortOption,
+                    optionLabel = { it.labelFor(lang) },
+                    onSelect = { sortOption = it },
+                    testTag = "btn_focus_sort_loan"
+                )
+            },
+            isTableView = viewMode == LoanViewMode.TABLE,
+            onViewModeChange = { isTable -> viewMode = if (isTable) LoanViewMode.TABLE else LoanViewMode.CARD }
         ) {
-            LoanDataTable(
-                loans = filteredLoans,
-                labs = labs,
-                userProfile = userProfile,
-                isWideMode = isFocusWideMode,
-                isFocusMode = true,
-                modifier = Modifier.fillMaxSize(),
-                onViewDetail = { loanToViewDetail = it },
-                onEdit = { if (!isReadOnlyMaintenance) loanToEdit = it },
-                onDelete = { if (!isReadOnlyMaintenance) loanToDelete = it },
-                onReturn = { if (!isReadOnlyMaintenance) loanToReturn = it }
-            )
+            if (filteredLoans.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    SimlabEmptyState(
+                        icon = Icons.Default.Handyman,
+                        title = localizedText("Tidak Ada Transaksi", "No Loans Found"),
+                        subtitle = localizedText("Ubah filter atau kata kunci.", "Adjust filters or keywords.")
+                    )
+                }
+            } else if (viewMode == LoanViewMode.TABLE) {
+                LoanDataTable(
+                    loans = filteredLoans,
+                    labs = labs,
+                    userProfile = userProfile,
+                    isWideMode = isFocusWideMode,
+                    isFocusMode = true,
+                    modifier = Modifier.fillMaxSize(),
+                    onViewDetail = { loanToViewDetail = it },
+                    onEdit = { if (!isReadOnlyMaintenance) loanToEdit = it },
+                    onDelete = { if (!isReadOnlyMaintenance) loanToDelete = it },
+                    onReturn = { if (!isReadOnlyMaintenance) loanToReturn = it }
+                )
+            } else {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val isCompact = maxWidth < 380.dp
+                    val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 3)
+                    LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        simlabAdaptiveGridRows(
+                            items = filteredLoans,
+                            columns = columns,
+                            isCompact = isCompact,
+                            keyPrefix = "focus_loan",
+                            keySelector = { it.id }
+                        ) { loan, compact ->
+                            LoanItemCard(
+                                loan = loan,
+                                labs = labs,
+                                userProfile = userProfile,
+                                isCompact = compact,
+                                onViewDetail = { loanToViewDetail = loan },
+                                onEdit = { if (!isReadOnlyMaintenance) loanToEdit = loan },
+                                onDelete = { if (!isReadOnlyMaintenance) loanToDelete = loan },
+                                onReturn = { if (!isReadOnlyMaintenance) loanToReturn = loan }
+                            )
+                        }
+                        item(key = "focus_loan_bottom") { Spacer(modifier = Modifier.height(16.dp)) }
+                    }
+                }
+            }
         }
     }
 }

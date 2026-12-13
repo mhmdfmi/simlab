@@ -7,6 +7,8 @@ import com.example.data.model.AssetCondition
 import com.example.data.model.AssetStatus
 import com.example.data.model.EquipmentLoan
 import com.example.data.model.LoanStatus
+import com.example.data.model.MaintenanceStatus
+import com.example.data.model.MaintenanceTask
 import com.example.data.model.WorkstationUnit
 import com.example.domain.AssetStockPolicy
 import com.google.firebase.firestore.FieldValue
@@ -20,12 +22,24 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
+data class UnitSyncOutcome(
+    val createdCount: Int = 0,
+    val removedCount: Int = 0,
+    val warningMessage: String? = null
+)
+
+data class UnitSyncPlan(
+    val labelsToCreate: List<String> = emptyList(),
+    val excessCountToRemove: Int = 0
+)
+
 class WorkstationRepository(private val db: FirebaseFirestore) {
     constructor(context: Context) : this(FirestoreProvider.getFirestore(context))
 
     private val collection = db.collection("asset_workstations")
     private val assetsCollection = db.collection("assets")
     private val loansCollection = db.collection("equipment_loans")
+    private val maintenanceCollection = db.collection("maintenance_tasks")
 
     fun observeWorkstations(
         labIdFilter: String? = null,
@@ -138,8 +152,10 @@ class WorkstationRepository(private val db: FirebaseFirestore) {
     ): Result<Int> {
         return try {
             require(asset.id.isNotBlank()) { "Asset ID tidak valid." }
-            require(count in 1..60) { "Jumlah generate unit harus antara 1 hingga 60 unit." }
-            val cleanPrefix = prefix.trim().uppercase().ifBlank { "PC" }
+            require(count in 1..MAX_BATCH_GENERATE_UNITS) {
+                "Jumlah generate unit harus antara 1 hingga $MAX_BATCH_GENERATE_UNITS unit."
+            }
+            val cleanPrefix = sanitizeUnitPrefix(prefix.ifBlank { suggestUnitPrefix(asset.name, asset.categoryName) })
             val scopeMeta = FirestoreQueryUtils.resolveLabScopeMeta(db, asset.labId)
             val existing = collection
                 .whereEqualTo("labId", asset.labId)
@@ -148,41 +164,189 @@ class WorkstationRepository(private val db: FirebaseFirestore) {
                 .await()
                 .toObjects(WorkstationUnit::class.java)
             val existingLabels = existing.map { it.unitLabel.trim().uppercase() }.toSet()
+            val padWidth = if ((startNumber + count - 1) >= 100) 3 else 2
 
-            val batch = db.batch()
-            var created = 0
-            for (offset in 0 until count) {
-                val num = startNumber + offset
-                val label = "$cleanPrefix-${num.toString().padStart(2, '0')}"
-                if (label in existingLabels) continue
-                val unit = WorkstationUnit(
-                    assetId = asset.id,
-                    assetCode = asset.code,
-                    assetName = asset.name,
-                    labId = asset.labId,
-                    majorId = asset.majorId.ifBlank { scopeMeta.majorId },
-                    majorCode = asset.majorCode.ifBlank { scopeMeta.majorCode },
-                    unitLabel = label,
-                    specsSummary = specsSummary.trim(),
-                    condition = AssetCondition.GOOD.code,
-                    createdBy = createdBy
-                )
-                val docRef = collection.document()
-                batch.set(
-                    docRef,
-                    unit.toCreateMap(FieldValue.serverTimestamp(), FieldValue.serverTimestamp())
-                )
-                created++
-            }
-            if (created > 0) {
-                batch.commit().await()
-                if (syncToParentAsset) {
-                    syncWorkstationsToParentAsset(asset.id)
+            val unitsToCreate = buildList {
+                for (offset in 0 until count) {
+                    val num = startNumber + offset
+                    val label = formatUnitLabel(cleanPrefix, num, padWidth)
+                    if (label in existingLabels) continue
+                    add(
+                        WorkstationUnit(
+                            assetId = asset.id,
+                            assetCode = asset.code,
+                            assetName = asset.name,
+                            labId = asset.labId,
+                            majorId = asset.majorId.ifBlank { scopeMeta.majorId },
+                            majorCode = asset.majorCode.ifBlank { scopeMeta.majorCode },
+                            unitLabel = label,
+                            specsSummary = specsSummary.trim(),
+                            condition = AssetCondition.GOOD.code,
+                            createdBy = createdBy
+                        )
+                    )
                 }
             }
-            Result.success(created)
+            unitsToCreate.chunked(FIRESTORE_BATCH_CHUNK).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { unit ->
+                    val docRef = collection.document()
+                    batch.set(
+                        docRef,
+                        unit.toCreateMap(FieldValue.serverTimestamp(), FieldValue.serverTimestamp())
+                    )
+                }
+                batch.commit().await()
+            }
+            if (unitsToCreate.isNotEmpty() && syncToParentAsset) {
+                syncWorkstationsToParentAsset(asset.id)
+            }
+            Result.success(unitsToCreate.size)
         } catch (e: Exception) {
             Log.e("WorkstationRepo", "Failed generating workstation units", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun syncUnitsForAssetStockChange(
+        asset: Asset,
+        prefix: String,
+        createdBy: String,
+        specsSummary: String = ""
+    ): Result<UnitSyncOutcome> {
+        return try {
+            require(asset.id.isNotBlank()) { "Asset ID tidak valid." }
+            require(asset.labId.isNotBlank()) { "Ruang Lab wajib diisi." }
+            val targetCount = asset.totalStock.coerceIn(0, MAX_BATCH_GENERATE_UNITS)
+            val existing = collection
+                .whereEqualTo("labId", asset.labId)
+                .whereEqualTo("assetId", asset.id)
+                .get()
+                .await()
+                .toObjects(WorkstationUnit::class.java)
+
+            if (existing.size == targetCount) {
+                return Result.success(UnitSyncOutcome())
+            }
+
+            val resolvedPrefix = sanitizeUnitPrefix(
+                prefix.ifBlank {
+                    detectDominantPrefix(existing.map { it.unitLabel })
+                        ?: suggestUnitPrefix(asset.name, asset.categoryName)
+                }
+            )
+
+            if (existing.size < targetCount) {
+                val plan = planUnitDelta(
+                    existingLabels = existing.map { it.unitLabel },
+                    targetCount = targetCount,
+                    prefix = resolvedPrefix
+                )
+                if (plan.labelsToCreate.isEmpty()) {
+                    return Result.success(UnitSyncOutcome())
+                }
+                val scopeMeta = FirestoreQueryUtils.resolveLabScopeMeta(db, asset.labId)
+                val initialConditions = if (existing.isEmpty()) {
+                    buildInitialConditionSequence(asset, plan.labelsToCreate.size)
+                } else {
+                    List(plan.labelsToCreate.size) { AssetCondition.GOOD.code }
+                }
+
+                val unitsToCreate = plan.labelsToCreate.mapIndexed { idx, label ->
+                    WorkstationUnit(
+                        assetId = asset.id,
+                        assetCode = asset.code,
+                        assetName = asset.name,
+                        labId = asset.labId,
+                        majorId = asset.majorId.ifBlank { scopeMeta.majorId },
+                        majorCode = asset.majorCode.ifBlank { scopeMeta.majorCode },
+                        unitLabel = label,
+                        specsSummary = specsSummary.trim(),
+                        condition = initialConditions.getOrElse(idx) { AssetCondition.GOOD.code },
+                        createdBy = createdBy
+                    )
+                }
+
+                unitsToCreate.chunked(FIRESTORE_BATCH_CHUNK).forEach { chunk ->
+                    val batch = db.batch()
+                    chunk.forEach { unit ->
+                        batch.set(
+                            collection.document(),
+                            unit.toCreateMap(FieldValue.serverTimestamp(), FieldValue.serverTimestamp())
+                        )
+                    }
+                    batch.commit().await()
+                }
+                return Result.success(UnitSyncOutcome(createdCount = unitsToCreate.size))
+            }
+
+            // Trim excess trailing units safely without violating active loans or open maintenance unit links
+            val excess = existing.size - targetCount
+            val activeLoanStatuses = setOf(
+                LoanStatus.BORROWED.code,
+                LoanStatus.OVERDUE.code,
+                LoanStatus.PARTIALLY_RETURNED.code
+            )
+            val activeLoans = loansCollection
+                .whereEqualTo("labId", asset.labId)
+                .get()
+                .await()
+                .toObjects(EquipmentLoan::class.java)
+                .filter { it.status in activeLoanStatuses }
+            val loanedQty = asset.activeLoanedQuantity(activeLoans)
+
+            val activeMaintenanceLabels = runCatching {
+                maintenanceCollection
+                    .whereEqualTo("labId", asset.labId)
+                    .whereEqualTo("assetId", asset.id)
+                    .get()
+                    .await()
+                    .toObjects(MaintenanceTask::class.java)
+                    .filter { it.status != MaintenanceStatus.COMPLETED.code }
+                    .flatMap { it.targetUnitLabels }
+                    .map { it.trim().uppercase() }
+                    .toSet()
+            }.getOrDefault(emptySet())
+
+            var remainingUsable = existing.count {
+                it.unitCondition == AssetCondition.GOOD || it.unitCondition == AssetCondition.MINOR_DAMAGE
+            }
+
+            val candidates = existing
+                .filter { it.id.isNotBlank() }
+                .sortedWith(
+                    compareBy<WorkstationUnit> { it.unitLabel.trim().uppercase() in activeMaintenanceLabels }
+                        .thenByDescending { extractTrailingUnitNumber(it.unitLabel) ?: Int.MIN_VALUE }
+                        .thenByDescending { it.unitLabel }
+                )
+
+            val toDelete = mutableListOf<WorkstationUnit>()
+            for (unit in candidates) {
+                if (toDelete.size >= excess) break
+                val normalizedLabel = unit.unitLabel.trim().uppercase()
+                if (normalizedLabel in activeMaintenanceLabels) continue
+                val isUsable = unit.unitCondition == AssetCondition.GOOD ||
+                    unit.unitCondition == AssetCondition.MINOR_DAMAGE
+                if (isUsable && remainingUsable <= loanedQty) continue
+                if (isUsable) remainingUsable--
+                toDelete.add(unit)
+            }
+
+            toDelete.chunked(FIRESTORE_BATCH_CHUNK).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { unit -> batch.delete(collection.document(unit.id)) }
+                batch.commit().await()
+            }
+
+            val unremoved = excess - toDelete.size
+            val warning = if (unremoved > 0) {
+                "$unremoved unit dipertahankan karena masih terikat peminjaman aktif atau jadwal perawatan."
+            } else {
+                null
+            }
+            Result.success(UnitSyncOutcome(removedCount = toDelete.size, warningMessage = warning))
+        } catch (e: Exception) {
+            Log.e("WorkstationRepo", "Failed syncing workstation units to stock", e)
             Result.failure(e)
         }
     }
@@ -329,6 +493,112 @@ class WorkstationRepository(private val db: FirebaseFirestore) {
         } catch (e: Exception) {
             Log.e("WorkstationRepo", "Failed syncing workstations to parent asset", e)
             Result.failure(e)
+        }
+    }
+
+    companion object {
+        const val MAX_BATCH_GENERATE_UNITS = 250
+        private const val FIRESTORE_BATCH_CHUNK = 400
+        private val TRAILING_NUMBER_REGEX = Regex("(\\d+)$")
+
+        fun sanitizeUnitPrefix(raw: String): String {
+            return raw.trim()
+                .uppercase()
+                .replace(Regex("[^A-Z0-9]"), "")
+                .take(6)
+                .ifBlank { "UNIT" }
+        }
+
+        fun suggestUnitPrefix(assetName: String, categoryName: String = ""): String {
+            val haystack = "${assetName.trim()} ${categoryName.trim()}".lowercase()
+            return when {
+                haystack.contains("laptop") || haystack.contains("notebook") || haystack.contains("chromebook") -> "LAP"
+                haystack.contains("pc") || haystack.contains("komputer") || haystack.contains("computer") ||
+                    haystack.contains("workstation") || haystack.contains("desktop") || haystack.contains("client") -> "PC"
+                haystack.contains("router") || haystack.contains("mikrotik") -> "RTR"
+                haystack.contains("switch") || haystack.contains("hub") -> "SWT"
+                haystack.contains("access point") || haystack.contains("wifi") || haystack.contains("wireless") -> "AP"
+                haystack.contains("proyektor") || haystack.contains("projector") -> "PRJ"
+                haystack.contains("monitor") || haystack.contains("layar") -> "MON"
+                haystack.contains("printer") || haystack.contains("scanner") -> "PRT"
+                haystack.contains("server") || haystack.contains("nas") -> "SRV"
+                haystack.contains("ups") -> "UPS"
+                else -> "UNIT"
+            }
+        }
+
+        fun formatUnitLabel(prefix: String, number: Int, padWidth: Int = 2): String {
+            val clean = sanitizeUnitPrefix(prefix)
+            return "$clean-${number.coerceAtLeast(1).toString().padStart(padWidth.coerceAtLeast(2), '0')}"
+        }
+
+        fun extractTrailingUnitNumber(unitLabel: String): Int? {
+            return TRAILING_NUMBER_REGEX.find(unitLabel.trim())?.groupValues?.getOrNull(1)?.toIntOrNull()
+        }
+
+        fun detectDominantPrefix(labels: Collection<String>): String? {
+            val prefixes = labels.mapNotNull { label ->
+                val dashIdx = label.indexOf('-')
+                if (dashIdx > 0) sanitizeUnitPrefix(label.substring(0, dashIdx)) else null
+            }
+            return prefixes.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+        }
+
+        fun naturalUnitComparator(): Comparator<String> {
+            return compareBy<String>(
+                { it.substringBefore('-').uppercase() },
+                { extractTrailingUnitNumber(it) ?: Int.MAX_VALUE },
+                { it.uppercase() }
+            )
+        }
+
+        fun planUnitDelta(
+            existingLabels: Collection<String>,
+            targetCount: Int,
+            prefix: String
+        ): UnitSyncPlan {
+            val safeTarget = targetCount.coerceAtLeast(0)
+            val currentCount = existingLabels.size
+            if (currentCount == safeTarget) return UnitSyncPlan()
+            if (currentCount > safeTarget) {
+                return UnitSyncPlan(excessCountToRemove = currentCount - safeTarget)
+            }
+            val cleanPrefix = sanitizeUnitPrefix(prefix)
+            val needed = safeTarget - currentCount
+            val existingSet = existingLabels.map { it.trim().uppercase() }.toSet()
+            val maxExistingNum = existingLabels.mapNotNull { extractTrailingUnitNumber(it) }.maxOrNull() ?: 0
+            val padWidth = if (maxOf(safeTarget, maxExistingNum + needed) >= 100) 3 else 2
+
+            val toCreate = mutableListOf<String>()
+            var candidate = if (maxExistingNum > 0) maxExistingNum + 1 else 1
+            while (toCreate.size < needed) {
+                val label = formatUnitLabel(cleanPrefix, candidate, padWidth)
+                if (label !in existingSet) {
+                    toCreate.add(label)
+                }
+                candidate++
+            }
+            return UnitSyncPlan(labelsToCreate = toCreate)
+        }
+
+        private fun buildInitialConditionSequence(asset: Asset, total: Int): List<String> {
+            val result = ArrayList<String>(total)
+            repeat(asset.goodCount.coerceAtLeast(0).coerceAtMost(total - result.size)) {
+                result.add(AssetCondition.GOOD.code)
+            }
+            repeat(asset.minorDamageCount.coerceAtLeast(0).coerceAtMost(total - result.size)) {
+                result.add(AssetCondition.MINOR_DAMAGE.code)
+            }
+            repeat(asset.heavyDamageCount.coerceAtLeast(0).coerceAtMost(total - result.size)) {
+                result.add(AssetCondition.HEAVY_DAMAGE.code)
+            }
+            repeat(asset.lostCount.coerceAtLeast(0).coerceAtMost(total - result.size)) {
+                result.add(AssetCondition.LOST.code)
+            }
+            while (result.size < total) {
+                result.add(AssetCondition.GOOD.code)
+            }
+            return result
         }
     }
 }

@@ -52,8 +52,24 @@ data class ReminderPreferences(
     val sentReminderKeys: Set<String> = emptySet(),
     val dispatchedNotificationKeys: Set<String> = emptySet(),
     val readNotificationIds: Set<String> = emptySet(),
-    val markAllReadBeforeMs: Long = 0L
-)
+    val markAllReadBeforeMs: Long = 0L,
+    val readNotificationTimestamps: Map<String, Long> = emptyMap()
+) {
+    fun isLocalAlertRead(key: String): Boolean {
+        if (key.isBlank()) return false
+        return key in readNotificationTimestamps || key in readNotificationIds
+    }
+
+    fun isLocalAlertExpiredRead(
+        key: String,
+        nowMs: Long = System.currentTimeMillis(),
+        retentionMs: Long = ReminderPreferencesRepository.READ_RETENTION_MS
+    ): Boolean {
+        if (key.isBlank()) return false
+        val readAt = readNotificationTimestamps[key] ?: return false
+        return (nowMs - readAt) >= retentionMs
+    }
+}
 
 class ReminderPreferencesRepository(private val context: Context) {
 
@@ -285,18 +301,54 @@ class ReminderPreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun markNotificationsRead(ids: Collection<String>) {
-        if (ids.isEmpty()) return
+    suspend fun markNotificationsRead(
+        ids: Collection<String>,
+        readAtMs: Long = System.currentTimeMillis()
+    ) {
+        val cleanIds = ids.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        if (cleanIds.isEmpty()) return
+        val safeTs = readAtMs.coerceAtLeast(1L)
         context.reminderDataStore.edit { prefs ->
-            val current = prefs[KEY_READ_NOTIF_IDS].orEmpty()
-            val merged = (current + ids).toList().takeLast(MAX_NOTIF_KEYS).toSet()
-            prefs[KEY_READ_NOTIF_IDS] = merged
+            val tsMap = decodeReadTimestamps(prefs[KEY_READ_NOTIF_TIMESTAMPS].orEmpty()).toMutableMap()
+            cleanIds.forEach { id ->
+                if ((tsMap[id] ?: 0L) <= 0L) {
+                    tsMap[id] = safeTs
+                }
+            }
+            val pruned = pruneTimestampMap(tsMap, safeTs)
+            prefs[KEY_READ_NOTIF_TIMESTAMPS] = encodeReadTimestamps(pruned)
+            prefs[KEY_READ_NOTIF_IDS] = pruned.keys
         }
     }
 
     suspend fun markAllNotificationsRead(timestampMs: Long = System.currentTimeMillis()) {
+        val safeTs = timestampMs.coerceAtLeast(1L)
         context.reminderDataStore.edit { prefs ->
-            prefs[KEY_MARK_ALL_READ_MS] = timestampMs
+            prefs[KEY_MARK_ALL_READ_MS] = safeTs
+        }
+    }
+
+    suspend fun pruneExpiredReadState(nowMs: Long = System.currentTimeMillis()) {
+        context.reminderDataStore.edit { prefs ->
+            val currentTs = decodeReadTimestamps(prefs[KEY_READ_NOTIF_TIMESTAMPS].orEmpty()).toMutableMap()
+            val legacyIds = prefs[KEY_READ_NOTIF_IDS].orEmpty()
+            legacyIds.forEach { legacyId ->
+                if (legacyId.isNotBlank() && legacyId !in currentTs) {
+                    currentTs[legacyId] = nowMs
+                }
+            }
+            val cleanedMap = pruneTimestampMap(currentTs, nowMs)
+            prefs[KEY_READ_NOTIF_TIMESTAMPS] = encodeReadTimestamps(cleanedMap)
+            prefs[KEY_READ_NOTIF_IDS] = cleanedMap.keys
+
+            val sentKeys = prefs[KEY_SENT_REMINDER_KEYS].orEmpty()
+            if (sentKeys.size > MAX_STORED_KEYS) {
+                prefs[KEY_SENT_REMINDER_KEYS] = sentKeys.toList().takeLast(MAX_STORED_KEYS).toSet()
+            }
+            val dispatchedKeys = prefs[KEY_DISPATCHED_NOTIF_KEYS].orEmpty()
+            if (dispatchedKeys.size > MAX_NOTIF_KEYS) {
+                prefs[KEY_DISPATCHED_NOTIF_KEYS] = dispatchedKeys.toList().takeLast(MAX_NOTIF_KEYS).toSet()
+            }
         }
     }
 
@@ -349,14 +401,18 @@ class ReminderPreferencesRepository(private val context: Context) {
             lastQuietSuppressedSummary = this[KEY_LAST_QUIET_SUPPRESSED_SUMMARY].orEmpty(),
             sentReminderKeys = this[KEY_SENT_REMINDER_KEYS].orEmpty(),
             dispatchedNotificationKeys = this[KEY_DISPATCHED_NOTIF_KEYS].orEmpty(),
-            readNotificationIds = this[KEY_READ_NOTIF_IDS].orEmpty(),
-            markAllReadBeforeMs = this[KEY_MARK_ALL_READ_MS] ?: 0L
+            readNotificationIds = (this[KEY_READ_NOTIF_IDS].orEmpty() + decodeReadTimestamps(this[KEY_READ_NOTIF_TIMESTAMPS].orEmpty()).keys),
+            markAllReadBeforeMs = this[KEY_MARK_ALL_READ_MS] ?: 0L,
+            readNotificationTimestamps = decodeReadTimestamps(this[KEY_READ_NOTIF_TIMESTAMPS].orEmpty())
         )
     }
 
     companion object {
+        const val READ_RETENTION_MS = 24L * 60L * 60L * 1000L
+        const val LOCAL_REMINDER_READ_HARD_PRUNE_MS = 36L * 60L * 60L * 1000L
+        const val LOCAL_TEAM_READ_HARD_PRUNE_MS = 7L * 24L * 60L * 60L * 1000L
         private const val MAX_STORED_KEYS = 80
-        private const val MAX_NOTIF_KEYS = 200
+        private const val MAX_NOTIF_KEYS = 250
         private val KEY_REMINDERS_ENABLED = booleanPreferencesKey("reminders_enabled")
         private val KEY_TEAM_ACTIVITY_ENABLED = booleanPreferencesKey("team_activity_enabled")
         private val KEY_LOAN_REMINDER_ENABLED = booleanPreferencesKey("loan_reminder_enabled")
@@ -390,6 +446,55 @@ class ReminderPreferencesRepository(private val context: Context) {
         private val KEY_SENT_REMINDER_KEYS = stringSetPreferencesKey("sent_reminder_keys")
         private val KEY_DISPATCHED_NOTIF_KEYS = stringSetPreferencesKey("dispatched_notif_keys")
         private val KEY_READ_NOTIF_IDS = stringSetPreferencesKey("read_notif_ids")
+        private val KEY_READ_NOTIF_TIMESTAMPS = stringPreferencesKey("read_notif_timestamps_v2")
         private val KEY_MARK_ALL_READ_MS = longPreferencesKey("mark_all_read_ms")
+
+        fun encodeReadTimestamps(entries: Map<String, Long>): String {
+            if (entries.isEmpty()) return ""
+            return entries.entries
+                .sortedBy { it.value }
+                .takeLast(MAX_NOTIF_KEYS)
+                .joinToString("&") { (id, ts) ->
+                    val encodedId = java.net.URLEncoder.encode(id, "UTF-8")
+                    "$encodedId=$ts"
+                }
+        }
+
+        fun decodeReadTimestamps(raw: String): Map<String, Long> {
+            if (raw.isBlank()) return emptyMap()
+            val result = linkedMapOf<String, Long>()
+            raw.split('&').forEach { pair ->
+                val idx = pair.indexOf('=')
+                if (idx <= 0 || idx >= pair.lastIndex) return@forEach
+                val decodedId = runCatching {
+                    java.net.URLDecoder.decode(pair.substring(0, idx), "UTF-8")
+                }.getOrNull()?.trim().orEmpty()
+                val ts = pair.substring(idx + 1).toLongOrNull() ?: 0L
+                if (decodedId.isNotBlank() && ts > 0L) {
+                    result[decodedId] = ts
+                }
+            }
+            return result
+        }
+
+        fun pruneTimestampMap(
+            entries: Map<String, Long>,
+            nowMs: Long = System.currentTimeMillis()
+        ): Map<String, Long> {
+            return entries
+                .filter { (key, readAtMs) ->
+                    if (key.isBlank() || readAtMs <= 0L) return@filter false
+                    val age = (nowMs - readAtMs).coerceAtLeast(0L)
+                    if (key.startsWith("rem_")) {
+                        age < LOCAL_REMINDER_READ_HARD_PRUNE_MS
+                    } else {
+                        age < LOCAL_TEAM_READ_HARD_PRUNE_MS
+                    }
+                }
+                .entries
+                .sortedBy { it.value }
+                .takeLast(MAX_NOTIF_KEYS)
+                .associate { it.key to it.value }
+        }
     }
 }

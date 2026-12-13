@@ -199,7 +199,11 @@ fun AnalyticsScreen(
             if (analyticsSummary.majorComparisons.isNotEmpty()) {
                 item(key = "major_comp_header") {
                     Text(
-                        text = localizedText("Perbandingan Jurusan", "Major Comparison"),
+                        text = if (!isPermanent && analyticsSummary.majorComparisons.size <= 1) {
+                            localizedText("Ringkasan Jurusan", "Major Summary")
+                        } else {
+                            localizedText("Perbandingan Jurusan", "Major Comparison")
+                        },
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface

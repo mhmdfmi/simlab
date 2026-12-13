@@ -89,7 +89,8 @@ fun NotificationCenterScreen(
     onMarkNotificationRead: (String) -> Unit,
     onMarkAllRead: () -> Unit,
     onOpenSettings: () -> Unit,
-    onNavigateEntity: (String) -> Unit = {}
+    onNavigateEntity: (String) -> Unit = {},
+    currentUserId: String = ""
 ) {
     val lang = LocalAppLanguage.current
     var selectedFilter by remember { mutableStateOf(NotificationFeedFilter.ALL) }
@@ -195,7 +196,7 @@ fun NotificationCenterScreen(
             }
             items(reminderSummary.kbmAlerts, key = { "kbm_${it.dedupeKey}" }) { alert ->
                 val readKey = "rem_${alert.dedupeKey}"
-                val isUnread = readKey !in preferences.readNotificationIds
+                val isUnread = !preferences.isLocalAlertRead(readKey)
                 val labLabel = alert.booking.labName.ifBlank { alert.booking.labId }
                 val subject = alert.booking.subjectName.ifBlank { alert.booking.purpose }.ifBlank {
                     SimlabStrings.pick(lang, "Jadwal KBM", "Class Schedule")
@@ -216,7 +217,7 @@ fun NotificationCenterScreen(
             }
             items(reminderSummary.loanAlerts, key = { "loan_${it.dedupeKey}" }) { alert ->
                 val readKey = "rem_${alert.dedupeKey}"
-                val isUnread = readKey !in preferences.readNotificationIds
+                val isUnread = !preferences.isLocalAlertRead(readKey)
                 val labLabel = alert.loan.labName.ifBlank { alert.loan.labId }
                 val titlePrefix = if (alert.isOverdue) {
                     SimlabStrings.pick(lang, "Terlambat Pengembalian", "Overdue Return")
@@ -244,7 +245,7 @@ fun NotificationCenterScreen(
             }
             items(reminderSummary.maintenanceAlerts, key = { "maint_${it.dedupeKey}" }) { alert ->
                 val readKey = "rem_${alert.dedupeKey}"
-                val isUnread = readKey !in preferences.readNotificationIds
+                val isUnread = !preferences.isLocalAlertRead(readKey)
                 val labLabel = alert.task.labName.ifBlank { alert.task.labId }
                 val prefix = if (alert.isOverdue) {
                     SimlabStrings.pick(lang, "Lewat Jadwal", "Overdue")
@@ -281,10 +282,13 @@ fun NotificationCenterScreen(
                 )
             }
             items(teamNotifications, key = { it.id.ifBlank { "${it.actorId}_${it.entityId}_${it.summary.hashCode()}" } }) { notif ->
-                val createdMs = notif.createdAt?.toDate()?.time
                 val isUnread = notif.id.isNotBlank() &&
-                    notif.id !in preferences.readNotificationIds &&
-                    (preferences.markAllReadBeforeMs <= 0L || (createdMs ?: Long.MAX_VALUE) > preferences.markAllReadBeforeMs)
+                    !notif.isReadForUser(
+                        userId = currentUserId,
+                        localReadTimestamps = preferences.readNotificationTimestamps,
+                        localReadIds = preferences.readNotificationIds,
+                        markAllReadBeforeMs = preferences.markAllReadBeforeMs
+                    )
                 Box(modifier = Modifier.animateItem()) {
                     TeamNotificationCard(
                         notification = notif,

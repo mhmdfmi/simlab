@@ -255,6 +255,47 @@ class LabNotificationRepository(
         }
     }
 
+    suspend fun markNotificationsReadRemote(
+        userId: String,
+        notificationIds: Collection<String>,
+        readAtMs: Long = System.currentTimeMillis()
+    ) {
+        val cleanUid = userId.trim()
+        if (cleanUid.isBlank()) return
+        val cleanIds = notificationIds
+            .map { it.trim() }
+            .filter { it.isNotBlank() && !it.startsWith("rem_") }
+            .distinct()
+            .take(MAX_VISIBLE_NOTIFICATIONS)
+        if (cleanIds.isEmpty()) return
+
+        val safeReadAtMs = readAtMs.coerceAtLeast(1L)
+        cleanIds.forEach { notifId ->
+            runCatching {
+                val ref = notifCollection.document(notifId)
+                db.runTransaction { tx ->
+                    val snap = tx.get(ref)
+                    if (!snap.exists()) return@runTransaction null
+                    val existingFirst = snap.getLong("firstReadAtMs") ?: 0L
+                    val existingUserRead = snap.getLong("readBy.$cleanUid") ?: 0L
+                    if (existingUserRead > 0L && existingFirst > 0L) {
+                        return@runTransaction null
+                    }
+                    val updates = mutableMapOf<String, Any>(
+                        "readBy.$cleanUid" to safeReadAtMs
+                    )
+                    if (existingFirst <= 0L) {
+                        updates["firstReadAtMs"] = safeReadAtMs
+                    }
+                    tx.update(ref, updates)
+                    null
+                }.await()
+            }.onFailure { err ->
+                Log.w("LabNotifRepo", "Lewati update readBy untuk $notifId (${err.message})")
+            }
+        }
+    }
+
     private fun sha256Hex(input: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray())
         return digest.joinToString("") { "%02x".format(it) }

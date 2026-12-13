@@ -273,7 +273,12 @@ fun SimlabAppShell(
                     notif.actorId != userId &&
                     ageMs in -60_000L..900_000L &&
                     notif.id !in prefs.dispatchedNotificationKeys &&
-                    notif.id !in prefs.readNotificationIds
+                    !notif.isReadForUser(
+                        userId = userId,
+                        localReadTimestamps = prefs.readNotificationTimestamps,
+                        localReadIds = prefs.readNotificationIds,
+                        markAllReadBeforeMs = prefs.markAllReadBeforeMs
+                    )
             }
             .take(3)
             .forEach { notif ->

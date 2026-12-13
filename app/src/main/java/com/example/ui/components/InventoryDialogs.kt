@@ -26,8 +26,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +51,7 @@ import com.example.data.model.AssetStatus
 import com.example.data.model.EquipmentLoan
 import com.example.data.model.Lab
 import com.example.data.repository.InventoryRepository
+import com.example.data.repository.WorkstationRepository
 import com.example.domain.AssetStockPolicy
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
@@ -65,8 +69,11 @@ fun EditAssetDialog(
     inventoryRepository: InventoryRepository,
     activeLoans: List<EquipmentLoan> = emptyList(),
     assetCodePrefix: String = "AST",
+    existingWorkstationCount: Int = 0,
+    existingUnitPrefix: String = "",
     onDismiss: () -> Unit,
-    onSave: (Asset) -> Unit
+    onSave: (Asset) -> Unit = {},
+    onSaveWithUnitSync: ((Asset, Boolean, String) -> Unit)? = null
 ) {
     val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
@@ -101,7 +108,20 @@ fun EditAssetDialog(
     var heavyCountStr by remember { mutableStateOf(asset.effectiveHeavyDamageCount().toString()) }
     var lostCountStr by remember { mutableStateOf(asset.effectiveLostCount().toString()) }
     var notes by remember { mutableStateOf(asset.notes) }
+    var syncUnitsWithStock by remember { mutableStateOf(true) }
+    var customUnitPrefix by remember { mutableStateOf(existingUnitPrefix) }
     var validationError by remember { mutableStateOf<String?>(null) }
+
+    val suggestedUnitPrefix = remember(name, categoryName) {
+        WorkstationRepository.suggestUnitPrefix(name, categoryName)
+    }
+    val effectiveUnitPrefix = remember(customUnitPrefix, suggestedUnitPrefix) {
+        if (customUnitPrefix.isNotBlank()) {
+            WorkstationRepository.sanitizeUnitPrefix(customUnitPrefix)
+        } else {
+            suggestedUnitPrefix
+        }
+    }
 
     fun clampAvailableToUsable(g: Int, m: Int) {
         val maxUsable = ((g + m) - loanedQty).coerceAtLeast(0)
@@ -412,6 +432,63 @@ fun EditAssetDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = localizedText("Sinkronkan Unit ke Stok", "Sync Units to Stock"),
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = localizedText(
+                                    "Terdaftar: $existingWorkstationCount unit • Target: ${previewTotal.coerceAtLeast(0)} unit",
+                                    "Registered: $existingWorkstationCount units • Target: ${previewTotal.coerceAtLeast(0)} units"
+                                ),
+                                fontSize = 10.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = syncUnitsWithStock,
+                            onCheckedChange = { syncUnitsWithStock = it },
+                            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = TealDark),
+                            modifier = Modifier.testTag("switch_sync_units_stock")
+                        )
+                    }
+                    if (syncUnitsWithStock) {
+                        OutlinedTextField(
+                            value = customUnitPrefix,
+                            onValueChange = { customUnitPrefix = it.uppercase().filter { ch -> ch.isLetterOrDigit() }.take(6) },
+                            label = { Text(localizedText("Prefix Unit (Otomatis: $suggestedUnitPrefix)", "Unit Prefix (Auto: $suggestedUnitPrefix)")) },
+                            placeholder = { Text(suggestedUnitPrefix) },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("input_edit_unit_prefix")
+                        )
+                        val delta = previewTotal.coerceAtLeast(0) - existingWorkstationCount
+                        val syncHint = when {
+                            delta > 0 -> localizedText("Akan menambah $delta unit ($effectiveUnitPrefix).", "Will add $delta units ($effectiveUnitPrefix).")
+                            delta < 0 -> localizedText("Akan mengurangi ${-delta} unit akhir yang bebas.", "Will remove ${-delta} unassigned trailing units.")
+                            else -> localizedText("Jumlah unit sudah sesuai stok.", "Unit count already matches stock.")
+                        }
+                        Text(text = syncHint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = TealDark)
+                    }
+                }
+
                 if (validationError != null) {
                     Text(text = validationError!!, color = Color(0xFFEF4444), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
@@ -476,28 +553,31 @@ fun EditAssetDialog(
                         loanedQuantity = loanedQty
                     )
                     val matchedLab = labs.firstOrNull { it.code.equals(selectedLabId, ignoreCase = true) }
-                    onSave(
-                        asset.copy(
-                            code = code.ifBlank { asset.code },
-                            name = name.ifBlank { asset.name },
-                            labId = selectedLabId,
-                            majorId = matchedLab?.effectiveMajorId() ?: asset.majorId,
-                            majorCode = matchedLab?.effectiveMajorCode() ?: asset.majorCode,
-                            categoryId = categoryId,
-                            categoryName = categoryName,
-                            brand = brand,
-                            model = model,
-                            condition = resolvedCond,
-                            status = resolvedStatus,
-                            totalStock = tot,
-                            availableStock = effectiveAvail,
-                            goodCount = g,
-                            minorDamageCount = m,
-                            heavyDamageCount = h,
-                            lostCount = l,
-                            notes = notes
-                        )
+                    val updatedAsset = asset.copy(
+                        code = code.ifBlank { asset.code },
+                        name = name.ifBlank { asset.name },
+                        labId = selectedLabId,
+                        majorId = matchedLab?.effectiveMajorId() ?: asset.majorId,
+                        majorCode = matchedLab?.effectiveMajorCode() ?: asset.majorCode,
+                        categoryId = categoryId,
+                        categoryName = categoryName,
+                        brand = brand,
+                        model = model,
+                        condition = resolvedCond,
+                        status = resolvedStatus,
+                        totalStock = tot,
+                        availableStock = effectiveAvail,
+                        goodCount = g,
+                        minorDamageCount = m,
+                        heavyDamageCount = h,
+                        lostCount = l,
+                        notes = notes
                     )
+                    if (onSaveWithUnitSync != null) {
+                        onSaveWithUnitSync(updatedAsset, syncUnitsWithStock, effectiveUnitPrefix)
+                    } else {
+                        onSave(updatedAsset)
+                    }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = TealDark)
             ) {

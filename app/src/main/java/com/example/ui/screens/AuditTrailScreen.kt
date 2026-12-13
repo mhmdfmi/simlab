@@ -75,6 +75,7 @@ import com.example.ui.components.SimlabEmptyState
 import com.example.ui.components.SimlabFocusTableButton
 import com.example.ui.components.SimlabFocusTableDialog
 import com.example.ui.components.SimlabPageHeader
+import com.example.ui.components.SimlabSearchFilterBar
 import com.example.ui.components.SimlabSortMenuChip
 import com.example.ui.components.SimlabStatusBadge
 import com.example.ui.components.SimlabViewModeToggle
@@ -106,6 +107,7 @@ fun AuditTrailScreen(
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
+    var searchQuery by remember { mutableStateOf("") }
     var selectedActionFilter by remember { mutableStateOf<String?>(null) }
     var sortOption by remember { mutableStateOf(OperationalSortOption.NEWEST) }
     var viewMode by remember(defaultViewMode) {
@@ -144,10 +146,19 @@ fun AuditTrailScreen(
     val dateLocale = if (lang == AppLanguage.ENGLISH) Locale.ENGLISH else Locale.forLanguageTag("id-ID")
     val dateFormat = remember(lang) { SimpleDateFormat("dd MMM yyyy • HH:mm:ss", dateLocale) }
 
-    val filteredLogs = remember(auditLogs, selectedActionFilter, sortOption) {
+    val filteredLogs = remember(auditLogs, searchQuery, selectedActionFilter, sortOption) {
         val distinctLogs = auditLogs.distinctBy { it.id }
+        val q = searchQuery.trim()
         val filtered = distinctLogs.filter { log ->
-            selectedActionFilter == null || log.action.contains(selectedActionFilter!!, ignoreCase = true)
+            val matchAction = selectedActionFilter == null || log.action.contains(selectedActionFilter!!, ignoreCase = true)
+            val matchQuery = q.isBlank() ||
+                log.actorName.contains(q, ignoreCase = true) ||
+                log.action.contains(q, ignoreCase = true) ||
+                log.entityType.contains(q, ignoreCase = true) ||
+                log.labId.contains(q, ignoreCase = true) ||
+                log.details.contains(q, ignoreCase = true) ||
+                log.id.contains(q, ignoreCase = true)
+            matchAction && matchQuery
         }
         RecordSortUtils.sortAuditLogs(filtered, sortOption)
     }
@@ -191,7 +202,15 @@ fun AuditTrailScreen(
             } else null
         )
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
+
+        SimlabSearchFilterBar(
+            query = searchQuery,
+            onQueryChanged = { searchQuery = it },
+            placeholder = SimlabStrings.pick(lang, "Cari aktor, aksi, entitas, atau rincian...", "Search actor, action, entity, or details...")
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
 
         Row(
             modifier = Modifier
@@ -245,7 +264,7 @@ fun AuditTrailScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (filteredLogs.isNotEmpty()) {
+                if (auditLogs.isNotEmpty()) {
                     SimlabFocusTableButton(
                         onClick = { showFocusTableDialog = true },
                         testTag = "btn_focus_audit_table"
@@ -432,20 +451,81 @@ fun AuditTrailScreen(
 
     if (showFocusTableDialog) {
         SimlabFocusTableDialog(
-            title = SimlabStrings.pick(lang, "Mode Fokus • Riwayat Aktivitas & Audit", "Focus Mode • Activity & Audit Trail"),
-            countLabel = SimlabStrings.pick(lang, "${filteredLogs.size} Log Ditampilkan", "${filteredLogs.size} Logs Shown"),
+            title = SimlabStrings.pick(lang, "Mode Fokus • Log Audit", "Focus Mode • Audit Trail"),
+            countLabel = SimlabStrings.pick(lang, "${filteredLogs.size} Log", "${filteredLogs.size} Logs"),
             isWideMode = isFocusWideMode,
             onToggleWideMode = { isFocusWideMode = !isFocusWideMode },
-            onDismiss = { showFocusTableDialog = false }
+            onDismiss = { showFocusTableDialog = false },
+            searchQuery = searchQuery,
+            onSearchQueryChange = { searchQuery = it },
+            searchPlaceholder = SimlabStrings.pick(lang, "Cari aktor, aksi, atau rincian...", "Search actor, action, or details..."),
+            filterContent = {
+                ConditionFilterChip(
+                    label = SimlabStrings.pick(lang, "Semua Aksi", "All Actions"),
+                    count = auditLogs.size,
+                    isSelected = selectedActionFilter == null,
+                    onClick = { selectedActionFilter = null }
+                )
+                actionFilters.forEach { action ->
+                    ConditionFilterChip(
+                        label = action,
+                        count = actionCounts[action] ?: 0,
+                        isSelected = selectedActionFilter == action,
+                        onClick = { selectedActionFilter = if (selectedActionFilter == action) null else action }
+                    )
+                }
+            },
+            sortContent = {
+                SimlabSortMenuChip(
+                    options = OperationalSortOption.entries,
+                    selectedOption = sortOption,
+                    optionLabel = { it.labelFor(lang) },
+                    onSelect = { sortOption = it },
+                    testTag = "btn_focus_sort_audit"
+                )
+            },
+            isTableView = viewMode == AuditViewMode.TABLE,
+            onViewModeChange = { isTable -> viewMode = if (isTable) AuditViewMode.TABLE else AuditViewMode.CARD }
         ) {
-            AuditDataTable(
-                logs = filteredLogs,
-                dateFormat = dateFormat,
-                isWideMode = isFocusWideMode,
-                isFocusMode = true,
-                modifier = Modifier.fillMaxSize(),
-                onSelectLog = { selectedLogForDetail = it }
-            )
+            if (filteredLogs.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    SimlabEmptyState(
+                        icon = Icons.Default.History,
+                        title = SimlabStrings.pick(lang, "Belum Ada Log", "No Logs Yet"),
+                        subtitle = SimlabStrings.pick(lang, "Ubah filter atau kata kunci.", "Adjust filters or keywords.")
+                    )
+                }
+            } else if (viewMode == AuditViewMode.TABLE) {
+                AuditDataTable(
+                    logs = filteredLogs,
+                    dateFormat = dateFormat,
+                    isWideMode = isFocusWideMode,
+                    isFocusMode = true,
+                    modifier = Modifier.fillMaxSize(),
+                    onSelectLog = { selectedLogForDetail = it }
+                )
+            } else {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val isCompact = maxWidth < 380.dp
+                    val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 3)
+                    LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        simlabAdaptiveGridRows(
+                            items = filteredLogs,
+                            columns = columns,
+                            isCompact = isCompact,
+                            keyPrefix = "focus_audit",
+                            keySelector = { it.id }
+                        ) { log, _ ->
+                            AuditItemCard(
+                                log = log,
+                                dateFormat = dateFormat,
+                                onClick = { selectedLogForDetail = log }
+                            )
+                        }
+                        item(key = "focus_audit_bottom") { Spacer(modifier = Modifier.height(16.dp)) }
+                    }
+                }
+            }
         }
     }
 }

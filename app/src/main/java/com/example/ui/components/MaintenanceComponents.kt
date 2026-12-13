@@ -127,6 +127,7 @@ fun CreateOrEditMaintenanceDialog(
         mutableStateOf(editingTask?.targetUnitLabels ?: emptyList())
     }
     var customUnitInput by remember { mutableStateOf("") }
+    var unitSearchQuery by remember { mutableStateOf("") }
     var selectedType by remember(editingTask) {
         mutableStateOf(editingTask?.typeEnum ?: MaintenanceType.PREVENTIVE)
     }
@@ -151,18 +152,26 @@ fun CreateOrEditMaintenanceDialog(
     val registeredUnitsForAsset = remember(selectedAsset?.id, workstations) {
         val targetId = selectedAsset?.id.orEmpty()
         if (targetId.isBlank()) emptyList()
-        else workstations.filter { it.assetId == targetId }.sortedBy { it.unitLabel }.map { it.unitLabel }
+        else workstations
+            .filter { it.assetId == targetId }
+            .map { it.unitLabel }
+            .distinct()
+            .sortedWith(com.example.data.repository.WorkstationRepository.naturalUnitComparator())
     }
 
     val quickUnitSuggestions = remember(selectedAsset, registeredUnitsForAsset) {
         if (registeredUnitsForAsset.isNotEmpty()) {
             registeredUnitsForAsset
         } else {
-            val maxCount = (selectedAsset?.totalStock ?: 8).coerceIn(4, 12)
-            val prefix = if (selectedAsset?.name?.contains("PC", ignoreCase = true) == true ||
-                selectedAsset?.name?.contains("Komputer", ignoreCase = true) == true
-            ) "PC" else "Unit"
-            (1..maxCount).map { num -> "$prefix-${num.toString().padStart(2, '0')}" }
+            val stockCount = (selectedAsset?.totalStock ?: 0)
+            val maxCount = if (stockCount > 0) stockCount.coerceAtMost(40) else 8
+            val prefix = com.example.data.repository.WorkstationRepository.suggestUnitPrefix(
+                selectedAsset?.name.orEmpty(),
+                selectedAsset?.categoryName.orEmpty()
+            )
+            (1..maxCount).map { num ->
+                com.example.data.repository.WorkstationRepository.formatUnitLabel(prefix, num)
+            }
         }
     }
 
@@ -265,15 +274,55 @@ fun CreateOrEditMaintenanceDialog(
                     if (registeredUnitsForAsset.isNotEmpty()) {
                         Text(
                             text = localizedText(
-                                "Menampilkan ${registeredUnitsForAsset.size} unit workstation terdaftar.",
-                                "Showing ${registeredUnitsForAsset.size} registered workstation units."
+                                "${registeredUnitsForAsset.size} unit terdaftar siap dipilih.",
+                                "${registeredUnitsForAsset.size} registered units ready."
                             ),
                             fontSize = 10.5.sp,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
+                    if (quickUnitSuggestions.size > 12) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = unitSearchQuery,
+                                onValueChange = { unitSearchQuery = it },
+                                label = { Text(localizedText("Cari Nomor Unit", "Filter Unit")) },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f).testTag("input_maint_unit_search")
+                            )
+                            TextButton(
+                                onClick = {
+                                    selectedUnitLabels = if (selectedUnitLabels.size == quickUnitSuggestions.size) {
+                                        emptyList()
+                                    } else {
+                                        quickUnitSuggestions
+                                    }
+                                    validationError = null
+                                }
+                            ) {
+                                Text(
+                                    if (selectedUnitLabels.size == quickUnitSuggestions.size) {
+                                        localizedText("Reset", "Clear")
+                                    } else {
+                                        localizedText("Semua", "All")
+                                    },
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                    val visibleUnits = remember(quickUnitSuggestions, unitSearchQuery) {
+                        val q = unitSearchQuery.trim()
+                        if (q.isBlank()) quickUnitSuggestions
+                        else quickUnitSuggestions.filter { it.contains(q, ignoreCase = true) }
+                    }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        quickUnitSuggestions.forEach { unitTag ->
+                        visibleUnits.forEach { unitTag ->
                             val selected = unitTag in selectedUnitLabels
                             ConditionFilterChip(
                                 label = unitTag,

@@ -296,12 +296,12 @@ fun LabBookingScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 ConditionFilterChip(
-                    localizedText("Semua Status ($totalCount)", "All Statuses ($totalCount)"),
+                    localizedText("Semua ($totalCount)", "All ($totalCount)"),
                     isSelected = selectedStatusFilter == null,
                     onClick = { selectedStatusFilter = null }
                 )
                 ConditionFilterChip(
-                    localizedText("Menunggu Persetujuan ($pendingCount)", "Pending Approval ($pendingCount)"),
+                    localizedText("Menunggu ($pendingCount)", "Pending ($pendingCount)"),
                     isSelected = selectedStatusFilter == BookingStatus.PENDING.code,
                     onClick = { selectedStatusFilter = if (selectedStatusFilter == BookingStatus.PENDING.code) null else BookingStatus.PENDING.code }
                 )
@@ -316,7 +316,7 @@ fun LabBookingScreen(
                     onClick = { selectedStatusFilter = if (selectedStatusFilter == BookingStatus.COMPLETED.code) null else BookingStatus.COMPLETED.code }
                 )
                 ConditionFilterChip(
-                    localizedText("Ditolak / Batal", "Rejected / Cancelled"),
+                    localizedText("Ditolak", "Rejected"),
                     isSelected = selectedStatusFilter == BookingStatus.REJECTED.code,
                     onClick = { selectedStatusFilter = if (selectedStatusFilter == BookingStatus.REJECTED.code) null else BookingStatus.REJECTED.code }
                 )
@@ -350,48 +350,52 @@ fun LabBookingScreen(
                 )
             }
 
-            FlowRow(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                FlowRow(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState())
+                        .padding(end = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .heightIn(min = 42.dp)
+                            .clip(RoundedCornerShape(10.dp))
                             .background(Color(0x1810B981))
-                            .border(1.dp, Color(0xFF10B981).copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                            .border(1.dp, Color(0xFF10B981).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
                             .clickable { showExportCategoryDialog = true }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Default.Share, contentDescription = SimlabStrings.exportExcel(lang), tint = Color(0xFF10B981), modifier = Modifier.size(15.dp))
-                            Text(SimlabStrings.exportExcel(lang), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF10B981))
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(Icons.Default.Share, contentDescription = SimlabStrings.exportExcel(lang), tint = Color(0xFF10B981), modifier = Modifier.size(14.dp))
+                            Text(localizedText("Ekspor", "Export"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF10B981), maxLines = 1)
                         }
                     }
 
                     if (scopedLabs.isNotEmpty() && userProfile?.banned != true && !isReadOnlyMaintenance) {
                         Box(
                             modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .heightIn(min = 42.dp)
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
                                 .clickable { showLabQrScanner = true }
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
                                 .testTag("btn_scan_qr_booking"),
                             contentAlignment = Alignment.Center
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Default.QrCodeScanner, contentDescription = localizedText("Pindai QR Lab", "Scan Lab QR"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
-                                Text(localizedText("Pindai QR Lab", "Scan Lab QR"), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Icon(Icons.Default.QrCodeScanner, contentDescription = localizedText("Pindai QR Lab", "Scan Lab QR"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+                                Text(localizedText("QR Lab", "Lab QR"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1)
                             }
                         }
                     }
@@ -399,9 +403,9 @@ fun LabBookingScreen(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    if (filteredBookings.isNotEmpty()) {
+                    if (allBookings.isNotEmpty()) {
                         SimlabFocusTableButton(
                             onClick = { showFocusTableDialog = true },
                             testTag = "btn_focus_booking_table"
@@ -596,28 +600,104 @@ fun LabBookingScreen(
     if (showFocusTableDialog) {
         SimlabFocusTableDialog(
             title = "${localizedText("Mode Fokus", "Focus Mode")} • ${SimlabStrings.labBookings(lang)}",
-            countLabel = localizedText(
-                "${filteredBookings.size} Pengajuan Ditampilkan",
-                "${filteredBookings.size} Bookings Shown"
-            ),
+            countLabel = localizedText("${filteredBookings.size} Pengajuan", "${filteredBookings.size} Bookings"),
             isWideMode = isFocusWideMode,
             onToggleWideMode = { isFocusWideMode = !isFocusWideMode },
-            onDismiss = { showFocusTableDialog = false }
+            onDismiss = { showFocusTableDialog = false },
+            searchQuery = searchQuery,
+            onSearchQueryChange = { searchQuery = it },
+            searchPlaceholder = localizedText("Cari peminjam atau keperluan...", "Search borrower or purpose..."),
+            filterContent = {
+                ConditionFilterChip(
+                    localizedText("Semua ($totalCount)", "All ($totalCount)"),
+                    isSelected = selectedStatusFilter == null,
+                    onClick = { selectedStatusFilter = null }
+                )
+                ConditionFilterChip(
+                    localizedText("Menunggu ($pendingCount)", "Pending ($pendingCount)"),
+                    isSelected = selectedStatusFilter == BookingStatus.PENDING.code,
+                    onClick = { selectedStatusFilter = if (selectedStatusFilter == BookingStatus.PENDING.code) null else BookingStatus.PENDING.code }
+                )
+                ConditionFilterChip(
+                    localizedText("Disetujui ($approvedCount)", "Approved ($approvedCount)"),
+                    isSelected = selectedStatusFilter == BookingStatus.APPROVED.code,
+                    onClick = { selectedStatusFilter = if (selectedStatusFilter == BookingStatus.APPROVED.code) null else BookingStatus.APPROVED.code }
+                )
+                ConditionFilterChip(
+                    localizedText("Selesai ($completedCount)", "Completed ($completedCount)"),
+                    isSelected = selectedStatusFilter == BookingStatus.COMPLETED.code,
+                    onClick = { selectedStatusFilter = if (selectedStatusFilter == BookingStatus.COMPLETED.code) null else BookingStatus.COMPLETED.code }
+                )
+                ConditionFilterChip(
+                    localizedText("Ditolak", "Rejected"),
+                    isSelected = selectedStatusFilter == BookingStatus.REJECTED.code,
+                    onClick = { selectedStatusFilter = if (selectedStatusFilter == BookingStatus.REJECTED.code) null else BookingStatus.REJECTED.code }
+                )
+            },
+            sortContent = {
+                SimlabSortMenuChip(
+                    options = OperationalSortOption.entries,
+                    selectedOption = sortOption,
+                    optionLabel = { it.labelFor(lang) },
+                    onSelect = { sortOption = it },
+                    testTag = "btn_focus_sort_booking"
+                )
+            },
+            isTableView = viewMode == BookingViewMode.TABLE,
+            onViewModeChange = { isTable -> viewMode = if (isTable) BookingViewMode.TABLE else BookingViewMode.CARD }
         ) {
-            BookingDataTable(
-                bookings = filteredBookings,
-                labs = labs,
-                userProfile = userProfile,
-                isWideMode = isFocusWideMode,
-                isFocusMode = true,
-                modifier = Modifier.fillMaxSize(),
-                onViewDetail = { bookingToViewDetail = it },
-                onEdit = { if (!isReadOnlyMaintenance) bookingToEdit = it },
-                onDelete = { if (!isReadOnlyMaintenance) bookingToDelete = it },
-                onApprove = { if (!isReadOnlyMaintenance) bookingToApprove = it },
-                onRejectPrompt = { if (!isReadOnlyMaintenance) bookingToReject = it },
-                onComplete = { if (!isReadOnlyMaintenance) bookingToComplete = it }
-            )
+            if (filteredBookings.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    SimlabEmptyState(
+                        icon = Icons.Default.MeetingRoom,
+                        title = localizedText("Tidak Ada Pengajuan", "No Bookings Found"),
+                        subtitle = localizedText("Ubah filter atau kata kunci.", "Adjust filters or keywords.")
+                    )
+                }
+            } else if (viewMode == BookingViewMode.TABLE) {
+                BookingDataTable(
+                    bookings = filteredBookings,
+                    labs = labs,
+                    userProfile = userProfile,
+                    isWideMode = isFocusWideMode,
+                    isFocusMode = true,
+                    modifier = Modifier.fillMaxSize(),
+                    onViewDetail = { bookingToViewDetail = it },
+                    onEdit = { if (!isReadOnlyMaintenance) bookingToEdit = it },
+                    onDelete = { if (!isReadOnlyMaintenance) bookingToDelete = it },
+                    onApprove = { if (!isReadOnlyMaintenance) bookingToApprove = it },
+                    onRejectPrompt = { if (!isReadOnlyMaintenance) bookingToReject = it },
+                    onComplete = { if (!isReadOnlyMaintenance) bookingToComplete = it }
+                )
+            } else {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val isCompact = maxWidth < 380.dp
+                    val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 3)
+                    LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        simlabAdaptiveGridRows(
+                            items = filteredBookings,
+                            columns = columns,
+                            isCompact = isCompact,
+                            keyPrefix = "focus_book",
+                            keySelector = { it.id }
+                        ) { booking, compact ->
+                            BookingItemCard(
+                                booking = booking,
+                                labs = labs,
+                                userProfile = userProfile,
+                                isCompact = compact,
+                                onApprove = { if (!isReadOnlyMaintenance) bookingToApprove = booking },
+                                onReject = { if (!isReadOnlyMaintenance) bookingToReject = booking },
+                                onComplete = { if (!isReadOnlyMaintenance) bookingToComplete = booking },
+                                onViewDetail = { bookingToViewDetail = booking },
+                                onEdit = { if (!isReadOnlyMaintenance) bookingToEdit = booking },
+                                onDelete = { if (!isReadOnlyMaintenance) bookingToDelete = booking }
+                            )
+                        }
+                        item(key = "focus_book_bottom") { Spacer(modifier = Modifier.height(16.dp)) }
+                    }
+                }
+            }
         }
     }
 }

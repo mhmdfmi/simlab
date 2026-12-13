@@ -98,23 +98,24 @@ class AppUpdater(
         return "$base/repos/${owner.trim()}/${repo.trim()}/releases/latest"
     }
 
-    fun releasesHistoryEndpoint(limit: Int = 8): String {
+    fun releasesHistoryEndpoint(limit: Int = MAX_RELEASE_HISTORY): String {
         val base = githubApiBaseUrl.trimEnd('/')
-        val clamped = limit.coerceIn(1, 20)
+        val clamped = limit.coerceIn(1, MAX_RELEASE_HISTORY)
         return "$base/repos/${owner.trim()}/${repo.trim()}/releases?per_page=$clamped"
     }
 
     suspend fun fetchReleaseHistory(
         context: Context? = null,
         currentVersionName: String = BuildConfig.VERSION_NAME,
-        limit: Int = 8
+        limit: Int = MAX_RELEASE_HISTORY
     ): Result<List<GitHubReleaseInfo>> = withContext(Dispatchers.IO) {
         if (!isConfigured) {
             return@withContext Result.success(emptyList())
         }
+        val clampedLimit = limit.coerceIn(1, MAX_RELEASE_HISTORY)
         try {
             val request = Request.Builder()
-                .url(releasesHistoryEndpoint(limit))
+                .url(releasesHistoryEndpoint(clampedLimit))
                 .header("Accept", "application/vnd.github+json")
                 .header("X-GitHub-Api-Version", "2022-11-28")
                 .header("User-Agent", "SIMLAB-Android/$currentVersionName")
@@ -124,11 +125,11 @@ class AppUpdater(
             client.newCall(request).execute().use { response ->
                 val rawBody = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
-                    val cached = context?.let { getCachedReleaseHistory(it) }.orEmpty()
+                    val cached = context?.let { getCachedReleaseHistory(it, clampedLimit) }.orEmpty()
                     if (cached.isNotEmpty()) return@withContext Result.success(cached)
                     return@withContext Result.failure(IOException("HTTP ${response.code}"))
                 }
-                val parsed = parseReleaseHistoryJson(rawBody)
+                val parsed = parseReleaseHistoryJson(rawBody, clampedLimit)
                 if (context != null && parsed.isNotEmpty()) {
                     saveCachedReleaseHistory(context, rawBody)
                 }
@@ -137,7 +138,7 @@ class AppUpdater(
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
-            val cached = context?.let { getCachedReleaseHistory(it) }.orEmpty()
+            val cached = context?.let { getCachedReleaseHistory(it, clampedLimit) }.orEmpty()
             if (cached.isNotEmpty()) {
                 Result.success(cached)
             } else {
@@ -576,16 +577,20 @@ class AppUpdater(
             .followSslRedirects(true)
             .build()
 
+        const val MAX_RELEASE_HISTORY = 5
         private const val CHANGELOG_CACHE_PREFS = "simlab_changelog_cache"
         private const val KEY_CHANGELOG_RAW_JSON = "releases_raw_json"
 
-        fun getCachedReleaseHistory(context: Context): List<GitHubReleaseInfo> {
+        fun getCachedReleaseHistory(
+            context: Context,
+            limit: Int = MAX_RELEASE_HISTORY
+        ): List<GitHubReleaseInfo> {
             return runCatching {
                 val raw = context.applicationContext
                     .getSharedPreferences(CHANGELOG_CACHE_PREFS, Context.MODE_PRIVATE)
                     .getString(KEY_CHANGELOG_RAW_JSON, "")
                     .orEmpty()
-                if (raw.isBlank()) emptyList() else parseReleaseHistoryJson(raw)
+                if (raw.isBlank()) emptyList() else parseReleaseHistoryJson(raw, limit)
             }.getOrDefault(emptyList())
         }
 
@@ -599,11 +604,16 @@ class AppUpdater(
             }
         }
 
-        internal fun parseReleaseHistoryJson(rawJson: String): List<GitHubReleaseInfo> {
+        internal fun parseReleaseHistoryJson(
+            rawJson: String,
+            limit: Int = MAX_RELEASE_HISTORY
+        ): List<GitHubReleaseInfo> {
             if (rawJson.isBlank()) return emptyList()
             val array = runCatching { JSONArray(rawJson) }.getOrNull() ?: return emptyList()
+            val maxItems = limit.coerceIn(1, MAX_RELEASE_HISTORY)
             return buildList {
                 for (i in 0 until array.length()) {
+                    if (size >= maxItems) break
                     val obj = array.optJSONObject(i) ?: continue
                     if (obj.optBoolean("draft", false)) continue
                     val parsed = parseReleaseObject(obj, requireApkAsset = false) ?: continue

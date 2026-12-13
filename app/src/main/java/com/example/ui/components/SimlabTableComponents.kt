@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -337,9 +339,21 @@ fun SimlabFocusTableDialog(
     isWideMode: Boolean,
     onToggleWideMode: () -> Unit,
     onDismiss: () -> Unit,
+    searchQuery: String? = null,
+    onSearchQueryChange: ((String) -> Unit)? = null,
+    searchPlaceholder: String? = null,
+    filterContent: (@Composable () -> Unit)? = null,
+    sortContent: (@Composable () -> Unit)? = null,
+    isTableView: Boolean? = null,
+    onViewModeChange: ((Boolean) -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     val lang = LocalAppLanguage.current
+    val hasControls = onSearchQueryChange != null ||
+        filterContent != null ||
+        sortContent != null ||
+        (isTableView != null && onViewModeChange != null)
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -354,7 +368,7 @@ fun SimlabFocusTableDialog(
                     .fillMaxSize()
                     .safeDrawingPadding()
                     .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     modifier = Modifier
@@ -373,7 +387,7 @@ fun SimlabFocusTableDialog(
                     Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                         Text(
                             text = title,
-                            fontSize = 15.sp,
+                            fontSize = 14.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
@@ -392,39 +406,41 @@ fun SimlabFocusTableDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        val accent = MaterialTheme.colorScheme.primary
-                        Row(
-                            modifier = Modifier
-                                .heightIn(min = 38.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (isWideMode) accent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        if (isTableView != false) {
+                            val accent = MaterialTheme.colorScheme.primary
+                            Row(
+                                modifier = Modifier
+                                    .heightIn(min = 40.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        if (isWideMode) accent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                    )
+                                    .clickable(onClick = onToggleWideMode)
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    .testTag("btn_focus_toggle_width"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ViewColumn,
+                                    contentDescription = localizedText("Lebar Kolom", "Column Width"),
+                                    tint = if (isWideMode) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(15.dp)
                                 )
-                                .clickable(onClick = onToggleWideMode)
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                                .testTag("btn_focus_toggle_width"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ViewColumn,
-                                contentDescription = localizedText("Ubah Lebar Kolom", "Toggle Column Width"),
-                                tint = if (isWideMode) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = if (isWideMode) localizedText("Lebar", "Wide") else localizedText("Standar", "Compact"),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isWideMode) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
-                            )
+                                Text(
+                                    text = if (isWideMode) localizedText("Lebar", "Wide") else localizedText("Standar", "Compact"),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isWideMode) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
                         }
 
                         TextButton(
                             onClick = onDismiss,
                             modifier = Modifier
-                                .heightIn(min = 40.dp)
+                                .heightIn(min = 44.dp)
                                 .testTag("btn_close_focus_table")
                         ) {
                             Icon(
@@ -440,6 +456,49 @@ fun SimlabFocusTableDialog(
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
+                        }
+                    }
+                }
+
+                if (hasControls) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (onSearchQueryChange != null) {
+                            SimlabSearchFilterBar(
+                                query = searchQuery.orEmpty(),
+                                onQueryChanged = onSearchQueryChange,
+                                placeholder = searchPlaceholder,
+                                inputTestTag = "input_focus_search"
+                            )
+                        }
+                        if (filterContent != null) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                filterContent()
+                            }
+                        }
+                        if (sortContent != null || (isTableView != null && onViewModeChange != null)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(modifier = Modifier.weight(1f, fill = false)) {
+                                    sortContent?.invoke()
+                                }
+                                if (isTableView != null && onViewModeChange != null) {
+                                    SimlabViewModeToggle(
+                                        isTableMode = isTableView,
+                                        onModeChange = onViewModeChange,
+                                        tableTag = "btn_focus_view_table",
+                                        cardTag = "btn_focus_view_card"
+                                    )
+                                }
+                            }
                         }
                     }
                 }

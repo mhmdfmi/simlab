@@ -23,8 +23,47 @@ data class LabNotification(
     val topicKey: String = "",
     val targetKeys: List<String> = emptyList(),
     val targetUserIds: List<String> = emptyList(),
-    @ServerTimestamp val createdAt: Timestamp? = null
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    val readBy: Map<String, Long> = emptyMap(),
+    val firstReadAtMs: Long = 0L
 ) {
+    fun readAtMsForUser(
+        userId: String,
+        localReadTimestamps: Map<String, Long> = emptyMap(),
+        markAllReadBeforeMs: Long = 0L
+    ): Long? {
+        val localTs = if (id.isNotBlank()) localReadTimestamps[id] ?: 0L else 0L
+        if (localTs > 0L) return localTs
+        val remoteTs = if (userId.isNotBlank()) readBy[userId] ?: 0L else 0L
+        if (remoteTs > 0L) return remoteTs
+        val createdMs = createdAt?.toDate()?.time
+        if (markAllReadBeforeMs > 0L && createdMs != null && createdMs <= markAllReadBeforeMs) {
+            return markAllReadBeforeMs
+        }
+        return null
+    }
+
+    fun isReadForUser(
+        userId: String,
+        localReadTimestamps: Map<String, Long> = emptyMap(),
+        localReadIds: Set<String> = emptySet(),
+        markAllReadBeforeMs: Long = 0L
+    ): Boolean {
+        if (readAtMsForUser(userId, localReadTimestamps, markAllReadBeforeMs) != null) return true
+        return id.isNotBlank() && id in localReadIds
+    }
+
+    fun isExpiredAfterRead(
+        userId: String,
+        localReadTimestamps: Map<String, Long> = emptyMap(),
+        markAllReadBeforeMs: Long = 0L,
+        nowMs: Long = System.currentTimeMillis(),
+        retentionMs: Long = READ_RETENTION_MS
+    ): Boolean {
+        val readAtMs = readAtMsForUser(userId, localReadTimestamps, markAllReadBeforeMs) ?: return false
+        return (nowMs - readAtMs) >= retentionMs
+    }
+
     val actionLabel: String
         get() = when (action.uppercase()) {
             ACTION_CREATE -> "Tambah"
@@ -58,6 +97,7 @@ data class LabNotification(
         const val ACTION_UPDATE = "UPDATE"
         const val ACTION_DELETE = "DELETE"
         const val CREATOR_GLOBAL_TOPIC = "SIMLAB_ALL_CREATOR"
+        const val READ_RETENTION_MS = 24L * 60L * 60L * 1000L
 
         private val VALID_FCM_TOPIC_REGEX = Regex("^[a-zA-Z0-9-_.~%]{1,900}$")
 
