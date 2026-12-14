@@ -51,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -83,6 +84,8 @@ import com.example.ui.components.SimlabMiniStatItem
 import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabSearchFilterBar
 import com.example.ui.components.SimlabSortMenuChip
+import com.example.ui.components.SimlabTableToolbarHeader
+import com.example.ui.components.SimlabToolbarActionChip
 import com.example.ui.components.SimlabUniformStatGrid
 import com.example.ui.components.SimlabViewModeToggle
 import com.example.ui.components.computeAdaptiveColumns
@@ -253,6 +256,7 @@ fun DamageReportScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clipToBounds()
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -290,71 +294,45 @@ fun DamageReportScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 2.dp, bottom = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(modifier = Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
-                    Text(
-                        text = SimlabStrings.pick(lang, "${filteredReports.size} Laporan", "${filteredReports.size} Reports"),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+            SimlabTableToolbarHeader(
+                countText = SimlabStrings.pick(lang, "${filteredReports.size} Laporan", "${filteredReports.size} Reports"),
+                sortContent = {
+                    SimlabSortMenuChip(
+                        options = OperationalSortOption.entries,
+                        selectedOption = sortOption,
+                        optionLabel = { it.labelFor(lang) },
+                        onSelect = { sortOption = it },
+                        testTag = "btn_sort_report"
                     )
-                }
-
-                SimlabSortMenuChip(
-                    options = OperationalSortOption.entries,
-                    selectedOption = sortOption,
-                    optionLabel = { it.labelFor(lang) },
-                    onSelect = { sortOption = it },
-                    testTag = "btn_sort_report"
-                )
-            }
-
-            FlowRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0x1810B981))
-                        .border(1.dp, Color(0xFF10B981).copy(alpha = 0.45f), RoundedCornerShape(12.dp))
-                        .clickable { showExportCategoryDialog = true }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Default.Share, contentDescription = SimlabStrings.exportExcel(lang), tint = Color(0xFF10B981), modifier = Modifier.size(15.dp))
-                        Text(SimlabStrings.exportExcel(lang), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF10B981))
-                    }
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (reports.isNotEmpty()) {
+                },
+                exportAction = { compact ->
+                    SimlabToolbarActionChip(
+                        label = SimlabStrings.pick(lang, "Ekspor", "Export"),
+                        icon = Icons.Default.Share,
+                        accentColor = Color(0xFF10B981),
+                        compact = compact,
+                        contentDescription = SimlabStrings.exportExcel(lang),
+                        onClick = { showExportCategoryDialog = true }
+                    )
+                },
+                focusButton = if (reports.isNotEmpty()) {
+                    { compact ->
                         SimlabFocusTableButton(
                             onClick = { showFocusTableDialog = true },
-                            testTag = "btn_focus_report_table"
+                            testTag = "btn_focus_report_table",
+                            compact = compact
                         )
                     }
+                } else null,
+                viewToggle = { compact ->
                     SimlabViewModeToggle(
                         isTableMode = viewMode == ReportViewMode.TABLE,
-                        onModeChange = { isTable -> viewMode = if (isTable) ReportViewMode.TABLE else ReportViewMode.CARD }
+                        onModeChange = { isTable -> viewMode = if (isTable) ReportViewMode.TABLE else ReportViewMode.CARD },
+                        compact = compact
                     )
-                }
-            }
+                },
+                modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
+            )
 
             Spacer(modifier = Modifier.height(6.dp))
 

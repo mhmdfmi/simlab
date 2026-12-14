@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -78,6 +79,7 @@ import com.example.ui.components.SimlabMiniStatItem
 import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabSearchFilterBar
 import com.example.ui.components.SimlabSortMenuChip
+import com.example.ui.components.SimlabTableToolbarHeader
 import com.example.ui.components.SimlabUniformStatGrid
 import com.example.ui.components.SimlabViewModeToggle
 import com.example.ui.theme.LocalAppLanguage
@@ -293,6 +295,7 @@ fun MaintenanceScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clipToBounds()
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -303,59 +306,37 @@ fun MaintenanceScreen(
                         ConditionFilterChip(label = MaintenanceStatus.OVERDUE.labelFor(lang), count = overdueCount, isSelected = activeFilter == FILTER_OVERDUE, onClick = { activeFilter = FILTER_OVERDUE })
                         ConditionFilterChip(label = MaintenanceStatus.COMPLETED.labelFor(lang), count = completedCount, isSelected = activeFilter == FILTER_COMPLETED, onClick = { activeFilter = FILTER_COMPLETED })
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .background(MaterialTheme.colorScheme.primary, CircleShape)
+                    SimlabTableToolbarHeader(
+                        countText = localizedText(
+                            "${filteredTasks.size} Jadwal",
+                            "${filteredTasks.size} Tasks"
+                        ),
+                        sortContent = {
+                            SimlabSortMenuChip(
+                                options = OperationalSortOption.entries,
+                                selectedOption = sortOption,
+                                optionLabel = { it.labelFor(lang) },
+                                onSelect = { sortOption = it },
+                                testTag = "btn_sort_maintenance"
                             )
-                            Text(
-                                text = localizedText(
-                                    "${filteredTasks.size} Jadwal",
-                                    "${filteredTasks.size} Tasks"
-                                ),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        SimlabSortMenuChip(
-                            options = OperationalSortOption.entries,
-                            selectedOption = sortOption,
-                            optionLabel = { it.labelFor(lang) },
-                            onSelect = { sortOption = it },
-                            testTag = "btn_sort_maintenance"
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                        },
+                        focusButton = { compact ->
                             SimlabFocusTableButton(
                                 onClick = { showFocusTable = true },
-                                testTag = "btn_focus_maintenance_table"
+                                testTag = "btn_focus_maintenance_table",
+                                compact = compact
                             )
+                        },
+                        viewToggle = { compact ->
                             SimlabViewModeToggle(
                                 isTableMode = isTableMode,
                                 onModeChange = { isTableMode = it },
+                                compact = compact,
                                 tableTag = "btn_maint_view_table",
                                 cardTag = "btn_maint_view_card"
                             )
                         }
-                    }
+                    )
                 }
             }
 

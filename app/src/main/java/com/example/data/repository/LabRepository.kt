@@ -14,6 +14,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
@@ -86,6 +87,8 @@ class LabRepository(private val db: FirebaseFirestore) {
                 )
             ).await()
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e("LabRepo", "Gagal memperbarui data lab", e)
             Result.failure(e)
@@ -111,6 +114,8 @@ class LabRepository(private val db: FirebaseFirestore) {
                 )
             ).await()
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e("LabRepo", "Gagal memperbarui penanggung jawab lab $code", e)
             Result.failure(e)

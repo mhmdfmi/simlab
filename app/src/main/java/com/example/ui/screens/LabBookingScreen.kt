@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -88,6 +89,11 @@ import com.example.ui.components.SimlabMiniStatItem
 import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabSearchFilterBar
 import com.example.ui.components.SimlabSortMenuChip
+import com.example.ui.components.SimlabSpeedDialAction
+import com.example.ui.components.SimlabSpeedDialFabColumn
+import com.example.ui.components.SimlabSpeedDialScrim
+import com.example.ui.components.SimlabTableToolbarHeader
+import com.example.ui.components.SimlabToolbarActionChip
 import com.example.ui.components.SimlabUniformStatGrid
 import com.example.ui.components.SimlabViewModeToggle
 import com.example.ui.components.computeAdaptiveColumns
@@ -163,6 +169,7 @@ fun LabBookingScreen(
     var showExportCategoryDialog by remember { mutableStateOf(false) }
     var showFocusTableDialog by remember { mutableStateOf(false) }
     var isFocusWideMode by remember { mutableStateOf(true) }
+    var isQuickMenuOpen by remember { mutableStateOf(false) }
 
     val activeBookingsFlow = remember(sharedBookings == null, selectedLabId, allowedLabIds, bookingRepository) {
         if (sharedBookings != null) emptyFlow() else bookingRepository.observeActiveBookings(selectedLabId, allowedLabIds)
@@ -245,29 +252,59 @@ fun LabBookingScreen(
         )
     }
 
+    val canCreateOrScanBooking = scopedLabs.isNotEmpty() && userProfile?.banned != true && !isReadOnlyMaintenance
+    val speedDialActions = buildList {
+        if (canCreateOrScanBooking) {
+            add(
+                SimlabSpeedDialAction(
+                    label = localizedText("QR Lab", "Lab QR"),
+                    icon = Icons.Default.QrCodeScanner,
+                    accentColor = primary,
+                    testTag = "btn_scan_qr_booking",
+                    onClick = { showLabQrScanner = true }
+                )
+            )
+        }
+    }
+
     Scaffold(
         contentWindowInsets = WindowInsets(0.dp),
         floatingActionButton = {
-            if (scopedLabs.isNotEmpty() && userProfile?.banned != true && !isReadOnlyMaintenance) {
-                FloatingActionButton(
-                    onClick = { showCreateDialog = true },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.testTag("fab_add_booking")
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = localizedText("Catat Peminjaman Lab", "Record Lab Booking"))
-                }
-            }
+            SimlabSpeedDialFabColumn(
+                actions = speedDialActions,
+                expanded = isQuickMenuOpen,
+                onExpandedChange = { isQuickMenuOpen = it },
+                toggleTestTag = "fab_speed_dial_booking",
+                mainFab = if (canCreateOrScanBooking) {
+                    {
+                        FloatingActionButton(
+                            onClick = {
+                                isQuickMenuOpen = false
+                                showCreateDialog = true
+                            },
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.testTag("fab_add_booking")
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = localizedText("Catat Peminjaman Lab", "Record Lab Booking"))
+                        }
+                    }
+                } else null
+            )
         }
     ) { innerPadding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
                 .padding(innerPadding)
-                .padding(horizontal = 16.dp)
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp)
+            ) {
             Spacer(modifier = Modifier.height(12.dp))
 
             SimlabPageHeader(
@@ -292,6 +329,7 @@ fun LabBookingScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clipToBounds()
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -324,99 +362,45 @@ fun LabBookingScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 2.dp, bottom = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(modifier = Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
-                    Text(
-                        localizedText("${filteredBookings.size} Pengajuan", "${filteredBookings.size} Bookings"),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+            SimlabTableToolbarHeader(
+                countText = localizedText("${filteredBookings.size} Pengajuan", "${filteredBookings.size} Bookings"),
+                sortContent = {
+                    SimlabSortMenuChip(
+                        options = OperationalSortOption.entries,
+                        selectedOption = sortOption,
+                        optionLabel = { it.labelFor(lang) },
+                        onSelect = { sortOption = it },
+                        testTag = "btn_sort_booking"
                     )
-                }
-
-                SimlabSortMenuChip(
-                    options = OperationalSortOption.entries,
-                    selectedOption = sortOption,
-                    optionLabel = { it.labelFor(lang) },
-                    onSelect = { sortOption = it },
-                    testTag = "btn_sort_booking"
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .horizontalScroll(rememberScrollState())
-                        .padding(end = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .heightIn(min = 42.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0x1810B981))
-                            .border(1.dp, Color(0xFF10B981).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
-                            .clickable { showExportCategoryDialog = true }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Icon(Icons.Default.Share, contentDescription = SimlabStrings.exportExcel(lang), tint = Color(0xFF10B981), modifier = Modifier.size(14.dp))
-                            Text(localizedText("Ekspor", "Export"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF10B981), maxLines = 1)
-                        }
-                    }
-
-                    if (scopedLabs.isNotEmpty() && userProfile?.banned != true && !isReadOnlyMaintenance) {
-                        Box(
-                            modifier = Modifier
-                                .heightIn(min = 42.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
-                                .clickable { showLabQrScanner = true }
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                                .testTag("btn_scan_qr_booking"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Icon(Icons.Default.QrCodeScanner, contentDescription = localizedText("Pindai QR Lab", "Scan Lab QR"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
-                                Text(localizedText("QR Lab", "Lab QR"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1)
-                            }
-                        }
-                    }
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (allBookings.isNotEmpty()) {
+                },
+                exportAction = { compact ->
+                    SimlabToolbarActionChip(
+                        label = localizedText("Ekspor", "Export"),
+                        icon = Icons.Default.Share,
+                        accentColor = Color(0xFF10B981),
+                        compact = compact,
+                        contentDescription = SimlabStrings.exportExcel(lang),
+                        onClick = { showExportCategoryDialog = true }
+                    )
+                },
+                focusButton = if (allBookings.isNotEmpty()) {
+                    { compact ->
                         SimlabFocusTableButton(
                             onClick = { showFocusTableDialog = true },
-                            testTag = "btn_focus_booking_table"
+                            testTag = "btn_focus_booking_table",
+                            compact = compact
                         )
                     }
+                } else null,
+                viewToggle = { compact ->
                     SimlabViewModeToggle(
                         isTableMode = viewMode == BookingViewMode.TABLE,
-                        onModeChange = { isTable -> viewMode = if (isTable) BookingViewMode.TABLE else BookingViewMode.CARD }
+                        onModeChange = { isTable -> viewMode = if (isTable) BookingViewMode.TABLE else BookingViewMode.CARD },
+                        compact = compact
                     )
-                }
-            }
+                },
+                modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
+            )
 
             Spacer(modifier = Modifier.height(6.dp))
 
@@ -506,11 +490,17 @@ fun LabBookingScreen(
                                     onDelete = { if (!isReadOnlyMaintenance) bookingToDelete = booking }
                                 )
                             }
-                            item(key = "book_bottom_spacer") { Spacer(modifier = Modifier.height(84.dp)) }
+                            item(key = "book_bottom_spacer") { Spacer(modifier = Modifier.height(112.dp)) }
                         }
                     }
                 }
             }
+            }
+
+            SimlabSpeedDialScrim(
+                visible = isQuickMenuOpen,
+                onDismiss = { isQuickMenuOpen = false }
+            )
         }
     }
 

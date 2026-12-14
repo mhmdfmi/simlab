@@ -7,6 +7,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -122,6 +123,8 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
             operationalPolicyDoc.set(payload, SetOptions.merge()).await()
             saveCachedOperationalPolicy(context, sanitized)
             Result.success(sanitized)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Gagal menyimpan operational_policy", e)
             Result.failure(e)
@@ -198,6 +201,8 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
             numberingQrPolicyDoc.set(payload, SetOptions.merge()).await()
             saveCachedNumberingQrPolicy(context, sanitized)
             Result.success(sanitized)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Gagal menyimpan numbering_qr_policy", e)
             Result.failure(e)
@@ -255,6 +260,8 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
             maintenanceModeDoc.set(payload, SetOptions.merge()).await()
             saveCachedMaintenanceMode(context, sanitized)
             Result.success(sanitized)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Gagal menyimpan maintenance_mode", e)
             Result.failure(e)
@@ -357,6 +364,8 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
             reportSignatoryDoc.set(payload, SetOptions.merge()).await()
             saveCachedReportSignatory(context, sanitized)
             Result.success(sanitized)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Gagal menyimpan report_signatory", e)
             Result.failure(e)

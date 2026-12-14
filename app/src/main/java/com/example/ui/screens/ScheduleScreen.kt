@@ -48,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -294,7 +295,7 @@ fun ScheduleScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(modifier = Modifier.fillMaxWidth().clipToBounds().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (showAllScopedChip) {
                 val allLabel = if (isPermanentCreator) SimlabStrings.allLabRooms(lang) else "${SimlabStrings.allLabRooms(lang)} (${userProfile?.effectiveMajorLabelFor(lang).orEmpty()})"
                 ConditionFilterChip(label = allLabel, count = allBookings.size, isSelected = activeLabFilter == "ALL" || activeLabFilter.isBlank(), onClick = { activeLabFilter = "ALL" })
@@ -309,7 +310,7 @@ fun ScheduleScreen(
         ScheduleModeSwitcher(selectedMode = viewMode, onSelectMode = { viewMode = it })
         Spacer(modifier = Modifier.height(8.dp))
 
-        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(modifier = Modifier.fillMaxWidth().clipToBounds().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             ScheduleCategoryFilter.entries.forEach { cat ->
                 ConditionFilterChip(label = cat.labelFor(lang), isSelected = categoryFilter == cat, onClick = { categoryFilter = cat })
             }

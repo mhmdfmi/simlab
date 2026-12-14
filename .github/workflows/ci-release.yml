@@ -249,6 +249,70 @@ jobs:
           echo "CERT_SHA256_COLON=$SHA256_COLON" >> "$GITHUB_ENV"
           echo "RELEASE_CERT_SHA256=$SHA256_HEX" >> "$GITHUB_ENV"
 
+      - name: Prepare Robolectric Instrumented SDKs in Local Maven Repository
+        run: |
+          M2_BASE="$HOME/.m2/repository/org/robolectric/android-all-instrumented"
+          SDKS=(
+            "14-robolectric-10818077-i7"
+            "16-robolectric-13921718-i7"
+          )
+          MIRRORS=(
+            "https://maven-central.storage-download.googleapis.com/maven2/org/robolectric/android-all-instrumented"
+            "https://repo.maven.apache.org/maven2/org/robolectric/android-all-instrumented"
+            "https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented"
+          )
+          TMP_ROOT="$(mktemp -d)"
+          trap 'rm -rf "$TMP_ROOT"' EXIT
+
+          verify_sha512() {
+            local file="$1"
+            local sha_file="$2"
+            local expected
+            expected="$(tr -d '[:space:]' < "$sha_file" | tr '[:upper:]' '[:lower:]')"
+            local actual
+            actual="$(sha512sum "$file" | awk '{print tolower($1)}')"
+            [ -n "$expected" ] && [ "$expected" = "$actual" ]
+          }
+
+          fetch_from_mirrors() {
+            local ver="$1"
+            local filename="$2"
+            local dest="$3"
+            for base in "${MIRRORS[@]}"; do
+              if curl -fsSL --connect-timeout 20 --max-time 300 --retry 5 --retry-delay 4 --retry-all-errors -A "SIMLAB-CI/3.6.0" "${base}/${ver}/${filename}" -o "$dest"; then
+                return 0
+              fi
+            done
+            return 1
+          }
+
+          for VER in "${SDKS[@]}"; do
+            TARGET_DIR="${M2_BASE}/${VER}"
+            JAR_NAME="android-all-instrumented-${VER}.jar"
+            POM_NAME="android-all-instrumented-${VER}.pom"
+            if [ -f "${TARGET_DIR}/${JAR_NAME}" ] && [ -f "${TARGET_DIR}/${JAR_NAME}.sha512" ] && verify_sha512 "${TARGET_DIR}/${JAR_NAME}" "${TARGET_DIR}/${JAR_NAME}.sha512"; then
+              echo "Robolectric SDK ${VER} already cached and verified in ${TARGET_DIR}."
+              continue
+            fi
+
+            STAGE_DIR="${TMP_ROOT}/${VER}"
+            mkdir -p "$STAGE_DIR" "$TARGET_DIR"
+            echo "Fetching Robolectric SDK ${VER} into ${TARGET_DIR}..."
+            fetch_from_mirrors "$VER" "${POM_NAME}" "${STAGE_DIR}/${POM_NAME}"
+            fetch_from_mirrors "$VER" "${POM_NAME}.sha512" "${STAGE_DIR}/${POM_NAME}.sha512"
+            verify_sha512 "${STAGE_DIR}/${POM_NAME}" "${STAGE_DIR}/${POM_NAME}.sha512"
+
+            fetch_from_mirrors "$VER" "${JAR_NAME}" "${STAGE_DIR}/${JAR_NAME}"
+            fetch_from_mirrors "$VER" "${JAR_NAME}.sha512" "${STAGE_DIR}/${JAR_NAME}.sha512"
+            verify_sha512 "${STAGE_DIR}/${JAR_NAME}" "${STAGE_DIR}/${JAR_NAME}.sha512"
+
+            mv -f "${STAGE_DIR}/${POM_NAME}" "${TARGET_DIR}/${POM_NAME}"
+            mv -f "${STAGE_DIR}/${POM_NAME}.sha512" "${TARGET_DIR}/${POM_NAME}.sha512"
+            mv -f "${STAGE_DIR}/${JAR_NAME}" "${TARGET_DIR}/${JAR_NAME}"
+            mv -f "${STAGE_DIR}/${JAR_NAME}.sha512" "${TARGET_DIR}/${JAR_NAME}.sha512"
+            echo "Verified and installed Robolectric SDK ${VER} (${JAR_NAME})."
+          done
+
       - name: Run All Backend & Non-Emulator Android Tests
         env:
           VERCEL_BACKEND_URL: ${{ secrets.VERCEL_BACKEND_URL }}

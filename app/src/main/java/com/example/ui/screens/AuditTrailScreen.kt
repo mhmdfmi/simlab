@@ -40,7 +40,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -51,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -78,6 +78,8 @@ import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabSearchFilterBar
 import com.example.ui.components.SimlabSortMenuChip
 import com.example.ui.components.SimlabStatusBadge
+import com.example.ui.components.SimlabTableToolbarHeader
+import com.example.ui.components.SimlabToolbarActionChip
 import com.example.ui.components.SimlabViewModeToggle
 import com.example.ui.components.TableHeaderCell
 import com.example.ui.components.computeAdaptiveColumns
@@ -185,21 +187,7 @@ fun AuditTrailScreen(
         }
         SimlabPageHeader(
             title = headerTitle,
-            leadingIcon = Icons.Default.History,
-            trailingContent = if (canExportAudit) {
-                {
-                    OutlinedButton(
-                        onClick = { showExportCategoryDialog = true },
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF10B981)),
-                        modifier = Modifier.heightIn(min = 40.dp).testTag("btn_export_audit_excel")
-                    ) {
-                        Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(SimlabStrings.pick(lang, "Ekspor", "Export"), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            } else null
+            leadingIcon = Icons.Default.History
         )
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -215,6 +203,7 @@ fun AuditTrailScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .clipToBounds()
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -236,21 +225,9 @@ fun AuditTrailScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = SimlabStrings.pick(lang, "${filteredLogs.size} Log", "${filteredLogs.size} Logs"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
+        SimlabTableToolbarHeader(
+            countText = SimlabStrings.pick(lang, "${filteredLogs.size} Log", "${filteredLogs.size} Logs"),
+            sortContent = {
                 SimlabSortMenuChip(
                     options = OperationalSortOption.entries,
                     selectedOption = sortOption,
@@ -258,24 +235,37 @@ fun AuditTrailScreen(
                     onSelect = { sortOption = it },
                     testTag = "btn_sort_audit"
                 )
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (auditLogs.isNotEmpty()) {
-                    SimlabFocusTableButton(
-                        onClick = { showFocusTableDialog = true },
-                        testTag = "btn_focus_audit_table"
+            },
+            exportAction = if (canExportAudit) {
+                { compact ->
+                    SimlabToolbarActionChip(
+                        label = SimlabStrings.pick(lang, "Ekspor", "Export"),
+                        icon = Icons.Default.FileDownload,
+                        accentColor = Color(0xFF10B981),
+                        compact = compact,
+                        contentDescription = SimlabStrings.exportExcel(lang),
+                        onClick = { showExportCategoryDialog = true },
+                        modifier = Modifier.testTag("btn_export_audit_excel")
                     )
                 }
+            } else null,
+            focusButton = if (auditLogs.isNotEmpty()) {
+                { compact ->
+                    SimlabFocusTableButton(
+                        onClick = { showFocusTableDialog = true },
+                        testTag = "btn_focus_audit_table",
+                        compact = compact
+                    )
+                }
+            } else null,
+            viewToggle = { compact ->
                 SimlabViewModeToggle(
                     isTableMode = viewMode == AuditViewMode.TABLE,
-                    onModeChange = { isTable -> viewMode = if (isTable) AuditViewMode.TABLE else AuditViewMode.CARD }
+                    onModeChange = { isTable -> viewMode = if (isTable) AuditViewMode.TABLE else AuditViewMode.CARD },
+                    compact = compact
                 )
             }
-        }
+        )
 
         Spacer(modifier = Modifier.height(10.dp))
 

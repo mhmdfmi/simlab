@@ -9,7 +9,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +23,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -44,6 +48,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -299,31 +306,31 @@ fun <T> SimlabSortMenuChip(
 fun SimlabFocusTableButton(
     onClick: () -> Unit,
     testTag: String = "btn_focus_table",
+    compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val lang = LocalAppLanguage.current
     val accent = MaterialTheme.colorScheme.primary
     Row(
         modifier = modifier
-            .heightIn(min = 40.dp)
+            .heightIn(min = 38.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(accent.copy(alpha = 0.12f))
             .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = 7.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 5.dp)
     ) {
         Icon(
             imageVector = Icons.Default.OpenInFull,
             contentDescription = localizedText("Mode Fokus Tabel Lebar", "Wide Table Focus Mode"),
             tint = accent,
-            modifier = Modifier.size(15.dp)
+            modifier = Modifier.size(if (compact) 14.dp else 15.dp)
         )
         Text(
-            text = localizedText("Mode Fokus", "Focus Mode"),
-            fontSize = 11.5.sp,
+            text = if (compact) localizedText("Fokus", "Focus") else localizedText("Mode Fokus", "Focus Mode"),
+            fontSize = if (compact) 10.5.sp else 11.sp,
             fontWeight = FontWeight.Bold,
             color = accent,
             maxLines = 1,
@@ -332,6 +339,113 @@ fun SimlabFocusTableButton(
     }
 }
 
+@Composable
+fun SimlabToolbarActionChip(
+    label: String,
+    icon: ImageVector,
+    accentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    contentDescription: String = label
+) {
+    Row(
+        modifier = modifier
+            .heightIn(min = 38.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(accentColor.copy(alpha = 0.12f))
+            .border(1.dp, accentColor.copy(alpha = 0.42f), RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 5.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = accentColor,
+            modifier = Modifier.size(if (compact) 14.dp else 15.dp)
+        )
+        Text(
+            text = label,
+            fontSize = if (compact) 10.5.sp else 11.sp,
+            fontWeight = FontWeight.Bold,
+            color = accentColor,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+fun SimlabTableToolbarHeader(
+    countText: String,
+    sortContent: @Composable () -> Unit,
+    viewToggle: @Composable (compact: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    focusButton: (@Composable (compact: Boolean) -> Unit)? = null,
+    exportAction: (@Composable (compact: Boolean) -> Unit)? = null
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .background(MaterialTheme.colorScheme.primary, CircleShape)
+                )
+                Text(
+                    text = countText,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            sortContent()
+        }
+
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val needsCompact = when {
+                exportAction != null && focusButton != null -> maxWidth < 372.dp
+                else -> maxWidth < 310.dp
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = if (exportAction != null) {
+                    Arrangement.spacedBy(6.dp)
+                } else {
+                    Arrangement.spacedBy(8.dp, Alignment.End)
+                },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (exportAction != null) {
+                    exportAction(needsCompact)
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+                focusButton?.invoke(needsCompact)
+                viewToggle(needsCompact)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SimlabFocusTableDialog(
     title: String,
@@ -474,6 +588,7 @@ fun SimlabFocusTableDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .clipToBounds()
                                     .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -482,12 +597,12 @@ fun SimlabFocusTableDialog(
                             }
                         }
                         if (sortContent != null || (isTableView != null && onViewModeChange != null)) {
-                            Row(
+                            FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Box(modifier = Modifier.weight(1f, fill = false)) {
+                                Box(modifier = Modifier.padding(end = 8.dp)) {
                                     sortContent?.invoke()
                                 }
                                 if (isTableView != null && onViewModeChange != null) {

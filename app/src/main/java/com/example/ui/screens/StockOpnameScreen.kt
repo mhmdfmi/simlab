@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -54,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -91,6 +93,7 @@ import com.example.ui.components.SimlabPageHeader
 import com.example.ui.components.SimlabSearchFilterBar
 import com.example.ui.components.SimlabSortMenuChip
 import com.example.ui.components.SimlabStatusBadge
+import com.example.ui.components.SimlabTableToolbarHeader
 import com.example.ui.components.SimlabUniformStatGrid
 import com.example.ui.components.SimlabViewModeToggle
 import com.example.ui.theme.LocalAppLanguage
@@ -299,6 +302,7 @@ fun StockOpnameScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clipToBounds()
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -306,6 +310,25 @@ fun StockOpnameScreen(
                             ConditionFilterChip(label = SimlabStrings.all(lang), count = sessions.size, isSelected = sessionStatusFilter == null, onClick = { sessionStatusFilter = null })
                             ConditionFilterChip(label = SimlabStrings.pick(lang, "Draft", "Draft"), count = draftCount, isSelected = sessionStatusFilter == OpnameSessionStatus.DRAFT.code, onClick = { sessionStatusFilter = OpnameSessionStatus.DRAFT.code })
                             ConditionFilterChip(label = SimlabStrings.pick(lang, "Selesai", "Finalized"), count = finalCount, isSelected = sessionStatusFilter == OpnameSessionStatus.FINALIZED.code, onClick = { sessionStatusFilter = OpnameSessionStatus.FINALIZED.code })
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(modifier = Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+                                Text(
+                                    text = SimlabStrings.pick(lang, "${filteredSessions.size} Sesi", "${filteredSessions.size} Sessions"),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                             SimlabSortMenuChip(
                                 options = OperationalSortOption.entries,
                                 selectedOption = sortOption,
@@ -525,6 +548,7 @@ fun StockOpnameScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clipToBounds()
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -534,31 +558,34 @@ fun StockOpnameScreen(
                             ConditionFilterChip(label = OpnameItemCheckStatus.MATCH.labelFor(lang), count = matchCount, isSelected = itemStatusFilter == OpnameItemCheckStatus.MATCH.code, onClick = { itemStatusFilter = OpnameItemCheckStatus.MATCH.code })
                             ConditionFilterChip(label = OpnameItemCheckStatus.ADJUSTED.labelFor(lang), count = adjustedCount, isSelected = itemStatusFilter == OpnameItemCheckStatus.ADJUSTED.code, onClick = { itemStatusFilter = OpnameItemCheckStatus.ADJUSTED.code })
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            SimlabSortMenuChip(
-                                options = OperationalSortOption.entries,
-                                selectedOption = sortOption,
-                                optionLabel = { it.labelFor(lang) },
-                                onSelect = { sortOption = it },
-                                testTag = "btn_sort_opname_items"
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        SimlabTableToolbarHeader(
+                            countText = SimlabStrings.pick(lang, "${filteredItems.size} Aset", "${filteredItems.size} Assets"),
+                            sortContent = {
+                                SimlabSortMenuChip(
+                                    options = OperationalSortOption.entries,
+                                    selectedOption = sortOption,
+                                    optionLabel = { it.labelFor(lang) },
+                                    onSelect = { sortOption = it },
+                                    testTag = "btn_sort_opname_items"
+                                )
+                            },
+                            focusButton = { compact ->
                                 SimlabFocusTableButton(
                                     onClick = { showFocusTableDialog = true },
-                                    testTag = "btn_focus_opname_table"
+                                    testTag = "btn_focus_opname_table",
+                                    compact = compact
                                 )
+                            },
+                            viewToggle = { compact ->
                                 SimlabViewModeToggle(
                                     isTableMode = isTableMode,
                                     onModeChange = { isTableMode = it },
+                                    compact = compact,
                                     tableTag = "btn_opname_view_table",
                                     cardTag = "btn_opname_view_card"
                                 )
                             }
-                        }
+                        )
                     }
                 }
 

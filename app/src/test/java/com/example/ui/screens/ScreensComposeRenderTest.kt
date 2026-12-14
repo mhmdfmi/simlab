@@ -1278,6 +1278,8 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
         composeRule.onNodeWithTag("chip_filter_minor_damage").performScrollTo().performClick()
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("fab_speed_dial_inventory").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("btn_print_inventory_labels").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
 
@@ -1310,6 +1312,8 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
             }
         }
 
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("fab_speed_dial_booking").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("btn_scan_qr_booking").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
@@ -1634,6 +1638,70 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("text_dashboard_system_status").assertIsDisplayed()
         composeRule.onNodeWithTag("card_dashboard_cloud_sync").assertIsDisplayed()
+    }
+
+    @Test
+    fun inventoryScreen_narrow360dpAndReadOnly_keepsToolbarSingleRowAndSpeedDialAccessible() {
+        val profile = creatorProfile()
+        val invRepo = InventoryRepository(firestore)
+        val catRepo = CategoryRepository(firestore)
+        val auditRepo = AuditRepository(firestore)
+        val loanRepo = LoanRepository(firestore)
+        val assets = listOf(
+            Asset(
+                id = "ast-narrow-1",
+                labId = "TKJ1",
+                categoryName = "KOMPUTER",
+                code = "AST-TKJ1-001",
+                name = "PC Praktikum 01",
+                condition = AssetCondition.GOOD.code,
+                status = AssetStatus.AVAILABLE.code,
+                totalStock = 10,
+                availableStock = 10,
+                goodCount = 10
+            )
+        )
+
+        composeRule.setContent {
+            SimlabTheme {
+                Box(modifier = Modifier.width(360.dp).height(820.dp)) {
+                    InventoryScreen(
+                        userProfile = profile,
+                        labs = defaultLabs,
+                        selectedLabId = "ALL",
+                        inventoryRepository = invRepo,
+                        categoryRepository = catRepo,
+                        auditRepository = auditRepo,
+                        loanRepository = loanRepo,
+                        sharedAssets = assets,
+                        sharedLoans = emptyList(),
+                        isReadOnlyMaintenance = true
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val exportBounds = composeRule.onNodeWithText("Ekspor").assertIsDisplayed().getBoundsInRoot()
+        val focusBounds = composeRule.onNodeWithTag("btn_focus_inventory_table").assertIsDisplayed().getBoundsInRoot()
+        val tableBounds = composeRule.onNodeWithTag("btn_view_table").assertIsDisplayed().getBoundsInRoot()
+
+        assertTrue(
+            "Export, Focus, and View toggle should share one horizontal row on 360dp width",
+            kotlin.math.abs(exportBounds.top.value - focusBounds.top.value) <= 6f &&
+                kotlin.math.abs(focusBounds.top.value - tableBounds.top.value) <= 6f
+        )
+        assertTrue(
+            "Toolbar controls must not overlap horizontally on 360dp width",
+            exportBounds.right.value <= focusBounds.left.value &&
+                focusBounds.right.value <= tableBounds.left.value
+        )
+
+        composeRule.onNodeWithTag("fab_add_asset").assertDoesNotExist()
+        composeRule.onNodeWithTag("fab_speed_dial_inventory").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_scan_qr_inventory").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_print_inventory_labels").assertIsDisplayed()
     }
 
     private fun <T> runWithMainLooperPumped(

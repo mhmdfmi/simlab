@@ -137,6 +137,7 @@ fun SimlabViewModeToggle(
     isTableMode: Boolean,
     onModeChange: (isTable: Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
     tableTag: String = "btn_view_table",
     cardTag: String = "btn_view_card"
 ) {
@@ -146,7 +147,7 @@ fun SimlabViewModeToggle(
 
     Row(
         modifier = modifier
-            .heightIn(min = 40.dp)
+            .heightIn(min = 38.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surface)
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
@@ -161,6 +162,7 @@ fun SimlabViewModeToggle(
             primary = primary,
             onPrimary = onPrimary,
             muted = muted,
+            compact = compact,
             onClick = { onModeChange(true) },
             modifier = Modifier.testTag(tableTag)
         )
@@ -171,6 +173,7 @@ fun SimlabViewModeToggle(
             primary = primary,
             onPrimary = onPrimary,
             muted = muted,
+            compact = compact,
             onClick = { onModeChange(false) },
             modifier = Modifier.testTag(cardTag)
         )
@@ -185,6 +188,7 @@ private fun ViewTogglePill(
     primary: Color,
     onPrimary: Color,
     muted: Color,
+    compact: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -206,25 +210,25 @@ private fun ViewTogglePill(
 
     Row(
         modifier = modifier
-            .heightIn(min = 34.dp)
+            .heightIn(min = 32.dp)
             .clip(RoundedCornerShape(9.dp))
             .background(bg)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = if (compact) 7.dp else 9.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 4.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
             tint = contentColor,
             modifier = Modifier
-                .size(16.dp)
+                .size(if (compact) 14.dp else 15.dp)
                 .scale(iconScale)
         )
         Text(
             text = label,
-            fontSize = 11.5.sp,
+            fontSize = if (compact) 10.5.sp else 11.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             color = contentColor,
             maxLines = 1,
