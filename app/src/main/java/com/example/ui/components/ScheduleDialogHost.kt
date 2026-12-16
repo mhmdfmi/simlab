@@ -6,6 +6,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import com.example.data.model.KbmExclusion
 import com.example.data.model.Lab
 import com.example.data.model.LabBooking
 import com.example.data.model.SchoolClass
@@ -14,6 +15,7 @@ import com.example.data.model.SchoolSubject
 import com.example.data.model.UserProfile
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.BookingRepository
+import com.example.data.repository.KbmExclusionRepository
 import com.example.data.repository.SchoolOperationalHours
 import com.example.data.repository.SystemConfigRepository
 import com.example.ui.theme.LocalAppLanguage
@@ -63,7 +65,11 @@ fun ScheduleDialogHost(
     onDismissEditDialog: () -> Unit,
     onDismissDeleteDialog: () -> Unit,
     onDismissSwapDialog: () -> Unit,
-    onDismissExportDialog: () -> Unit
+    onDismissExportDialog: () -> Unit,
+    kbmExclusions: List<KbmExclusion> = emptyList(),
+    kbmExclusionRepository: KbmExclusionRepository? = null,
+    showKbmExclusionDialog: Boolean = false,
+    onDismissKbmExclusionDialog: () -> Unit = {}
 ) {
     val lang = LocalAppLanguage.current
     if (showDatePickerDialog) {
@@ -220,10 +226,22 @@ fun ScheduleDialogHost(
         }
     }
 
+    if (showKbmExclusionDialog && kbmExclusionRepository != null) {
+        KbmExclusionManagementDialog(
+            userProfile = userProfile,
+            scopedLabs = scopedLabs,
+            exclusions = kbmExclusions,
+            kbmExclusionRepository = kbmExclusionRepository,
+            auditRepository = auditRepository,
+            defaultDateIso = activeIsoForCreate,
+            onDismiss = onDismissKbmExclusionDialog
+        )
+    }
+
     if (showExportCategoryDialog) {
         val (allModeBookings, periodLabel) = buildScheduleExportPayload(
             viewMode, ScheduleCategoryFilter.ALL, dailySelectedIso, dailySelectedDayName,
-            displayedWeekDays, currentMonthYear, activeLabFilter, operationalHours, allBookings, lang
+            displayedWeekDays, currentMonthYear, activeLabFilter, operationalHours, allBookings, lang, kbmExclusions
         )
         val exportOptions = listOf(
             ExcelExportCategoryOption(

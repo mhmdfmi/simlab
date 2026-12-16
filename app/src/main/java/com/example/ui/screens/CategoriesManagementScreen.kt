@@ -34,6 +34,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -49,11 +51,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.AssetCategory
+import com.example.data.model.CategoryScope
 import com.example.data.model.UserProfile
+import com.example.data.repository.AppLanguage
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.CategoryRepository
 import com.example.ui.components.BadgeVariant
@@ -68,6 +73,12 @@ import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import kotlinx.coroutines.launch
 
+private fun CategoryScope.labelFor(lang: AppLanguage): String = when (this) {
+    CategoryScope.INVENTORY -> SimlabStrings.pick(lang, "Inventaris", "Inventory")
+    CategoryScope.CONSUMABLE -> SimlabStrings.pick(lang, "Bahan Habis Pakai", "Consumables")
+    CategoryScope.PROCUREMENT -> SimlabStrings.pick(lang, "Pengadaan", "Procurement")
+}
+
 @Composable
 fun CategoriesManagementScreen(
     currentUserProfile: UserProfile?,
@@ -77,9 +88,10 @@ fun CategoriesManagementScreen(
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
-    val categories by categoryRepository.observeCategories().collectAsStateWithLifecycle(initialValue = emptyList())
+    val allCategories by categoryRepository.observeCategories().collectAsStateWithLifecycle(initialValue = emptyList())
     val isCreator = currentUserProfile?.canManageCategories == true
 
+    var selectedScope by remember { mutableStateOf(CategoryScope.INVENTORY) }
     var showAddDialog by remember { mutableStateOf(false) }
     var categoryToEdit by remember { mutableStateOf<AssetCategory?>(null) }
     var categoryToDelete by remember { mutableStateOf<AssetCategory?>(null) }
@@ -118,6 +130,9 @@ fun CategoriesManagementScreen(
         return
     }
 
+    val scopedCategories = remember(allCategories, selectedScope) {
+        allCategories.filter { it.effectiveScope() == selectedScope }
+    }
     val primary = MaterialTheme.colorScheme.primary
     val onPrimary = MaterialTheme.colorScheme.onPrimary
 
@@ -145,9 +160,39 @@ fun CategoriesManagementScreen(
             Spacer(modifier = Modifier.height(14.dp))
 
             SimlabPageHeader(
-                title = SimlabStrings.pick(lang, "Kelola Kategori Aset", "Manage Asset Categories"),
+                title = SimlabStrings.pick(lang, "Master Data Kategori", "Master Category Data"),
+                subtitle = SimlabStrings.pick(
+                    lang,
+                    "Kelola kategori Inventaris, Bahan Habis Pakai, dan Pengadaan secara terpisah",
+                    "Manage separated Inventory, Consumable, and Procurement categories"
+                ),
                 leadingIcon = Icons.Default.Category
             )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            TabRow(
+                selectedTabIndex = selectedScope.ordinal,
+                modifier = Modifier.clip(RoundedCornerShape(12.dp))
+            ) {
+                CategoryScope.entries.forEach { scopeItem ->
+                    val scopeCount = allCategories.count { it.effectiveScope() == scopeItem }
+                    Tab(
+                        selected = selectedScope == scopeItem,
+                        onClick = { selectedScope = scopeItem },
+                        modifier = Modifier.testTag("tab_category_scope_${scopeItem.code.lowercase()}"),
+                        text = {
+                            Text(
+                                text = "${scopeItem.labelFor(lang)} ($scopeCount)",
+                                fontSize = 11.5.sp,
+                                fontWeight = if (selectedScope == scopeItem) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -160,19 +205,19 @@ fun CategoriesManagementScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item(key = "categories_stats") {
-                        val stats = remember(categories.size, primary, lang) {
+                        val stats = remember(scopedCategories.size, allCategories.size, selectedScope, primary, lang) {
                             listOf(
                                 SimlabMiniStatItem(
-                                    title = SimlabStrings.pick(lang, "KATEGORI", "CATEGORIES"),
-                                    value = "${categories.size}",
-                                    subtitle = SimlabStrings.pick(lang, "Aktif", "Active"),
+                                    title = selectedScope.labelFor(lang).uppercase(),
+                                    value = "${scopedCategories.size}",
+                                    subtitle = SimlabStrings.pick(lang, "Kategori aktif", "Active categories"),
                                     icon = Icons.Default.Category,
                                     accentColor = primary
                                 ),
                                 SimlabMiniStatItem(
-                                    title = SimlabStrings.pick(lang, "AKSES", "ACCESS"),
-                                    value = "Creator Web",
-                                    subtitle = "Cloud",
+                                    title = SimlabStrings.pick(lang, "TOTAL MASTER", "TOTAL MASTER"),
+                                    value = "${allCategories.size}",
+                                    subtitle = SimlabStrings.pick(lang, "3 Domain Terpisah", "3 Separated Scopes"),
                                     icon = Icons.Default.Lock,
                                     accentColor = Color(0xFF0284C7)
                                 )
@@ -181,23 +226,31 @@ fun CategoriesManagementScreen(
                         SimlabUniformStatGrid(stats = stats)
                     }
 
-                    if (categories.isEmpty()) {
+                    if (scopedCategories.isEmpty()) {
                         item(key = "categories_empty") {
                             SimlabEmptyState(
                                 icon = Icons.Default.Category,
-                                title = SimlabStrings.pick(lang, "Belum Ada Kategori", "No Categories Yet"),
-                                subtitle = SimlabStrings.pick(lang, "Belum ada kategori aset.", "No asset categories available yet."),
+                                title = SimlabStrings.pick(
+                                    lang,
+                                    "Belum Ada Kategori ${selectedScope.labelFor(lang)}",
+                                    "No ${selectedScope.labelFor(lang)} Categories Yet"
+                                ),
+                                subtitle = SimlabStrings.pick(
+                                    lang,
+                                    "Tambahkan kategori khusus ${selectedScope.labelFor(lang)} agar tidak tercampur dengan modul lain.",
+                                    "Add dedicated ${selectedScope.labelFor(lang)} categories to keep modules cleanly separated."
+                                ),
                                 actionLabel = SimlabStrings.pick(lang, "Tambah Kategori", "Add Category"),
                                 onActionClick = { showAddDialog = true }
                             )
                         }
                     } else {
                         simlabAdaptiveGridRows(
-                            items = categories,
+                            items = scopedCategories,
                             columns = columns,
                             isCompact = isCompact,
-                            keyPrefix = "cat",
-                            keySelector = { it.id.ifBlank { it.name } },
+                            keyPrefix = "cat_${selectedScope.code.lowercase()}",
+                            keySelector = { it.id.ifBlank { "${it.scope}_${it.name}" } },
                             contentType = "category_card"
                         ) { category, _ ->
                             CategoryItemCard(
@@ -218,10 +271,11 @@ fun CategoriesManagementScreen(
     if (showAddDialog) {
         AddEditCategoryDialog(
             initialCategory = null,
+            scope = selectedScope,
             onDismiss = { showAddDialog = false },
             onSave = { name, description ->
                 coroutineScope.launch {
-                    val res = categoryRepository.addCategory(name, description)
+                    val res = categoryRepository.addCategory(name, description, selectedScope)
                     if (res.isSuccess) {
                         val normalized = name.trim().uppercase()
                         auditRepository.logActivity(
@@ -232,7 +286,7 @@ fun CategoriesManagementScreen(
                             entityType = "CATEGORY",
                             entityId = res.getOrDefault(""),
                             labId = "GLOBAL",
-                            details = "Menambahkan kategori inventaris baru: $normalized"
+                            details = "Menambahkan kategori ${selectedScope.code}: $normalized"
                         )
                         Toast.makeText(
                             context,
@@ -257,12 +311,14 @@ fun CategoriesManagementScreen(
     }
 
     categoryToEdit?.let { editing ->
+        val editScope = editing.effectiveScope()
         AddEditCategoryDialog(
             initialCategory = editing,
+            scope = editScope,
             onDismiss = { categoryToEdit = null },
             onSave = { name, description ->
                 coroutineScope.launch {
-                    val res = categoryRepository.updateCategory(editing.id, name, description)
+                    val res = categoryRepository.updateCategory(editing.id, name, description, editScope)
                     if (res.isSuccess) {
                         val normalized = name.trim().uppercase()
                         auditRepository.logActivity(
@@ -273,7 +329,7 @@ fun CategoriesManagementScreen(
                             entityType = "CATEGORY",
                             entityId = editing.id,
                             labId = "GLOBAL",
-                            details = "Memperbarui kategori ${editing.name} -> $normalized"
+                            details = "Memperbarui kategori (${editScope.code}) ${editing.name} -> $normalized"
                         )
                         Toast.makeText(
                             context,
@@ -313,7 +369,7 @@ fun CategoriesManagementScreen(
                             entityType = "CATEGORY",
                             entityId = deleting.id,
                             labId = "GLOBAL",
-                            details = "Menghapus kategori inventaris: ${deleting.name}"
+                            details = "Menghapus kategori (${deleting.effectiveScope().code}): ${deleting.name}"
                         )
                         Toast.makeText(
                             context,
@@ -367,10 +423,19 @@ private fun CategoryItemCard(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                SimlabStatusBadge(
-                    text = category.name.uppercase(),
-                    variant = BadgeVariant.INFO
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SimlabStatusBadge(
+                        text = category.name.uppercase(),
+                        variant = BadgeVariant.INFO
+                    )
+                    SimlabStatusBadge(
+                        text = category.effectiveScope().labelFor(lang),
+                        variant = BadgeVariant.NEUTRAL
+                    )
+                }
                 if (category.description.isNotBlank()) {
                     Text(
                         text = category.description,
@@ -413,6 +478,7 @@ private fun CategoryItemCard(
 @Composable
 private fun AddEditCategoryDialog(
     initialCategory: AssetCategory?,
+    scope: CategoryScope,
     onDismiss: () -> Unit,
     onSave: (name: String, description: String) -> Unit
 ) {
@@ -422,21 +488,26 @@ private fun AddEditCategoryDialog(
     var validationError by remember { mutableStateOf<String?>(null) }
 
     val isEdit = initialCategory != null
+    val scopeLabel = scope.labelFor(lang)
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
                 text = if (isEdit) {
-                    SimlabStrings.pick(lang, "Ubah Kategori Aset", "Edit Asset Category")
+                    SimlabStrings.pick(lang, "Ubah Kategori $scopeLabel", "Edit $scopeLabel Category")
                 } else {
-                    SimlabStrings.pick(lang, "Tambah Kategori Aset", "Add Asset Category")
+                    SimlabStrings.pick(lang, "Tambah Kategori $scopeLabel", "Add $scopeLabel Category")
                 },
                 fontWeight = FontWeight.Bold
             )
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SimlabStatusBadge(
+                    text = "${SimlabStrings.pick(lang, "Modul", "Scope")}: $scopeLabel",
+                    variant = BadgeVariant.INFO
+                )
                 OutlinedTextField(
                     value = name,
                     onValueChange = {
@@ -444,7 +515,15 @@ private fun AddEditCategoryDialog(
                         validationError = null
                     },
                     label = { Text(SimlabStrings.pick(lang, "Nama Kategori (Huruf Kapital)", "Category Name (Uppercase)")) },
-                    placeholder = { Text(SimlabStrings.pick(lang, "mis. JARINGAN, SERVER, LAPTOP", "e.g., NETWORK, SERVER, LAPTOP")) },
+                    placeholder = {
+                        Text(
+                            when (scope) {
+                                CategoryScope.INVENTORY -> SimlabStrings.pick(lang, "mis. JARINGAN, SERVER, LAPTOP", "e.g., NETWORK, SERVER, LAPTOP")
+                                CategoryScope.CONSUMABLE -> SimlabStrings.pick(lang, "mis. KABEL & KONEKTOR, PASTA TERMAL", "e.g., CABLES & CONNECTORS")
+                                CategoryScope.PROCUREMENT -> SimlabStrings.pick(lang, "mis. PERANGKAT JARINGAN, INFRASTRUKTUR", "e.g., NETWORKING, INFRASTRUCTURE")
+                            }
+                        )
+                    },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -453,8 +532,8 @@ private fun AddEditCategoryDialog(
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text(SimlabStrings.pick(lang, "Keterangan / Cakupan Perangkat", "Description / Device Scope")) },
-                    placeholder = { Text(SimlabStrings.pick(lang, "mis. Perangkat router, switch, access point...", "e.g., Routers, switches, access points...")) },
+                    label = { Text(SimlabStrings.pick(lang, "Keterangan / Cakupan", "Description / Scope")) },
+                    placeholder = { Text(SimlabStrings.pick(lang, "Keterangan singkat penggunaan kategori...", "Short description of category usage...")) },
                     minLines = 2,
                     maxLines = 3,
                     modifier = Modifier
@@ -512,6 +591,7 @@ private fun DeleteCategoryConfirmDialog(
     onConfirmDelete: () -> Unit
 ) {
     val lang = LocalAppLanguage.current
+    val scopeLabel = category.effectiveScope().labelFor(lang)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -524,8 +604,8 @@ private fun DeleteCategoryConfirmDialog(
             Text(
                 SimlabStrings.pick(
                     lang,
-                    "Kategori \"${category.name}\" akan dihapus dari pilihan dropdown aset. Jika masih ada aset yang menggunakan kategori ini, penghapusan akan ditolak secara otomatis untuk menjaga konsistensi data.",
-                    "Category \"${category.name}\" will be removed from asset dropdown options. If any asset still uses this category, deletion will be blocked automatically to maintain data integrity."
+                    "Kategori \"${category.name}\" pada modul $scopeLabel akan dihapus dari pilihan dropdown. Jika masih ada data yang menggunakan kategori ini, penghapusan akan ditolak otomatis.",
+                    "Category \"${category.name}\" in $scopeLabel will be removed from dropdown options. Deletion will be blocked automatically if any record still uses it."
                 )
             )
         },

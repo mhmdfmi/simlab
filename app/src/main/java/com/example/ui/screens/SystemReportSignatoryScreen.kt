@@ -10,6 +10,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,6 +35,7 @@ import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -63,15 +66,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.Lab
 import com.example.data.model.SchoolMajor
 import com.example.data.model.UserProfile
+import com.example.data.model.UserRole
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.LabRepository
 import com.example.data.repository.ReportSignatoryPerson
 import com.example.data.repository.ReportSignatureRepository
+import com.example.data.repository.ReportTypeSignatoryConfig
 import com.example.data.repository.SystemConfigRepository
 import com.example.data.repository.SystemPoliciesRepository
 import com.example.data.repository.SystemReportSignatory
 import com.example.data.repository.UserRepository
 import com.example.domain.ReportSignatoryLinker
+import com.example.report.ReportType
 import com.example.ui.components.BadgeVariant
 import com.example.ui.components.ReportUserPickerDialog
 import com.example.ui.components.SignatoryDigitalSignaturesCard
@@ -86,6 +92,7 @@ import com.example.ui.theme.rememberAppHaptic
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SystemReportSignatoryScreen(
     currentUserProfile: UserProfile?,
@@ -138,6 +145,10 @@ fun SystemReportSignatoryScreen(
     var kaprogMap by remember(reportSignatory.kaprogSignatories) {
         mutableStateOf(reportSignatory.kaprogSignatories)
     }
+    var perReportMap by remember(reportSignatory.perReportSignatories) {
+        mutableStateOf(reportSignatory.perReportSignatories)
+    }
+    var selectedReportConfigType by remember { mutableStateOf(ReportType.MAINTENANCE) }
     var labDrafts by remember(activeLabs) {
         mutableStateOf(activeLabs.associateBy { it.code })
     }
@@ -145,6 +156,8 @@ fun SystemReportSignatoryScreen(
     var showPickHeadDialog by remember { mutableStateOf(false) }
     var majorForKaprogPicker by remember { mutableStateOf<SchoolMajor?>(null) }
     var labForStaffPicker by remember { mutableStateOf<Lab?>(null) }
+    var reportTypeForHeadPicker by remember { mutableStateOf<ReportType?>(null) }
+    var reportTypeForKaprogPicker by remember { mutableStateOf<ReportType?>(null) }
     var isProcessingStamp by remember { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
 
@@ -158,7 +171,8 @@ fun SystemReportSignatoryScreen(
             stampImageBase64 = stampBase64,
             includeSignatoryInPdf = includeInPdf,
             headOfLabUid = headUid,
-            kaprogSignatories = kaprogMap
+            kaprogSignatories = kaprogMap,
+            perReportSignatories = perReportMap
         )
         val reconciledSig = ReportSignatoryLinker.reconcileSignatory(draftSignatory, majors, activeUsers)
         headUid = reconciledSig.headOfLabUid
@@ -663,6 +677,240 @@ fun SystemReportSignatoryScreen(
             }
         }
 
+        // Card 3B: Per-Report Signatory Configuration
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = localizedText(
+                    "Pengaturan Penandatangan Per Jenis Laporan",
+                    "Per-Report Signatory Settings"
+                ),
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = localizedText(
+                    "Atur pejabat penandatangan bawaan (Aktif/Nonaktif dan akun pengganti opsional) untuk setiap laporan resmi baru, bulanan, maupun gabungan.",
+                    "Configure default signer visibility and optional custom accounts per report type."
+                ),
+                fontSize = 11.5.sp,
+                lineHeight = 15.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                ReportType.entries.forEach { rType ->
+                    FilterChip(
+                        selected = selectedReportConfigType == rType,
+                        onClick = { selectedReportConfigType = rType },
+                        label = {
+                            Text(
+                                text = if (lang == com.example.data.repository.AppLanguage.ENGLISH) rType.titleEn() else rType.titleId(),
+                                fontSize = 11.5.sp
+                            )
+                        },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("chip_per_report_${rType.code.lowercase()}")
+                    )
+                }
+            }
+
+            val currentReportCfg = perReportMap[selectedReportConfigType.code] ?: ReportTypeSignatoryConfig()
+            fun updateSelectedReportCfg(transform: (ReportTypeSignatoryConfig) -> ReportTypeSignatoryConfig) {
+                val updated = transform(currentReportCfg)
+                perReportMap = perReportMap + (selectedReportConfigType.code to updated)
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            text = localizedText("Gunakan Default Sekolah", "Use School Default"),
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = localizedText(
+                                "Aktifkan semua slot sesuai penandatangan utama sekolah.",
+                                "Enable all three signer roles using global defaults."
+                            ),
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = currentReportCfg.useDefault,
+                        onCheckedChange = { useDef ->
+                            updateSelectedReportCfg { it.copy(useDefault = useDef) }
+                        },
+                        colors = SwitchDefaults.colors(checkedThumbColor = onPrimary, checkedTrackColor = primary),
+                        modifier = Modifier.testTag("switch_per_report_use_default")
+                    )
+                }
+
+                if (!currentReportCfg.useDefault) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = localizedText("Sertakan Pengelola Lab / Staf", "Include Lab Staff"),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = currentReportCfg.enablePengelola,
+                            onCheckedChange = { checked -> updateSelectedReportCfg { it.copy(enablePengelola = checked) } },
+                            modifier = Modifier.testTag("switch_per_report_pengelola")
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = localizedText("Sertakan Kepala Lab", "Include Head of Lab"),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = currentReportCfg.enableKepalaLab,
+                            onCheckedChange = { checked -> updateSelectedReportCfg { it.copy(enableKepalaLab = checked) } },
+                            modifier = Modifier.testTag("switch_per_report_kepala")
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = localizedText("Sertakan Kaprog", "Include Kaprog"),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = currentReportCfg.enableKaprog,
+                            onCheckedChange = { checked -> updateSelectedReportCfg { it.copy(enableKaprog = checked) } },
+                            modifier = Modifier.testTag("switch_per_report_kaprog")
+                        )
+                    }
+
+                    if (userRepository != null) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+
+                        if (currentReportCfg.enableKepalaLab) {
+                            Text(
+                                text = localizedText(
+                                    "Kepala Lab Khusus: ${currentReportCfg.headOfLabName.ifBlank { "Ikuti Default (${headName.ifBlank { "-" }})" }}",
+                                    "Custom Head of Lab: ${currentReportCfg.headOfLabName.ifBlank { "Follow Default (${headName.ifBlank { "-" }})" }}"
+                                ),
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { reportTypeForHeadPicker = selectedReportConfigType },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("btn_pick_per_report_head")
+                                ) {
+                                    Icon(Icons.Default.PersonSearch, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(localizedText("Pilih Kepala Lab Khusus", "Pick Custom Head"), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                }
+                                if (currentReportCfg.headOfLabUid.isNotBlank() || currentReportCfg.headOfLabName.isNotBlank()) {
+                                    TextButton(
+                                        onClick = {
+                                            updateSelectedReportCfg {
+                                                it.copy(headOfLabUid = "", headOfLabName = "", headOfLabNip = "", headOfLabTitle = "")
+                                            }
+                                        },
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) {
+                                        Text(SimlabStrings.reset(lang), fontSize = 11.5.sp)
+                                    }
+                                }
+                            }
+                        }
+
+                        if (currentReportCfg.enableKaprog) {
+                            Text(
+                                text = localizedText(
+                                    "Kaprog Khusus: ${currentReportCfg.kaprogName.ifBlank { "Ikuti Kaprog Jurusan Lab" }}",
+                                    "Custom Kaprog: ${currentReportCfg.kaprogName.ifBlank { "Follow Lab Major Kaprog" }}"
+                                ),
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { reportTypeForKaprogPicker = selectedReportConfigType },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("btn_pick_per_report_kaprog")
+                                ) {
+                                    Icon(Icons.Default.PersonSearch, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(localizedText("Pilih Kaprog Khusus", "Pick Custom Kaprog"), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                }
+                                if (currentReportCfg.kaprogUid.isNotBlank() || currentReportCfg.kaprogName.isNotBlank()) {
+                                    TextButton(
+                                        onClick = {
+                                            updateSelectedReportCfg {
+                                                it.copy(kaprogUid = "", kaprogName = "", kaprogNip = "", kaprogPosition = "")
+                                            }
+                                        },
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) {
+                                        Text(SimlabStrings.reset(lang), fontSize = 11.5.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Card 4: Creator Web Digital Signature Management for All Roles
         if (reportSignatureRepository != null && userRepository != null) {
             SignatoryDigitalSignaturesCard(
@@ -780,7 +1028,8 @@ fun SystemReportSignatoryScreen(
                     includeSignatoryInPdf = includeInPdf,
                     updatedByName = currentUserProfile.name,
                     headOfLabUid = headUid.trim(),
-                    kaprogSignatories = kaprogMap
+                    kaprogSignatories = kaprogMap,
+                    perReportSignatories = perReportMap
                 )
                 coroutineScope.launch {
                     isSaving = true
@@ -925,6 +1174,68 @@ fun SystemReportSignatoryScreen(
                 )
                 kaprogMap = kaprogMap + (major.id to nextPerson)
                 majorForKaprogPicker = null
+            }
+        )
+    }
+
+    reportTypeForHeadPicker?.let { rType ->
+        val primaryHeadUsers = remember(activeUsers) {
+            ReportSignatoryLinker.kepalaLabCandidates(activeUsers)
+        }
+        ReportUserPickerDialog(
+            title = localizedText(
+                "Kepala Lab Khusus • ${rType.titleId()}",
+                "Custom Head of Lab • ${rType.titleEn()}"
+            ),
+            primaryUsers = primaryHeadUsers,
+            strictRoleOnly = true,
+            emptyPrimaryHint = localizedText(
+                "Belum ada akun aktif berrole Kepala Lab.",
+                "No active Head of Lab account found."
+            ),
+            onDismiss = { reportTypeForHeadPicker = null },
+            onSelect = { user ->
+                val cur = perReportMap[rType.code] ?: ReportTypeSignatoryConfig(useDefault = false)
+                perReportMap = perReportMap + (rType.code to cur.copy(
+                    useDefault = false,
+                    headOfLabUid = user.id,
+                    headOfLabName = user.name.ifBlank { user.email },
+                    headOfLabNip = user.nipNim,
+                    headOfLabTitle = user.position.ifBlank { "Kepala Laboratorium" }
+                ))
+                reportTypeForHeadPicker = null
+            }
+        )
+    }
+
+    reportTypeForKaprogPicker?.let { rType ->
+        val allKaprogUsers = remember(activeUsers) {
+            activeUsers.filter { it.userRole == UserRole.KAPROG }
+        }
+        ReportUserPickerDialog(
+            title = localizedText(
+                "Kaprog Khusus • ${rType.titleId()}",
+                "Custom Kaprog • ${rType.titleEn()}"
+            ),
+            primaryUsers = allKaprogUsers,
+            strictRoleOnly = true,
+            emptyPrimaryHint = localizedText(
+                "Belum ada akun aktif berrole Kaprog.",
+                "No active Kaprog account found."
+            ),
+            onDismiss = { reportTypeForKaprogPicker = null },
+            onSelect = { user ->
+                val cur = perReportMap[rType.code] ?: ReportTypeSignatoryConfig(useDefault = false)
+                perReportMap = perReportMap + (rType.code to cur.copy(
+                    useDefault = false,
+                    kaprogUid = user.id,
+                    kaprogName = user.name.ifBlank { user.email },
+                    kaprogNip = user.nipNim,
+                    kaprogPosition = user.position.ifBlank {
+                        "Kepala Program Jurusan ${user.assignedMajorCode.ifBlank { "Lab" }}"
+                    }
+                ))
+                reportTypeForKaprogPicker = null
             }
         )
     }

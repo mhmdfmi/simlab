@@ -76,6 +76,7 @@ fun ProcurementDetailDialog(
     onDeleteRequest: () -> Unit,
     onApproveStage: (stage: String, state: ProcurementStageState, note: String) -> Unit,
     onOpenScreenDialog: () -> Unit,
+    onBypassAndScreen: (() -> Unit)? = null,
     onPrintForm: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
@@ -90,7 +91,11 @@ fun ProcurementDetailDialog(
     val canApproveOwnStage = writeAllowed &&
         ownStage != null &&
         ProcurementWorkflow.canApprove(userProfile, request, ownStage, labs)
+    val canRejectEitherOneApproved = writeAllowed &&
+        ownStage != null &&
+        ProcurementWorkflow.canRejectOnApprovedEitherOne(userProfile, request, ownStage, labs)
     val canScreen = ProcurementWorkflow.canScreen(userProfile, request)
+    val canBypassAndScreen = writeAllowed && ProcurementWorkflow.canCreatorBypassAndScreen(userProfile, request)
 
     var stageNote by remember(request.id) { mutableStateOf("") }
     var pendingDecision by remember(request.id) { mutableStateOf<ProcurementStageState?>(null) }
@@ -154,6 +159,10 @@ fun ProcurementDetailDialog(
                 DetailRow(
                     label = SimlabStrings.pick(lang, "Pengaju", "Requester"),
                     value = request.createdByName.ifBlank { "-" }
+                )
+                DetailRow(
+                    label = SimlabStrings.pick(lang, "Mode Persetujuan", "Approval Mode"),
+                    value = request.approvalModeEnum.labelFor(lang)
                 )
                 if (request.neededBy != null) {
                     DetailRow(
@@ -297,10 +306,18 @@ fun ProcurementDetailDialog(
                     }
                 }
 
-                if (canApproveOwnStage && ownStage != null) {
+                if ((canApproveOwnStage || canRejectEitherOneApproved) && ownStage != null) {
                     HorizontalDivider()
                     Text(
-                        text = SimlabStrings.pick(lang, "Tindakan Persetujuan Anda", "Your Approval Action"),
+                        text = if (canApproveOwnStage) {
+                            SimlabStrings.pick(lang, "Tindakan Persetujuan Anda", "Your Approval Action")
+                        } else {
+                            SimlabStrings.pick(
+                                lang,
+                                "Keberatan / Penolakan (Mode Salah Satu)",
+                                "Objection / Rejection (Either-One Mode)"
+                            )
+                        },
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -325,31 +342,35 @@ fun ProcurementDetailDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Button(
-                            enabled = !isProcessing,
-                            onClick = { onApproveStage(ownStage, ProcurementStageState.APPROVED, stageNote) },
-                            colors = ButtonDefaults.buttonColors(containerColor = StatusGreenText),
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("btn_approve_procurement_stage")
-                        ) {
-                            Text(SimlabStrings.approve(lang), color = Color.White, fontWeight = FontWeight.Bold)
+                        if (canApproveOwnStage) {
+                            Button(
+                                enabled = !isProcessing,
+                                onClick = { onApproveStage(ownStage, ProcurementStageState.APPROVED, stageNote) },
+                                colors = ButtonDefaults.buttonColors(containerColor = StatusGreenText),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("btn_approve_procurement_stage")
+                            ) {
+                                Text(SimlabStrings.approve(lang), color = Color.White, fontWeight = FontWeight.Bold)
+                            }
                         }
                         val noteValidForRejectOrRevision = ProcurementWorkflow.validateDecisionNote(
                             ProcurementStageState.REVISION.code,
                             stageNote
                         )
-                        OutlinedButton(
-                            enabled = !isProcessing && noteValidForRejectOrRevision,
-                            onClick = { onApproveStage(ownStage, ProcurementStageState.REVISION, stageNote) },
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("btn_revision_procurement_stage")
-                        ) {
-                            Text(
-                                SimlabStrings.pick(lang, "Minta Revisi", "Request Revision"),
-                                color = if (noteValidForRejectOrRevision) StatusAmberText else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        if (canApproveOwnStage) {
+                            OutlinedButton(
+                                enabled = !isProcessing && noteValidForRejectOrRevision,
+                                onClick = { onApproveStage(ownStage, ProcurementStageState.REVISION, stageNote) },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("btn_revision_procurement_stage")
+                            ) {
+                                Text(
+                                    SimlabStrings.pick(lang, "Minta Revisi", "Request Revision"),
+                                    color = if (noteValidForRejectOrRevision) StatusAmberText else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                         OutlinedButton(
                             enabled = !isProcessing && noteValidForRejectOrRevision,
@@ -435,6 +456,21 @@ fun ProcurementDetailDialog(
                             .testTag("btn_open_creator_screening")
                     ) {
                         Text(SimlabStrings.pick(lang, "Saring Item", "Screen Items"), fontWeight = FontWeight.Bold)
+                    }
+                }
+                if (canBypassAndScreen && onBypassAndScreen != null) {
+                    Button(
+                        enabled = !isProcessing,
+                        onClick = onBypassAndScreen,
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("btn_creator_bypass_screen")
+                    ) {
+                        Text(
+                            SimlabStrings.pick(lang, "Saring Langsung (Bypass)", "Direct Screen (Bypass)"),
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
                 if (canEdit) {

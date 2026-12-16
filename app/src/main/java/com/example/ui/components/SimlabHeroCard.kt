@@ -27,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,6 +66,9 @@ fun SimlabHeroCard(
 ) {
     val lang = LocalAppLanguage.current
     var expanded by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        onDispose { expanded = false }
+    }
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         animationSpec = tween(durationMillis = 200),
@@ -257,8 +261,8 @@ fun SimlabHeroCard(
                                 )
                             },
                             onClick = {
-                                onLabSelected("ALL")
                                 expanded = false
+                                onLabSelected("ALL")
                             }
                         )
                     }
@@ -292,8 +296,8 @@ fun SimlabHeroCard(
                                 }
                             },
                             onClick = {
-                                onLabSelected(lab.code)
                                 expanded = false
+                                onLabSelected(lab.code)
                             }
                         )
                     }

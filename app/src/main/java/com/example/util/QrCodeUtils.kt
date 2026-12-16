@@ -96,6 +96,16 @@ object QrCodeUtils {
             VERIFY_CODE_REGEX.matches(trimmed.uppercase())
     }
 
+    fun isLabQr(raw: String): Boolean {
+        val trimmed = raw.trim()
+        return trimmed.startsWith(LAB_QR_PREFIX, ignoreCase = true)
+    }
+
+    fun isAssetQr(raw: String): Boolean {
+        val trimmed = raw.trim()
+        return trimmed.startsWith(QR_PREFIX, ignoreCase = true)
+    }
+
     fun parseQrPayload(raw: String): ParsedAssetQr {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return ParsedAssetQr(raw = "")

@@ -198,10 +198,10 @@ fun AddEditScheduleDialog(
                     Box(modifier = Modifier.matchParentSize().clickable { labDropdownExpanded = true })
                     DropdownMenu(expanded = labDropdownExpanded, onDismissRequest = { labDropdownExpanded = false }) {
                         if (!isRecurringKBM && canApplyAllLabs) {
-                            DropdownMenuItem(text = { Text(allLabLabel) }, onClick = { selectedLabId = "ALL"; labDropdownExpanded = false })
+                            DropdownMenuItem(text = { Text(allLabLabel) }, onClick = { labDropdownExpanded = false; selectedLabId = "ALL" })
                         }
                         labs.forEach { lab ->
-                            DropdownMenuItem(text = { Text("${lab.name} (${lab.code})") }, onClick = { selectedLabId = lab.code; labDropdownExpanded = false })
+                            DropdownMenuItem(text = { Text("${lab.name} (${lab.code})") }, onClick = { labDropdownExpanded = false; selectedLabId = lab.code })
                         }
                     }
                 }
@@ -212,7 +212,7 @@ fun AddEditScheduleDialog(
                         Box(modifier = Modifier.matchParentSize().clickable { dayDropdownExpanded = true })
                         DropdownMenu(expanded = dayDropdownExpanded, onDismissRequest = { dayDropdownExpanded = false }) {
                             ScheduleTimeUtils.WORK_DAYS.forEach { d ->
-                                DropdownMenuItem(text = { Text(localizeDayName(d, lang)) }, onClick = { dayOfWeek = d; dayDropdownExpanded = false })
+                                DropdownMenuItem(text = { Text(localizeDayName(d, lang)) }, onClick = { dayDropdownExpanded = false; dayOfWeek = d })
                             }
                         }
                     }

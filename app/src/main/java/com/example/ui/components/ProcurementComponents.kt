@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.ProcurementApprovalMode
 import com.example.data.model.ProcurementItemType
 import com.example.data.model.ProcurementPriority
 import com.example.data.model.ProcurementRequest
@@ -64,6 +65,7 @@ import com.example.ui.theme.StatusRedText
 import com.example.ui.theme.StatusSkyText
 import com.example.ui.theme.StatusVioletText
 import com.example.ui.theme.labelFor
+import com.example.ui.theme.shortLabelFor
 import com.google.firebase.Timestamp
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -108,6 +110,8 @@ fun procurementStageBadgeVariant(state: ProcurementStageState): BadgeVariant = w
     ProcurementStageState.APPROVED -> BadgeVariant.SUCCESS
     ProcurementStageState.REJECTED -> BadgeVariant.DANGER
     ProcurementStageState.REVISION -> BadgeVariant.WARNING
+    ProcurementStageState.SKIPPED -> BadgeVariant.NEUTRAL
+    ProcurementStageState.AUTO_PASSED_24H -> BadgeVariant.PURPLE
 }
 
 @Composable
@@ -138,6 +142,8 @@ fun ProcurementFiveStageStepper(
         ProcurementStageState.REJECTED -> Triple(StatusRedText, false, false)
         ProcurementStageState.REVISION -> Triple(StatusAmberText, false, true)
         ProcurementStageState.PENDING -> Triple(StatusSkyText, false, false)
+        ProcurementStageState.SKIPPED -> Triple(StatusVioletText, true, false)
+        ProcurementStageState.AUTO_PASSED_24H -> Triple(StatusVioletText, true, false)
     }
 
     val (kColor, kDone, kRev) = stageColor(kepala)
@@ -324,6 +330,13 @@ fun ProcurementRequestCard(
                     variant = procurementPriorityBadgeVariant(priority),
                     fontSize = 10.sp
                 )
+                if (request.approvalModeEnum != ProcurementApprovalMode.REQUIRED_BOTH) {
+                    SimlabStatusBadge(
+                        text = request.approvalModeEnum.shortLabelFor(lang),
+                        variant = BadgeVariant.PURPLE,
+                        fontSize = 9.5.sp
+                    )
+                }
             }
         }
 

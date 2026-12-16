@@ -370,6 +370,47 @@ class MaintenanceRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    suspend fun getTasksForReport(
+        labIdFilter: String? = null,
+        allowedLabIds: List<String>? = null
+    ): List<MaintenanceTask> {
+        return try {
+            val cleanFilter = labIdFilter?.trim().orEmpty()
+            val targetLabs: List<String>? = if (allowedLabIds != null) {
+                val cleanAllowed = allowedLabIds.map { it.trim().uppercase() }.filter { it.isNotBlank() && it != "ALL" }.distinct()
+                if (cleanAllowed.isEmpty()) return emptyList()
+                if (cleanFilter.isNotBlank() && !cleanFilter.equals("ALL", ignoreCase = true)) {
+                    val match = cleanAllowed.firstOrNull { it.equals(cleanFilter, ignoreCase = true) } ?: return emptyList()
+                    listOf(match)
+                } else {
+                    cleanAllowed
+                }
+            } else if (cleanFilter.isNotBlank() && !cleanFilter.equals("ALL", ignoreCase = true)) {
+                listOf(cleanFilter)
+            } else {
+                null
+            }
+
+            val raw = if (targetLabs == null) {
+                tasksCollection.get().await().toObjects(MaintenanceTask::class.java)
+            } else {
+                val acc = mutableListOf<MaintenanceTask>()
+                targetLabs.chunked(10).forEach { chunk ->
+                    acc += tasksCollection.whereIn("labId", chunk).get().await().toObjects(MaintenanceTask::class.java)
+                }
+                acc
+            }
+            raw.distinctBy { it.id }
+                .sortedWith(
+                    compareBy<MaintenanceTask> { it.scheduledAtMs }
+                        .thenBy { it.completedAtMs }
+                )
+        } catch (e: Exception) {
+            Log.w("MaintenanceRepo", "Gagal mengambil data maintenance untuk laporan: ${e.message}")
+            emptyList()
+        }
+    }
+
     companion object {
         const val DEFAULT_TASKS_LIMIT = 200L
     }

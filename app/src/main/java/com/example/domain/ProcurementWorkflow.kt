@@ -1,6 +1,7 @@
 package com.example.domain
 
 import com.example.data.model.Lab
+import com.example.data.model.ProcurementApprovalMode
 import com.example.data.model.ProcurementItem
 import com.example.data.model.ProcurementItemType
 import com.example.data.model.ProcurementRequest
@@ -9,6 +10,7 @@ import com.example.data.model.ProcurementStageState
 import com.example.data.model.ProcurementStatus
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
+import com.example.data.repository.SystemOperationalPolicy
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -38,18 +40,47 @@ object ProcurementWorkflow {
         }
     }
 
-    fun expectedStatus(approvals: Map<String, ProcurementStage>): String {
+    private val STAGE_SATISFIED_STATES = setOf(
+        ProcurementStageState.APPROVED.code,
+        ProcurementStageState.SKIPPED.code,
+        ProcurementStageState.AUTO_PASSED_24H.code
+    )
+
+    fun isStageSatisfied(state: String?): Boolean =
+        state?.trim()?.uppercase() in STAGE_SATISFIED_STATES
+
+    fun expectedStatus(
+        approvals: Map<String, ProcurementStage>,
+        approvalMode: ProcurementApprovalMode = ProcurementApprovalMode.REQUIRED_BOTH
+    ): String {
         val k = approvals[STAGE_KEPALA_LAB]?.state?.trim()?.uppercase() ?: ProcurementStageState.PENDING.code
         val g = approvals[STAGE_KAPROG]?.state?.trim()?.uppercase() ?: ProcurementStageState.PENDING.code
-        return when {
-            k == ProcurementStageState.REJECTED.code || g == ProcurementStageState.REJECTED.code ->
-                ProcurementStatus.REJECTED.code
-            k == ProcurementStageState.REVISION.code || g == ProcurementStageState.REVISION.code ->
-                ProcurementStatus.REVISION_REQUESTED.code
-            k == ProcurementStageState.APPROVED.code && g == ProcurementStageState.APPROVED.code ->
-                ProcurementStatus.APPROVED.code
-            else ->
-                ProcurementStatus.SUBMITTED.code
+        return when (approvalMode) {
+            ProcurementApprovalMode.NONE -> when {
+                k == ProcurementStageState.REJECTED.code || g == ProcurementStageState.REJECTED.code ->
+                    ProcurementStatus.REJECTED.code
+                k == ProcurementStageState.REVISION.code || g == ProcurementStageState.REVISION.code ->
+                    ProcurementStatus.REVISION_REQUESTED.code
+                else -> ProcurementStatus.SCREENED.code
+            }
+            ProcurementApprovalMode.EITHER_ONE -> when {
+                k == ProcurementStageState.REJECTED.code || g == ProcurementStageState.REJECTED.code ->
+                    ProcurementStatus.REJECTED.code
+                k == ProcurementStageState.REVISION.code || g == ProcurementStageState.REVISION.code ->
+                    ProcurementStatus.REVISION_REQUESTED.code
+                isStageSatisfied(k) || isStageSatisfied(g) ->
+                    ProcurementStatus.APPROVED.code
+                else -> ProcurementStatus.SUBMITTED.code
+            }
+            ProcurementApprovalMode.REQUIRED_BOTH -> when {
+                k == ProcurementStageState.REJECTED.code || g == ProcurementStageState.REJECTED.code ->
+                    ProcurementStatus.REJECTED.code
+                k == ProcurementStageState.REVISION.code || g == ProcurementStageState.REVISION.code ->
+                    ProcurementStatus.REVISION_REQUESTED.code
+                isStageSatisfied(k) && isStageSatisfied(g) ->
+                    ProcurementStatus.APPROVED.code
+                else -> ProcurementStatus.SUBMITTED.code
+            }
         }
     }
 
@@ -59,7 +90,45 @@ object ProcurementWorkflow {
         name: String,
         nip: String = "",
         position: String = ""
+    ): Map<String, ProcurementStage> = initialApprovalsForMode(
+        creatorRole = creatorRole,
+        uid = uid,
+        name = name,
+        nip = nip,
+        position = position,
+        approvalMode = ProcurementApprovalMode.REQUIRED_BOTH
+    )
+
+    fun initialApprovalsForMode(
+        creatorRole: String,
+        uid: String,
+        name: String,
+        nip: String = "",
+        position: String = "",
+        approvalMode: ProcurementApprovalMode = ProcurementApprovalMode.REQUIRED_BOTH
     ): Map<String, ProcurementStage> {
+        if (approvalMode == ProcurementApprovalMode.NONE) {
+            val skipKepala = ProcurementStage(
+                state = ProcurementStageState.SKIPPED.code,
+                byUid = "SYSTEM_POLICY",
+                byName = "Kebijakan Jurusan",
+                byRole = "system",
+                at = null,
+                note = "Tahap Kepala Lab dilewati (mode Tanpa Persetujuan)."
+            )
+            val skipKaprog = ProcurementStage(
+                state = ProcurementStageState.SKIPPED.code,
+                byUid = "SYSTEM_POLICY",
+                byName = "Kebijakan Jurusan",
+                byRole = "system",
+                at = null,
+                note = "Tahap Kaprog dilewati (mode Tanpa Persetujuan)."
+            )
+            return mapOf(
+                STAGE_KEPALA_LAB to skipKepala,
+                STAGE_KAPROG to skipKaprog
+            )
+        }
         val ownStage = stageForRole(creatorRole)
         val approvedStage = ProcurementStage(
             state = ProcurementStageState.APPROVED.code,
@@ -77,6 +146,27 @@ object ProcurementWorkflow {
         )
     }
 
+    fun initialApprovalsForPolicy(
+        creatorRole: String,
+        uid: String,
+        name: String,
+        nip: String = "",
+        position: String = "",
+        policy: SystemOperationalPolicy = SystemOperationalPolicy(),
+        majorId: String = "",
+        majorCode: String = ""
+    ): Map<String, ProcurementStage> {
+        val mode = policy.resolveProcurementApprovalMode(majorId = majorId, majorCode = majorCode)
+        return initialApprovalsForMode(
+            creatorRole = creatorRole,
+            uid = uid,
+            name = name,
+            nip = nip,
+            position = position,
+            approvalMode = mode
+        )
+    }
+
     fun canApprove(
         user: UserProfile?,
         request: ProcurementRequest,
@@ -85,9 +175,32 @@ object ProcurementWorkflow {
     ): Boolean {
         if (user == null || !user.isActiveApproved) return false
         if (user.isPermanentCreatorWeb || user.userRole == UserRole.CREATOR_WEB) return false
+        if (request.approvalModeEnum == ProcurementApprovalMode.NONE) return false
         val userStage = stageForRole(user.role) ?: return false
         if (userStage != stage) return false
         if (request.status != ProcurementStatus.SUBMITTED.code) return false
+        val currentStageState = request.approvals[stage]?.state ?: ProcurementStageState.PENDING.code
+        if (currentStageState != ProcurementStageState.PENDING.code) return false
+        return hasScopedLab(user, request.labId, labs)
+    }
+
+    /**
+     * In EITHER_ONE mode, if one approver already approved (moving status to APPROVED)
+     * while the second approver's stage is still PENDING and Creator hasn't screened yet,
+     * the second approver may still issue REJECTED so rejection wins.
+     */
+    fun canRejectOnApprovedEitherOne(
+        user: UserProfile?,
+        request: ProcurementRequest,
+        stage: String,
+        labs: List<Lab> = emptyList()
+    ): Boolean {
+        if (user == null || !user.isActiveApproved) return false
+        if (user.isPermanentCreatorWeb || user.userRole == UserRole.CREATOR_WEB) return false
+        if (request.approvalModeEnum != ProcurementApprovalMode.EITHER_ONE) return false
+        val userStage = stageForRole(user.role) ?: return false
+        if (userStage != stage) return false
+        if (request.status != ProcurementStatus.APPROVED.code) return false
         val currentStageState = request.approvals[stage]?.state ?: ProcurementStageState.PENDING.code
         if (currentStageState != ProcurementStageState.PENDING.code) return false
         return hasScopedLab(user, request.labId, labs)
@@ -140,6 +253,14 @@ object ProcurementWorkflow {
     fun canScreen(user: UserProfile?, request: ProcurementRequest): Boolean {
         if (user == null || !user.isActiveApproved || !user.isPermanentCreatorWeb) return false
         return request.status == ProcurementStatus.APPROVED.code
+    }
+
+    fun canCreatorBypassAndScreen(user: UserProfile?, request: ProcurementRequest): Boolean {
+        if (user == null || !user.isActiveApproved || !user.isPermanentCreatorWeb) return false
+        return request.status in setOf(
+            ProcurementStatus.SUBMITTED.code,
+            ProcurementStatus.REVISION_REQUESTED.code
+        )
     }
 
     fun totalEstimatedCost(items: List<ProcurementItem>): Long =

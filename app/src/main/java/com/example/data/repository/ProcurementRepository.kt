@@ -3,6 +3,8 @@ package com.example.data.repository
 import android.content.Context
 import android.util.Log
 import androidx.annotation.VisibleForTesting
+import com.example.data.model.ProcurementApprovalMode
+import com.example.data.model.ProcurementDecision
 import com.example.data.model.ProcurementItem
 import com.example.data.model.ProcurementItemDecision
 import com.example.data.model.ProcurementPriority
@@ -380,7 +382,8 @@ class ProcurementRepository @VisibleForTesting internal constructor(
     suspend fun saveDraft(
         draft: ProcurementRequest,
         actor: UserProfile,
-        submitNow: Boolean = false
+        submitNow: Boolean = false,
+        operationalPolicy: SystemOperationalPolicy = SystemOperationalPolicy()
     ): Result<String> {
         return try {
             require(actor.isActiveApproved && !actor.banned) { "Akun belum aktif untuk membuat pengajuan." }
@@ -410,33 +413,75 @@ class ProcurementRepository @VisibleForTesting internal constructor(
             val actorNip = actor.nipNim.trim().take(50)
             val actorPosition = actor.position.trim().take(80)
 
-            val approvals = if (submitNow) {
-                buildInitialApprovalsWithTimestamp(
-                    creatorRole = if (actor.isPermanentCreatorWeb) "" else actorRole,
-                    uid = actorUid,
-                    name = actorName,
-                    nip = actorNip,
-                    position = actorPosition,
-                    nowTs = nowTs
-                )
-            } else {
-                mapOf(
-                    ProcurementWorkflow.STAGE_KEPALA_LAB to ProcurementStage(),
-                    ProcurementWorkflow.STAGE_KAPROG to ProcurementStage()
-                )
-            }
-
-            val nextStatus = if (submitNow) {
-                ProcurementWorkflow.expectedStatus(approvals)
-            } else {
-                ProcurementStatus.DRAFT.code
-            }
-
             if (draft.id.isBlank()) {
+                val resolvedMode = operationalPolicy.resolveProcurementApprovalMode(
+                    majorId = cleanMajorId,
+                    majorCode = cleanMajorCode
+                )
+                val approvals = if (submitNow) {
+                    buildInitialApprovalsWithTimestamp(
+                        creatorRole = if (actor.isPermanentCreatorWeb) "" else actorRole,
+                        uid = actorUid,
+                        name = actorName,
+                        nip = actorNip,
+                        position = actorPosition,
+                        nowTs = nowTs,
+                        approvalMode = resolvedMode
+                    )
+                } else {
+                    mapOf(
+                        ProcurementWorkflow.STAGE_KEPALA_LAB to ProcurementStage(),
+                        ProcurementWorkflow.STAGE_KAPROG to ProcurementStage()
+                    )
+                }
+                val isDirectFinalNone = submitNow && resolvedMode == ProcurementApprovalMode.NONE
+                val nextStatus = if (submitNow) {
+                    ProcurementWorkflow.expectedStatus(approvals, resolvedMode)
+                } else {
+                    ProcurementStatus.DRAFT.code
+                }
+                val initialDecisions: Map<String, Map<String, Any>> = if (isDirectFinalNone) {
+                    sanitizedItems.indices.associate { idx ->
+                        idx.toString() to mapOf(
+                            "decision" to ProcurementDecision.ACCEPTED.code,
+                            "note" to ""
+                        )
+                    }
+                } else {
+                    emptyMap()
+                }
+                val initialCreatorReview = if (isDirectFinalNone) {
+                    ProcurementStage(
+                        state = ProcurementStatus.SCREENED.code,
+                        byUid = "SYSTEM_POLICY",
+                        byName = "Kebijakan Jurusan (Langsung Final)",
+                        byRole = "system",
+                        at = nowTs,
+                        note = "Pengajuan diselesaikan langsung tanpa persetujuan & tanpa penyaringan sesuai kebijakan jurusan."
+                    )
+                } else {
+                    ProcurementStage(state = "")
+                }
+                val approvedTs = if (submitNow && nextStatus in setOf(ProcurementStatus.APPROVED.code, ProcurementStatus.SCREENED.code)) {
+                    nowTs
+                } else {
+                    null
+                }
+
                 val ref = collection.document()
                 val reqNo = draft.requestNo.trim().ifBlank { ProcurementWorkflow.generateRequestNo() }
-                val timeline = if (submitNow) {
-                    listOf(
+                val timeline = when {
+                    isDirectFinalNone -> listOf(
+                        ProcurementTimelineEntry(
+                            action = "DIRECT_FINAL_BY_POLICY",
+                            byUid = actorUid,
+                            byName = actorName,
+                            byRole = actorRole,
+                            at = nowTs,
+                            note = "Pengajuan dibuat & langsung selesai (mode Tanpa Persetujuan)."
+                        )
+                    )
+                    submitNow -> listOf(
                         ProcurementTimelineEntry(
                             action = "SUBMITTED",
                             byUid = actorUid,
@@ -446,8 +491,7 @@ class ProcurementRepository @VisibleForTesting internal constructor(
                             note = "Pengajuan dibuat dan langsung diajukan."
                         )
                     )
-                } else {
-                    listOf(
+                    else -> listOf(
                         ProcurementTimelineEntry(
                             action = "DRAFT_SAVED",
                             byUid = actorUid,
@@ -471,9 +515,10 @@ class ProcurementRepository @VisibleForTesting internal constructor(
                     "neededBy" to draft.neededBy,
                     "items" to sanitizedItems.map(::itemToMap),
                     "status" to nextStatus,
+                    "approvalMode" to resolvedMode.code,
                     "approvals" to approvals.mapValues { stageToMap(it.value) },
-                    "itemDecisions" to emptyMap<String, Any>(),
-                    "creatorReview" to stageToMap(ProcurementStage(state = "")),
+                    "itemDecisions" to initialDecisions,
+                    "creatorReview" to stageToMap(initialCreatorReview),
                     "timeline" to timeline.map(::timelineToMap),
                     "revisionCount" to 0,
                     "createdBy" to actorUid,
@@ -482,6 +527,7 @@ class ProcurementRepository @VisibleForTesting internal constructor(
                     "createdByNip" to actorNip,
                     "createdByPosition" to actorPosition,
                     "submittedAt" to if (submitNow) nowTs else null,
+                    "approvedAt" to approvedTs,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -492,7 +538,7 @@ class ProcurementRepository @VisibleForTesting internal constructor(
                         action = "CREATE_PROCUREMENT_REQUEST",
                         entityId = ref.id,
                         labId = cleanLabId,
-                        details = "Mengajukan pengajuan $reqNo ($cleanTitle, ${sanitizedItems.size} item)"
+                        details = "Mengajukan pengajuan $reqNo ($cleanTitle, ${sanitizedItems.size} item, mode=${resolvedMode.code})"
                     )
                 }
                 Result.success(ref.id)
@@ -508,14 +554,49 @@ class ProcurementRepository @VisibleForTesting internal constructor(
                     "Pengajuan hanya dapat diubah saat berstatus Draft atau Perlu Revisi."
                 }
 
+                // Snapshot rule: requests already submitted (REVISION_REQUESTED) keep their original mode;
+                // drafts not yet submitted resolve the current major policy upon submission.
+                val effectiveMode = if (existing.status == ProcurementStatus.REVISION_REQUESTED.code) {
+                    existing.approvalModeEnum
+                } else {
+                    operationalPolicy.resolveProcurementApprovalMode(
+                        majorId = cleanMajorId.ifBlank { existing.majorId },
+                        majorCode = cleanMajorCode.ifBlank { existing.majorCode }
+                    )
+                }
+                val approvals = if (submitNow) {
+                    buildInitialApprovalsWithTimestamp(
+                        creatorRole = if (actor.isPermanentCreatorWeb) "" else actorRole,
+                        uid = actorUid,
+                        name = actorName,
+                        nip = actorNip,
+                        position = actorPosition,
+                        nowTs = nowTs,
+                        approvalMode = effectiveMode
+                    )
+                } else {
+                    mapOf(
+                        ProcurementWorkflow.STAGE_KEPALA_LAB to ProcurementStage(),
+                        ProcurementWorkflow.STAGE_KAPROG to ProcurementStage()
+                    )
+                }
+                val isDirectFinalNone = submitNow && effectiveMode == ProcurementApprovalMode.NONE
+                val nextStatus = if (submitNow) {
+                    ProcurementWorkflow.expectedStatus(approvals, effectiveMode)
+                } else {
+                    ProcurementStatus.DRAFT.code
+                }
+
                 val isResubmit = existing.status == ProcurementStatus.REVISION_REQUESTED.code && submitNow
                 val nextRevCount = if (isResubmit) existing.revisionCount + 1 else existing.revisionCount
                 val timelineAction = when {
+                    isDirectFinalNone -> "DIRECT_FINAL_BY_POLICY"
                     isResubmit -> "RESUBMITTED"
                     submitNow -> "SUBMITTED"
                     else -> "DRAFT_UPDATED"
                 }
                 val timelineNote = when {
+                    isDirectFinalNone -> "Pengajuan diselesaikan langsung tanpa persetujuan (mode Tanpa Persetujuan)."
                     isResubmit -> "Pengajuan direvisi dan diajukan ulang (revisi #$nextRevCount)."
                     submitNow -> "Draft diperbarui dan diajukan."
                     else -> "Draft pengajuan diperbarui."
@@ -539,6 +620,7 @@ class ProcurementRepository @VisibleForTesting internal constructor(
                     "neededBy" to draft.neededBy,
                     "items" to sanitizedItems.map(::itemToMap),
                     "status" to nextStatus,
+                    "approvalMode" to effectiveMode.code,
                     "approvals" to approvals.mapValues { stageToMap(it.value) },
                     "timeline" to updatedTimeline.map(::timelineToMap),
                     "revisionCount" to nextRevCount,
@@ -547,6 +629,27 @@ class ProcurementRepository @VisibleForTesting internal constructor(
                     "submittedAt" to if (submitNow) nowTs else existing.submittedAt,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
+                if (isDirectFinalNone) {
+                    updates["itemDecisions"] = sanitizedItems.indices.associate { idx ->
+                        idx.toString() to mapOf(
+                            "decision" to ProcurementDecision.ACCEPTED.code,
+                            "note" to ""
+                        )
+                    }
+                    updates["creatorReview"] = stageToMap(
+                        ProcurementStage(
+                            state = ProcurementStatus.SCREENED.code,
+                            byUid = "SYSTEM_POLICY",
+                            byName = "Kebijakan Jurusan (Langsung Final)",
+                            byRole = "system",
+                            at = nowTs,
+                            note = "Pengajuan diselesaikan langsung tanpa persetujuan & tanpa penyaringan sesuai kebijakan jurusan."
+                        )
+                    )
+                    updates["approvedAt"] = nowTs
+                } else if (submitNow && nextStatus == ProcurementStatus.APPROVED.code) {
+                    updates["approvedAt"] = nowTs
+                }
                 FirestoreProvider.awaitOnlineOrQueued(docRef.update(updates))
                 if (submitNow) {
                     val auditAction = if (isResubmit || existing.revisionCount > 0) {
@@ -559,7 +662,7 @@ class ProcurementRepository @VisibleForTesting internal constructor(
                         action = auditAction,
                         entityId = existing.id,
                         labId = existing.labId,
-                        details = "${if (isResubmit) "Mengajukan ulang" else "Mengajukan"} ${existing.requestNo} ($cleanTitle, ${sanitizedItems.size} item)"
+                        details = "${if (isResubmit) "Mengajukan ulang" else "Mengajukan"} ${existing.requestNo} ($cleanTitle, ${sanitizedItems.size} item, mode=${effectiveMode.code})"
                     )
                 }
                 Result.success(existing.id)
@@ -570,11 +673,17 @@ class ProcurementRepository @VisibleForTesting internal constructor(
         }
     }
 
-    suspend fun submit(request: ProcurementRequest, actor: UserProfile): Result<String> =
-        saveDraft(request, actor, submitNow = true)
+    suspend fun submit(
+        request: ProcurementRequest,
+        actor: UserProfile,
+        operationalPolicy: SystemOperationalPolicy = SystemOperationalPolicy()
+    ): Result<String> = saveDraft(request, actor, submitNow = true, operationalPolicy = operationalPolicy)
 
-    suspend fun resubmit(request: ProcurementRequest, actor: UserProfile): Result<String> =
-        saveDraft(request, actor, submitNow = true)
+    suspend fun resubmit(
+        request: ProcurementRequest,
+        actor: UserProfile,
+        operationalPolicy: SystemOperationalPolicy = SystemOperationalPolicy()
+    ): Result<String> = saveDraft(request, actor, submitNow = true, operationalPolicy = operationalPolicy)
 
     suspend fun decide(
         requestId: String,
@@ -616,7 +725,10 @@ class ProcurementRepository @VisibleForTesting internal constructor(
                 val existing = snap.toObject(ProcurementRequest::class.java)
                     ?: throw IllegalStateException("Pengajuan tidak ditemukan.")
 
-                require(existing.status == ProcurementStatus.SUBMITTED.code) {
+                val canRejectAfterOneApprove = existing.status == ProcurementStatus.APPROVED.code &&
+                    existing.approvalModeEnum == ProcurementApprovalMode.EITHER_ONE &&
+                    decisionState == ProcurementStageState.REJECTED
+                require(existing.status == ProcurementStatus.SUBMITTED.code || canRejectAfterOneApprove) {
                     "Pengajuan bukan berstatus Menunggu Persetujuan."
                 }
                 val currentStageState = existing.approvals[stage]?.state ?: ProcurementStageState.PENDING.code
@@ -642,7 +754,7 @@ class ProcurementRepository @VisibleForTesting internal constructor(
                 val mergedApprovals = existing.approvals.toMutableMap().apply {
                     put(stage, decidedStage)
                 }
-                val nextStatus = ProcurementWorkflow.expectedStatus(mergedApprovals)
+                val nextStatus = ProcurementWorkflow.expectedStatus(mergedApprovals, existing.approvalModeEnum)
                 val stageTitle = if (stage == ProcurementWorkflow.STAGE_KEPALA_LAB) "KEPALA_LAB" else "KAPROG"
                 val updatedTimeline = (existing.timeline + ProcurementTimelineEntry(
                     action = "${stageTitle}_${decisionState.code}",
@@ -653,15 +765,16 @@ class ProcurementRepository @VisibleForTesting internal constructor(
                     note = cleanNote
                 )).takeLast(ProcurementWorkflow.MAX_TIMELINE_ENTRIES)
 
-                tx.update(
-                    docRef,
-                    mapOf(
-                        "approvals.$stage" to stageToMap(decidedStage),
-                        "status" to nextStatus,
-                        "timeline" to updatedTimeline.map(::timelineToMap),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
+                val updates = linkedMapOf<String, Any?>(
+                    "approvals.$stage" to stageToMap(decidedStage),
+                    "status" to nextStatus,
+                    "timeline" to updatedTimeline.map(::timelineToMap),
+                    "updatedAt" to FieldValue.serverTimestamp()
                 )
+                if (nextStatus == ProcurementStatus.APPROVED.code && existing.approvedAt == null) {
+                    updates["approvedAt"] = nowTs
+                }
+                tx.update(docRef, updates)
                 null
             }.await()
 
@@ -669,7 +782,9 @@ class ProcurementRepository @VisibleForTesting internal constructor(
                 ProcurementStageState.APPROVED -> "APPROVE_PROCUREMENT_REQUEST"
                 ProcurementStageState.REJECTED -> "REJECT_PROCUREMENT_REQUEST"
                 ProcurementStageState.REVISION -> "UPDATE_PROCUREMENT_REVISION_REQUESTED"
-                ProcurementStageState.PENDING -> "UPDATE_PROCUREMENT_REQUEST"
+                ProcurementStageState.PENDING,
+                ProcurementStageState.SKIPPED,
+                ProcurementStageState.AUTO_PASSED_24H -> "UPDATE_PROCUREMENT_REQUEST"
             }
             val stageLabel = if (stage == ProcurementWorkflow.STAGE_KEPALA_LAB) "Kepala Lab" else "Kaprog"
             val notePart = if (cleanNote.isNotBlank()) " • Catatan: $cleanNote" else ""
@@ -788,6 +903,129 @@ class ProcurementRepository @VisibleForTesting internal constructor(
             Result.failure(e)
         }
     }
+
+    suspend fun creatorBypassAndScreen(
+        requestId: String,
+        decisions: Map<String, ProcurementItemDecision>,
+        overallNote: String,
+        actor: UserProfile
+    ): Result<Unit> {
+        return try {
+            require(requestId.isNotBlank()) { "ID pengajuan tidak valid." }
+            require(actor.isPermanentCreatorWeb && actor.isActiveApproved && canExecuteGlobalProcurementQuery(actor)) {
+                "Hanya Creator Web Permanen terverifikasi yang dapat melakukan bypass & penyaringan langsung."
+            }
+            FirestoreProvider.requireOnlineForAtomicTransaction("Bypass & penyaringan pengajuan alat dan bahan")
+
+            val docRef = collection.document(requestId)
+            val actorUid = actor.id.trim().ifBlank { FirestoreProvider.requireUserId() }
+            val actorName = actor.name.trim().ifBlank { actor.email.ifBlank { "Creator Web" } }
+            val cleanOverallNote = overallNote.trim().take(500)
+
+            var requestNoForAudit = ""
+            var labIdForAudit = ""
+            var acceptedCount = 0
+            var totalItemCount = 0
+
+            db.runTransaction { tx ->
+                val snap = tx.get(docRef)
+                val existing = snap.toObject(ProcurementRequest::class.java)
+                    ?: throw IllegalStateException("Pengajuan tidak ditemukan.")
+
+                require(
+                    existing.status in setOf(
+                        ProcurementStatus.SUBMITTED.code,
+                        ProcurementStatus.REVISION_REQUESTED.code
+                    )
+                ) { "Bypass langsung hanya tersedia saat status Menunggu ACC atau Perlu Revisi." }
+                require(existing.items.isNotEmpty()) { "Pengajuan tidak memiliki item." }
+
+                requestNoForAudit = existing.requestNo
+                labIdForAudit = existing.labId
+                totalItemCount = existing.items.size
+
+                val nowTs = Timestamp.now()
+                val updatedApprovals = existing.approvals.toMutableMap()
+                listOf(ProcurementWorkflow.STAGE_KEPALA_LAB, ProcurementWorkflow.STAGE_KAPROG).forEach { stageKey ->
+                    val currentStage = updatedApprovals[stageKey] ?: ProcurementStage()
+                    val currentState = currentStage.stageState
+                    if (currentState == ProcurementStageState.PENDING || currentState == ProcurementStageState.REVISION) {
+                        updatedApprovals[stageKey] = ProcurementStage(
+                            state = ProcurementStageState.SKIPPED.code,
+                            byUid = actorUid,
+                            byName = actorName,
+                            byRole = "creator_web",
+                            at = nowTs,
+                            note = "Dilanjutkan langsung oleh Creator Web Permanen"
+                        )
+                    }
+                }
+
+                val normalizedDecisions = linkedMapOf<String, Map<String, Any>>()
+                var accepted = 0
+                existing.items.indices.forEach { idx ->
+                    val key = idx.toString()
+                    val raw = decisions[key]
+                    val decCode = if (raw?.decision?.trim()?.uppercase() == "REJECTED") "REJECTED" else "ACCEPTED"
+                    if (decCode == "ACCEPTED") accepted++
+                    normalizedDecisions[key] = mapOf(
+                        "decision" to decCode,
+                        "note" to raw?.note.orEmpty().trim().take(300)
+                    )
+                }
+                acceptedCount = accepted
+
+                val review = ProcurementStage(
+                    state = ProcurementStatus.SCREENED.code,
+                    byUid = actorUid,
+                    byName = actorName,
+                    byRole = actor.role.trim().lowercase().ifBlank { "creator_web" },
+                    at = nowTs,
+                    note = cleanOverallNote,
+                    byNip = actor.nipNim.trim().take(50),
+                    byPosition = actor.position.trim().take(80)
+                )
+                val updatedTimeline = (existing.timeline + ProcurementTimelineEntry(
+                    action = "CREATOR_BYPASS_SCREENED",
+                    byUid = actorUid,
+                    byName = actorName,
+                    byRole = review.byRole,
+                    at = nowTs,
+                    note = if (cleanOverallNote.isNotBlank()) {
+                        "Bypass & disaring Creator ($accepted/$totalItemCount diterima): $cleanOverallNote"
+                    } else {
+                        "Bypass & disaring langsung oleh Creator ($accepted/$totalItemCount item diterima)."
+                    }
+                )).takeLast(ProcurementWorkflow.MAX_TIMELINE_ENTRIES)
+
+                tx.update(
+                    docRef,
+                    mapOf(
+                        "approvals" to updatedApprovals.mapValues { stageToMap(it.value) },
+                        "itemDecisions" to normalizedDecisions,
+                        "status" to ProcurementStatus.SCREENED.code,
+                        "creatorReview" to stageToMap(review),
+                        "timeline" to updatedTimeline.map(::timelineToMap),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                null
+            }.await()
+
+            logAudit(
+                actor = actor,
+                action = "CREATOR_BYPASS_PROCUREMENT_SCREENING",
+                entityId = requestId,
+                labId = labIdForAudit,
+                details = "Bypass persetujuan & menyaring pengajuan $requestNoForAudit ($acceptedCount/$totalItemCount item diterima)"
+            )
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e("ProcurementRepo", "Gagal bypass & menyaring pengajuan", e)
+            Result.failure(e)
+        }
+    }
+
 
     suspend fun cancel(
         requestId: String,
@@ -912,11 +1150,24 @@ class ProcurementRepository @VisibleForTesting internal constructor(
         name: String,
         nip: String,
         position: String,
-        nowTs: Timestamp
+        nowTs: Timestamp,
+        approvalMode: ProcurementApprovalMode = ProcurementApprovalMode.REQUIRED_BOTH
     ): Map<String, ProcurementStage> {
-        val base = ProcurementWorkflow.initialApprovals(creatorRole, uid, name, nip, position)
+        val base = ProcurementWorkflow.initialApprovalsForMode(
+            creatorRole = creatorRole,
+            uid = uid,
+            name = name,
+            nip = nip,
+            position = position,
+            approvalMode = approvalMode
+        )
         return base.mapValues { (_, stage) ->
-            if (stage.state == ProcurementStageState.APPROVED.code) {
+            if (stage.state in setOf(
+                    ProcurementStageState.APPROVED.code,
+                    ProcurementStageState.SKIPPED.code,
+                    ProcurementStageState.AUTO_PASSED_24H.code
+                )
+            ) {
                 stage.copy(at = nowTs)
             } else {
                 stage
@@ -995,6 +1246,8 @@ class ProcurementRepository @VisibleForTesting internal constructor(
     }
 
     internal companion object {
+        const val AUTO_PASS_THRESHOLD_MS = 24L * 60L * 60L * 1000L
+
         fun isDefaultFirebaseAppInitialized(): Boolean =
             runCatching { FirebaseApp.getApps(com.google.firebase.FirebaseApp.getInstance().applicationContext).isNotEmpty() }
                 .getOrDefault(false)

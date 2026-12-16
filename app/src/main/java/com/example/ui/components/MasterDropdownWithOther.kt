@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,6 +73,9 @@ fun MasterDropdownWithOther(
     manualTestTag: String = "input_master_other"
 ) {
     var expanded by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        onDispose { expanded = false }
+    }
 
     val resolvedPlaceholder = placeholderText ?: localizedText("Pilih dari daftar...", "Select from list...")
     val resolvedEmptyHint = emptyListHint ?: localizedText(

@@ -485,9 +485,13 @@ private fun VerifiedRecordCard(
     onCopyCode: (String) -> Unit
 ) {
     val lang = LocalAppLanguage.current
-    val typeLabel = when (record.reportType.uppercase()) {
-        "INVENTORY" -> SimlabStrings.pick(lang, "Laporan Inventaris", "Inventory Report")
-        "PROCUREMENT" -> SimlabStrings.pick(lang, "Formulir Pengajuan", "Procurement Form")
+    val parsedType = com.example.report.ReportType.fromCode(record.reportType)
+    val typeLabel = when {
+        parsedType != null -> if (lang == com.example.data.repository.AppLanguage.ENGLISH) {
+            parsedType.titleEn()
+        } else {
+            parsedType.titleId()
+        }
         else -> record.reportType.ifBlank { "-" }
     }
     val roleLabel = UserRole.fromCode(record.issuedByRole).displayName

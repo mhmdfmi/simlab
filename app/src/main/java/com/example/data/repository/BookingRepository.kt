@@ -98,6 +98,61 @@ class BookingRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    /**
+     * Loads full semester history (max 6 months / 186 days) from Firestore without
+     * the realtime 500-document cap so older semester bookings remain reportable.
+     */
+    suspend fun loadSemesterBookingsForReport(
+        startIso: String,
+        endIso: String,
+        labIdFilter: String? = null,
+        allowedLabIds: List<String>? = null
+    ): List<LabBooking> {
+        val rangeError = ScheduleTimeUtils.validateSemesterRange(startIso, endIso)
+        require(rangeError == null) { rangeError ?: "Rentang semester tidak valid." }
+
+        val targetLabs: List<String>? = if (allowedLabIds != null) {
+            val cleanAllowed = allowedLabIds.map { it.trim().uppercase() }.filter { it.isNotBlank() && it != "ALL" }.distinct()
+            if (!labIdFilter.isNullOrBlank() && !labIdFilter.equals("ALL", ignoreCase = true)) {
+                val cleanFilter = labIdFilter.trim().uppercase()
+                if (cleanFilter !in cleanAllowed) return emptyList()
+                listOf(cleanFilter, "ALL").distinct()
+            } else {
+                (cleanAllowed + "ALL").distinct()
+            }
+        } else if (!labIdFilter.isNullOrBlank() && !labIdFilter.equals("ALL", ignoreCase = true)) {
+            listOf(labIdFilter.trim().uppercase(), "ALL").distinct()
+        } else {
+            null
+        }
+
+        val rawBookings = if (targetLabs == null) {
+            bookingsCollection.get().await().toObjects(LabBooking::class.java)
+        } else {
+            val collected = mutableListOf<LabBooking>()
+            targetLabs.chunked(10).forEach { chunk ->
+                val snap = bookingsCollection.whereIn("labId", chunk).get().await()
+                collected.addAll(snap.toObjects(LabBooking::class.java))
+            }
+            collected
+        }
+
+        val isoFmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        return HistoryDeduplicator.deduplicateAndSortBookings(rawBookings)
+            .filter { booking ->
+                if (booking.isDummyData) return@filter false
+                if (booking.isKbmSchedule()) {
+                    booking.status == BookingStatus.APPROVED.code || booking.status == BookingStatus.PENDING.code
+                } else {
+                    val bookingIso = booking.dateString.trim().ifBlank {
+                        val ts = booking.startTime ?: booking.createdAt
+                        ts?.toDate()?.let { isoFmt.format(it) }.orEmpty()
+                    }
+                    bookingIso.isNotBlank() && bookingIso >= startIso && bookingIso <= endIso
+                }
+            }
+    }
+
     private suspend fun findConflictFromDb(
         candidate: LabBooking,
         excludeId: String? = null,

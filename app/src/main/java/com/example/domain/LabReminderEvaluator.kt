@@ -1,6 +1,7 @@
 package com.example.domain
 
 import com.example.data.model.EquipmentLoan
+import com.example.data.model.KbmExclusion
 import com.example.data.model.Lab
 import com.example.data.model.LabBooking
 import com.example.data.model.LoanStatus
@@ -127,7 +128,8 @@ object LabReminderEvaluator {
         schoolHours: SchoolOperationalHours,
         preferences: ReminderPreferences,
         nowMillis: Long = System.currentTimeMillis(),
-        maintenanceTasks: List<MaintenanceTask> = emptyList()
+        maintenanceTasks: List<MaintenanceTask> = emptyList(),
+        kbmExclusions: List<KbmExclusion> = emptyList()
     ): ReminderSummary {
         if (!preferences.remindersEnabled || user == null || user.banned) {
             return ReminderSummary()
@@ -155,7 +157,8 @@ object LabReminderEvaluator {
                 dayName = dayName,
                 nowMinutes = nowMinutes,
                 leadMinutes = preferences.kbmLeadMinutes,
-                schoolHours = schoolHours
+                schoolHours = schoolHours,
+                kbmExclusions = kbmExclusions
             )
         } else {
             emptyList()
@@ -254,14 +257,16 @@ object LabReminderEvaluator {
         dayName: String,
         nowMinutes: Int,
         leadMinutes: Int,
-        schoolHours: SchoolOperationalHours
+        schoolHours: SchoolOperationalHours,
+        kbmExclusions: List<KbmExclusion> = emptyList()
     ): List<KbmUpcomingAlert> {
         val resolution = ScheduleTimeUtils.resolveEffectiveDaySchedule(
             isoDate = todayIso,
             dayName = dayName,
             labFilter = "ALL",
             schoolHours = schoolHours,
-            allBookings = scopedBookings
+            allBookings = scopedBookings,
+            kbmExclusions = kbmExclusions
         )
         val clampedLead = leadMinutes.coerceIn(5, 120)
         return resolution.effectiveKbmEntries
@@ -294,7 +299,8 @@ object LabReminderEvaluator {
         schoolHours: SchoolOperationalHours,
         preferences: ReminderPreferences,
         nowMillis: Long = System.currentTimeMillis(),
-        maintenanceTasks: List<MaintenanceTask> = emptyList()
+        maintenanceTasks: List<MaintenanceTask> = emptyList(),
+        kbmExclusions: List<KbmExclusion> = emptyList()
     ): Long? {
         if (!preferences.remindersEnabled || user == null || user.banned) return null
 
@@ -361,7 +367,8 @@ object LabReminderEvaluator {
                     dayName = dayName,
                     labFilter = "ALL",
                     schoolHours = schoolHours,
-                    allBookings = scopedBookings
+                    allBookings = scopedBookings,
+                    kbmExclusions = kbmExclusions
                 )
                 resolution.effectiveKbmEntries
                     .asSequence()

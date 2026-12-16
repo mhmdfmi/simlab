@@ -486,6 +486,59 @@ class StockOpnameRepository(private val db: FirebaseFirestore) {
         "updatedAt" to FieldValue.serverTimestamp()
     )
 
+    suspend fun getOpnameDataForReport(
+        labIdFilter: String? = null,
+        allowedLabIds: List<String>? = null
+    ): Pair<List<StockOpnameSession>, Map<String, List<StockOpnameItem>>> {
+        return try {
+            val cleanFilter = labIdFilter?.trim().orEmpty()
+            val targetLabs: List<String>? = if (allowedLabIds != null) {
+                val cleanAllowed = allowedLabIds.map { it.trim().uppercase() }.filter { it.isNotBlank() && it != "ALL" }.distinct()
+                if (cleanAllowed.isEmpty()) return emptyList<StockOpnameSession>() to emptyMap()
+                if (cleanFilter.isNotBlank() && !cleanFilter.equals("ALL", ignoreCase = true)) {
+                    val match = cleanAllowed.firstOrNull { it.equals(cleanFilter, ignoreCase = true) } ?: return emptyList<StockOpnameSession>() to emptyMap()
+                    listOf(match)
+                } else {
+                    cleanAllowed
+                }
+            } else if (cleanFilter.isNotBlank() && !cleanFilter.equals("ALL", ignoreCase = true)) {
+                listOf(cleanFilter)
+            } else {
+                null
+            }
+
+            val rawSessions = if (targetLabs == null) {
+                sessionsCollection.get().await().toObjects(StockOpnameSession::class.java)
+            } else {
+                val acc = mutableListOf<StockOpnameSession>()
+                targetLabs.chunked(10).forEach { chunk ->
+                    acc += sessionsCollection.whereIn("labId", chunk).get().await().toObjects(StockOpnameSession::class.java)
+                }
+                acc
+            }
+            val sessions = rawSessions.distinctBy { it.id }
+                .sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
+
+            val itemsMap = linkedMapOf<String, List<StockOpnameItem>>()
+            sessions.forEach { session ->
+                if (session.id.isNotBlank()) {
+                    val items = sessionsCollection.document(session.id)
+                        .collection("items")
+                        .get()
+                        .await()
+                        .toObjects(StockOpnameItem::class.java)
+                        .distinctBy { it.id }
+                        .sortedBy { it.assetCode.ifBlank { it.assetName } }
+                    itemsMap[session.id] = items
+                }
+            }
+            sessions to itemsMap
+        } catch (e: Exception) {
+            Log.w("StockOpnameRepo", "Gagal mengambil data opname untuk laporan: ${e.message}")
+            emptyList<StockOpnameSession>() to emptyMap()
+        }
+    }
+
     companion object {
         const val DEFAULT_SESSIONS_LIMIT = 200L
         const val DEFAULT_ITEMS_LIMIT = 500L

@@ -160,8 +160,8 @@ internal fun AddEditSubjectDialog(
                                         }
                                     },
                                     onClick = {
-                                        selectedCodeId = codeOpt.id
                                         codeDropdownExpanded = false
+                                        selectedCodeId = codeOpt.id
                                         validationError = null
                                     }
                                 )

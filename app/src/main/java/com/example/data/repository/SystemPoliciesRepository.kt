@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import android.content.Context
 import android.util.Log
+import com.example.data.model.ProcurementApprovalMode
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
@@ -42,6 +43,7 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
                     }
                     ?.sortedBy { it.dateIso }
                     .orEmpty()
+                val rawProcModes = parseProcurementModesMap(snap.get("procurementApprovalModesByMajor"))
 
                 val policy = SystemOperationalPolicy(
                     maxLoanDurationDays = (snap.getLong("maxLoanDurationDays")?.toInt() ?: 7).coerceIn(1, 30),
@@ -49,6 +51,10 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
                     autoApproveSameDayLoans = snap.getBoolean("autoApproveSameDayLoans") ?: false,
                     defaultConsumableMinStock = (snap.getLong("defaultConsumableMinStock")?.toInt() ?: 5).coerceIn(0, 500),
                     holidays = rawHolidays,
+                    procurementApprovalModesByMajor = rawProcModes,
+                    requireProcurementKepalaLabApproval = snap.getBoolean("requireProcurementKepalaLabApproval") ?: true,
+                    requireProcurementKaprogApproval = snap.getBoolean("requireProcurementKaprogApproval") ?: true,
+                    autoPassProcurementAfter24h = snap.getBoolean("autoPassProcurementAfter24h") ?: false,
                     updatedByName = snap.getString("updatedByName").orEmpty()
                 )
                 saveCachedOperationalPolicy(context, policy)
@@ -76,12 +82,17 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
                 }
                 ?.sortedBy { it.dateIso }
                 .orEmpty()
+            val rawProcModes = parseProcurementModesMap(snap.get("procurementApprovalModesByMajor"))
             SystemOperationalPolicy(
                 maxLoanDurationDays = (snap.getLong("maxLoanDurationDays")?.toInt() ?: 7).coerceIn(1, 30),
                 requireApprovalForLoans = snap.getBoolean("requireApprovalForLoans") ?: false,
                 autoApproveSameDayLoans = snap.getBoolean("autoApproveSameDayLoans") ?: false,
                 defaultConsumableMinStock = (snap.getLong("defaultConsumableMinStock")?.toInt() ?: 5).coerceIn(0, 500),
                 holidays = rawHolidays,
+                procurementApprovalModesByMajor = rawProcModes,
+                requireProcurementKepalaLabApproval = snap.getBoolean("requireProcurementKepalaLabApproval") ?: true,
+                requireProcurementKaprogApproval = snap.getBoolean("requireProcurementKaprogApproval") ?: true,
+                autoPassProcurementAfter24h = snap.getBoolean("autoPassProcurementAfter24h") ?: false,
                 updatedByName = snap.getString("updatedByName").orEmpty()
             ).also { saveCachedOperationalPolicy(context, it) }
         }.getOrElse {
@@ -102,10 +113,18 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
                 .distinctBy { it.dateIso }
                 .sortedBy { it.dateIso }
                 .take(60)
+            val cleanModes = policy.procurementApprovalModesByMajor.entries
+                .mapNotNull { (k, v) ->
+                    val cleanKey = k.trim().take(60)
+                    if (cleanKey.isBlank()) null else cleanKey to v
+                }
+                .take(40)
+                .toMap()
             val sanitized = policy.copy(
                 maxLoanDurationDays = policy.maxLoanDurationDays.coerceIn(1, 30),
                 defaultConsumableMinStock = policy.defaultConsumableMinStock.coerceIn(0, 500),
                 holidays = cleanHolidays,
+                procurementApprovalModesByMajor = cleanModes,
                 updatedByName = actorName
             )
             val payload = mapOf(
@@ -116,6 +135,10 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
                 "holidays" to sanitized.holidays.map {
                     mapOf("dateIso" to it.dateIso, "label" to it.label)
                 },
+                "procurementApprovalModesByMajor" to sanitized.procurementApprovalModesByMajor.mapValues { it.value.code },
+                "requireProcurementKepalaLabApproval" to sanitized.requireProcurementKepalaLabApproval,
+                "requireProcurementKaprogApproval" to sanitized.requireProcurementKaprogApproval,
+                "autoPassProcurementAfter24h" to sanitized.autoPassProcurementAfter24h,
                 "updatedBy" to actorId,
                 "updatedByName" to actorName,
                 "updatedAt" to FieldValue.serverTimestamp()
@@ -289,6 +312,32 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
                         }
                     }
                 }
+                val rawPerReport = snap.get("perReportSignatories") as? Map<*, *>
+                val perReportMap = buildMap<String, ReportTypeSignatoryConfig> {
+                    rawPerReport?.forEach { (k, v) ->
+                        val key = (k as? String)?.trim()?.uppercase().orEmpty()
+                        val m = v as? Map<*, *>
+                        if (key.isNotBlank() && m != null) {
+                            put(
+                                key,
+                                ReportTypeSignatoryConfig(
+                                    useDefault = (m["useDefault"] as? Boolean) ?: true,
+                                    enablePengelola = (m["enablePengelola"] as? Boolean) ?: true,
+                                    enableKepalaLab = (m["enableKepalaLab"] as? Boolean) ?: true,
+                                    enableKaprog = (m["enableKaprog"] as? Boolean) ?: true,
+                                    headOfLabUid = (m["headOfLabUid"] as? String).orEmpty().trim(),
+                                    headOfLabName = (m["headOfLabName"] as? String).orEmpty().trim(),
+                                    headOfLabNip = (m["headOfLabNip"] as? String).orEmpty().trim(),
+                                    headOfLabTitle = (m["headOfLabTitle"] as? String).orEmpty().trim(),
+                                    kaprogUid = (m["kaprogUid"] as? String).orEmpty().trim(),
+                                    kaprogName = (m["kaprogName"] as? String).orEmpty().trim(),
+                                    kaprogNip = (m["kaprogNip"] as? String).orEmpty().trim(),
+                                    kaprogPosition = (m["kaprogPosition"] as? String).orEmpty().trim()
+                                )
+                            )
+                        }
+                    }
+                }
                 val sig = SystemReportSignatory(
                     headOfLabName = snap.getString("headOfLabName").orEmpty(),
                     headOfLabNip = snap.getString("headOfLabNip").orEmpty(),
@@ -298,7 +347,8 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
                     includeSignatoryInPdf = snap.getBoolean("includeSignatoryInPdf") ?: true,
                     updatedByName = snap.getString("updatedByName").orEmpty(),
                     headOfLabUid = snap.getString("headOfLabUid").orEmpty().trim(),
-                    kaprogSignatories = kaprogMap
+                    kaprogSignatories = kaprogMap,
+                    perReportSignatories = perReportMap
                 )
                 saveCachedReportSignatory(context, sig)
                 sig
@@ -331,6 +381,26 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
                     )
                 }
                 .toMap()
+            val sanitizedPerReport = signatory.perReportSignatories.entries
+                .mapNotNull { (rawKey, cfg) ->
+                    val key = rawKey.trim().uppercase().take(40)
+                    if (key.isBlank()) null
+                    else key to ReportTypeSignatoryConfig(
+                        useDefault = cfg.useDefault,
+                        enablePengelola = cfg.enablePengelola,
+                        enableKepalaLab = cfg.enableKepalaLab,
+                        enableKaprog = cfg.enableKaprog,
+                        headOfLabUid = cfg.headOfLabUid.trim().take(128),
+                        headOfLabName = cfg.headOfLabName.trim().take(120),
+                        headOfLabNip = cfg.headOfLabNip.trim().take(50),
+                        headOfLabTitle = cfg.headOfLabTitle.trim().take(80),
+                        kaprogUid = cfg.kaprogUid.trim().take(128),
+                        kaprogName = cfg.kaprogName.trim().take(120),
+                        kaprogNip = cfg.kaprogNip.trim().take(50),
+                        kaprogPosition = cfg.kaprogPosition.trim().take(80)
+                    )
+                }
+                .toMap()
             val sanitized = signatory.copy(
                 headOfLabUid = signatory.headOfLabUid.trim().take(128),
                 headOfLabName = signatory.headOfLabName.trim().take(120),
@@ -338,6 +408,7 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
                 headOfLabTitle = signatory.headOfLabTitle.trim().ifBlank { "Kepala Laboratorium" }.take(80),
                 signLocationCity = signatory.signLocationCity.trim().ifBlank { "Cileungsi, Kab. Bogor" }.take(80),
                 kaprogSignatories = sanitizedKaprog,
+                perReportSignatories = sanitizedPerReport,
                 updatedByName = actorName
             )
             val kaprogPayload = sanitized.kaprogSignatories.mapValues { (_, person) ->
@@ -346,6 +417,22 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
                     "name" to person.name,
                     "nip" to person.nip,
                     "position" to person.position
+                )
+            }
+            val perReportPayload = sanitized.perReportSignatories.mapValues { (_, cfg) ->
+                mapOf(
+                    "useDefault" to cfg.useDefault,
+                    "enablePengelola" to cfg.enablePengelola,
+                    "enableKepalaLab" to cfg.enableKepalaLab,
+                    "enableKaprog" to cfg.enableKaprog,
+                    "headOfLabUid" to cfg.headOfLabUid,
+                    "headOfLabName" to cfg.headOfLabName,
+                    "headOfLabNip" to cfg.headOfLabNip,
+                    "headOfLabTitle" to cfg.headOfLabTitle,
+                    "kaprogUid" to cfg.kaprogUid,
+                    "kaprogName" to cfg.kaprogName,
+                    "kaprogNip" to cfg.kaprogNip,
+                    "kaprogPosition" to cfg.kaprogPosition
                 )
             }
             val payload = mapOf(
@@ -357,6 +444,7 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
                 "stampImageBase64" to sanitized.stampImageBase64,
                 "includeSignatoryInPdf" to sanitized.includeSignatoryInPdf,
                 "kaprogSignatories" to kaprogPayload,
+                "perReportSignatories" to perReportPayload,
                 "updatedBy" to actorId,
                 "updatedByName" to actorName,
                 "updatedAt" to FieldValue.serverTimestamp()
@@ -386,6 +474,19 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
             return cleaned.take(6).ifBlank { fallback }
         }
 
+        fun parseProcurementModesMap(raw: Any?): Map<String, ProcurementApprovalMode> {
+            val map = raw as? Map<*, *> ?: return emptyMap()
+            return buildMap {
+                map.forEach { (k, v) ->
+                    val key = k?.toString()?.trim().orEmpty()
+                    val code = v?.toString()?.trim().orEmpty()
+                    if (key.isNotBlank() && code.isNotBlank()) {
+                        put(key, ProcurementApprovalMode.fromCode(code))
+                    }
+                }
+            }
+        }
+
         fun getCachedOperationalPolicyStatic(context: Context): SystemOperationalPolicy {
             return runCatching {
                 val raw = context.applicationContext
@@ -403,12 +504,29 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
                         if (d.isNotBlank() && l.isNotBlank()) add(LabHoliday(d, l))
                     }
                 }
+                val modesObj = obj.optJSONObject("procurementApprovalModesByMajor")
+                val procModes = buildMap {
+                    if (modesObj != null) {
+                        val keys = modesObj.keys()
+                        while (keys.hasNext()) {
+                            val k = keys.next().trim()
+                            val v = modesObj.optString(k).trim()
+                            if (k.isNotBlank() && v.isNotBlank()) {
+                                put(k, ProcurementApprovalMode.fromCode(v))
+                            }
+                        }
+                    }
+                }
                 SystemOperationalPolicy(
                     maxLoanDurationDays = obj.optInt("maxLoanDurationDays", 7).coerceIn(1, 30),
                     requireApprovalForLoans = obj.optBoolean("requireApprovalForLoans", false),
                     autoApproveSameDayLoans = obj.optBoolean("autoApproveSameDayLoans", false),
                     defaultConsumableMinStock = obj.optInt("defaultConsumableMinStock", 5).coerceIn(0, 500),
                     holidays = holidays,
+                    procurementApprovalModesByMajor = procModes,
+                    requireProcurementKepalaLabApproval = obj.optBoolean("requireProcurementKepalaLabApproval", true),
+                    requireProcurementKaprogApproval = obj.optBoolean("requireProcurementKaprogApproval", true),
+                    autoPassProcurementAfter24h = obj.optBoolean("autoPassProcurementAfter24h", false),
                     updatedByName = obj.optString("updatedByName")
                 )
             }.getOrDefault(SystemOperationalPolicy())
@@ -421,12 +539,20 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
                 policy.holidays.forEach {
                     arr.put(JSONObject().put("dateIso", it.dateIso).put("label", it.label))
                 }
+                val modesObj = JSONObject()
+                policy.procurementApprovalModesByMajor.forEach { (k, v) ->
+                    modesObj.put(k, v.code)
+                }
                 val json = JSONObject()
                     .put("maxLoanDurationDays", policy.maxLoanDurationDays)
                     .put("requireApprovalForLoans", policy.requireApprovalForLoans)
                     .put("autoApproveSameDayLoans", policy.autoApproveSameDayLoans)
                     .put("defaultConsumableMinStock", policy.defaultConsumableMinStock)
                     .put("holidays", arr)
+                    .put("procurementApprovalModesByMajor", modesObj)
+                    .put("requireProcurementKepalaLabApproval", policy.requireProcurementKepalaLabApproval)
+                    .put("requireProcurementKaprogApproval", policy.requireProcurementKaprogApproval)
+                    .put("autoPassProcurementAfter24h", policy.autoPassProcurementAfter24h)
                     .put("updatedByName", policy.updatedByName)
                 context.applicationContext
                     .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -543,6 +669,35 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
                         }
                     }
                 }
+                val perReportObj = obj.optJSONObject("perReportSignatories")
+                val perReportMap = buildMap<String, ReportTypeSignatoryConfig> {
+                    if (perReportObj != null) {
+                        val keys = perReportObj.keys()
+                        while (keys.hasNext()) {
+                            val k = keys.next().trim().uppercase()
+                            val cObj = perReportObj.optJSONObject(k)
+                            if (k.isNotBlank() && cObj != null) {
+                                put(
+                                    k,
+                                    ReportTypeSignatoryConfig(
+                                        useDefault = cObj.optBoolean("useDefault", true),
+                                        enablePengelola = cObj.optBoolean("enablePengelola", true),
+                                        enableKepalaLab = cObj.optBoolean("enableKepalaLab", true),
+                                        enableKaprog = cObj.optBoolean("enableKaprog", true),
+                                        headOfLabUid = cObj.optString("headOfLabUid"),
+                                        headOfLabName = cObj.optString("headOfLabName"),
+                                        headOfLabNip = cObj.optString("headOfLabNip"),
+                                        headOfLabTitle = cObj.optString("headOfLabTitle"),
+                                        kaprogUid = cObj.optString("kaprogUid"),
+                                        kaprogName = cObj.optString("kaprogName"),
+                                        kaprogNip = cObj.optString("kaprogNip"),
+                                        kaprogPosition = cObj.optString("kaprogPosition")
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
                 SystemReportSignatory(
                     headOfLabName = obj.optString("headOfLabName"),
                     headOfLabNip = obj.optString("headOfLabNip"),
@@ -552,7 +707,8 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
                     includeSignatoryInPdf = obj.optBoolean("includeSignatoryInPdf", true),
                     updatedByName = obj.optString("updatedByName"),
                     headOfLabUid = obj.optString("headOfLabUid"),
-                    kaprogSignatories = kaprogMap
+                    kaprogSignatories = kaprogMap,
+                    perReportSignatories = perReportMap
                 )
             }.getOrDefault(SystemReportSignatory())
         }
@@ -571,6 +727,25 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
                             .put("position", person.position)
                     )
                 }
+                val perReportObj = JSONObject()
+                signatory.perReportSignatories.forEach { (key, cfg) ->
+                    perReportObj.put(
+                        key,
+                        JSONObject()
+                            .put("useDefault", cfg.useDefault)
+                            .put("enablePengelola", cfg.enablePengelola)
+                            .put("enableKepalaLab", cfg.enableKepalaLab)
+                            .put("enableKaprog", cfg.enableKaprog)
+                            .put("headOfLabUid", cfg.headOfLabUid)
+                            .put("headOfLabName", cfg.headOfLabName)
+                            .put("headOfLabNip", cfg.headOfLabNip)
+                            .put("headOfLabTitle", cfg.headOfLabTitle)
+                            .put("kaprogUid", cfg.kaprogUid)
+                            .put("kaprogName", cfg.kaprogName)
+                            .put("kaprogNip", cfg.kaprogNip)
+                            .put("kaprogPosition", cfg.kaprogPosition)
+                    )
+                }
                 val json = JSONObject()
                     .put("headOfLabUid", signatory.headOfLabUid)
                     .put("headOfLabName", signatory.headOfLabName)
@@ -580,6 +755,7 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
                     .put("stampImageBase64", signatory.stampImageBase64)
                     .put("includeSignatoryInPdf", signatory.includeSignatoryInPdf)
                     .put("kaprogSignatories", kaprogObj)
+                    .put("perReportSignatories", perReportObj)
                     .put("updatedByName", signatory.updatedByName)
                 context.applicationContext
                     .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

@@ -25,7 +25,8 @@ enum class AccessAction {
     MANAGE_GLOBAL_ANNOUNCEMENTS,
     SUBMIT_PROCUREMENT,
     APPROVE_PROCUREMENT,
-    SCREEN_PROCUREMENT
+    SCREEN_PROCUREMENT,
+    MANAGE_KBM_EXCLUSIONS
 }
 
 object AccessPolicy {
@@ -40,6 +41,9 @@ object AccessPolicy {
     fun canSee(destination: SimlabNavDestination, userProfile: UserProfile?): Boolean {
         if (userProfile == null || !userProfile.isActiveApproved) return false
         if (userProfile.isPermanentCreatorWeb) return true
+        if (destination == SimlabNavDestination.SYSTEM_OPERATIONAL_POLICY) {
+            return userProfile.userRole in setOf(UserRole.KEPALA_LAB_TIK, UserRole.STAF_LAB)
+        }
         if (destination.requiresCreatorWeb) return false
         return true
     }
@@ -175,6 +179,10 @@ object AccessPolicy {
             }
 
             AccessAction.SCREEN_PROCUREMENT -> isCreator
+
+            AccessAction.MANAGE_KBM_EXCLUSIONS -> {
+                isCreator || userProfile.userRole in setOf(UserRole.KEPALA_LAB_TIK, UserRole.STAF_LAB)
+            }
         }
     }
 }

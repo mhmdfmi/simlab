@@ -969,6 +969,203 @@ object ExcelExportHelper {
         )
     }
 
+    fun exportMaintenanceTasks(
+        context: Context,
+        tasks: List<MaintenanceTask>,
+        labFilter: String = "ALL",
+        actorName: String = "Lab Manager",
+        categoryLabel: String? = null,
+        language: AppLanguage? = null
+    ): Result<File> {
+        val lang = resolveLanguage(context, language)
+        return try {
+            val filename = buildExcelFilename(SimlabStrings.pick(lang, "SIMLAB_PerawatanLab", "SIMLAB_Maintenance"), categoryLabel)
+            val generalInfo = SystemConfigRepository.getCachedGeneralInfoStatic(context)
+            val sheet = buildMaintenanceSheet(context, tasks, labFilter, actorName, categoryLabel, lang)
+            val file = writeXlsxFile(context, filename, sheet.name, sheet.columnWidths, sheet.rows)
+            shareFile(
+                context,
+                file,
+                SimlabStrings.pick(lang, "Laporan Jadwal Perawatan Lab", "Lab Maintenance Report"),
+                generalInfo.schoolName,
+                generalInfo.appTitle,
+                lang
+            )
+            Result.success(file)
+        } catch (e: Exception) {
+            Log.e("ExcelExport", "Failed maintenance export", e)
+            Result.failure(e)
+        }
+    }
+
+    private fun buildMaintenanceSheet(
+        context: Context,
+        maintenanceTasks: List<MaintenanceTask>,
+        labFilter: String,
+        actorName: String,
+        categoryLabel: String?,
+        lang: AppLanguage
+    ): XlsxExportWriter.WorkbookSheet {
+        val generalInfo = SystemConfigRepository.getCachedGeneralInfoStatic(context)
+        val shortFmt = shortDateFormat(lang)
+        val completedCount = maintenanceTasks.count { it.effectiveStatus() == com.example.data.model.MaintenanceStatus.COMPLETED }
+        val overdueCount = maintenanceTasks.count { it.effectiveStatus() == com.example.data.model.MaintenanceStatus.OVERDUE }
+        val maintRows = mutableListOf<XlsxExportWriter.SheetRow>()
+        maintRows.addAll(
+            buildHeaderRows(
+                reportTitle = SimlabStrings.pick(lang, "LAPORAN JADWAL & REALISASI PERAWATAN LAB", "LAB MAINTENANCE SCHEDULE & COMPLETION REPORT"),
+                labFilter = labFilter,
+                actorName = actorName,
+                totalRowsLabel = SimlabStrings.pick(
+                    lang,
+                    "Total Jadwal: ${maintenanceTasks.size} | Selesai: $completedCount | Terlambat: $overdueCount",
+                    "Total Tasks: ${maintenanceTasks.size} | Completed: $completedCount | Overdue: $overdueCount"
+                ),
+                categoryLabel = categoryLabel,
+                schoolName = generalInfo.schoolName,
+                appTitle = generalInfo.appTitle,
+                timeZoneId = generalInfo.timeZoneId,
+                language = lang
+            )
+        )
+        maintRows.add(
+            XlsxExportWriter.SheetRow(
+                cells = textCells(
+                    "No",
+                    SimlabStrings.labRoom(lang),
+                    SimlabStrings.pick(lang, "Judul Tugas", "Task Title"),
+                    SimlabStrings.pick(lang, "Target / Cakupan", "Target / Scope"),
+                    SimlabStrings.pick(lang, "Jenis", "Type"),
+                    SimlabStrings.pick(lang, "Tanggal Jadwal", "Scheduled Date"),
+                    SimlabStrings.pick(lang, "Status", "Status"),
+                    SimlabStrings.pick(lang, "Petugas Selesai", "Completed By"),
+                    SimlabStrings.pick(lang, "Catatan Teknisi", "Technician Notes")
+                ),
+                style = XlsxExportWriter.RowStyle.HEADER
+            )
+        )
+        maintenanceTasks.forEachIndexed { idx, task ->
+            val schedStr = if (task.scheduledAtMs > 0L) shortFmt.format(java.util.Date(task.scheduledAtMs)) else "-"
+            maintRows.add(
+                XlsxExportWriter.SheetRow(
+                    cells = listOf(
+                        XlsxExportWriter.CellValue.Number(idx + 1),
+                        XlsxExportWriter.CellValue.Text(task.labName.ifBlank { task.labId }),
+                        XlsxExportWriter.CellValue.Text(task.title),
+                        XlsxExportWriter.CellValue.Text(task.scopeSummaryFor(lang)),
+                        XlsxExportWriter.CellValue.Text(task.typeEnum.labelFor(lang)),
+                        XlsxExportWriter.CellValue.Text(schedStr),
+                        XlsxExportWriter.CellValue.Text(task.effectiveStatus().labelFor(lang)),
+                        XlsxExportWriter.CellValue.Text(task.completedByName.ifBlank { "-" }),
+                        XlsxExportWriter.CellValue.Text(task.technicianNotes.ifBlank { "-" })
+                    ),
+                    style = if (idx % 2 == 1) XlsxExportWriter.RowStyle.BODY_ALT else XlsxExportWriter.RowStyle.BODY
+                )
+            )
+        }
+        return XlsxExportWriter.WorkbookSheet(
+            name = SimlabStrings.maintenance(lang),
+            columnWidths = listOf(6.0, 16.0, 26.0, 28.0, 18.0, 18.0, 16.0, 18.0, 32.0),
+            rows = maintRows
+        )
+    }
+
+    fun exportShiftLogs(
+        context: Context,
+        logs: List<LabShiftLog>,
+        labFilter: String = "ALL",
+        actorName: String = "Lab Manager",
+        categoryLabel: String? = null,
+        language: AppLanguage? = null
+    ): Result<File> {
+        val lang = resolveLanguage(context, language)
+        return try {
+            val filename = buildExcelFilename(SimlabStrings.pick(lang, "SIMLAB_LogbookShift", "SIMLAB_ShiftLogbook"), categoryLabel)
+            val generalInfo = SystemConfigRepository.getCachedGeneralInfoStatic(context)
+            val sheet = buildShiftLogsSheet(context, logs, labFilter, actorName, categoryLabel, lang)
+            val file = writeXlsxFile(context, filename, sheet.name, sheet.columnWidths, sheet.rows)
+            shareFile(
+                context,
+                file,
+                SimlabStrings.shiftLogbook(lang),
+                generalInfo.schoolName,
+                generalInfo.appTitle,
+                lang
+            )
+            Result.success(file)
+        } catch (e: Exception) {
+            Log.e("ExcelExport", "Failed shift logs export", e)
+            Result.failure(e)
+        }
+    }
+
+    private fun buildShiftLogsSheet(
+        context: Context,
+        shiftLogs: List<LabShiftLog>,
+        labFilter: String,
+        actorName: String,
+        categoryLabel: String?,
+        lang: AppLanguage
+    ): XlsxExportWriter.WorkbookSheet {
+        val generalInfo = SystemConfigRepository.getCachedGeneralInfoStatic(context)
+        val allClearCount = shiftLogs.count { it.passedChecklistCount == 5 }
+        val shiftRows = mutableListOf<XlsxExportWriter.SheetRow>()
+        shiftRows.addAll(
+            buildHeaderRows(
+                reportTitle = SimlabStrings.pick(lang, "BUKU LOG HARIAN & SERAH TERIMA SHIFT LAB", "LAB DAILY SHIFT LOGBOOK & HANDOVER"),
+                labFilter = labFilter,
+                actorName = actorName,
+                totalRowsLabel = SimlabStrings.pick(
+                    lang,
+                    "Total Log Shift: ${shiftLogs.size} | Kondisi Prima (5/5): $allClearCount",
+                    "Total Shift Logs: ${shiftLogs.size} | All Clear (5/5): $allClearCount"
+                ),
+                categoryLabel = categoryLabel,
+                schoolName = generalInfo.schoolName,
+                appTitle = generalInfo.appTitle,
+                timeZoneId = generalInfo.timeZoneId,
+                language = lang
+            )
+        )
+        shiftRows.add(
+            XlsxExportWriter.SheetRow(
+                cells = textCells(
+                    "No",
+                    SimlabStrings.pick(lang, "Tanggal", "Date"),
+                    SimlabStrings.pick(lang, "Shift", "Shift"),
+                    SimlabStrings.labRoom(lang),
+                    SimlabStrings.pick(lang, "Cek Kondisi", "Checklist"),
+                    SimlabStrings.pick(lang, "Ringkasan", "Summary"),
+                    SimlabStrings.pick(lang, "Serah Terima", "Handover Notes"),
+                    SimlabStrings.pick(lang, "Petugas", "Staff")
+                ),
+                style = XlsxExportWriter.RowStyle.HEADER
+            )
+        )
+        shiftLogs.forEachIndexed { idx, log ->
+            shiftRows.add(
+                XlsxExportWriter.SheetRow(
+                    cells = listOf(
+                        XlsxExportWriter.CellValue.Number(idx + 1),
+                        XlsxExportWriter.CellValue.Text(log.dateString),
+                        XlsxExportWriter.CellValue.Text(log.shiftEnum.labelFor(lang)),
+                        XlsxExportWriter.CellValue.Text(log.labName.ifBlank { log.labId }),
+                        XlsxExportWriter.CellValue.Text("${log.passedChecklistCount}/5 OK"),
+                        XlsxExportWriter.CellValue.Text(log.summaryNotes.ifBlank { "-" }),
+                        XlsxExportWriter.CellValue.Text(log.handoverNotes.ifBlank { "-" }),
+                        XlsxExportWriter.CellValue.Text(log.createdByName.ifBlank { "-" })
+                    ),
+                    style = if (idx % 2 == 1) XlsxExportWriter.RowStyle.BODY_ALT else XlsxExportWriter.RowStyle.BODY
+                )
+            )
+        }
+        return XlsxExportWriter.WorkbookSheet(
+            name = SimlabStrings.pick(lang, "Log Shift Lab", "Shift Logbook"),
+            columnWidths = listOf(6.0, 14.0, 14.0, 16.0, 12.0, 30.0, 30.0, 18.0),
+            rows = shiftRows
+        )
+    }
+
     fun exportGlobalWorkbook(
         context: Context,
         assets: List<Asset>,
@@ -1140,111 +1337,8 @@ object ExcelExportHelper {
                 )
             )
 
-            // Maintenance Tasks Sheet
-            val maintRows = mutableListOf<XlsxExportWriter.SheetRow>()
-            maintRows.addAll(
-                buildHeaderRows(
-                    reportTitle = SimlabStrings.maintenance(lang).uppercase(),
-                    labFilter = "ALL",
-                    actorName = actorName,
-                    totalRowsLabel = SimlabStrings.pick(lang, "${maintenanceTasks.size} entri", "${maintenanceTasks.size} records"),
-                    schoolName = generalInfo.schoolName,
-                    appTitle = generalInfo.appTitle,
-                    timeZoneId = generalInfo.timeZoneId,
-                    language = lang
-                )
-            )
-            maintRows.add(
-                XlsxExportWriter.SheetRow(
-                    cells = textCells(
-                        "No",
-                        SimlabStrings.labRoom(lang),
-                        SimlabStrings.pick(lang, "Judul Tugas", "Task Title"),
-                        SimlabStrings.pick(lang, "Target / Cakupan", "Target / Scope"),
-                        SimlabStrings.pick(lang, "Jenis", "Type"),
-                        SimlabStrings.pick(lang, "Status", "Status"),
-                        SimlabStrings.pick(lang, "Catatan Teknisi", "Technician Notes")
-                    ),
-                    style = XlsxExportWriter.RowStyle.HEADER
-                )
-            )
-            maintenanceTasks.forEachIndexed { idx, task ->
-                maintRows.add(
-                    XlsxExportWriter.SheetRow(
-                        cells = listOf(
-                            XlsxExportWriter.CellValue.Number(idx + 1),
-                            XlsxExportWriter.CellValue.Text(task.labName.ifBlank { task.labId }),
-                            XlsxExportWriter.CellValue.Text(task.title),
-                            XlsxExportWriter.CellValue.Text(task.scopeSummaryFor(lang)),
-                            XlsxExportWriter.CellValue.Text(task.typeEnum.labelFor(lang)),
-                            XlsxExportWriter.CellValue.Text(task.effectiveStatus().labelFor(lang)),
-                            XlsxExportWriter.CellValue.Text(task.technicianNotes.ifBlank { "-" })
-                        ),
-                        style = if (idx % 2 == 1) XlsxExportWriter.RowStyle.BODY_ALT else XlsxExportWriter.RowStyle.BODY
-                    )
-                )
-            }
-            sheets.add(
-                XlsxExportWriter.WorkbookSheet(
-                    name = SimlabStrings.maintenance(lang),
-                    columnWidths = listOf(6.0, 16.0, 26.0, 28.0, 18.0, 16.0, 30.0),
-                    rows = maintRows
-                )
-            )
-
-            // Shift Logbook Sheet
-            val shiftRows = mutableListOf<XlsxExportWriter.SheetRow>()
-            shiftRows.addAll(
-                buildHeaderRows(
-                    reportTitle = SimlabStrings.shiftLogbook(lang).uppercase(),
-                    labFilter = "ALL",
-                    actorName = actorName,
-                    totalRowsLabel = SimlabStrings.pick(lang, "${shiftLogs.size} entri", "${shiftLogs.size} records"),
-                    schoolName = generalInfo.schoolName,
-                    appTitle = generalInfo.appTitle,
-                    timeZoneId = generalInfo.timeZoneId,
-                    language = lang
-                )
-            )
-            shiftRows.add(
-                XlsxExportWriter.SheetRow(
-                    cells = textCells(
-                        "No",
-                        SimlabStrings.pick(lang, "Tanggal", "Date"),
-                        SimlabStrings.pick(lang, "Shift", "Shift"),
-                        SimlabStrings.labRoom(lang),
-                        SimlabStrings.pick(lang, "Cek Kondisi", "Checklist"),
-                        SimlabStrings.pick(lang, "Ringkasan", "Summary"),
-                        SimlabStrings.pick(lang, "Serah Terima", "Handover Notes"),
-                        SimlabStrings.pick(lang, "Petugas", "Staff")
-                    ),
-                    style = XlsxExportWriter.RowStyle.HEADER
-                )
-            )
-            shiftLogs.forEachIndexed { idx, log ->
-                shiftRows.add(
-                    XlsxExportWriter.SheetRow(
-                        cells = listOf(
-                            XlsxExportWriter.CellValue.Number(idx + 1),
-                            XlsxExportWriter.CellValue.Text(log.dateString),
-                            XlsxExportWriter.CellValue.Text(log.shiftEnum.labelFor(lang)),
-                            XlsxExportWriter.CellValue.Text(log.labName.ifBlank { log.labId }),
-                            XlsxExportWriter.CellValue.Text("${log.passedChecklistCount}/5 OK"),
-                            XlsxExportWriter.CellValue.Text(log.summaryNotes.ifBlank { "-" }),
-                            XlsxExportWriter.CellValue.Text(log.handoverNotes.ifBlank { "-" }),
-                            XlsxExportWriter.CellValue.Text(log.createdByName.ifBlank { "-" })
-                        ),
-                        style = if (idx % 2 == 1) XlsxExportWriter.RowStyle.BODY_ALT else XlsxExportWriter.RowStyle.BODY
-                    )
-                )
-            }
-            sheets.add(
-                XlsxExportWriter.WorkbookSheet(
-                    name = SimlabStrings.pick(lang, "Log Shift Lab", "Shift Logbook"),
-                    columnWidths = listOf(6.0, 14.0, 14.0, 16.0, 12.0, 30.0, 30.0, 18.0),
-                    rows = shiftRows
-                )
-            )
+            sheets.add(buildMaintenanceSheet(context, maintenanceTasks, "ALL", actorName, null, lang))
+            sheets.add(buildShiftLogsSheet(context, shiftLogs, "ALL", actorName, null, lang))
 
             val filename = buildExcelFilename("SIMLAB_GlobalExport", null)
             val file = writeMultiSheetXlsxFile(context, filename, sheets)

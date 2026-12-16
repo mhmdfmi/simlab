@@ -34,12 +34,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.MeetingRoom
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.ReportProblem
@@ -95,20 +98,34 @@ import com.google.mlkit.vision.barcode.common.Barcode
 @Composable
 fun QrScannerDialog(
     assets: List<Asset>,
+    labs: List<Lab> = emptyList(),
     title: String? = null,
     subtitle: String? = null,
     onDismiss: () -> Unit,
     onDocumentQrDetected: ((String) -> Unit)? = null,
+    onLabFound: ((lab: Lab, scannedViaQr: Boolean) -> Unit)? = null,
     onAssetFound: (asset: Asset, scannedViaQr: Boolean) -> Unit
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
-    val resolvedTitle = title ?: SimlabStrings.pick(lang, "Pindai QR Aset Lab", "Scan Lab Asset QR")
-    val resolvedSubtitle = subtitle ?: SimlabStrings.pick(
-        lang,
-        "Arahkan kamera ke stiker QR aset atau masukkan kode aset secara manual.",
-        "Point the camera at an asset QR sticker or enter the asset code manually."
-    )
+    val resolvedTitle = title ?: if (onLabFound != null) {
+        SimlabStrings.pick(lang, "Pindai QR Cerdas SIMLAB", "Smart SIMLAB QR Scanner")
+    } else {
+        SimlabStrings.pick(lang, "Pindai QR Aset Lab", "Scan Lab Asset QR")
+    }
+    val resolvedSubtitle = subtitle ?: if (onLabFound != null) {
+        SimlabStrings.pick(
+            lang,
+            "Pindai stiker QR Aset, QR Ruang Lab, atau QR Verifikasi Dokumen secara otomatis.",
+            "Automatically scan Asset QR stickers, Lab Room QRs, or Document Verification QRs."
+        )
+    } else {
+        SimlabStrings.pick(
+            lang,
+            "Arahkan kamera ke stiker QR aset atau masukkan kode aset secara manual.",
+            "Point the camera at an asset QR sticker or enter the asset code manually."
+        )
+    }
 
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -228,21 +245,53 @@ fun QrScannerDialog(
                             torchEnabled = torchEnabled,
                             onQrDetected = { rawValue ->
                                 if (rawValue != lastRejectedRaw) {
-                                    if (onDocumentQrDetected != null && QrCodeUtils.isDocVerificationQr(rawValue)) {
-                                        onDocumentQrDetected(rawValue)
-                                    } else {
-                                        val matched = QrCodeUtils.findMatchingAsset(rawValue, assets)
-                                        if (matched != null) {
-                                            onAssetFound(matched, true)
-                                        } else {
-                                            lastRejectedRaw = rawValue
-                                            val parsed = QrCodeUtils.parseQrPayload(rawValue)
-                                            val display = parsed.assetCode ?: parsed.raw
-                                            scanErrorMessage = SimlabStrings.pick(
-                                                lang,
-                                                "QR \"$display\" tidak ditemukan di cakupan aset lab Anda.",
-                                                "QR \"$display\" was not found in your lab asset scope."
-                                            )
+                                    when {
+                                        onDocumentQrDetected != null && QrCodeUtils.isDocVerificationQr(rawValue) -> {
+                                            onDocumentQrDetected(rawValue)
+                                        }
+                                        onLabFound != null && QrCodeUtils.isLabQr(rawValue) -> {
+                                            val matchedLab = QrCodeUtils.findMatchingLab(rawValue, labs, emptyList())
+                                            if (matchedLab != null) {
+                                                onLabFound(matchedLab, true)
+                                            } else {
+                                                lastRejectedRaw = rawValue
+                                                val parsedLab = QrCodeUtils.parseLabQrPayload(rawValue)
+                                                val display = parsedLab.labCode ?: parsedLab.raw
+                                                scanErrorMessage = SimlabStrings.pick(
+                                                    lang,
+                                                    "QR Ruang Lab \"$display\" tidak ditemukan di cakupan Anda.",
+                                                    "Lab Room QR \"$display\" was not found in your scope."
+                                                )
+                                            }
+                                        }
+                                        else -> {
+                                            val matchedAsset = QrCodeUtils.findMatchingAsset(rawValue, assets)
+                                            if (matchedAsset != null) {
+                                                onAssetFound(matchedAsset, true)
+                                            } else if (onLabFound != null && !QrCodeUtils.isAssetQr(rawValue)) {
+                                                val matchedLab = QrCodeUtils.findMatchingLab(rawValue, labs, emptyList())
+                                                if (matchedLab != null) {
+                                                    onLabFound(matchedLab, true)
+                                                } else {
+                                                    lastRejectedRaw = rawValue
+                                                    val parsed = QrCodeUtils.parseQrPayload(rawValue)
+                                                    val display = parsed.assetCode ?: parsed.raw
+                                                    scanErrorMessage = SimlabStrings.pick(
+                                                        lang,
+                                                        "QR \"$display\" tidak ditemukan di cakupan aset atau lab Anda.",
+                                                        "QR \"$display\" was not found in your asset or lab scope."
+                                                    )
+                                                }
+                                            } else {
+                                                lastRejectedRaw = rawValue
+                                                val parsed = QrCodeUtils.parseQrPayload(rawValue)
+                                                val display = parsed.assetCode ?: parsed.raw
+                                                scanErrorMessage = SimlabStrings.pick(
+                                                    lang,
+                                                    "QR \"$display\" tidak ditemukan di cakupan aset lab Anda.",
+                                                    "QR \"$display\" was not found in your lab asset scope."
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -380,7 +429,11 @@ fun QrScannerDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = localizedText("Cari / Input Kode Aset Manual", "Search / Enter Asset Code Manually"),
+                        text = if (onLabFound != null) {
+                            localizedText("Cari / Input Kode QR Manual", "Search / Enter QR Code Manually")
+                        } else {
+                            localizedText("Cari / Input Kode Aset Manual", "Search / Enter Asset Code Manually")
+                        },
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -397,7 +450,14 @@ fun QrScannerDialog(
                                 scanErrorMessage = null
                             },
                             placeholder = {
-                                Text(localizedText("Contoh: AST-TKJ1-001", "Example: AST-TKJ1-001"), fontSize = 12.sp)
+                                Text(
+                                    text = if (onLabFound != null) {
+                                        localizedText("Contoh: AST-TKJ1-001 / TKJ1 / SLV-...", "Example: AST-TKJ1-001 / TKJ1 / SLV-...")
+                                    } else {
+                                        localizedText("Contoh: AST-TKJ1-001", "Example: AST-TKJ1-001")
+                                    },
+                                    fontSize = 12.sp
+                                )
                             },
                             singleLine = true,
                             modifier = Modifier
@@ -406,22 +466,53 @@ fun QrScannerDialog(
                         )
                         Button(
                             onClick = {
-                                if (onDocumentQrDetected != null && QrCodeUtils.isDocVerificationQr(manualCodeQuery)) {
-                                    onDocumentQrDetected(manualCodeQuery.trim())
-                                } else {
-                                    val matched = QrCodeUtils.findMatchingAsset(manualCodeQuery, assets)
-                                        ?: assets.firstOrNull {
-                                            it.code.contains(manualCodeQuery.trim(), ignoreCase = true) ||
-                                                it.name.contains(manualCodeQuery.trim(), ignoreCase = true)
+                                val trimmedQuery = manualCodeQuery.trim()
+                                when {
+                                    onDocumentQrDetected != null && QrCodeUtils.isDocVerificationQr(trimmedQuery) -> {
+                                        onDocumentQrDetected(trimmedQuery)
+                                    }
+                                    onLabFound != null && QrCodeUtils.isLabQr(trimmedQuery) -> {
+                                        val matchedLab = QrCodeUtils.findMatchingLab(trimmedQuery, labs, emptyList())
+                                        if (matchedLab != null) {
+                                            onLabFound(matchedLab, false)
+                                        } else {
+                                            scanErrorMessage = SimlabStrings.pick(
+                                                lang,
+                                                "Ruang Lab \"$trimmedQuery\" tidak ditemukan.",
+                                                "Lab Room \"$trimmedQuery\" was not found."
+                                            )
                                         }
-                                    if (matched != null) {
-                                        onAssetFound(matched, false)
-                                    } else {
-                                        scanErrorMessage = SimlabStrings.pick(
-                                            lang,
-                                            "Aset dengan kode/nama \"${manualCodeQuery.trim()}\" tidak ditemukan.",
-                                            "Asset with code/name \"${manualCodeQuery.trim()}\" was not found."
-                                        )
+                                    }
+                                    else -> {
+                                        val matchedAsset = QrCodeUtils.findMatchingAsset(trimmedQuery, assets)
+                                            ?: assets.firstOrNull {
+                                                it.code.contains(trimmedQuery, ignoreCase = true) ||
+                                                    it.name.contains(trimmedQuery, ignoreCase = true)
+                                            }
+                                        if (matchedAsset != null) {
+                                            onAssetFound(matchedAsset, false)
+                                        } else if (onLabFound != null) {
+                                            val matchedLab = QrCodeUtils.findMatchingLab(trimmedQuery, labs, emptyList())
+                                                ?: labs.firstOrNull {
+                                                    it.code.contains(trimmedQuery, ignoreCase = true) ||
+                                                        it.name.contains(trimmedQuery, ignoreCase = true)
+                                                }
+                                            if (matchedLab != null) {
+                                                onLabFound(matchedLab, false)
+                                            } else {
+                                                scanErrorMessage = SimlabStrings.pick(
+                                                    lang,
+                                                    "Aset atau Ruang Lab dengan kode/nama \"$trimmedQuery\" tidak ditemukan.",
+                                                    "Asset or Lab Room with code/name \"$trimmedQuery\" was not found."
+                                                )
+                                            }
+                                        } else {
+                                            scanErrorMessage = SimlabStrings.pick(
+                                                lang,
+                                                "Aset dengan kode/nama \"$trimmedQuery\" tidak ditemukan.",
+                                                "Asset with code/name \"$trimmedQuery\" was not found."
+                                            )
+                                        }
                                     }
                                 }
                             },
@@ -777,6 +868,131 @@ private fun QuickUnitPill(text: String, tint: Color) {
             maxLines = 1
         )
     }
+}
+
+@Composable
+fun LabQuickActionSheet(
+    lab: Lab,
+    canBookLab: Boolean,
+    canViewSchedule: Boolean = true,
+    canViewInventory: Boolean = true,
+    onDismiss: () -> Unit,
+    onBookLab: (Lab) -> Unit,
+    onOpenSchedule: (Lab) -> Unit,
+    onOpenInventory: (Lab) -> Unit
+) {
+    val lang = LocalAppLanguage.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.MeetingRoom, contentDescription = null, tint = TealDark)
+                Column {
+                    Text(
+                        text = lab.name.ifBlank { lab.code },
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${lab.code} • ${lab.effectiveMajorCode()}",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.5.sp,
+                        color = TealDark
+                    )
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                DetailRow(
+                    SimlabStrings.pick(lang, "Lokasi Ruang", "Room Location"),
+                    lab.location.ifBlank { "-" }
+                )
+                DetailRow(
+                    SimlabStrings.pick(lang, "Kapasitas", "Capacity"),
+                    "${lab.capacity} ${localizedText("kursi", "seats")}"
+                )
+                DetailRow(
+                    SimlabStrings.pick(lang, "Penanggung Jawab", "PIC"),
+                    lab.picName.ifBlank { "-" }
+                )
+
+                Text(
+                    text = SimlabStrings.pick(lang, "Pilih Aksi Ruang Lab:", "Choose Lab Room Action:"),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                Button(
+                    onClick = { onBookLab(lab) },
+                    enabled = canBookLab && lab.isActive,
+                    colors = ButtonDefaults.buttonColors(containerColor = TealDark),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("btn_qr_lab_action_booking")
+                ) {
+                    Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (!lab.isActive) {
+                            SimlabStrings.pick(lang, "Lab Nonaktif", "Lab Inactive")
+                        } else {
+                            SimlabStrings.pick(lang, "Booking / Pinjam Lab Ini", "Book This Lab Room")
+                        },
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.5.sp
+                    )
+                }
+
+                if (canViewSchedule) {
+                    OutlinedButton(
+                        onClick = { onOpenSchedule(lab) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("btn_qr_lab_action_schedule")
+                    ) {
+                        Icon(Icons.Default.CalendarToday, contentDescription = null, tint = Color(0xFF0284C7), modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            SimlabStrings.pick(lang, "Lihat Jadwal & KBM Lab", "View Lab Schedule & KBM"),
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+
+                if (canViewInventory) {
+                    OutlinedButton(
+                        onClick = { onOpenInventory(lab) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("btn_qr_lab_action_inventory")
+                    ) {
+                        Icon(Icons.Default.Inventory2, contentDescription = null, tint = Color(0xFF0F766E), modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            SimlabStrings.pick(lang, "Lihat Inventaris Lab", "View Lab Inventory"),
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(SimlabStrings.close(lang)) }
+        }
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -1164,3 +1380,126 @@ fun LabRoomQrScannerDialog(
         }
     }
 }
+
+@Composable
+fun LabQrQuickActionSheet(
+    lab: Lab,
+    activeBookingsCount: Int,
+    canBookLab: Boolean,
+    onDismiss: () -> Unit,
+    onBookLab: (Lab) -> Unit,
+    onViewSchedule: (Lab) -> Unit,
+    onViewInventory: (Lab) -> Unit
+) {
+    val lang = LocalAppLanguage.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MeetingRoom,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Column {
+                    Text(
+                        text = lab.name.ifBlank { lab.code },
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${lab.code} • ${lab.effectiveMajorCode()} • ${lab.capacity} ${localizedText("Kursi", "Seats")}",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                DetailRow(
+                    label = localizedText("Lokasi Ruang", "Room Location"),
+                    value = lab.location.ifBlank { "-" }
+                )
+                DetailRow(
+                    label = localizedText("Penanggung Jawab", "PIC"),
+                    value = lab.picName.ifBlank { "-" }
+                )
+                DetailRow(
+                    label = localizedText("Booking Aktif", "Active Bookings"),
+                    value = "$activeBookingsCount ${localizedText("jadwal", "bookings")}"
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (canBookLab) {
+                        Button(
+                            onClick = { onBookLab(lab) },
+                            colors = ButtonDefaults.buttonColors(containerColor = TealDark),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("btn_lab_qr_book")
+                        ) {
+                            Icon(Icons.Default.MeetingRoom, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                localizedText("Ajukan / Catat Peminjaman Lab", "Book / Reserve This Lab"),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.5.sp
+                            )
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = { onViewSchedule(lab) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("btn_lab_qr_schedule")
+                    ) {
+                        Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            localizedText("Lihat Jadwal KBM & Penggunaan Lab", "View Lab & KBM Schedule"),
+                            fontSize = 12.sp
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { onViewInventory(lab) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("btn_lab_qr_inventory")
+                    ) {
+                        Icon(Icons.Default.Inventory2, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            localizedText("Lihat Inventaris Aset Lab", "View Lab Asset Inventory"),
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(SimlabStrings.close(lang))
+            }
+        }
+    )
+}
+

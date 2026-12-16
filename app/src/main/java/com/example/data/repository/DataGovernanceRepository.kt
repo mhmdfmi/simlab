@@ -290,6 +290,7 @@ class DataGovernanceRepository(private val db: FirebaseFirestore) {
                     payload = mapOf(
                         "name" to c.name,
                         "description" to c.description,
+                        "scope" to c.scope.ifBlank { "INVENTORY" },
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )

@@ -81,12 +81,9 @@ import com.example.ui.components.SimlabEmptyState
 import com.example.ui.components.SimlabFocusTableButton
 import com.example.ui.components.SimlabFocusTableDialog
 import com.example.ui.components.SimlabMiniStatItem
-import com.example.ui.components.SimlabPageHeader
-import com.example.ui.components.SimlabSearchFilterBar
+import com.example.ui.components.SimlabOperationalListScaffold
 import com.example.ui.components.SimlabSortMenuChip
-import com.example.ui.components.SimlabTableToolbarHeader
 import com.example.ui.components.SimlabToolbarActionChip
-import com.example.ui.components.SimlabUniformStatGrid
 import com.example.ui.components.SimlabViewModeToggle
 import com.example.ui.components.computeAdaptiveColumns
 import com.example.ui.components.simlabAdaptiveGridRows
@@ -200,19 +197,97 @@ fun DamageReportScreen(
     val resolvedCount = remember(reports) { reports.count { it.status == DamageReportStatus.RESOLVED.code } }
     val rejectedCount = remember(reports) { reports.count { it.status == DamageReportStatus.REJECTED.code } }
 
-    val statItems = remember(totalCount, pendingCount, inRepairCount, resolvedCount, lang) {
+    val statItems = remember(totalCount, pendingCount, inRepairCount, resolvedCount, rejectedCount, lang) {
+        val totalSubtitle = if (rejectedCount > 0) {
+            SimlabStrings.pick(lang, "$rejectedCount ditolak", "$rejectedCount rejected")
+        } else {
+            SimlabStrings.all(lang)
+        }
         listOf(
-            SimlabMiniStatItem(SimlabStrings.pick(lang, "Total Laporan", "Total Reports"), totalCount.toString(), SimlabStrings.all(lang), Icons.Default.ReportProblem, Color(0xFFEF4444)),
+            SimlabMiniStatItem(SimlabStrings.pick(lang, "Total Laporan", "Total Reports"), totalCount.toString(), totalSubtitle, Icons.Default.ReportProblem, Color(0xFFEF4444)),
             SimlabMiniStatItem(DamageReportStatus.PENDING.labelFor(lang), pendingCount.toString(), SimlabStrings.pick(lang, "Baru", "New"), Icons.Default.HourglassTop, Color(0xFFF59E0B)),
             SimlabMiniStatItem(SimlabStrings.pick(lang, "Perbaikan", "In Repair"), inRepairCount.toString(), SimlabStrings.pick(lang, "Proses", "Active"), Icons.Default.Construction, Color(0xFF8B5CF6)),
             SimlabMiniStatItem(DamageReportStatus.RESOLVED.labelFor(lang), resolvedCount.toString(), SimlabStrings.pick(lang, "Normal", "Resolved"), Icons.Default.CheckCircle, Color(0xFF10B981))
         )
     }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0.dp),
-        floatingActionButton = {
-            if (scopedLabs.isNotEmpty() && userProfile?.banned != true && !isReadOnlyMaintenance) {
+    SimlabOperationalListScaffold(
+        headerTitle = SimlabStrings.pick(lang, "Laporan Kerusakan", "Damage Reports"),
+        headerIcon = Icons.Default.ReportProblem,
+        stats = statItems,
+        searchQuery = searchQuery,
+        onSearchQueryChange = { searchQuery = it },
+        searchPlaceholder = SimlabStrings.pick(lang, "Cari aset, pelapor, atau unit...", "Search asset, reporter, or unit..."),
+        filterChipsContent = {
+            ConditionFilterChip(SimlabStrings.all(lang), count = totalCount, isSelected = selectedStatusFilter == null, onClick = { selectedStatusFilter = null })
+            ConditionFilterChip(
+                DamageReportStatus.PENDING.labelFor(lang),
+                count = pendingCount,
+                isSelected = selectedStatusFilter == DamageReportStatus.PENDING.code,
+                onClick = { selectedStatusFilter = if (selectedStatusFilter == DamageReportStatus.PENDING.code) null else DamageReportStatus.PENDING.code }
+            )
+            ConditionFilterChip(
+                DamageReportStatus.VERIFIED.labelFor(lang),
+                isSelected = selectedStatusFilter == DamageReportStatus.VERIFIED.code,
+                onClick = { selectedStatusFilter = if (selectedStatusFilter == DamageReportStatus.VERIFIED.code) null else DamageReportStatus.VERIFIED.code }
+            )
+            ConditionFilterChip(
+                DamageReportStatus.IN_REPAIR.labelFor(lang),
+                count = inRepairCount,
+                isSelected = selectedStatusFilter == DamageReportStatus.IN_REPAIR.code,
+                onClick = { selectedStatusFilter = if (selectedStatusFilter == DamageReportStatus.IN_REPAIR.code) null else DamageReportStatus.IN_REPAIR.code }
+            )
+            ConditionFilterChip(
+                DamageReportStatus.RESOLVED.labelFor(lang),
+                count = resolvedCount,
+                isSelected = selectedStatusFilter == DamageReportStatus.RESOLVED.code,
+                onClick = { selectedStatusFilter = if (selectedStatusFilter == DamageReportStatus.RESOLVED.code) null else DamageReportStatus.RESOLVED.code }
+            )
+            ConditionFilterChip(
+                DamageReportStatus.REJECTED.labelFor(lang),
+                count = rejectedCount,
+                isSelected = selectedStatusFilter == DamageReportStatus.REJECTED.code,
+                onClick = { selectedStatusFilter = if (selectedStatusFilter == DamageReportStatus.REJECTED.code) null else DamageReportStatus.REJECTED.code }
+            )
+        },
+        countText = SimlabStrings.pick(lang, "${filteredReports.size} Laporan", "${filteredReports.size} Reports"),
+        sortContent = {
+            SimlabSortMenuChip(
+                options = OperationalSortOption.entries,
+                selectedOption = sortOption,
+                optionLabel = { it.labelFor(lang) },
+                onSelect = { sortOption = it },
+                testTag = "btn_sort_report"
+            )
+        },
+        exportAction = { compact ->
+            SimlabToolbarActionChip(
+                label = SimlabStrings.pick(lang, "Ekspor", "Export"),
+                icon = Icons.Default.Share,
+                accentColor = Color(0xFF10B981),
+                compact = compact,
+                contentDescription = SimlabStrings.exportExcel(lang),
+                onClick = { showExportCategoryDialog = true }
+            )
+        },
+        focusButton = if (reports.isNotEmpty()) {
+            { compact ->
+                SimlabFocusTableButton(
+                    onClick = { showFocusTableDialog = true },
+                    testTag = "btn_focus_report_table",
+                    compact = compact
+                )
+            }
+        } else null,
+        viewToggle = { compact ->
+            SimlabViewModeToggle(
+                isTableMode = viewMode == ReportViewMode.TABLE,
+                onModeChange = { isTable -> viewMode = if (isTable) ReportViewMode.TABLE else ReportViewMode.CARD },
+                compact = compact
+            )
+        },
+        mainFab = if (scopedLabs.isNotEmpty() && userProfile?.banned != true && !isReadOnlyMaintenance) {
+            {
                 FloatingActionButton(
                     onClick = { showCreateDialog = true },
                     containerColor = Color(0xFFDC2626),
@@ -223,195 +298,83 @@ fun DamageReportScreen(
                     Icon(Icons.Default.Add, contentDescription = SimlabStrings.pick(lang, "Catat Kerusakan", "Report Damage"))
                 }
             }
+        } else null
+    ) {
+        val contentState = when {
+            filteredReports.isEmpty() -> 0
+            viewMode == ReportViewMode.TABLE -> 1
+            else -> 2
         }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .padding(innerPadding)
-                .padding(horizontal = 16.dp)
-        ) {
-            Spacer(modifier = Modifier.height(12.dp))
 
-            SimlabPageHeader(
-                title = SimlabStrings.pick(lang, "Laporan Kerusakan", "Damage Reports"),
-                leadingIcon = Icons.Default.ReportProblem
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            SimlabUniformStatGrid(stats = statItems)
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            SimlabSearchFilterBar(
-                query = searchQuery,
-                onQueryChanged = { searchQuery = it },
-                placeholder = SimlabStrings.pick(lang, "Cari aset, pelapor, atau unit...", "Search asset, reporter, or unit...")
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clipToBounds()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                ConditionFilterChip(SimlabStrings.all(lang), count = totalCount, isSelected = selectedStatusFilter == null, onClick = { selectedStatusFilter = null })
-                ConditionFilterChip(
-                    DamageReportStatus.PENDING.labelFor(lang),
-                    count = pendingCount,
-                    isSelected = selectedStatusFilter == DamageReportStatus.PENDING.code,
-                    onClick = { selectedStatusFilter = if (selectedStatusFilter == DamageReportStatus.PENDING.code) null else DamageReportStatus.PENDING.code }
-                )
-                ConditionFilterChip(
-                    DamageReportStatus.VERIFIED.labelFor(lang),
-                    isSelected = selectedStatusFilter == DamageReportStatus.VERIFIED.code,
-                    onClick = { selectedStatusFilter = if (selectedStatusFilter == DamageReportStatus.VERIFIED.code) null else DamageReportStatus.VERIFIED.code }
-                )
-                ConditionFilterChip(
-                    DamageReportStatus.IN_REPAIR.labelFor(lang),
-                    count = inRepairCount,
-                    isSelected = selectedStatusFilter == DamageReportStatus.IN_REPAIR.code,
-                    onClick = { selectedStatusFilter = if (selectedStatusFilter == DamageReportStatus.IN_REPAIR.code) null else DamageReportStatus.IN_REPAIR.code }
-                )
-                ConditionFilterChip(
-                    DamageReportStatus.RESOLVED.labelFor(lang),
-                    count = resolvedCount,
-                    isSelected = selectedStatusFilter == DamageReportStatus.RESOLVED.code,
-                    onClick = { selectedStatusFilter = if (selectedStatusFilter == DamageReportStatus.RESOLVED.code) null else DamageReportStatus.RESOLVED.code }
-                )
-                ConditionFilterChip(
-                    DamageReportStatus.REJECTED.labelFor(lang),
-                    count = rejectedCount,
-                    isSelected = selectedStatusFilter == DamageReportStatus.REJECTED.code,
-                    onClick = { selectedStatusFilter = if (selectedStatusFilter == DamageReportStatus.REJECTED.code) null else DamageReportStatus.REJECTED.code }
-                )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            SimlabTableToolbarHeader(
-                countText = SimlabStrings.pick(lang, "${filteredReports.size} Laporan", "${filteredReports.size} Reports"),
-                sortContent = {
-                    SimlabSortMenuChip(
-                        options = OperationalSortOption.entries,
-                        selectedOption = sortOption,
-                        optionLabel = { it.labelFor(lang) },
-                        onSelect = { sortOption = it },
-                        testTag = "btn_sort_report"
+        AnimatedContent(
+            targetState = contentState,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+            label = "report_view_mode"
+        ) { state ->
+            when (state) {
+                0 -> Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    SimlabEmptyState(
+                        icon = Icons.Default.ReportProblem,
+                        title = SimlabStrings.pick(lang, "Tidak Ada Laporan", "No Reports Found"),
+                        subtitle = SimlabStrings.pick(lang, "Ubah filter atau kata kunci pencarian.", "Adjust your filter or search keywords."),
+                        accentColor = Color(0xFFEF4444)
                     )
-                },
-                exportAction = { compact ->
-                    SimlabToolbarActionChip(
-                        label = SimlabStrings.pick(lang, "Ekspor", "Export"),
-                        icon = Icons.Default.Share,
-                        accentColor = Color(0xFF10B981),
-                        compact = compact,
-                        contentDescription = SimlabStrings.exportExcel(lang),
-                        onClick = { showExportCategoryDialog = true }
-                    )
-                },
-                focusButton = if (reports.isNotEmpty()) {
-                    { compact ->
-                        SimlabFocusTableButton(
-                            onClick = { showFocusTableDialog = true },
-                            testTag = "btn_focus_report_table",
-                            compact = compact
-                        )
+                }
+                1 -> ReportDataTable(
+                    reports = filteredReports,
+                    labs = labs,
+                    userProfile = userProfile,
+                    modifier = Modifier.fillMaxSize(),
+                    onViewDetail = { reportToViewDetail = it },
+                    onUpdateStatus = { report, nextStatus, defaultAction ->
+                        if (isReadOnlyMaintenance) {
+                            Toast.makeText(
+                                context,
+                                SimlabStrings.pick(lang, "Mode pemeliharaan aktif: perubahan status dinonaktifkan.", "Maintenance mode active: status updates are disabled."),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            pendingStatusUpdate = Triple(report, nextStatus, defaultAction)
+                        }
                     }
-                } else null,
-                viewToggle = { compact ->
-                    SimlabViewModeToggle(
-                        isTableMode = viewMode == ReportViewMode.TABLE,
-                        onModeChange = { isTable -> viewMode = if (isTable) ReportViewMode.TABLE else ReportViewMode.CARD },
-                        compact = compact
-                    )
-                },
-                modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
-            )
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            val contentState = when {
-                filteredReports.isEmpty() -> 0
-                viewMode == ReportViewMode.TABLE -> 1
-                else -> 2
-            }
-
-            AnimatedContent(
-                targetState = contentState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
-                label = "report_view_mode"
-            ) { state ->
-                when (state) {
-                    0 -> Box(
+                )
+                else -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val isCompact = maxWidth < 380.dp
+                    val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 3)
+                    LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        SimlabEmptyState(
-                            icon = Icons.Default.ReportProblem,
-                            title = SimlabStrings.pick(lang, "Tidak Ada Laporan", "No Reports Found"),
-                            subtitle = SimlabStrings.pick(lang, "Ubah filter atau kata kunci pencarian.", "Adjust your filter or search keywords."),
-                            accentColor = Color(0xFFEF4444)
-                        )
-                    }
-                    1 -> ReportDataTable(
-                        reports = filteredReports,
-                        labs = labs,
-                        userProfile = userProfile,
-                        modifier = Modifier.fillMaxSize(),
-                        onViewDetail = { reportToViewDetail = it },
-                        onUpdateStatus = { report, nextStatus, defaultAction ->
-                            if (isReadOnlyMaintenance) {
-                                Toast.makeText(
-                                    context,
-                                    SimlabStrings.pick(lang, "Mode pemeliharaan aktif: perubahan status dinonaktifkan.", "Maintenance mode active: status updates are disabled."),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            } else {
-                                pendingStatusUpdate = Triple(report, nextStatus, defaultAction)
-                            }
-                        }
-                    )
-                    else -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                        val isCompact = maxWidth < 380.dp
-                        val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 3)
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            simlabAdaptiveGridRows(
-                                items = filteredReports,
-                                columns = columns,
-                                isCompact = isCompact,
-                                keyPrefix = "rep",
-                                keySelector = { it.id }
-                            ) { report, compact ->
-                                val canAct = !isReadOnlyMaintenance && AccessPolicy.canAct(
-                                    action = AccessAction.APPROVE_DAMAGE_REPORT,
-                                    userProfile = userProfile,
-                                    targetLabId = report.labId,
-                                    labs = labs
-                                )
-                                DamageReportItemCard(
-                                    report = report,
-                                    canAct = canAct,
-                                    isCompact = compact,
-                                    onViewDetail = { reportToViewDetail = report },
-                                    onUpdateStatus = { nextStatus, action ->
-                                        if (!isReadOnlyMaintenance) {
-                                            pendingStatusUpdate = Triple(report, nextStatus, action)
-                                        }
+                        simlabAdaptiveGridRows(
+                            items = filteredReports,
+                            columns = columns,
+                            isCompact = isCompact,
+                            keyPrefix = "rep",
+                            keySelector = { it.id }
+                        ) { report, compact ->
+                            val canAct = !isReadOnlyMaintenance && AccessPolicy.canAct(
+                                action = AccessAction.APPROVE_DAMAGE_REPORT,
+                                userProfile = userProfile,
+                                targetLabId = report.labId,
+                                labs = labs
+                            )
+                            DamageReportItemCard(
+                                report = report,
+                                canAct = canAct,
+                                isCompact = compact,
+                                onViewDetail = { reportToViewDetail = report },
+                                onUpdateStatus = { nextStatus, action ->
+                                    if (!isReadOnlyMaintenance) {
+                                        pendingStatusUpdate = Triple(report, nextStatus, action)
                                     }
-                                )
-                            }
-                            item(key = "rep_bottom_spacer") { Spacer(modifier = Modifier.height(84.dp)) }
+                                }
+                            )
                         }
+                        item(key = "rep_bottom_spacer") { Spacer(modifier = Modifier.height(104.dp)) }
                     }
                 }
             }

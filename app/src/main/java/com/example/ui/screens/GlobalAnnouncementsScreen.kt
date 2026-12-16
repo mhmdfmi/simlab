@@ -436,9 +436,9 @@ private fun AnnouncementFormDialog(
                                     DropdownMenuItem(
                                         text = { Text("${major.code} - ${major.name}") },
                                         onClick = {
+                                            targetMenuExpanded = false
                                             targetId = major.code
                                             targetLabel = "${major.code} - ${major.name}"
-                                            targetMenuExpanded = false
                                         }
                                     )
                                 }
@@ -447,9 +447,9 @@ private fun AnnouncementFormDialog(
                                     DropdownMenuItem(
                                         text = { Text("${lab.code} - ${lab.name}") },
                                         onClick = {
+                                            targetMenuExpanded = false
                                             targetId = lab.code
                                             targetLabel = lab.name.ifBlank { lab.code }
-                                            targetMenuExpanded = false
                                         }
                                     )
                                 }

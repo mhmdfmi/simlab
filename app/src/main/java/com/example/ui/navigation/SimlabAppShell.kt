@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -57,6 +58,7 @@ import com.example.application.ReminderSyncCoordinator
 import com.example.application.SimlabAppViewModel
 import com.example.application.SimlabAppViewModelFactory
 import com.example.data.model.Asset
+import com.example.data.model.Lab
 import com.example.data.model.UserProfile
 import com.example.ui.components.MaintenanceModeGlobalBanner
 import com.example.data.repository.AppPreferences
@@ -68,12 +70,15 @@ import com.example.domain.MultiMajorScopePolicy
 import com.example.ui.components.AssetQuickActionSheet
 import com.example.ui.components.AssetTimelineSheet
 import com.example.ui.components.DocumentVerificationDialog
+import com.example.ui.components.LabQuickActionSheet
 import com.example.ui.components.QrScannerDialog
 import com.example.ui.theme.localizedText
 import com.example.worker.FcmTopicSyncManager
 import com.example.worker.LabReminderNotificationDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun SimlabAppShell(
@@ -120,7 +125,8 @@ fun SimlabAppShell(
             labShiftLogRepository = repositories.labShiftLogRepository,
             globalAnnouncementRepository = repositories.globalAnnouncementRepository,
             systemPoliciesRepository = repositories.systemPoliciesRepository,
-            procurementRepository = repositories.procurementRepository
+            procurementRepository = repositories.procurementRepository,
+            kbmExclusionRepository = repositories.kbmExclusionRepository
         )
     )
     val uiState by appViewModel.uiState.collectAsStateWithLifecycle()
@@ -143,9 +149,11 @@ fun SimlabAppShell(
     var showGlobalQrScanner by remember { mutableStateOf(false) }
     var scannedDocQrRaw by remember { mutableStateOf<String?>(null) }
     var scannedAssetForQuickAction by remember { mutableStateOf<Asset?>(null) }
+    var scannedLabForQuickAction by remember { mutableStateOf<Lab?>(null) }
     var prefilledLoanAsset by remember { mutableStateOf<Asset?>(null) }
     var prefilledReportAsset by remember { mutableStateOf<Asset?>(null) }
     var prefilledMaintenanceAsset by remember { mutableStateOf<Asset?>(null) }
+    var prefilledBookingLab by remember { mutableStateOf<Lab?>(null) }
     var highlightedInventoryAssetId by remember { mutableStateOf<String?>(null) }
     var timelineAsset by remember { mutableStateOf<Asset?>(null) }
 
@@ -161,10 +169,14 @@ fun SimlabAppShell(
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val coroutineScope = rememberCoroutineScope()
-    val credentialManager = remember { CredentialManager.create(context) }
-    val cachedSchoolLogo = remember { repositories.systemConfigRepository.getCachedSchoolLogoBase64(context) }
-    val schoolLogoBase64 by repositories.systemConfigRepository.observeSchoolLogoBase64(context)
-        .collectAsStateWithLifecycle(initialValue = cachedSchoolLogo)
+    val cachedSchoolLogo by produceState(initialValue = "", repositories, context) {
+        value = withContext(Dispatchers.IO) {
+            repositories.systemConfigRepository.getCachedSchoolLogoBase64(context)
+        }
+    }
+    val observedSchoolLogo by repositories.systemConfigRepository.observeSchoolLogoBase64(context)
+        .collectAsStateWithLifecycle(initialValue = "")
+    val schoolLogoBase64 = observedSchoolLogo.ifBlank { cachedSchoolLogo }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -382,7 +394,7 @@ fun SimlabAppShell(
                 if (isBannedSigningOut) return@BannedAccountScreen
                 isBannedSigningOut = true
                 repositories.authRepository.signOut(
-                    credentialManager = credentialManager,
+                    credentialManager = CredentialManager.create(context),
                     scope = coroutineScope,
                     context = context,
                     onComplete = {
@@ -426,7 +438,6 @@ fun SimlabAppShell(
             SimlabNavDestination.PREFERENCES_SETTINGS,
             SimlabNavDestination.SYSTEM_SETTINGS -> SimlabNavDestination.SETTINGS
             SimlabNavDestination.SYSTEM_GENERAL_INFO,
-            SimlabNavDestination.SYSTEM_OPERATIONAL_POLICY,
             SimlabNavDestination.SYSTEM_NUMBERING_QR,
             SimlabNavDestination.SYSTEM_MAINTENANCE_MODE,
             SimlabNavDestination.SYSTEM_REPORT_SIGNATORY,
@@ -435,7 +446,8 @@ fun SimlabAppShell(
             SimlabNavDestination.BULK_IMPORT,
             SimlabNavDestination.GLOBAL_ANNOUNCEMENTS,
             SimlabNavDestination.SECURITY_AUDIT_RADAR -> SimlabNavDestination.SYSTEM_SETTINGS
-            SimlabNavDestination.NOTIFICATIONS -> subScreenReturnTarget
+            SimlabNavDestination.NOTIFICATIONS,
+            SimlabNavDestination.SYSTEM_OPERATIONAL_POLICY,
             SimlabNavDestination.ROOMS,
             SimlabNavDestination.CATEGORIES,
             SimlabNavDestination.DOCUMENT_MANAGEMENT,
@@ -565,8 +577,11 @@ fun SimlabAppShell(
                                 onConsumePrefilledReportAsset = { prefilledReportAsset = null },
                                 prefilledMaintenanceAsset = prefilledMaintenanceAsset,
                                 onConsumePrefilledMaintenanceAsset = { prefilledMaintenanceAsset = null },
+                                prefilledBookingLab = prefilledBookingLab,
+                                onConsumePrefilledBookingLab = { prefilledBookingLab = null },
                                 onCheckAppUpdates = onCheckAppUpdates,
-                                onSignOutComplete = onSignOutComplete
+                                onSignOutComplete = onSignOutComplete,
+                                sharedSchoolLogoBase64 = schoolLogoBase64
                             )
                         }
                     }
@@ -579,12 +594,20 @@ fun SimlabAppShell(
         val scopedAssets = remember(uiState.sharedAssets, userProfile, uiState.allLabs) {
             MultiMajorScopePolicy.filterScopedAssets(uiState.sharedAssets, userProfile, uiState.allLabs)
         }
+        val scopedLabs = remember(uiState.allLabs, userProfile) {
+            MultiMajorScopePolicy.scopedLabsForUser(userProfile, uiState.allLabs)
+        }
         QrScannerDialog(
             assets = scopedAssets,
+            labs = scopedLabs,
             onDismiss = { showGlobalQrScanner = false },
             onDocumentQrDetected = { rawDocQr ->
                 showGlobalQrScanner = false
                 scannedDocQrRaw = rawDocQr
+            },
+            onLabFound = { lab, _ ->
+                showGlobalQrScanner = false
+                scannedLabForQuickAction = lab
             },
             onAssetFound = { asset, _ ->
                 showGlobalQrScanner = false
@@ -599,6 +622,33 @@ fun SimlabAppShell(
             reportVerificationRepository = repositories.reportVerificationRepository,
             initialQuery = activeDocVerifyQuery,
             onDismiss = { scannedDocQrRaw = null }
+        )
+    }
+
+    val quickLab = scannedLabForQuickAction
+    if (quickLab != null) {
+        LabQuickActionSheet(
+            lab = quickLab,
+            canBookLab = userProfile?.isActiveApproved == true && !isReadOnlyMaintenance && AccessPolicy.canSee(SimlabNavDestination.BOOKING, userProfile),
+            canViewSchedule = AccessPolicy.canSee(SimlabNavDestination.SCHEDULE, userProfile),
+            canViewInventory = AccessPolicy.canSee(SimlabNavDestination.INVENTORY, userProfile),
+            onDismiss = { scannedLabForQuickAction = null },
+            onBookLab = { target ->
+                scannedLabForQuickAction = null
+                selectedLabId = target.code
+                prefilledBookingLab = target
+                currentDestination = SimlabNavDestination.BOOKING
+            },
+            onOpenSchedule = { target ->
+                scannedLabForQuickAction = null
+                selectedLabId = target.code
+                currentDestination = SimlabNavDestination.SCHEDULE
+            },
+            onOpenInventory = { target ->
+                scannedLabForQuickAction = null
+                selectedLabId = target.code
+                currentDestination = SimlabNavDestination.INVENTORY
+            }
         )
     }
 

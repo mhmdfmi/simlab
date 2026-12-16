@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.example.data.model.KbmExclusion
 import com.example.data.model.Lab
 import com.example.data.model.LabBooking
 import com.example.data.model.UserProfile
@@ -43,7 +44,8 @@ fun buildScheduleExportPayload(
     labFilter: String,
     schoolHours: SchoolOperationalHours,
     allBookings: List<LabBooking>,
-    lang: AppLanguage = AppLanguage.INDONESIAN
+    lang: AppLanguage = AppLanguage.INDONESIAN,
+    kbmExclusions: List<KbmExclusion> = emptyList()
 ): Pair<List<LabBooking>, String> {
     val includeKbm = categoryFilter != ScheduleCategoryFilter.ACTIVITY_ONLY
     val includeActivity = categoryFilter != ScheduleCategoryFilter.KBM_ONLY
@@ -56,7 +58,8 @@ fun buildScheduleExportPayload(
                 schoolHours = schoolHours,
                 allBookings = allBookings,
                 includeKbm = includeKbm,
-                includeActivity = includeActivity
+                includeActivity = includeActivity,
+                kbmExclusions = kbmExclusions
             )
             entries to SimlabStrings.pick(
                 lang,
@@ -71,7 +74,8 @@ fun buildScheduleExportPayload(
                 schoolHours = schoolHours,
                 allBookings = allBookings,
                 includeKbm = includeKbm,
-                includeActivity = includeActivity
+                includeActivity = includeActivity,
+                kbmExclusions = kbmExclusions
             )
             val start = weekDays.firstOrNull()?.isoDate.orEmpty()
             val end = weekDays.lastOrNull()?.isoDate.orEmpty()
@@ -86,7 +90,8 @@ fun buildScheduleExportPayload(
                 schoolHours = schoolHours,
                 allBookings = allBookings,
                 includeKbm = includeKbm,
-                includeActivity = includeActivity
+                includeActivity = includeActivity,
+                kbmExclusions = kbmExclusions
             )
             entries to SimlabStrings.pick(lang, "Bulan $monthTitle (1 - ${monthDays.size})", "Month $monthTitle (1 - ${monthDays.size})")
         }

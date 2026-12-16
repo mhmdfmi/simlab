@@ -32,12 +32,16 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -55,10 +59,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.AssetCategory
+import com.example.data.model.CategoryScope
 import com.example.data.model.Lab
 import com.example.data.model.ProcurementItem
 import com.example.data.model.ProcurementItemType
@@ -84,7 +90,7 @@ private data class EditableProcurementItemState(
     val specification: String = ""
 )
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun ProcurementFormDialog(
     existingRequest: ProcurementRequest? = null,
@@ -294,8 +300,8 @@ fun ProcurementFormDialog(
                                 DropdownMenuItem(
                                     text = { Text("${lab.name} (${lab.code}) • ${lab.effectiveMajorCode()}") },
                                     onClick = {
-                                        selectedLab = lab
                                         showLabMenu = false
+                                        selectedLab = lab
                                     }
                                 )
                             }
@@ -476,20 +482,65 @@ fun ProcurementFormDialog(
                             )
                         }
 
+                        val procurementCategories = remember(categories, row.category) {
+                            val base = categories
+                                .filter { it.effectiveScope() == CategoryScope.PROCUREMENT }
+                                .ifEmpty { com.example.data.repository.CategoryRepository.DEFAULT_PROCUREMENT_CATEGORIES }
+                            val existingCat = row.category.trim()
+                            if (existingCat.isNotBlank() && base.none { it.name.equals(existingCat, ignoreCase = true) }) {
+                                base + AssetCategory(
+                                    id = "legacy_proc_${existingCat.lowercase()}",
+                                    name = existingCat.uppercase(),
+                                    scope = CategoryScope.PROCUREMENT.code
+                                )
+                            } else {
+                                base
+                            }
+                        }
+                        var catMenuExpanded by remember(idx) { mutableStateOf(false) }
+
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = row.category,
-                                onValueChange = { if (it.length <= 60) itemRows[idx] = row.copy(category = it) },
-                                label = { Text(SimlabStrings.pick(lang, "Kategori", "Category")) },
-                                placeholder = {
-                                    Text(
-                                        categories.firstOrNull()?.name ?: "Networking / Kabel",
-                                        fontSize = 12.sp
-                                    )
-                                },
-                                singleLine = true,
+                            ExposedDropdownMenuBox(
+                                expanded = catMenuExpanded,
+                                onExpandedChange = { catMenuExpanded = !catMenuExpanded },
                                 modifier = Modifier.weight(1f)
-                            )
+                            ) {
+                                OutlinedTextField(
+                                    value = row.category,
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    label = { Text(SimlabStrings.pick(lang, "Kategori", "Category")) },
+                                    placeholder = {
+                                        Text(
+                                            procurementCategories.firstOrNull()?.name ?: "PERANGKAT JARINGAN",
+                                            fontSize = 11.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = catMenuExpanded) },
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                )
+                                ExposedDropdownMenu(
+                                    expanded = catMenuExpanded,
+                                    onDismissRequest = { catMenuExpanded = false }
+                                ) {
+                                    procurementCategories.forEach { catOpt ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(catOpt.name, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                                            },
+                                            onClick = {
+                                                catMenuExpanded = false
+                                                itemRows[idx] = row.copy(category = catOpt.name)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
                             OutlinedTextField(
                                 value = row.estPriceText,
                                 onValueChange = { v ->

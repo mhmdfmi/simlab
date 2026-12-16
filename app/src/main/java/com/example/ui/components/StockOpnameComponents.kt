@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -63,6 +64,7 @@ import com.example.data.model.Lab
 import com.example.data.model.OpnameItemCheckStatus
 import com.example.data.model.OpnameSessionStatus
 import com.example.data.model.StockOpnameItem
+import com.example.data.model.UserProfile
 import com.example.data.model.StockOpnameSession
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
@@ -714,6 +716,7 @@ fun OpnameChecklistItemCard(
 fun OpnameSessionItemsDataTable(
     items: List<StockOpnameItem>,
     isWideMode: Boolean = false,
+    isFocusMode: Boolean = false,
     onItemClick: (StockOpnameItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -736,7 +739,7 @@ fun OpnameSessionItemsDataTable(
             .background(MaterialTheme.colorScheme.surface)
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
     ) {
-        Column(modifier = Modifier.horizontalScroll(scrollState)) {
+        Column(modifier = Modifier.fillMaxSize().horizontalScroll(scrollState)) {
             Row(
                 modifier = Modifier
                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
@@ -754,7 +757,7 @@ fun OpnameSessionItemsDataTable(
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
 
-            LazyColumn(modifier = Modifier.fillMaxWidth()) {
+            LazyColumn(modifier = Modifier.fillMaxSize()) {
                 itemsIndexed(items, key = { _, it -> it.assetId.ifBlank { it.id } }) { idx, item ->
                     val rowBg = if (idx % 2 == 1) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f) else Color.Transparent
                     Row(
@@ -807,7 +810,163 @@ fun OpnameSessionItemsDataTable(
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                 }
+                item { Spacer(modifier = Modifier.height(if (isFocusMode) 16.dp else 40.dp)) }
             }
         }
     }
 }
+
+@Composable
+fun OpnameSessionsDataTable(
+    sessions: List<StockOpnameSession>,
+    labs: List<Lab>,
+    userProfile: UserProfile?,
+    canOperate: Boolean,
+    isWideMode: Boolean = false,
+    isFocusMode: Boolean = false,
+    onOpenSession: (StockOpnameSession) -> Unit,
+    onDeleteDraft: (StockOpnameSession) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val lang = LocalAppLanguage.current
+    val scrollState = rememberScrollState()
+    val wScale = if (isWideMode) 1.22f else 1f
+    val colTitle = 210.dp * wScale
+    val colLab = 120.dp * wScale
+    val colPeriod = 140.dp * wScale
+    val colProgress = 120.dp * wScale
+    val colAdjust = 110.dp * wScale
+    val colStatus = 120.dp * wScale
+    val colActor = 155.dp * wScale
+    val colActions = if (canOperate) 84.dp else 0.dp
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+    ) {
+        Column(modifier = Modifier.fillMaxSize().horizontalScroll(scrollState)) {
+            Row(
+                modifier = Modifier
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TableHeaderCell(SimlabStrings.pick(lang, "JUDUL SESI", "SESSION TITLE"), colTitle)
+                TableHeaderCell(SimlabStrings.pick(lang, "RUANG LAB", "LAB ROOM"), colLab)
+                TableHeaderCell(SimlabStrings.pick(lang, "PERIODE", "PERIOD"), colPeriod)
+                TableHeaderCell(SimlabStrings.pick(lang, "DICEK", "CHECKED"), colProgress)
+                TableHeaderCell(SimlabStrings.pick(lang, "SELISIH", "ADJUSTMENTS"), colAdjust)
+                TableHeaderCell("STATUS", colStatus)
+                TableHeaderCell(SimlabStrings.pick(lang, "PETUGAS", "STAFF"), colActor)
+                if (canOperate) {
+                    TableHeaderCell(SimlabStrings.pick(lang, "AKSI", "ACTIONS"), colActions)
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("opname_sessions_data_table")
+            ) {
+                itemsIndexed(sessions, key = { _, it -> it.id }) { idx, session ->
+                    val rowBg = if (idx % 2 == 1) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f) else Color.Transparent
+                    val isDraft = session.sessionStatus == OpnameSessionStatus.DRAFT
+                    val canDeleteDraft = isDraft && canOperate &&
+                        com.example.domain.AccessPolicy.canOperateLab(userProfile, session.labId, labs)
+
+                    Row(
+                        modifier = Modifier
+                            .background(rowBg)
+                            .clickable { onOpenSession(session) }
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                            .testTag("row_opname_session_${session.id}"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = session.title,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.width(colTitle).padding(end = 8.dp)
+                        )
+                        Text(
+                            text = session.labName.ifBlank { session.labId },
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.width(colLab).padding(end = 6.dp)
+                        )
+                        Text(
+                            text = session.periodLabel.ifBlank { "-" },
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.width(colPeriod).padding(end = 6.dp)
+                        )
+                        Text(
+                            text = "${session.checkedItems}/${session.totalItems}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.width(colProgress)
+                        )
+                        Text(
+                            text = if (session.discrepancyItems > 0) "${session.discrepancyItems}" else "0",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (session.discrepancyItems > 0) Color(0xFFD97706) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.width(colAdjust)
+                        )
+                        Box(modifier = Modifier.width(colStatus)) {
+                            SimlabStatusBadge(
+                                text = session.sessionStatus.labelFor(lang),
+                                variant = if (isDraft) BadgeVariant.WARNING else BadgeVariant.SUCCESS
+                            )
+                        }
+                        Text(
+                            text = if (isDraft) session.createdByName.ifBlank { "-" } else session.finalizedByName.ifBlank { session.createdByName },
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.width(colActor).padding(end = 6.dp)
+                        )
+                        if (canOperate) {
+                            Box(modifier = Modifier.width(colActions), contentAlignment = Alignment.CenterStart) {
+                                if (canDeleteDraft) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(Color(0x18EF4444))
+                                            .clickable { onDeleteDraft(session) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.DeleteOutline,
+                                            contentDescription = SimlabStrings.pick(lang, "Hapus Draft Opname", "Delete Opname Draft"),
+                                            tint = Color(0xFFEF4444),
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                }
+                item { Spacer(modifier = Modifier.height(if (isFocusMode) 16.dp else 84.dp)) }
+            }
+        }
+    }
+}
+

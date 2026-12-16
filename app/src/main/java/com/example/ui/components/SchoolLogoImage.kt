@@ -14,6 +14,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -62,7 +63,7 @@ object Base64ImageMemoryCache {
  */
 @Composable
 fun rememberAsyncBase64ImageBitmap(base64: String): ImageBitmap? {
-    val cached = Base64ImageMemoryCache.get(base64)
+    val cached = remember(base64) { Base64ImageMemoryCache.get(base64) }
     val imageBitmap by produceState(initialValue = cached, key1 = base64) {
         if (base64.isBlank()) {
             value = null

@@ -4,7 +4,6 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,8 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -42,7 +38,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,7 +50,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -70,11 +64,11 @@ import com.example.data.model.OpnameSessionStatus
 import com.example.data.model.StockOpnameItem
 import com.example.data.model.StockOpnameSession
 import com.example.data.model.UserProfile
-import com.example.data.model.UserRole
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.DefaultListViewMode
 import com.example.data.repository.InventoryRepository
 import com.example.data.repository.StockOpnameRepository
+import com.example.domain.AccessPolicy
 import com.example.domain.MultiMajorScopePolicy
 import com.example.ui.components.BadgeVariant
 import com.example.ui.components.ConditionFilterChip
@@ -83,25 +77,26 @@ import com.example.ui.components.OpnameChecklistItemCard
 import com.example.ui.components.OpnameItemCheckDialog
 import com.example.ui.components.OpnameSessionCard
 import com.example.ui.components.OpnameSessionItemsDataTable
+import com.example.ui.components.OpnameSessionsDataTable
 import com.example.ui.components.QrScannerDialog
-import com.example.ui.components.SimlabAdaptiveCardGrid
 import com.example.ui.components.SimlabEmptyState
 import com.example.ui.components.SimlabFocusTableButton
 import com.example.ui.components.SimlabFocusTableDialog
 import com.example.ui.components.SimlabMiniStatItem
-import com.example.ui.components.SimlabPageHeader
-import com.example.ui.components.SimlabSearchFilterBar
+import com.example.ui.components.SimlabOperationalListScaffold
 import com.example.ui.components.SimlabSortMenuChip
 import com.example.ui.components.SimlabStatusBadge
-import com.example.ui.components.SimlabTableToolbarHeader
-import com.example.ui.components.SimlabUniformStatGrid
+import com.example.ui.components.SimlabToolbarActionChip
 import com.example.ui.components.SimlabViewModeToggle
+import com.example.ui.components.computeAdaptiveColumns
+import com.example.ui.components.simlabAdaptiveGridRows
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.labelFor
 import com.example.util.ExcelExportHelper
 import com.example.util.OperationalSortOption
+import com.example.util.RecordSortUtils
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 
@@ -168,7 +163,8 @@ fun StockOpnameScreen(
     var isTableMode by remember(defaultViewMode) {
         mutableStateOf(defaultViewMode != DefaultListViewMode.CARDS)
     }
-    var showFocusTableDialog by remember { mutableStateOf(false) }
+    var showFocusSessionsDialog by remember { mutableStateOf(false) }
+    var showFocusItemsDialog by remember { mutableStateOf(false) }
     var isFocusWideMode by remember { mutableStateOf(true) }
 
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -206,16 +202,7 @@ fun StockOpnameScreen(
                 s.periodLabel.contains(q, ignoreCase = true)
             matchStatus && matchQuery
         }
-        when (sortOption) {
-            OperationalSortOption.NEWEST -> filtered.sortedByDescending { it.createdAt?.seconds ?: 0L }
-            OperationalSortOption.OLDEST -> filtered.sortedBy { it.createdAt?.seconds ?: 0L }
-            OperationalSortOption.URGENT_FIRST -> filtered.sortedWith(
-                compareBy<StockOpnameSession> { it.sessionStatus != OpnameSessionStatus.DRAFT }
-                    .thenByDescending { it.discrepancyItems }
-            )
-            OperationalSortOption.NAME_ASC -> filtered.sortedBy { it.title.lowercase() }
-            OperationalSortOption.LAB_ASC -> filtered.sortedBy { it.labId.lowercase() }
-        }
+        RecordSortUtils.sortOpnameSessions(filtered, sortOption)
     }
 
     val filteredItems = remember(sessionItems, searchQuery, itemStatusFilter, sortOption) {
@@ -228,151 +215,151 @@ fun StockOpnameScreen(
                 item.categoryName.contains(q, ignoreCase = true)
             matchStatus && matchQuery
         }
-        when (sortOption) {
-            OperationalSortOption.NEWEST -> filtered.sortedByDescending { it.updatedAt?.seconds ?: 0L }
-            OperationalSortOption.OLDEST -> filtered.sortedBy { it.updatedAt?.seconds ?: 0L }
-            OperationalSortOption.URGENT_FIRST -> filtered.sortedWith(
-                compareBy<StockOpnameItem> {
-                    when (it.itemStatus) {
-                        OpnameItemCheckStatus.PENDING -> 0
-                        OpnameItemCheckStatus.ADJUSTED -> 1
-                        OpnameItemCheckStatus.MATCH -> 2
-                    }
-                }.thenBy { it.assetCode.lowercase() }
-            )
-            OperationalSortOption.NAME_ASC -> filtered.sortedBy { it.assetName.lowercase() }
-            OperationalSortOption.LAB_ASC -> filtered.sortedBy { it.assetCode.lowercase() }
-        }
+        RecordSortUtils.sortOpnameItems(filtered, sortOption)
     }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        floatingActionButton = {
-            if (selectedSession == null && canOperate) {
-                FloatingActionButton(
-                    onClick = { showCreateDialog = true },
-                    containerColor = TealDark,
-                    contentColor = Color.White,
-                    modifier = Modifier.testTag("fab_create_opname")
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = SimlabStrings.pick(lang, "Buat Sesi Stock Opname", "Create Stock Opname Session"))
-                }
-            }
+    if (selectedSession == null) {
+        val draftCount = remember(sessions) { sessions.count { it.sessionStatus == OpnameSessionStatus.DRAFT } }
+        val finalCount = remember(sessions) { sessions.count { it.sessionStatus == OpnameSessionStatus.FINALIZED } }
+        val totalDiscrepancy = remember(sessions) { sessions.sumOf { it.discrepancyItems } }
+
+        val sessionStats = remember(sessions.size, draftCount, finalCount, totalDiscrepancy, lang) {
+            listOf(
+                SimlabMiniStatItem(SimlabStrings.pick(lang, "Total Sesi", "Total Sessions"), "${sessions.size}", SimlabStrings.pick(lang, "Semua periode", "All periods"), Icons.AutoMirrored.Filled.FactCheck, TealDark),
+                SimlabMiniStatItem(SimlabStrings.pick(lang, "Draft Aktif", "Active Drafts"), "$draftCount", SimlabStrings.pick(lang, "Sedang dicek", "In inspection"), Icons.Default.Inventory2, Color(0xFFD97706)),
+                SimlabMiniStatItem(SimlabStrings.pick(lang, "Selesai", "Finalized"), "$finalCount", SimlabStrings.pick(lang, "Sudah sinkron", "Synced"), Icons.Default.CheckCircle, Color(0xFF10B981)),
+                SimlabMiniStatItem(SimlabStrings.pick(lang, "Penyesuaian", "Adjustments"), "$totalDiscrepancy", SimlabStrings.pick(lang, "Item selisih", "Variance items"), Icons.Default.Warning, Color(0xFFEF4444))
+            )
         }
-    ) { paddingValues ->
-        if (selectedSession == null) {
-            val draftCount = remember(sessions) { sessions.count { it.sessionStatus == OpnameSessionStatus.DRAFT } }
-            val finalCount = remember(sessions) { sessions.count { it.sessionStatus == OpnameSessionStatus.FINALIZED } }
-            val totalDiscrepancy = remember(sessions) { sessions.sumOf { it.discrepancyItems } }
 
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
-                    .padding(paddingValues)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                item(key = "header") {
-                    SimlabPageHeader(
-                        title = SimlabStrings.pick(lang, "Stock Opname Lab", "Lab Stock Opname"),
-                        subtitle = SimlabStrings.pick(lang, "Audit stok fisik per Ruang Lab", "Physical stock audit per Lab Room"),
-                        leadingIcon = Icons.AutoMirrored.Filled.FactCheck
-                    )
-                }
-
-                item(key = "stats") {
-                    SimlabUniformStatGrid(
-                        stats = listOf(
-                            SimlabMiniStatItem(SimlabStrings.pick(lang, "Total Sesi", "Total Sessions"), "${sessions.size}", SimlabStrings.pick(lang, "Semua periode", "All periods"), Icons.AutoMirrored.Filled.FactCheck, TealDark),
-                            SimlabMiniStatItem(SimlabStrings.pick(lang, "Draft Aktif", "Active Drafts"), "$draftCount", SimlabStrings.pick(lang, "Sedang dicek", "In inspection"), Icons.Default.Inventory2, Color(0xFFD97706)),
-                            SimlabMiniStatItem(SimlabStrings.pick(lang, "Selesai", "Finalized"), "$finalCount", SimlabStrings.pick(lang, "Sudah sinkron", "Synced"), Icons.Default.CheckCircle, Color(0xFF10B981)),
-                            SimlabMiniStatItem(SimlabStrings.pick(lang, "Penyesuaian", "Adjustments"), "$totalDiscrepancy", SimlabStrings.pick(lang, "Item selisih", "Variance items"), Icons.Default.Warning, Color(0xFFEF4444))
+        SimlabOperationalListScaffold(
+            headerTitle = SimlabStrings.pick(lang, "Stock Opname Lab", "Lab Stock Opname"),
+            headerSubtitle = SimlabStrings.pick(lang, "Audit stok fisik per Ruang Lab", "Physical stock audit per Lab Room"),
+            headerIcon = Icons.AutoMirrored.Filled.FactCheck,
+            stats = sessionStats,
+            searchQuery = searchQuery,
+            onSearchQueryChange = { searchQuery = it },
+            searchPlaceholder = SimlabStrings.pick(lang, "Cari judul sesi, Ruang Lab, atau periode...", "Search session title, Lab Room, or period..."),
+            filterChipsContent = {
+                ConditionFilterChip(label = SimlabStrings.all(lang), count = sessions.size, isSelected = sessionStatusFilter == null, onClick = { sessionStatusFilter = null })
+                ConditionFilterChip(label = SimlabStrings.pick(lang, "Draft", "Draft"), count = draftCount, isSelected = sessionStatusFilter == OpnameSessionStatus.DRAFT.code, onClick = { sessionStatusFilter = OpnameSessionStatus.DRAFT.code })
+                ConditionFilterChip(label = SimlabStrings.pick(lang, "Selesai", "Finalized"), count = finalCount, isSelected = sessionStatusFilter == OpnameSessionStatus.FINALIZED.code, onClick = { sessionStatusFilter = OpnameSessionStatus.FINALIZED.code })
+            },
+            countText = SimlabStrings.pick(lang, "${filteredSessions.size} Sesi", "${filteredSessions.size} Sessions"),
+            sortContent = {
+                SimlabSortMenuChip(
+                    options = OperationalSortOption.entries,
+                    selectedOption = sortOption,
+                    optionLabel = { it.labelFor(lang) },
+                    onSelect = { sortOption = it },
+                    testTag = "btn_sort_opname_sessions"
+                )
+            },
+            focusButton = { compact ->
+                SimlabFocusTableButton(
+                    onClick = { showFocusSessionsDialog = true },
+                    testTag = "btn_focus_opname_sessions_table",
+                    compact = compact
+                )
+            },
+            viewToggle = { compact ->
+                SimlabViewModeToggle(
+                    isTableMode = isTableMode,
+                    onModeChange = { isTableMode = it },
+                    compact = compact,
+                    tableTag = "btn_opname_sessions_view_table",
+                    cardTag = "btn_opname_sessions_view_card"
+                )
+            },
+            bottomFooter = if (sessions.size >= sessionLimit) {
+                {
+                    OutlinedButton(
+                        onClick = { sessionLimit += StockOpnameRepository.DEFAULT_SESSIONS_LIMIT },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp, bottom = 10.dp)
+                            .heightIn(min = 48.dp)
+                            .testTag("btn_load_more_opname")
+                    ) {
+                        Text(
+                            text = SimlabStrings.pick(lang, "Muat lebih banyak", "Load more"),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
-                    )
+                    }
                 }
-
-                item(key = "search_sort") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SimlabSearchFilterBar(
-                            query = searchQuery,
-                            onQueryChanged = { searchQuery = it },
-                            placeholder = SimlabStrings.pick(lang, "Cari judul sesi, Ruang Lab, atau periode...", "Search session title, Lab Room, or period...")
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clipToBounds()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            ConditionFilterChip(label = SimlabStrings.all(lang), count = sessions.size, isSelected = sessionStatusFilter == null, onClick = { sessionStatusFilter = null })
-                            ConditionFilterChip(label = SimlabStrings.pick(lang, "Draft", "Draft"), count = draftCount, isSelected = sessionStatusFilter == OpnameSessionStatus.DRAFT.code, onClick = { sessionStatusFilter = OpnameSessionStatus.DRAFT.code })
-                            ConditionFilterChip(label = SimlabStrings.pick(lang, "Selesai", "Finalized"), count = finalCount, isSelected = sessionStatusFilter == OpnameSessionStatus.FINALIZED.code, onClick = { sessionStatusFilter = OpnameSessionStatus.FINALIZED.code })
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                modifier = Modifier.weight(1f).padding(end = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Box(modifier = Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
-                                Text(
-                                    text = SimlabStrings.pick(lang, "${filteredSessions.size} Sesi", "${filteredSessions.size} Sessions"),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            SimlabSortMenuChip(
-                                options = OperationalSortOption.entries,
-                                selectedOption = sortOption,
-                                optionLabel = { it.labelFor(lang) },
-                                onSelect = { sortOption = it },
-                                testTag = "btn_sort_opname_sessions"
+            } else null,
+            mainFab = if (canOperate) {
+                {
+                    FloatingActionButton(
+                        onClick = { showCreateDialog = true },
+                        containerColor = TealDark,
+                        contentColor = Color.White,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.testTag("fab_create_opname")
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = SimlabStrings.pick(lang, "Buat Sesi Stock Opname", "Create Stock Opname Session"))
+                    }
+                }
+            } else null
+        ) {
+            if (filteredSessions.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    SimlabEmptyState(
+                        icon = Icons.AutoMirrored.Filled.FactCheck,
+                        title = if (sessions.isEmpty()) {
+                            SimlabStrings.pick(lang, "Belum Ada Sesi Stock Opname", "No Stock Opname Sessions Yet")
+                        } else {
+                            SimlabStrings.pick(lang, "Sesi Tidak Ditemukan", "No Sessions Found")
+                        },
+                        subtitle = if (sessions.isEmpty()) {
+                            SimlabStrings.pick(
+                                lang,
+                                "Mulai sesi untuk memeriksa stok fisik aset di Lab.",
+                                "Start a session to verify physical asset stock in the Lab."
                             )
-                        }
-                    }
+                        } else {
+                            SimlabStrings.pick(lang, "Ubah filter status atau kata kunci.", "Adjust status filter or search keywords.")
+                        },
+                        actionLabel = if (sessions.isEmpty() && canOperate) SimlabStrings.pick(lang, "Buat Sesi", "New Session") else null,
+                        onActionClick = if (sessions.isEmpty() && canOperate) ({ showCreateDialog = true }) else null
+                    )
                 }
-
-                if (filteredSessions.isEmpty()) {
-                    item(key = "empty") {
-                        SimlabEmptyState(
-                            icon = Icons.AutoMirrored.Filled.FactCheck,
-                            title = if (sessions.isEmpty()) {
-                                SimlabStrings.pick(lang, "Belum Ada Sesi Stock Opname", "No Stock Opname Sessions Yet")
-                            } else {
-                                SimlabStrings.pick(lang, "Sesi Tidak Ditemukan", "No Sessions Found")
-                            },
-                            subtitle = if (sessions.isEmpty()) {
-                                SimlabStrings.pick(
-                                    lang,
-                                    "Mulai sesi untuk memeriksa stok fisik aset di Lab.",
-                                    "Start a session to verify physical asset stock in the Lab."
-                                )
-                            } else {
-                                SimlabStrings.pick(lang, "Ubah filter status atau kata kunci.", "Adjust status filter or search keywords.")
-                            },
-                            actionLabel = if (sessions.isEmpty() && canOperate) SimlabStrings.pick(lang, "Buat Sesi", "New Session") else null,
-                            onActionClick = if (sessions.isEmpty() && canOperate) ({ showCreateDialog = true }) else null
-                        )
-                    }
-                } else {
-                    item(key = "sessions_list") {
-                        SimlabAdaptiveCardGrid(
+            } else if (isTableMode) {
+                OpnameSessionsDataTable(
+                    sessions = filteredSessions,
+                    labs = labs,
+                    userProfile = userProfile,
+                    canOperate = canOperate,
+                    isWideMode = false,
+                    isFocusMode = false,
+                    onOpenSession = {
+                        selectedSessionId = it.id
+                        searchQuery = ""
+                        itemStatusFilter = null
+                    },
+                    onDeleteDraft = { pendingDeleteSession = it },
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val isCompact = maxWidth < 380.dp
+                    val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 2)
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        simlabAdaptiveGridRows(
                             items = filteredSessions,
-                            minCardWidth = 300.dp,
-                            maxColumns = 2,
-                            key = { it.id }
+                            columns = columns,
+                            isCompact = isCompact,
+                            keyPrefix = "opname_session",
+                            keySelector = { it.id }
                         ) { session, _ ->
                             OpnameSessionCard(
                                 session = session,
-                                canDeleteDraft = !isReadOnlyMaintenance && com.example.domain.AccessPolicy.canOperateLab(userProfile, session.labId, labs),
+                                canDeleteDraft = !isReadOnlyMaintenance && AccessPolicy.canOperateLab(userProfile, session.labId, labs),
                                 onOpenSession = {
                                     selectedSessionId = it.id
                                     searchQuery = ""
@@ -381,253 +368,231 @@ fun StockOpnameScreen(
                                 onDeleteDraft = { pendingDeleteSession = it }
                             )
                         }
-                    }
-                    if (sessions.size >= sessionLimit) {
-                        item(key = "load_more_opname") {
-                            OutlinedButton(
-                                onClick = { sessionLimit += StockOpnameRepository.DEFAULT_SESSIONS_LIMIT },
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .testTag("btn_load_more_opname")
-                            ) {
-                                Text(
-                                    text = SimlabStrings.pick(lang, "Muat lebih banyak", "Load more"),
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
+                        item(key = "opname_sessions_bottom") { Spacer(modifier = Modifier.height(84.dp)) }
                     }
                 }
-
-                item(key = "bottom_pad") { Spacer(modifier = Modifier.height(72.dp)) }
             }
-        } else {
-            val isDraft = selectedSession.sessionStatus == OpnameSessionStatus.DRAFT
-            val (pendingCount, matchCount, adjustedCount) = remember(sessionItems) {
-                var pending = 0
-                var matched = 0
-                var adjusted = 0
-                for (item in sessionItems) {
-                    when (item.itemStatus) {
-                        OpnameItemCheckStatus.PENDING -> pending++
-                        OpnameItemCheckStatus.MATCH -> matched++
-                        OpnameItemCheckStatus.ADJUSTED -> adjusted++
-                    }
+        }
+    } else {
+        val isDraft = selectedSession.sessionStatus == OpnameSessionStatus.DRAFT
+        val (pendingCount, matchCount, adjustedCount) = remember(sessionItems) {
+            var pending = 0
+            var matched = 0
+            var adjusted = 0
+            for (item in sessionItems) {
+                when (item.itemStatus) {
+                    OpnameItemCheckStatus.PENDING -> pending++
+                    OpnameItemCheckStatus.MATCH -> matched++
+                    OpnameItemCheckStatus.ADJUSTED -> adjusted++
                 }
-                Triple(pending, matched, adjusted)
             }
-            val progress = if (sessionItems.isNotEmpty()) {
-                (sessionItems.size - pendingCount).toFloat() / sessionItems.size.toFloat()
-            } else 0f
+            Triple(pending, matched, adjusted)
+        }
+        val progress = if (sessionItems.isNotEmpty()) {
+            (sessionItems.size - pendingCount).toFloat() / sessionItems.size.toFloat()
+        } else 0f
 
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
-                    .padding(paddingValues)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                item(key = "detail_top") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(
-                            onClick = {
-                                selectedSessionId = null
-                                searchQuery = ""
-                                itemStatusFilter = null
-                            },
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("btn_back_to_opname_sessions")
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(SimlabStrings.pick(lang, "Kembali ke Daftar Sesi", "Back to Sessions"), fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                        }
+        val detailStats = remember(sessionItems.size, pendingCount, matchCount, adjustedCount, lang) {
+            listOf(
+                SimlabMiniStatItem(SimlabStrings.pick(lang, "Total Aset", "Total Assets"), "${sessionItems.size}", SimlabStrings.pick(lang, "Target audit", "Audit scope"), Icons.AutoMirrored.Filled.FactCheck, TealDark),
+                SimlabMiniStatItem(OpnameItemCheckStatus.PENDING.labelFor(lang), "$pendingCount", SimlabStrings.pick(lang, "Belum dicek", "Unchecked"), Icons.Default.Inventory2, Color(0xFFD97706)),
+                SimlabMiniStatItem(OpnameItemCheckStatus.MATCH.labelFor(lang), "$matchCount", SimlabStrings.pick(lang, "Stok cocok", "Exact match"), Icons.Default.CheckCircle, Color(0xFF10B981)),
+                SimlabMiniStatItem(OpnameItemCheckStatus.ADJUSTED.labelFor(lang), "$adjustedCount", SimlabStrings.pick(lang, "Penyesuaian", "Adjusted"), Icons.Default.Warning, Color(0xFFEF4444))
+            )
+        }
 
-                        SimlabPageHeader(
-                            title = selectedSession.title,
-                            subtitle = "${selectedSession.labName.ifBlank { selectedSession.labId }} • ${selectedSession.periodLabel}",
-                            leadingIcon = Icons.AutoMirrored.Filled.FactCheck,
-                            trailingContent = {
-                                SimlabStatusBadge(
-                                    text = selectedSession.sessionStatus.labelFor(lang),
-                                    variant = if (isDraft) BadgeVariant.WARNING else BadgeVariant.SUCCESS
-                                )
-                            }
-                        )
-                    }
-                }
-
-                item(key = "detail_progress") {
-                    Column(
+        SimlabOperationalListScaffold(
+            headerTitle = selectedSession.title,
+            headerSubtitle = "${selectedSession.labName.ifBlank { selectedSession.labId }} • ${selectedSession.periodLabel}",
+            headerIcon = Icons.AutoMirrored.Filled.FactCheck,
+            headerTrailing = {
+                SimlabStatusBadge(
+                    text = selectedSession.sessionStatus.labelFor(lang),
+                    variant = if (isDraft) BadgeVariant.WARNING else BadgeVariant.SUCCESS
+                )
+            },
+            stats = detailStats,
+            topTabsContent = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Start,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        onClick = {
+                            selectedSessionId = null
+                            searchQuery = ""
+                            itemStatusFilter = null
+                        },
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .heightIn(min = 48.dp)
+                            .testTag("btn_back_to_opname_sessions")
                     ) {
-                        LinearProgressIndicator(
-                            progress = { progress },
-                            modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),
-                            color = if (isDraft) TealDark else Color(0xFF10B981)
-                        )
-                        Text(
-                            text = SimlabStrings.pick(
-                                lang,
-                                "Dicek: ${sessionItems.size - pendingCount}/${sessionItems.size} • Sesuai: $matchCount • Selisih: $adjustedCount",
-                                "Checked: ${sessionItems.size - pendingCount}/${sessionItems.size} • Match: $matchCount • Adjusted: $adjustedCount"
-                            ),
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(SimlabStrings.pick(lang, "Kembali ke Daftar Sesi", "Back to Sessions"), fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
+            searchQuery = searchQuery,
+            onSearchQueryChange = { searchQuery = it },
+            searchPlaceholder = SimlabStrings.pick(lang, "Cari kode atau nama aset dalam sesi...", "Search asset code or name in session..."),
+            filterChipsContent = {
+                ConditionFilterChip(label = SimlabStrings.all(lang), count = sessionItems.size, isSelected = itemStatusFilter == null, onClick = { itemStatusFilter = null })
+                ConditionFilterChip(label = OpnameItemCheckStatus.PENDING.labelFor(lang), count = pendingCount, isSelected = itemStatusFilter == OpnameItemCheckStatus.PENDING.code, onClick = { itemStatusFilter = OpnameItemCheckStatus.PENDING.code })
+                ConditionFilterChip(label = OpnameItemCheckStatus.MATCH.labelFor(lang), count = matchCount, isSelected = itemStatusFilter == OpnameItemCheckStatus.MATCH.code, onClick = { itemStatusFilter = OpnameItemCheckStatus.MATCH.code })
+                ConditionFilterChip(label = OpnameItemCheckStatus.ADJUSTED.labelFor(lang), count = adjustedCount, isSelected = itemStatusFilter == OpnameItemCheckStatus.ADJUSTED.code, onClick = { itemStatusFilter = OpnameItemCheckStatus.ADJUSTED.code })
+            },
+            extraHeaderBanner = {
+                Spacer(modifier = Modifier.height(10.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),
+                        color = if (isDraft) TealDark else Color(0xFF10B981)
+                    )
+                    Text(
+                        text = SimlabStrings.pick(
+                            lang,
+                            "Dicek: ${sessionItems.size - pendingCount}/${sessionItems.size} • Sesuai: $matchCount • Selisih: $adjustedCount",
+                            "Checked: ${sessionItems.size - pendingCount}/${sessionItems.size} • Match: $matchCount • Adjusted: $adjustedCount"
+                        ),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    if (isDraft && canOperate) {
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            if (isDraft && canOperate) {
-                                Button(
-                                    onClick = { showQrScanner = true },
-                                    colors = ButtonDefaults.buttonColors(containerColor = TealDark),
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.heightIn(min = 48.dp).testTag("btn_opname_scan_qr")
-                                ) {
-                                    Icon(Icons.Default.QrCodeScanner, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(SimlabStrings.pick(lang, "Scan QR Verifikasi", "Scan QR Verify"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                }
-                                Button(
-                                    onClick = { showFinalizeConfirm = true },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.heightIn(min = 48.dp).testTag("btn_opname_finalize")
-                                ) {
-                                    Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(SimlabStrings.pick(lang, "Finalisasi & Sinkron", "Finalize & Sync"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    val res = ExcelExportHelper.exportStockOpnameReport(
-                                        context = context,
-                                        session = selectedSession,
-                                        items = sessionItems,
-                                        actorName = userProfile?.name ?: SimlabStrings.pick(lang, "Pengelola Lab", "Lab Manager"),
-                                        language = lang
-                                    )
-                                    res.onFailure {
-                                        val errMsg = SimlabStrings.localizeMessage(it.message, lang)
-                                        Toast.makeText(context, SimlabStrings.pick(lang, "Gagal ekspor: $errMsg", "Export failed: $errMsg"), Toast.LENGTH_LONG).show()
-                                    }
-                                },
+                            Button(
+                                onClick = { showQrScanner = true },
+                                colors = ButtonDefaults.buttonColors(containerColor = TealDark),
                                 shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.heightIn(min = 48.dp).testTag("btn_opname_export_excel")
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("btn_opname_scan_qr")
                             ) {
-                                Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.QrCodeScanner, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(SimlabStrings.pick(lang, "Ekspor Berita Acara", "Export Official Report"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text(SimlabStrings.pick(lang, "Scan QR Verifikasi", "Scan QR Verify"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Button(
+                                onClick = { showFinalizeConfirm = true },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("btn_opname_finalize")
+                            ) {
+                                Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(SimlabStrings.pick(lang, "Finalisasi & Sinkron", "Finalize & Sync"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
                 }
-
-                item(key = "detail_filters") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SimlabSearchFilterBar(
-                            query = searchQuery,
-                            onQueryChanged = { searchQuery = it },
-                            placeholder = SimlabStrings.pick(lang, "Cari kode atau nama aset dalam sesi...", "Search asset code or name in session...")
+            },
+            countText = SimlabStrings.pick(lang, "${filteredItems.size} Aset", "${filteredItems.size} Assets"),
+            sortContent = {
+                SimlabSortMenuChip(
+                    options = OperationalSortOption.entries,
+                    selectedOption = sortOption,
+                    optionLabel = { it.labelFor(lang) },
+                    onSelect = { sortOption = it },
+                    testTag = "btn_sort_opname_items"
+                )
+            },
+            exportAction = { compact ->
+                SimlabToolbarActionChip(
+                    label = SimlabStrings.pick(lang, "Ekspor", "Export"),
+                    icon = Icons.Default.Share,
+                    accentColor = Color(0xFF10B981),
+                    compact = compact,
+                    contentDescription = SimlabStrings.pick(lang, "Ekspor Berita Acara", "Export Official Report"),
+                    modifier = Modifier.testTag("btn_opname_export_excel"),
+                    onClick = {
+                        val res = ExcelExportHelper.exportStockOpnameReport(
+                            context = context,
+                            session = selectedSession,
+                            items = sessionItems,
+                            actorName = userProfile?.name ?: SimlabStrings.pick(lang, "Pengelola Lab", "Lab Manager"),
+                            language = lang
                         )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clipToBounds()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            ConditionFilterChip(label = SimlabStrings.all(lang), count = sessionItems.size, isSelected = itemStatusFilter == null, onClick = { itemStatusFilter = null })
-                            ConditionFilterChip(label = OpnameItemCheckStatus.PENDING.labelFor(lang), count = pendingCount, isSelected = itemStatusFilter == OpnameItemCheckStatus.PENDING.code, onClick = { itemStatusFilter = OpnameItemCheckStatus.PENDING.code })
-                            ConditionFilterChip(label = OpnameItemCheckStatus.MATCH.labelFor(lang), count = matchCount, isSelected = itemStatusFilter == OpnameItemCheckStatus.MATCH.code, onClick = { itemStatusFilter = OpnameItemCheckStatus.MATCH.code })
-                            ConditionFilterChip(label = OpnameItemCheckStatus.ADJUSTED.labelFor(lang), count = adjustedCount, isSelected = itemStatusFilter == OpnameItemCheckStatus.ADJUSTED.code, onClick = { itemStatusFilter = OpnameItemCheckStatus.ADJUSTED.code })
+                        res.onFailure {
+                            val errMsg = SimlabStrings.localizeMessage(it.message, lang)
+                            Toast.makeText(context, SimlabStrings.pick(lang, "Gagal ekspor: $errMsg", "Export failed: $errMsg"), Toast.LENGTH_LONG).show()
                         }
-                        SimlabTableToolbarHeader(
-                            countText = SimlabStrings.pick(lang, "${filteredItems.size} Aset", "${filteredItems.size} Assets"),
-                            sortContent = {
-                                SimlabSortMenuChip(
-                                    options = OperationalSortOption.entries,
-                                    selectedOption = sortOption,
-                                    optionLabel = { it.labelFor(lang) },
-                                    onSelect = { sortOption = it },
-                                    testTag = "btn_sort_opname_items"
-                                )
-                            },
-                            focusButton = { compact ->
-                                SimlabFocusTableButton(
-                                    onClick = { showFocusTableDialog = true },
-                                    testTag = "btn_focus_opname_table",
-                                    compact = compact
-                                )
-                            },
-                            viewToggle = { compact ->
-                                SimlabViewModeToggle(
-                                    isTableMode = isTableMode,
-                                    onModeChange = { isTableMode = it },
-                                    compact = compact,
-                                    tableTag = "btn_opname_view_table",
-                                    cardTag = "btn_opname_view_card"
-                                )
-                            }
-                        )
                     }
+                )
+            },
+            focusButton = { compact ->
+                SimlabFocusTableButton(
+                    onClick = { showFocusItemsDialog = true },
+                    testTag = "btn_focus_opname_table",
+                    compact = compact
+                )
+            },
+            viewToggle = { compact ->
+                SimlabViewModeToggle(
+                    isTableMode = isTableMode,
+                    onModeChange = { isTableMode = it },
+                    compact = compact,
+                    tableTag = "btn_opname_view_table",
+                    cardTag = "btn_opname_view_card"
+                )
+            }
+        ) {
+            if (filteredItems.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    SimlabEmptyState(
+                        icon = Icons.Default.Inventory2,
+                        title = SimlabStrings.pick(lang, "Tidak Ada Item Opname", "No Opname Items"),
+                        subtitle = SimlabStrings.pick(lang, "Tidak ada aset yang cocok dengan filter atau pencarian saat ini.", "No assets match the current filter or search.")
+                    )
                 }
-
-                if (filteredItems.isEmpty()) {
-                    item(key = "items_empty") {
-                        SimlabEmptyState(
-                            icon = Icons.Default.Inventory2,
-                            title = SimlabStrings.pick(lang, "Tidak Ada Item Opname", "No Opname Items"),
-                            subtitle = SimlabStrings.pick(lang, "Tidak ada aset yang cocok dengan filter atau pencarian saat ini.", "No assets match the current filter or search.")
-                        )
-                    }
-                } else if (isTableMode) {
-                    item(key = "items_table") {
-                        OpnameSessionItemsDataTable(
-                            items = filteredItems,
-                            isWideMode = false,
-                            onItemClick = { item ->
-                                if (!isDraft || !canOperate) {
-                                    Toast.makeText(
-                                        context,
-                                        if (isReadOnlyMaintenance) {
-                                            SimlabStrings.pick(lang, "Mode pemeliharaan aktif: pemeriksaan opname dinonaktifkan.", "Maintenance mode active: opname edits are disabled.")
-                                        } else {
-                                            SimlabStrings.pick(lang, "Sesi sudah selesai atau hanya baca.", "Session is finalized or read-only.")
-                                        },
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+            } else if (isTableMode) {
+                OpnameSessionItemsDataTable(
+                    items = filteredItems,
+                    isWideMode = false,
+                    isFocusMode = false,
+                    onItemClick = { item ->
+                        if (!isDraft || !canOperate) {
+                            Toast.makeText(
+                                context,
+                                if (isReadOnlyMaintenance) {
+                                    SimlabStrings.pick(lang, "Mode pemeliharaan aktif: pemeriksaan opname dinonaktifkan.", "Maintenance mode active: opname edits are disabled.")
                                 } else {
-                                    editingItem = item
-                                    editingViaQr = item.scannedViaQr
-                                }
-                            },
-                            modifier = Modifier.height(420.dp)
-                        )
-                    }
-                } else {
-                    item(key = "items_cards") {
-                        SimlabAdaptiveCardGrid(
+                                    SimlabStrings.pick(lang, "Sesi sudah selesai atau hanya baca.", "Session is finalized or read-only.")
+                                },
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            editingItem = item
+                            editingViaQr = item.scannedViaQr
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val isCompact = maxWidth < 380.dp
+                    val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 2)
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        simlabAdaptiveGridRows(
                             items = filteredItems,
-                            minCardWidth = 300.dp,
-                            maxColumns = 2,
-                            key = { it.assetId.ifBlank { it.id } }
+                            columns = columns,
+                            isCompact = isCompact,
+                            keyPrefix = "opname_item",
+                            keySelector = { it.assetId.ifBlank { it.id } }
                         ) { item, _ ->
                             OpnameChecklistItemCard(
                                 item = item,
@@ -638,10 +603,9 @@ fun StockOpnameScreen(
                                 }
                             )
                         }
+                        item(key = "opname_items_bottom") { Spacer(modifier = Modifier.height(24.dp)) }
                     }
                 }
-
-                item(key = "bottom_space") { Spacer(modifier = Modifier.height(24.dp)) }
             }
         }
     }
@@ -830,7 +794,7 @@ fun StockOpnameScreen(
                                     entityType = "STOCK_OPNAME",
                                     entityId = target.id,
                                     labId = target.labId,
-                                    details = com.example.domain.AccessPolicy.withNonAdminOwnerAttribution(
+                                    details = AccessPolicy.withNonAdminOwnerAttribution(
                                         "Menghapus draft sesi stock opname '${target.title}' di ${target.labId}",
                                         userProfile,
                                         target.createdBy,
@@ -854,7 +818,95 @@ fun StockOpnameScreen(
         )
     }
 
-    if (showFocusTableDialog && selectedSession != null) {
+    if (showFocusSessionsDialog && selectedSession == null) {
+        val draftCount = remember(sessions) { sessions.count { it.sessionStatus == OpnameSessionStatus.DRAFT } }
+        val finalCount = remember(sessions) { sessions.count { it.sessionStatus == OpnameSessionStatus.FINALIZED } }
+        SimlabFocusTableDialog(
+            title = SimlabStrings.pick(lang, "Mode Fokus • Sesi Stock Opname", "Focus Mode • Opname Sessions"),
+            countLabel = SimlabStrings.pick(lang, "${filteredSessions.size} Sesi", "${filteredSessions.size} Sessions"),
+            isWideMode = isFocusWideMode,
+            onToggleWideMode = { isFocusWideMode = !isFocusWideMode },
+            onDismiss = { showFocusSessionsDialog = false },
+            searchQuery = searchQuery,
+            onSearchQueryChange = { searchQuery = it },
+            searchPlaceholder = SimlabStrings.pick(lang, "Cari judul sesi, lab, atau periode...", "Search session title, lab, or period..."),
+            filterContent = {
+                ConditionFilterChip(label = SimlabStrings.all(lang), count = sessions.size, isSelected = sessionStatusFilter == null, onClick = { sessionStatusFilter = null })
+                ConditionFilterChip(label = SimlabStrings.pick(lang, "Draft", "Draft"), count = draftCount, isSelected = sessionStatusFilter == OpnameSessionStatus.DRAFT.code, onClick = { sessionStatusFilter = OpnameSessionStatus.DRAFT.code })
+                ConditionFilterChip(label = SimlabStrings.pick(lang, "Selesai", "Finalized"), count = finalCount, isSelected = sessionStatusFilter == OpnameSessionStatus.FINALIZED.code, onClick = { sessionStatusFilter = OpnameSessionStatus.FINALIZED.code })
+            },
+            sortContent = {
+                SimlabSortMenuChip(
+                    options = OperationalSortOption.entries,
+                    selectedOption = sortOption,
+                    optionLabel = { it.labelFor(lang) },
+                    onSelect = { sortOption = it },
+                    testTag = "btn_focus_sort_opname_sessions"
+                )
+            },
+            isTableView = isTableMode,
+            onViewModeChange = { isTableMode = it }
+        ) {
+            if (filteredSessions.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    SimlabEmptyState(
+                        icon = Icons.AutoMirrored.Filled.FactCheck,
+                        title = SimlabStrings.pick(lang, "Sesi Tidak Ditemukan", "No Sessions Found"),
+                        subtitle = SimlabStrings.pick(lang, "Ubah filter status atau kata kunci.", "Adjust status filter or keywords.")
+                    )
+                }
+            } else if (isTableMode) {
+                OpnameSessionsDataTable(
+                    sessions = filteredSessions,
+                    labs = labs,
+                    userProfile = userProfile,
+                    canOperate = canOperate,
+                    isWideMode = isFocusWideMode,
+                    isFocusMode = true,
+                    onOpenSession = {
+                        showFocusSessionsDialog = false
+                        selectedSessionId = it.id
+                        searchQuery = ""
+                        itemStatusFilter = null
+                    },
+                    onDeleteDraft = { pendingDeleteSession = it },
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val isCompact = maxWidth < 380.dp
+                    val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 2)
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        simlabAdaptiveGridRows(
+                            items = filteredSessions,
+                            columns = columns,
+                            isCompact = isCompact,
+                            keyPrefix = "focus_opname_session",
+                            keySelector = { it.id }
+                        ) { session, _ ->
+                            OpnameSessionCard(
+                                session = session,
+                                canDeleteDraft = !isReadOnlyMaintenance && AccessPolicy.canOperateLab(userProfile, session.labId, labs),
+                                onOpenSession = {
+                                    showFocusSessionsDialog = false
+                                    selectedSessionId = it.id
+                                    searchQuery = ""
+                                    itemStatusFilter = null
+                                },
+                                onDeleteDraft = { pendingDeleteSession = it }
+                            )
+                        }
+                        item(key = "focus_opname_sessions_bottom") { Spacer(modifier = Modifier.height(16.dp)) }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showFocusItemsDialog && selectedSession != null) {
         val pendingCount = remember(sessionItems) { sessionItems.count { it.itemStatus == OpnameItemCheckStatus.PENDING } }
         val matchCount = remember(sessionItems) { sessionItems.count { it.itemStatus == OpnameItemCheckStatus.MATCH } }
         val adjustedCount = remember(sessionItems) { sessionItems.count { it.itemStatus == OpnameItemCheckStatus.ADJUSTED } }
@@ -863,7 +915,7 @@ fun StockOpnameScreen(
             countLabel = SimlabStrings.pick(lang, "${filteredItems.size} Item", "${filteredItems.size} Items"),
             isWideMode = isFocusWideMode,
             onToggleWideMode = { isFocusWideMode = !isFocusWideMode },
-            onDismiss = { showFocusTableDialog = false },
+            onDismiss = { showFocusItemsDialog = false },
             searchQuery = searchQuery,
             onSearchQueryChange = { searchQuery = it },
             searchPlaceholder = SimlabStrings.pick(lang, "Cari kode atau nama aset...", "Search asset code or name..."),
@@ -897,6 +949,7 @@ fun StockOpnameScreen(
                 OpnameSessionItemsDataTable(
                     items = filteredItems,
                     isWideMode = isFocusWideMode,
+                    isFocusMode = true,
                     onItemClick = { item ->
                         if (selectedSession.sessionStatus == OpnameSessionStatus.DRAFT && canOperate) {
                             editingItem = item
@@ -907,22 +960,31 @@ fun StockOpnameScreen(
                 )
             } else {
                 val isDraft = selectedSession.sessionStatus == OpnameSessionStatus.DRAFT
-                SimlabAdaptiveCardGrid(
-                    items = filteredItems,
-                    minCardWidth = 300.dp,
-                    maxColumns = 2,
-                    bottomPadding = 16.dp,
-                    key = { it.assetId.ifBlank { it.id } },
-                    modifier = Modifier.fillMaxSize()
-                ) { item, _ ->
-                    OpnameChecklistItemCard(
-                        item = item,
-                        isEditable = isDraft && canOperate,
-                        onClick = {
-                            editingItem = item
-                            editingViaQr = item.scannedViaQr
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val isCompact = maxWidth < 380.dp
+                    val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 2)
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        simlabAdaptiveGridRows(
+                            items = filteredItems,
+                            columns = columns,
+                            isCompact = isCompact,
+                            keyPrefix = "focus_opname_item",
+                            keySelector = { it.assetId.ifBlank { it.id } }
+                        ) { item, _ ->
+                            OpnameChecklistItemCard(
+                                item = item,
+                                isEditable = isDraft && canOperate,
+                                onClick = {
+                                    editingItem = item
+                                    editingViaQr = item.scannedViaQr
+                                }
+                            )
                         }
-                    )
+                        item(key = "focus_opname_items_bottom") { Spacer(modifier = Modifier.height(16.dp)) }
+                    }
                 }
             }
         }

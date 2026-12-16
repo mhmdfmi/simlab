@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -19,6 +21,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
@@ -34,16 +38,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.AssetCategory
+import com.example.data.model.CategoryScope
 import com.example.data.model.ConsumableItem
 import com.example.data.model.ConsumableTxType
 import com.example.data.model.Lab
+import com.example.data.repository.CategoryRepository
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.labelFor
 import com.example.ui.theme.localizedText
+import com.example.util.ConsumableCodeHelper
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -52,33 +61,81 @@ fun ConsumableFormDialog(
     defaultLabId: String,
     initial: ConsumableItem?,
     isSubmitting: Boolean,
+    categories: List<AssetCategory> = emptyList(),
+    existingConsumables: List<ConsumableItem> = emptyList(),
     defaultMinStock: Int = 5,
     onDismiss: () -> Unit,
     onSave: (ConsumableItem) -> Unit
 ) {
     val lang = LocalAppLanguage.current
     val initialLab = remember(initial, labs, defaultLabId) {
-        val cand = initial?.labId?.takeIf { it.isNotBlank() }
+        initial?.labId?.takeIf { it.isNotBlank() }
             ?: defaultLabId.takeIf { it.isNotBlank() && it != "ALL" }
             ?: labs.firstOrNull()?.code.orEmpty()
-        cand
     }
+    val scopedCategoryOptions = remember(categories, initial?.category) {
+        val base = categories
+            .filter { it.effectiveScope() == CategoryScope.CONSUMABLE }
+            .ifEmpty { CategoryRepository.DEFAULT_CONSUMABLE_CATEGORIES }
+        val existingCat = initial?.category?.trim().orEmpty()
+        if (existingCat.isNotBlank() && base.none { it.name.equals(existingCat, ignoreCase = true) }) {
+            base + AssetCategory(
+                id = "legacy_${existingCat.lowercase()}",
+                name = existingCat.uppercase(),
+                description = "",
+                scope = CategoryScope.CONSUMABLE.code
+            )
+        } else {
+            base
+        }
+    }
+
     var selectedLabId by remember { mutableStateOf(initialLab) }
     var labExpanded by remember { mutableStateOf(false) }
-    var code by remember(initial) { mutableStateOf(initial?.code.orEmpty()) }
-    var name by remember(initial) { mutableStateOf(initial?.name.orEmpty()) }
-    var category by remember(initial) { mutableStateOf(initial?.category ?: "Kabel & Konektor") }
-    var unit by remember(initial) { mutableStateOf(initial?.unit ?: "pcs") }
-    var currentStockStr by remember(initial) { mutableStateOf((initial?.currentStock ?: 10).toString()) }
-    var minStockStr by remember(initial, defaultMinStock) {
+    val sameLabCodes = remember(selectedLabId, existingConsumables, initial?.id) {
+        existingConsumables
+            .filter { it.labId.equals(selectedLabId, ignoreCase = true) && it.id != initial?.id }
+            .map { it.code }
+    }
+    var name by remember(initial?.id) { mutableStateOf(initial?.name.orEmpty()) }
+    var hasManuallyEditedCode by remember(initial?.id) {
+        mutableStateOf(initial != null && initial.code.isNotBlank())
+    }
+    var code by remember(initial?.id) {
+        mutableStateOf(
+            initial?.code?.takeIf { it.isNotBlank() }
+                ?: ConsumableCodeHelper.resolveUniqueCode(
+                    rawCode = ConsumableCodeHelper.generateCodeFromName(initial?.name.orEmpty()),
+                    existingCodes = sameLabCodes,
+                    fallbackName = initial?.name.orEmpty()
+                )
+        )
+    }
+    var category by remember(initial?.id, scopedCategoryOptions) {
+        mutableStateOf(
+            initial?.category?.takeIf { it.isNotBlank() }?.uppercase()
+                ?: scopedCategoryOptions.firstOrNull()?.name
+                ?: "KABEL & KONEKTOR"
+        )
+    }
+    var categoryExpanded by remember { mutableStateOf(false) }
+    var unit by remember(initial?.id) { mutableStateOf(initial?.unit ?: "pcs") }
+    var currentStockStr by remember(initial?.id) { mutableStateOf((initial?.currentStock ?: 10).toString()) }
+    var minStockStr by remember(initial?.id, defaultMinStock) {
         mutableStateOf((initial?.minStock ?: defaultMinStock.coerceAtLeast(0)).toString())
     }
-    var notes by remember(initial) { mutableStateOf(initial?.notes.orEmpty()) }
+    var notes by remember(initial?.id) { mutableStateOf(initial?.notes.orEmpty()) }
 
     val unitSuggestions = remember { listOf("pcs", "meter", "box", "roll", "pack") }
     val curStock = currentStockStr.toIntOrNull() ?: -1
     val minStock = minStockStr.toIntOrNull() ?: -1
-    val isValid = selectedLabId.isNotBlank() && code.isNotBlank() && name.isNotBlank() && curStock >= 0 && minStock >= 0
+    val normalizedCode = ConsumableCodeHelper.ensureBhpPrefix(code, name)
+    val isValid = selectedLabId.isNotBlank() &&
+        normalizedCode.isNotBlank() &&
+        name.isNotBlank() &&
+        category.isNotBlank() &&
+        curStock >= 0 &&
+        minStock >= 0
 
     AlertDialog(
         onDismissRequest = { if (!isSubmitting) onDismiss() },
@@ -122,8 +179,18 @@ fun ConsumableFormDialog(
                             DropdownMenuItem(
                                 text = { Text("${lab.name} (${lab.code})") },
                                 onClick = {
-                                    selectedLabId = lab.code
                                     labExpanded = false
+                                    selectedLabId = lab.code
+                                    if (!hasManuallyEditedCode && name.isNotBlank()) {
+                                        val nextLabCodes = existingConsumables
+                                            .filter { it.labId.equals(lab.code, ignoreCase = true) && it.id != initial?.id }
+                                            .map { it.code }
+                                        code = ConsumableCodeHelper.resolveUniqueCode(
+                                            rawCode = ConsumableCodeHelper.generateCodeFromName(name),
+                                            existingCodes = nextLabCodes,
+                                            fallbackName = name
+                                        )
+                                    }
                                 }
                             )
                         }
@@ -131,26 +198,118 @@ fun ConsumableFormDialog(
                 }
 
                 OutlinedTextField(
-                    value = code,
-                    onValueChange = { code = it.uppercase() },
-                    label = { Text(localizedText("Kode Bahan (misal BHP-RJ45)", "Item Code (e.g. BHP-RJ45)")) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("input_consumable_code")
-                )
-                OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it },
-                    label = { Text(localizedText("Nama Bahan (misal Konektor RJ45 Cat6)", "Item Name (e.g. RJ45 Cat6 Connector)")) },
+                    onValueChange = { updatedName ->
+                        name = updatedName
+                        if (!hasManuallyEditedCode) {
+                            code = ConsumableCodeHelper.resolveUniqueCode(
+                                rawCode = ConsumableCodeHelper.generateCodeFromName(updatedName),
+                                existingCodes = sameLabCodes,
+                                fallbackName = updatedName
+                            )
+                        }
+                    },
+                    label = { Text(localizedText("Nama Bahan (misal RJ45 / Kabel UTP)", "Item Name (e.g. RJ45 / UTP Cable)")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("input_consumable_name")
                 )
+
                 OutlinedTextField(
-                    value = category,
-                    onValueChange = { category = it },
-                    label = { Text(localizedText("Kategori", "Category")) },
+                    value = code,
+                    onValueChange = { typedCode ->
+                        hasManuallyEditedCode = true
+                        code = typedCode.uppercase()
+                    },
+                    label = { Text(localizedText("Kode Bahan (Diawali BHP)", "Item Code (Prefixed with BHP)")) },
+                    placeholder = { Text("BHP-RJ45") },
+                    supportingText = {
+                        Text(
+                            text = when {
+                                !hasManuallyEditedCode -> localizedText(
+                                    "Terisi otomatis dari nama bahan (BHP-[NAMA]), tetap dapat diubah manual",
+                                    "Auto-generated from item name (BHP-[NAME]), still editable"
+                                )
+                                code.isNotBlank() && normalizedCode != code.trim().uppercase() -> localizedText(
+                                    "Akan disimpan sebagai $normalizedCode • Ketuk reset untuk otomatis",
+                                    "Will save as $normalizedCode • Tap reset for auto-code"
+                                )
+                                else -> localizedText(
+                                    "Mode manual aktif • Ketuk ikon reset untuk mengikuti nama bahan",
+                                    "Manual mode • Tap reset icon to sync from item name"
+                                )
+                            },
+                            fontSize = 10.sp
+                        )
+                    },
+                    trailingIcon = {
+                        IconButton(
+                            onClick = {
+                                hasManuallyEditedCode = false
+                                code = ConsumableCodeHelper.resolveUniqueCode(
+                                    rawCode = ConsumableCodeHelper.generateCodeFromName(name),
+                                    existingCodes = sameLabCodes,
+                                    fallbackName = name
+                                )
+                            },
+                            modifier = Modifier.testTag("btn_reset_consumable_code")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Autorenew,
+                                contentDescription = localizedText("Generate ulang kode dari nama", "Regenerate code from name"),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().testTag("input_consumable_code")
                 )
+
+                ExposedDropdownMenuBox(
+                    expanded = categoryExpanded,
+                    onExpandedChange = { categoryExpanded = !categoryExpanded }
+                ) {
+                    OutlinedTextField(
+                        value = category,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text(localizedText("Kategori Bahan Habis Pakai", "Consumable Category")) },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryExpanded) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                            .testTag("dropdown_consumable_category")
+                    )
+                    ExposedDropdownMenu(
+                        expanded = categoryExpanded,
+                        onDismissRequest = { categoryExpanded = false }
+                    ) {
+                        scopedCategoryOptions.forEach { opt ->
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(opt.name, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                        if (opt.description.isNotBlank()) {
+                                            Text(
+                                                text = opt.description,
+                                                fontSize = 11.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                },
+                                onClick = {
+                                    categoryExpanded = false
+                                    category = opt.name
+                                },
+                                modifier = Modifier.testTag("dropdown_consumable_cat_${opt.name}")
+                            )
+                        }
+                    }
+                }
+
                 Text(localizedText("Satuan", "Unit"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     unitSuggestions.forEach { u ->
@@ -191,12 +350,13 @@ fun ConsumableFormDialog(
             Button(
                 onClick = {
                     val base = initial ?: ConsumableItem()
+                    val finalCode = ConsumableCodeHelper.ensureBhpPrefix(code, name)
                     onSave(
                         base.copy(
                             labId = selectedLabId,
-                            code = code.trim().uppercase(),
+                            code = finalCode,
                             name = name.trim(),
-                            category = category.trim().ifBlank { "Kabel & Konektor" },
+                            category = category.trim().ifBlank { "KABEL & KONEKTOR" },
                             unit = unit.trim().ifBlank { "pcs" },
                             currentStock = curStock,
                             minStock = minStock,

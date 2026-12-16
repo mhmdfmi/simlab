@@ -45,7 +45,7 @@ class ReportVerificationRepository(private val db: FirebaseFirestore) {
                 "Nomor dokumen wajib diisi."
             }
             val cleanType = record.reportType.trim().uppercase(Locale.ROOT)
-            require(cleanType == "INVENTORY" || cleanType == "PROCUREMENT") {
+            require(cleanType in VALID_REPORT_TYPES) {
                 "Jenis laporan verifikasi tidak valid."
             }
             val cleanFormat = record.format.trim().uppercase(Locale.ROOT)
@@ -228,6 +228,7 @@ class ReportVerificationRepository(private val db: FirebaseFirestore) {
     companion object {
         private const val TAG = "ReportVerificationRepo"
         const val COLLECTION_NAME = "report_verifications"
+        val VALID_REPORT_TYPES: Set<String> = com.example.report.ReportType.entries.map { it.code }.toSet()
         private const val CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
         private const val CODE_RANDOM_LEN = 8
         private val CODE_REGEX = Regex("^SLV-[A-Z0-9]{6,16}$")

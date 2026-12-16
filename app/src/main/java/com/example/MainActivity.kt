@@ -18,6 +18,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -38,10 +39,12 @@ import com.example.data.model.UserProfile
 import com.example.data.repository.AccessBackendClient
 import com.example.data.repository.AppPreferences
 import com.example.data.repository.AppPreferencesRepository
+import com.example.data.repository.ClientVersionPolicy
 import com.example.data.repository.CloudSyncMonitor
 import com.example.data.repository.FirestoreProvider
 import com.example.data.repository.ProfileSyncResult
 import com.example.data.repository.SimlabRepositories
+import com.example.data.repository.SystemPoliciesRepository
 import com.example.ui.components.AppAutoUpdateHost
 import com.example.ui.components.AppPinLockScreen
 import com.example.ui.navigation.BannedAccountScreen
@@ -58,8 +61,10 @@ import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.SimlabTheme
 import com.example.util.AppIntegrityGuard
+import com.example.util.AppIntegrityStatus
 import com.example.util.AppUpdater
 import com.example.util.CacheStorageManager
+import com.example.util.CrashReportSummary
 import com.example.util.LocalCrashRecorder
 import com.example.util.StartupBreadcrumbs
 import com.example.util.configureAppCheck
@@ -68,9 +73,11 @@ import com.example.worker.NetworkConnectivityMonitor
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class NotificationTapRoute(
     val openNotifications: Boolean = false,
@@ -91,25 +98,64 @@ private sealed interface AppGateStage {
     data class Active(val uid: String) : AppGateStage
 }
 
+private data class MainActivityStartupState(
+    val repositories: SimlabRepositories,
+    val integrityStatus: AppIntegrityStatus,
+    val initialCrashReport: CrashReportSummary?,
+    val initialClientPolicy: ClientVersionPolicy
+)
+
 class MainActivity : FragmentActivity() {
     private var notificationTapRoute by mutableStateOf(NotificationTapRoute())
+    private var appCheckConfigured = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         StartupBreadcrumbs.record("MainActivity.onCreate")
-        configureAppCheck(this, intent)
         enableEdgeToEdge()
         notificationTapRoute = extractNotificationRoute(intent)
 
         setContent {
             val dbGeneration by FirestoreProvider.instanceGeneration.collectAsStateWithLifecycle()
-            val appPreferencesRepository = remember { AppPreferencesRepository(this@MainActivity) }
-            val repositories = remember(dbGeneration) { SimlabRepositories(this@MainActivity) }
+            val appContext = remember { applicationContext }
+            val appPreferencesRepository = remember { AppPreferencesRepository(appContext) }
             val loadedAppPrefs by appPreferencesRepository
                 .observePreferences()
                 .map<AppPreferences, AppPreferences?> { it }
                 .collectAsStateWithLifecycle(initialValue = null)
             val appPrefs = loadedAppPrefs ?: AppPreferences()
+            val startupState by produceState<MainActivityStartupState?>(
+                initialValue = null,
+                key1 = dbGeneration
+            ) {
+                value = withContext(Dispatchers.IO) {
+                    if (!appCheckConfigured) {
+                        configureAppCheck(appContext, intent)
+                        appCheckConfigured = true
+                    }
+                    val repos = SimlabRepositories(appContext)
+                    val integrity = AppIntegrityGuard.verifyAppSigningIntegrity(appContext)
+                    val crash = LocalCrashRecorder.readLastCrash(appContext)
+                    val clientPolicy = repos.systemConfigRepository.getCachedClientPolicy(appContext)
+                    // Pre-warm SharedPreferences & FirebaseAuth caches off Main Thread
+                    runCatching {
+                        repos.systemConfigRepository.getCachedGeneralInfo(appContext)
+                        repos.systemConfigRepository.getCachedPushDispatcherConfig(appContext)
+                        repos.systemConfigRepository.getCachedSchoolLogoBase64(appContext)
+                        SystemPoliciesRepository.getCachedOperationalPolicyStatic(appContext)
+                        SystemPoliciesRepository.getCachedNumberingQrPolicyStatic(appContext)
+                        SystemPoliciesRepository.getCachedMaintenanceModeStatic(appContext)
+                        SystemPoliciesRepository.getCachedReportSignatoryStatic(appContext)
+                        Firebase.auth.currentUser
+                    }
+                    MainActivityStartupState(
+                        repositories = repos,
+                        integrityStatus = integrity,
+                        initialCrashReport = crash,
+                        initialClientPolicy = clientPolicy
+                    )
+                }
+            }
 
             SimlabTheme(
                 themeMode = appPrefs.themeMode,
@@ -119,13 +165,21 @@ class MainActivity : FragmentActivity() {
                 reduceMotionEnabled = appPrefs.reduceMotionEnabled,
                 hapticFeedbackEnabled = appPrefs.hapticFeedbackEnabled
             ) {
-                SimlabApp(
-                    repositories = repositories,
-                    appPreferences = appPrefs,
-                    appPreferencesLoaded = loadedAppPrefs != null,
-                    notificationTapRoute = notificationTapRoute,
-                    onConsumedNotificationRoute = { notificationTapRoute = NotificationTapRoute() }
-                )
+                val ready = startupState
+                if (ready == null) {
+                    AuthSyncLoadingScreen(email = "")
+                } else {
+                    SimlabApp(
+                        repositories = ready.repositories,
+                        appPreferences = appPrefs,
+                        appPreferencesLoaded = loadedAppPrefs != null,
+                        notificationTapRoute = notificationTapRoute,
+                        onConsumedNotificationRoute = { notificationTapRoute = NotificationTapRoute() },
+                        preloadedIntegrityStatus = ready.integrityStatus,
+                        preloadedCrashReport = ready.initialCrashReport,
+                        preloadedClientPolicy = ready.initialClientPolicy
+                    )
+                }
             }
         }
     }
@@ -165,20 +219,26 @@ fun SimlabApp(
     appPreferences: AppPreferences = AppPreferences(),
     appPreferencesLoaded: Boolean = true,
     notificationTapRoute: NotificationTapRoute = NotificationTapRoute(),
-    onConsumedNotificationRoute: () -> Unit = {}
+    onConsumedNotificationRoute: () -> Unit = {},
+    preloadedIntegrityStatus: AppIntegrityStatus? = null,
+    preloadedCrashReport: CrashReportSummary? = null,
+    preloadedClientPolicy: ClientVersionPolicy? = null
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
-    val credentialManager = remember { CredentialManager.create(context) }
-    val integrityStatus = remember { AppIntegrityGuard.verifyAppSigningIntegrity(context) }
+    val integrityStatus = remember(preloadedIntegrityStatus) {
+        preloadedIntegrityStatus ?: AppIntegrityGuard.verifyAppSigningIntegrity(context)
+    }
     val appUpdater = remember { AppUpdater() }
     var manualUpdateCheckTrigger by remember { mutableIntStateOf(0) }
 
-    var pendingCrashReport by remember { mutableStateOf(LocalCrashRecorder.readLastCrash(context)) }
-    var clientPolicy by remember {
-        mutableStateOf(repositories.systemConfigRepository.getCachedClientPolicy(context))
+    var pendingCrashReport by remember(preloadedCrashReport) {
+        mutableStateOf(preloadedCrashReport ?: LocalCrashRecorder.readLastCrash(context))
+    }
+    var clientPolicy by remember(preloadedClientPolicy) {
+        mutableStateOf(preloadedClientPolicy ?: repositories.systemConfigRepository.getCachedClientPolicy(context))
     }
 
     LaunchedEffect(repositories) {
@@ -332,7 +392,7 @@ fun SimlabApp(
         if (!isSigningOut) {
             isSigningOut = true
             repositories.authRepository.signOut(
-                credentialManager = credentialManager,
+                credentialManager = CredentialManager.create(context),
                 scope = coroutineScope,
                 context = context,
                 onComplete = {

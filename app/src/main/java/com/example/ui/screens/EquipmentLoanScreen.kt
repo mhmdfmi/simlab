@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.HourglassTop
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.FloatingActionButton
@@ -72,20 +73,21 @@ import com.example.data.repository.DefaultListViewMode
 import com.example.data.repository.InventoryRepository
 import com.example.data.repository.LoanRepository
 import com.example.data.repository.SystemOperationalPolicy
+import com.example.domain.AssetStockPolicy
 import com.example.domain.HistoryDeduplicator
 import com.example.domain.MultiMajorScopePolicy
 import com.example.ui.components.ConditionFilterChip
 import com.example.ui.components.EquipmentLoanDialogHost
 import com.example.ui.components.LoanDataTable
 import com.example.ui.components.LoanItemCard
+import com.example.ui.components.QrScannerDialog
 import com.example.ui.components.SimlabEmptyState
 import com.example.ui.components.SimlabFocusTableButton
 import com.example.ui.components.SimlabFocusTableDialog
 import com.example.ui.components.SimlabMiniStatItem
-import com.example.ui.components.SimlabPageHeader
-import com.example.ui.components.SimlabSearchFilterBar
+import com.example.ui.components.SimlabOperationalListScaffold
 import com.example.ui.components.SimlabSortMenuChip
-import com.example.ui.components.SimlabTableToolbarHeader
+import com.example.ui.components.SimlabSpeedDialAction
 import com.example.ui.components.SimlabToolbarActionChip
 import com.example.ui.components.SimlabUniformStatGrid
 import com.example.ui.components.SimlabViewModeToggle
@@ -147,6 +149,8 @@ fun EquipmentLoanScreen(
 
     var showCreateDialog by remember { mutableStateOf(false) }
     var pendingCreateAsset by remember { mutableStateOf<Asset?>(null) }
+    var showQrScanner by remember { mutableStateOf(false) }
+    var speedDialExpanded by remember { mutableStateOf(false) }
     var loanToViewDetail by remember { mutableStateOf<EquipmentLoan?>(null) }
     var loanToEdit by remember { mutableStateOf<EquipmentLoan?>(null) }
     var loanToReturn by remember { mutableStateOf<EquipmentLoan?>(null) }
@@ -204,14 +208,26 @@ fun EquipmentLoanScreen(
                 loan.borrowerClass.contains(searchQuery, ignoreCase = true) ||
                 loan.id.contains(searchQuery, ignoreCase = true) ||
                 loan.items.any { it.assetName.contains(searchQuery, ignoreCase = true) }
-            val matchesStatus = selectedStatusFilter == null || loan.status == selectedStatusFilter
+            val matchesStatus = when (selectedStatusFilter) {
+                null -> true
+                LoanStatus.BORROWED.code -> loan.status == LoanStatus.BORROWED.code ||
+                    loan.status == LoanStatus.PARTIALLY_RETURNED.code ||
+                    loan.status == LoanStatus.OVERDUE.code
+                else -> loan.status == selectedStatusFilter
+            }
             matchesQuery && matchesStatus
         }
         RecordSortUtils.sortLoans(base, sortOption)
     }
 
     val totalCount = allLoans.size
-    val borrowedCount = remember(allLoans) { allLoans.count { it.status == LoanStatus.BORROWED.code } }
+    val borrowedCount = remember(allLoans) {
+        allLoans.count {
+            it.status == LoanStatus.BORROWED.code ||
+                it.status == LoanStatus.PARTIALLY_RETURNED.code ||
+                it.status == LoanStatus.OVERDUE.code
+        }
+    }
     val overdueCount = remember(allLoans) { allLoans.count { it.status == LoanStatus.OVERDUE.code } }
     val returnedCount = remember(allLoans) { allLoans.count { it.status == LoanStatus.RETURNED.code } }
 
@@ -228,7 +244,7 @@ fun EquipmentLoanScreen(
             SimlabMiniStatItem(
                 SimlabStrings.pick(lang, "Dipinjam", "Borrowed"),
                 borrowedCount.toString(),
-                SimlabStrings.pick(lang, "Aktif", "Active"),
+                SimlabStrings.pick(lang, "Aktif / Sebagian", "Active / Partial"),
                 Icons.Default.HourglassTop,
                 Color(0xFF0284C7)
             ),
@@ -249,12 +265,99 @@ fun EquipmentLoanScreen(
         )
     }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0.dp),
-        floatingActionButton = {
-            if (scopedLabs.isNotEmpty() && userProfile?.banned != true && !isReadOnlyMaintenance) {
+    val canOperateLoans = scopedLabs.isNotEmpty() && userProfile?.banned != true && !isReadOnlyMaintenance
+    val speedDialActions = remember(canOperateLoans, lang) {
+        if (!canOperateLoans) {
+            emptyList()
+        } else {
+            listOf(
+                SimlabSpeedDialAction(
+                    label = SimlabStrings.pick(lang, "Pindai QR Aset", "Scan Asset QR"),
+                    icon = Icons.Default.QrCodeScanner,
+                    accentColor = Color(0xFF0284C7),
+                    testTag = "btn_scan_qr_loan",
+                    onClick = { showQrScanner = true }
+                )
+            )
+        }
+    }
+
+    SimlabOperationalListScaffold(
+        headerTitle = SimlabStrings.equipmentLoans(lang),
+        headerIcon = Icons.Default.Handyman,
+        stats = statItems,
+        searchQuery = searchQuery,
+        onSearchQueryChange = { searchQuery = it },
+        searchPlaceholder = localizedText("Cari peminjam atau aset...", "Search borrower or asset..."),
+        filterChipsContent = {
+            ConditionFilterChip(
+                localizedText("Semua ($totalCount)", "All ($totalCount)"),
+                isSelected = selectedStatusFilter == null,
+                onClick = { selectedStatusFilter = null }
+            )
+            ConditionFilterChip(
+                localizedText("Dipinjam ($borrowedCount)", "Borrowed ($borrowedCount)"),
+                isSelected = selectedStatusFilter == LoanStatus.BORROWED.code,
+                onClick = { selectedStatusFilter = if (selectedStatusFilter == LoanStatus.BORROWED.code) null else LoanStatus.BORROWED.code }
+            )
+            ConditionFilterChip(
+                localizedText("Terlambat ($overdueCount)", "Overdue ($overdueCount)"),
+                isSelected = selectedStatusFilter == LoanStatus.OVERDUE.code,
+                onClick = { selectedStatusFilter = if (selectedStatusFilter == LoanStatus.OVERDUE.code) null else LoanStatus.OVERDUE.code }
+            )
+            ConditionFilterChip(
+                localizedText("Kembali ($returnedCount)", "Returned ($returnedCount)"),
+                isSelected = selectedStatusFilter == LoanStatus.RETURNED.code,
+                onClick = { selectedStatusFilter = if (selectedStatusFilter == LoanStatus.RETURNED.code) null else LoanStatus.RETURNED.code }
+            )
+        },
+        countText = localizedText("${filteredLoans.size} Transaksi", "${filteredLoans.size} Loans"),
+        sortContent = {
+            SimlabSortMenuChip(
+                options = OperationalSortOption.entries,
+                selectedOption = sortOption,
+                optionLabel = { it.labelFor(lang) },
+                onSelect = { sortOption = it },
+                testTag = "btn_sort_loan"
+            )
+        },
+        exportAction = { compact ->
+            SimlabToolbarActionChip(
+                label = localizedText("Ekspor", "Export"),
+                icon = Icons.Default.Share,
+                accentColor = Color(0xFF10B981),
+                compact = compact,
+                contentDescription = SimlabStrings.exportExcel(lang),
+                onClick = { showExportCategoryDialog = true }
+            )
+        },
+        focusButton = if (allLoans.isNotEmpty()) {
+            { compact ->
+                SimlabFocusTableButton(
+                    onClick = { showFocusTableDialog = true },
+                    testTag = "btn_focus_loan_table",
+                    compact = compact
+                )
+            }
+        } else null,
+        viewToggle = { compact ->
+            SimlabViewModeToggle(
+                isTableMode = viewMode == LoanViewMode.TABLE,
+                onModeChange = { isTable -> viewMode = if (isTable) LoanViewMode.TABLE else LoanViewMode.CARD },
+                compact = compact
+            )
+        },
+        speedDialActions = speedDialActions,
+        speedDialExpanded = speedDialExpanded,
+        onSpeedDialExpandedChange = { speedDialExpanded = it },
+        speedDialToggleTag = "fab_speed_dial_loan",
+        mainFab = if (canOperateLoans) {
+            {
                 FloatingActionButton(
-                    onClick = { showCreateDialog = true },
+                    onClick = {
+                        speedDialExpanded = false
+                        showCreateDialog = true
+                    },
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     shape = RoundedCornerShape(16.dp),
@@ -263,197 +366,124 @@ fun EquipmentLoanScreen(
                     Icon(Icons.Default.Add, contentDescription = localizedText("Catat Peminjaman Alat", "Record Equipment Loan"))
                 }
             }
+        } else null
+    ) {
+        val contentState = when {
+            filteredLoans.isEmpty() -> 0
+            viewMode == LoanViewMode.TABLE -> 1
+            else -> 2
         }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .padding(innerPadding)
-                .padding(horizontal = 16.dp)
-        ) {
-            Spacer(modifier = Modifier.height(12.dp))
 
-            SimlabPageHeader(
-                title = SimlabStrings.equipmentLoans(lang),
-                leadingIcon = Icons.Default.Handyman
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            SimlabUniformStatGrid(stats = statItems)
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            SimlabSearchFilterBar(
-                query = searchQuery,
-                onQueryChanged = { searchQuery = it },
-                placeholder = localizedText("Cari peminjam atau aset...", "Search borrower or asset...")
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clipToBounds()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                ConditionFilterChip(
-                    localizedText("Semua ($totalCount)", "All ($totalCount)"),
-                    isSelected = selectedStatusFilter == null,
-                    onClick = { selectedStatusFilter = null }
-                )
-                ConditionFilterChip(
-                    localizedText("Dipinjam ($borrowedCount)", "Borrowed ($borrowedCount)"),
-                    isSelected = selectedStatusFilter == LoanStatus.BORROWED.code,
-                    onClick = { selectedStatusFilter = if (selectedStatusFilter == LoanStatus.BORROWED.code) null else LoanStatus.BORROWED.code }
-                )
-                ConditionFilterChip(
-                    localizedText("Terlambat ($overdueCount)", "Overdue ($overdueCount)"),
-                    isSelected = selectedStatusFilter == LoanStatus.OVERDUE.code,
-                    onClick = { selectedStatusFilter = if (selectedStatusFilter == LoanStatus.OVERDUE.code) null else LoanStatus.OVERDUE.code }
-                )
-                ConditionFilterChip(
-                    localizedText("Kembali ($returnedCount)", "Returned ($returnedCount)"),
-                    isSelected = selectedStatusFilter == LoanStatus.RETURNED.code,
-                    onClick = { selectedStatusFilter = if (selectedStatusFilter == LoanStatus.RETURNED.code) null else LoanStatus.RETURNED.code }
-                )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            SimlabTableToolbarHeader(
-                countText = localizedText("${filteredLoans.size} Transaksi", "${filteredLoans.size} Loans"),
-                sortContent = {
-                    SimlabSortMenuChip(
-                        options = OperationalSortOption.entries,
-                        selectedOption = sortOption,
-                        optionLabel = { it.labelFor(lang) },
-                        onSelect = { sortOption = it },
-                        testTag = "btn_sort_loan"
+        AnimatedContent(
+            targetState = contentState,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+            label = "loan_view_mode"
+        ) { state ->
+            when (state) {
+                0 -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    SimlabEmptyState(
+                        icon = Icons.Default.Handyman,
+                        title = localizedText("Tidak Ada Transaksi", "No Transactions"),
+                        subtitle = localizedText("Ubah filter atau kata kunci pencarian.", "Adjust filters or search keywords.")
                     )
-                },
-                exportAction = { compact ->
-                    SimlabToolbarActionChip(
-                        label = localizedText("Ekspor", "Export"),
-                        icon = Icons.Default.Share,
-                        accentColor = Color(0xFF10B981),
-                        compact = compact,
-                        contentDescription = SimlabStrings.exportExcel(lang),
-                        onClick = { showExportCategoryDialog = true }
-                    )
-                },
-                focusButton = if (allLoans.isNotEmpty()) {
-                    { compact ->
-                        SimlabFocusTableButton(
-                            onClick = { showFocusTableDialog = true },
-                            testTag = "btn_focus_loan_table",
-                            compact = compact
-                        )
-                    }
-                } else null,
-                viewToggle = { compact ->
-                    SimlabViewModeToggle(
-                        isTableMode = viewMode == LoanViewMode.TABLE,
-                        onModeChange = { isTable -> viewMode = if (isTable) LoanViewMode.TABLE else LoanViewMode.CARD },
-                        compact = compact
-                    )
-                },
-                modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
-            )
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            val contentState = when {
-                filteredLoans.isEmpty() -> 0
-                viewMode == LoanViewMode.TABLE -> 1
-                else -> 2
-            }
-
-            AnimatedContent(
-                targetState = contentState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
-                label = "loan_view_mode"
-            ) { state ->
-                when (state) {
-                    0 -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        SimlabEmptyState(
-                            icon = Icons.Default.Handyman,
-                            title = localizedText("Tidak Ada Transaksi", "No Transactions"),
-                            subtitle = localizedText("Ubah filter atau kata kunci pencarian.", "Adjust filters or search keywords.")
-                        )
-                    }
-                    1 -> LoanDataTable(
-                        loans = filteredLoans,
-                        labs = labs,
-                        userProfile = userProfile,
-                        modifier = Modifier.fillMaxSize(),
-                        onViewDetail = { loanToViewDetail = it },
-                        onEdit = { target ->
-                            if (isReadOnlyMaintenance) {
-                                Toast.makeText(
-                                    context,
-                                    SimlabStrings.pick(lang, "Mode pemeliharaan aktif: perubahan data dinonaktifkan.", "Maintenance mode active: data changes are disabled."),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            } else {
-                                loanToEdit = target
-                            }
-                        },
-                        onDelete = { target ->
-                            if (isReadOnlyMaintenance) {
-                                Toast.makeText(
-                                    context,
-                                    SimlabStrings.pick(lang, "Mode pemeliharaan aktif: penghapusan dinonaktifkan.", "Maintenance mode active: deletion is disabled."),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            } else {
-                                loanToDelete = target
-                            }
-                        },
-                        onReturn = { target ->
-                            if (isReadOnlyMaintenance) {
-                                Toast.makeText(
-                                    context,
-                                    SimlabStrings.pick(lang, "Mode pemeliharaan aktif: pengembalian dinonaktifkan.", "Maintenance mode active: returns are disabled."),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            } else {
-                                loanToReturn = target
-                            }
+                }
+                1 -> LoanDataTable(
+                    loans = filteredLoans,
+                    labs = labs,
+                    userProfile = userProfile,
+                    modifier = Modifier.fillMaxSize(),
+                    onViewDetail = { loanToViewDetail = it },
+                    onEdit = { target ->
+                        if (isReadOnlyMaintenance) {
+                            Toast.makeText(
+                                context,
+                                SimlabStrings.pick(lang, "Mode pemeliharaan aktif: perubahan data dinonaktifkan.", "Maintenance mode active: data changes are disabled."),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            loanToEdit = target
                         }
-                    )
-                    else -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                        val isCompact = maxWidth < 380.dp
-                        val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 3)
-                        LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            simlabAdaptiveGridRows(
-                                items = filteredLoans,
-                                columns = columns,
-                                isCompact = isCompact,
-                                keyPrefix = "loan",
-                                keySelector = { it.id }
-                            ) { loan, compact ->
-                                LoanItemCard(
-                                    loan = loan,
-                                    labs = labs,
-                                    userProfile = userProfile,
-                                    isCompact = compact,
-                                    onViewDetail = { loanToViewDetail = loan },
-                                    onEdit = { if (!isReadOnlyMaintenance) loanToEdit = loan },
-                                    onDelete = { if (!isReadOnlyMaintenance) loanToDelete = loan },
-                                    onReturn = { if (!isReadOnlyMaintenance) loanToReturn = loan }
-                                )
-                            }
-                            item(key = "loan_bottom_spacer") { Spacer(modifier = Modifier.height(84.dp)) }
+                    },
+                    onDelete = { target ->
+                        if (isReadOnlyMaintenance) {
+                            Toast.makeText(
+                                context,
+                                SimlabStrings.pick(lang, "Mode pemeliharaan aktif: penghapusan dinonaktifkan.", "Maintenance mode active: deletion is disabled."),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            loanToDelete = target
                         }
+                    },
+                    onReturn = { target ->
+                        if (isReadOnlyMaintenance) {
+                            Toast.makeText(
+                                context,
+                                SimlabStrings.pick(lang, "Mode pemeliharaan aktif: pengembalian dinonaktifkan.", "Maintenance mode active: returns are disabled."),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            loanToReturn = target
+                        }
+                    }
+                )
+                else -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val isCompact = maxWidth < 380.dp
+                    val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 3)
+                    LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        simlabAdaptiveGridRows(
+                            items = filteredLoans,
+                            columns = columns,
+                            isCompact = isCompact,
+                            keyPrefix = "loan",
+                            keySelector = { it.id }
+                        ) { loan, compact ->
+                            LoanItemCard(
+                                loan = loan,
+                                labs = labs,
+                                userProfile = userProfile,
+                                isCompact = compact,
+                                onViewDetail = { loanToViewDetail = loan },
+                                onEdit = { if (!isReadOnlyMaintenance) loanToEdit = loan },
+                                onDelete = { if (!isReadOnlyMaintenance) loanToDelete = loan },
+                                onReturn = { if (!isReadOnlyMaintenance) loanToReturn = loan }
+                            )
+                        }
+                        item(key = "loan_bottom_spacer") { Spacer(modifier = Modifier.height(104.dp)) }
                     }
                 }
             }
         }
+    }
+
+    if (showQrScanner) {
+        QrScannerDialog(
+            assets = allSystemAssets,
+            title = localizedText("Pindai QR Aset Pinjaman", "Scan Loan Asset QR"),
+            subtitle = localizedText(
+                "Pindai stiker QR aset untuk langsung membuka form peminjaman alat.",
+                "Scan an asset QR sticker to open the equipment loan form directly."
+            ),
+            onDismiss = { showQrScanner = false },
+            onAssetFound = { asset, _ ->
+                showQrScanner = false
+                if (AssetStockPolicy.isActuallyAvailable(asset, allLoans)) {
+                    pendingCreateAsset = asset
+                    showCreateDialog = true
+                } else {
+                    Toast.makeText(
+                        context,
+                        SimlabStrings.pick(
+                            lang,
+                            "Aset ${asset.name} sedang tidak tersedia untuk dipinjam.",
+                            "Asset ${asset.name} is currently unavailable for borrowing."
+                        ),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        )
     }
 
     EquipmentLoanDialogHost(

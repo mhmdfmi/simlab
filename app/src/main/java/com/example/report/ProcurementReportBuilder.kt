@@ -1,5 +1,6 @@
 package com.example.report
 
+import com.example.data.model.ProcurementApprovalMode
 import com.example.data.model.ProcurementDecision
 import com.example.data.model.ProcurementItemType
 import com.example.data.model.ProcurementPriority
@@ -154,7 +155,7 @@ object ProcurementReportBuilder {
                 InfoGridRow(
                     listOf(
                         InfoGridCell("Pemohon", pemohonText),
-                        InfoGridCell("Status", statusLabelId(statusEnum))
+                        InfoGridCell("Status", "${statusLabelId(statusEnum)} (${approvalModeLabelId(req.approvalModeEnum)})")
                     )
                 ),
                 InfoGridRow(
@@ -525,11 +526,19 @@ object ProcurementReportBuilder {
         ProcurementStatus.SCREENED -> "Disaring Creator"
     }
 
+    fun approvalModeLabelId(mode: ProcurementApprovalMode): String = when (mode) {
+        ProcurementApprovalMode.REQUIRED_BOTH -> "Wajib Keduanya"
+        ProcurementApprovalMode.EITHER_ONE -> "Salah Satu"
+        ProcurementApprovalMode.NONE -> "Tanpa Persetujuan"
+    }
+
     fun stageStateLabelId(state: ProcurementStageState): String = when (state) {
         ProcurementStageState.PENDING -> "Menunggu"
         ProcurementStageState.APPROVED -> "Disetujui"
         ProcurementStageState.REJECTED -> "Ditolak"
         ProcurementStageState.REVISION -> "Revisi"
+        ProcurementStageState.SKIPPED -> "Dilewati Kebijakan"
+        ProcurementStageState.AUTO_PASSED_24H -> "Lolos Otomatis 24 Jam"
     }
 
     fun decisionLabelId(decision: ProcurementDecision): String = when (decision) {

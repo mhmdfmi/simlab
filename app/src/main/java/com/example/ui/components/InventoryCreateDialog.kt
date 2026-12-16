@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,6 +71,9 @@ fun CategoryDropdownField(
 ) {
     val lang = LocalAppLanguage.current
     var expanded by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        onDispose { expanded = false }
+    }
 
     Box(modifier = modifier.fillMaxWidth()) {
         OutlinedTextField(
@@ -108,8 +112,8 @@ fun CategoryDropdownField(
                         }
                     },
                     onClick = {
-                        onCategorySelected(cat)
                         expanded = false
+                        onCategorySelected(cat)
                     },
                     modifier = Modifier.testTag("dropdown_category_option_${cat.name}")
                 )

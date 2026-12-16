@@ -1134,6 +1134,9 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Stock Opname Lab").assertIsDisplayed()
         composeRule.onNodeWithTag("btn_sort_opname_sessions").assertIsDisplayed()
+        composeRule.onNodeWithTag("row_opname_session_opn-draft-1").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_opname_sessions_view_card").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("card_opname_session_opn-draft-1").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
 
@@ -1325,6 +1328,55 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
 
         composeRule.onNodeWithTag("dialog_create_booking_title").assertIsDisplayed()
         composeRule.onNodeWithTag("chip_booking_lab_TKJ2").assertIsDisplayed().assertIsSelected()
+    }
+
+    @Test
+    fun labBookingScreen_speedDial_containsSemesterHistoryAndTanpaKbmActions() {
+        val profile = creatorProfile()
+        val bookingRepo = BookingRepository(firestore)
+        val sysRepo = SystemConfigRepository(firestore)
+        val auditRepo = AuditRepository(firestore)
+        var tanpaKbmClicked = false
+
+        composeRule.setContent {
+            SimlabTheme {
+                Box(modifier = Modifier.width(420.dp).height(860.dp)) {
+                    LabBookingScreen(
+                        userProfile = profile,
+                        labs = defaultLabs,
+                        selectedLabId = "ALL",
+                        bookingRepository = bookingRepo,
+                        systemConfigRepository = sysRepo,
+                        auditRepository = auditRepo,
+                        sharedBookings = emptyList(),
+                        onOpenOperationalPolicy = { tanpaKbmClicked = true }
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_semester_booking_history").assertDoesNotExist()
+        composeRule.onNodeWithTag("btn_open_tanpa_kbm_policy").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("fab_speed_dial_booking").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("btn_scan_qr_booking").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_semester_booking_history").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_open_tanpa_kbm_policy").assertIsDisplayed()
+        composeRule.onNodeWithText("Riwayat Semester").assertIsDisplayed()
+        composeRule.onNodeWithText("Tanpa KBM").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("btn_open_tanpa_kbm_policy").performClick()
+        composeRule.waitForIdle()
+        assertTrue(tanpaKbmClicked)
+
+        composeRule.onNodeWithTag("fab_speed_dial_booking").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_semester_booking_history").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dialog_booking_semester_history").assertIsDisplayed()
     }
 
     @Test

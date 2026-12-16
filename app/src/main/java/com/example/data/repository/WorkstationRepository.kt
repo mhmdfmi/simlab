@@ -84,15 +84,42 @@ class WorkstationRepository(private val db: FirebaseFirestore) {
     suspend fun getUnitsForReport(labId: String): List<WorkstationUnit> {
         val cleanLab = labId.trim()
         if (cleanLab.isBlank()) return emptyList()
+        return getUnitsForReport(labIdFilter = cleanLab, allowedLabIds = null)
+    }
+
+    suspend fun getUnitsForReport(
+        labIdFilter: String?,
+        allowedLabIds: List<String>?
+    ): List<WorkstationUnit> {
         return try {
-            collection
-                .whereEqualTo("labId", cleanLab)
-                .get()
-                .await()
-                .toObjects(WorkstationUnit::class.java)
-                .distinctBy { it.id }
+            val cleanFilter = labIdFilter?.trim().orEmpty()
+            val targetLabs: List<String>? = if (allowedLabIds != null) {
+                val cleanAllowed = allowedLabIds.map { it.trim().uppercase() }.filter { it.isNotBlank() && it != "ALL" }.distinct()
+                if (cleanAllowed.isEmpty()) return emptyList()
+                if (cleanFilter.isNotBlank() && !cleanFilter.equals("ALL", ignoreCase = true)) {
+                    val match = cleanAllowed.firstOrNull { it.equals(cleanFilter, ignoreCase = true) } ?: return emptyList()
+                    listOf(match)
+                } else {
+                    cleanAllowed
+                }
+            } else if (cleanFilter.isNotBlank() && !cleanFilter.equals("ALL", ignoreCase = true)) {
+                listOf(cleanFilter)
+            } else {
+                null
+            }
+
+            val raw = if (targetLabs == null) {
+                collection.get().await().toObjects(WorkstationUnit::class.java)
+            } else {
+                val acc = mutableListOf<WorkstationUnit>()
+                targetLabs.chunked(10).forEach { chunk ->
+                    acc += collection.whereIn("labId", chunk).get().await().toObjects(WorkstationUnit::class.java)
+                }
+                acc
+            }
+            raw.distinctBy { it.id }
         } catch (e: Exception) {
-            Log.w("WorkstationRepo", "Gagal mengambil unit workstation laporan untuk $cleanLab: ${e.message}")
+            Log.w("WorkstationRepo", "Gagal mengambil unit workstation laporan: ${e.message}")
             emptyList()
         }
     }
@@ -133,6 +160,7 @@ class WorkstationRepository(private val db: FirebaseFirestore) {
 
             if (syncToParentAsset) {
                 syncWorkstationsToParentAsset(normalizedUnit.assetId)
+                    .onFailure { return Result.failure(it) }
             }
             Result.success(docId)
         } catch (e: Exception) {
@@ -200,6 +228,7 @@ class WorkstationRepository(private val db: FirebaseFirestore) {
             }
             if (unitsToCreate.isNotEmpty() && syncToParentAsset) {
                 syncWorkstationsToParentAsset(asset.id)
+                    .onFailure { return Result.failure(it) }
             }
             Result.success(unitsToCreate.size)
         } catch (e: Exception) {
@@ -391,6 +420,7 @@ class WorkstationRepository(private val db: FirebaseFirestore) {
             collection.document(unitId).delete().await()
             if (syncToParentAsset && assetId.isNotBlank()) {
                 syncWorkstationsToParentAsset(assetId, allowZeroReset = true)
+                    .onFailure { return Result.failure(it) }
             }
             Result.success(Unit)
         } catch (e: Exception) {

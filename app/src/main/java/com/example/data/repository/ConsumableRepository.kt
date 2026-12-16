@@ -66,15 +66,81 @@ class ConsumableRepository(private val db: FirebaseFirestore) {
     suspend fun getConsumablesForReport(labId: String): List<ConsumableItem> {
         val cleanLab = labId.trim()
         if (cleanLab.isBlank()) return emptyList()
+        return getConsumablesForReport(labIdFilter = cleanLab, allowedLabIds = null)
+    }
+
+    suspend fun getConsumablesForReport(
+        labIdFilter: String? = null,
+        allowedLabIds: List<String>? = null
+    ): List<ConsumableItem> {
         return try {
-            consumablesCol
-                .whereEqualTo("labId", cleanLab)
-                .get()
-                .await()
-                .toObjects(ConsumableItem::class.java)
-                .distinctBy { it.id }
+            val cleanFilter = labIdFilter?.trim().orEmpty()
+            val targetLabs: List<String>? = if (allowedLabIds != null) {
+                val cleanAllowed = allowedLabIds.map { it.trim().uppercase() }.filter { it.isNotBlank() && it != "ALL" }.distinct()
+                if (cleanAllowed.isEmpty()) return emptyList()
+                if (cleanFilter.isNotBlank() && !cleanFilter.equals("ALL", ignoreCase = true)) {
+                    val match = cleanAllowed.firstOrNull { it.equals(cleanFilter, ignoreCase = true) } ?: return emptyList()
+                    listOf(match)
+                } else {
+                    cleanAllowed
+                }
+            } else if (cleanFilter.isNotBlank() && !cleanFilter.equals("ALL", ignoreCase = true)) {
+                listOf(cleanFilter)
+            } else {
+                null
+            }
+
+            val raw = if (targetLabs == null) {
+                consumablesCol.get().await().toObjects(ConsumableItem::class.java)
+            } else {
+                val acc = mutableListOf<ConsumableItem>()
+                targetLabs.chunked(10).forEach { chunk ->
+                    acc += consumablesCol.whereIn("labId", chunk).get().await().toObjects(ConsumableItem::class.java)
+                }
+                acc
+            }
+            raw.distinctBy { it.id }
+                .sortedWith(compareBy({ it.labId }, { it.category }, { it.name.lowercase() }))
         } catch (e: Exception) {
-            Log.w("ConsumableRepo", "Gagal mengambil BHP laporan untuk $cleanLab: ${e.message}")
+            Log.w("ConsumableRepo", "Gagal mengambil BHP laporan: ${e.message}")
+            emptyList()
+        }
+    }
+
+    suspend fun getConsumableTransactionsForReport(
+        labIdFilter: String? = null,
+        allowedLabIds: List<String>? = null
+    ): List<ConsumableTransaction> {
+        return try {
+            val cleanFilter = labIdFilter?.trim().orEmpty()
+            val targetLabs: List<String>? = if (allowedLabIds != null) {
+                val cleanAllowed = allowedLabIds.map { it.trim().uppercase() }.filter { it.isNotBlank() && it != "ALL" }.distinct()
+                if (cleanAllowed.isEmpty()) return emptyList()
+                if (cleanFilter.isNotBlank() && !cleanFilter.equals("ALL", ignoreCase = true)) {
+                    val match = cleanAllowed.firstOrNull { it.equals(cleanFilter, ignoreCase = true) } ?: return emptyList()
+                    listOf(match)
+                } else {
+                    cleanAllowed
+                }
+            } else if (cleanFilter.isNotBlank() && !cleanFilter.equals("ALL", ignoreCase = true)) {
+                listOf(cleanFilter)
+            } else {
+                null
+            }
+
+            val raw = if (targetLabs == null) {
+                logsCol.get().await().toObjects(ConsumableTransaction::class.java)
+            } else {
+                val acc = mutableListOf<ConsumableTransaction>()
+                targetLabs.chunked(10).forEach { chunk ->
+                    acc += logsCol.whereIn("labId", chunk).get().await().toObjects(ConsumableTransaction::class.java)
+                }
+                acc
+            }
+            raw.distinctBy { it.id }
+                .sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
+        } catch (e: Exception) {
+            Log.w("ConsumableRepo", "Gagal mengambil mutasi BHP laporan: ${e.message}")
             emptyList()
         }
     }
@@ -120,7 +186,12 @@ class ConsumableRepository(private val db: FirebaseFirestore) {
             .safeFirestoreList("ConsumableLogsRepo")
     }
 
-    suspend fun saveConsumable(item: ConsumableItem, actorName: String = ""): Result<String> {
+    suspend fun saveConsumable(
+        item: ConsumableItem,
+        actorName: String = "",
+        autoResolveDuplicateCode: Boolean = false,
+        onCodeResolved: ((String) -> Unit)? = null
+    ): Result<String> {
         return try {
             require(item.labId.isNotBlank()) { "Ruang Lab wajib dipilih." }
             require(item.code.trim().isNotBlank()) { "Kode bahan wajib diisi." }
@@ -130,22 +201,35 @@ class ConsumableRepository(private val db: FirebaseFirestore) {
 
             val scopeMeta = FirestoreQueryUtils.resolveLabScopeMeta(db, item.labId)
             val normalizedName = item.name.trim().replace(Regex("\\s+"), " ")
+            val initialCode = item.code.trim().uppercase()
+
+            val existingLabDocs = consumablesCol.whereEqualTo("labId", item.labId).get().await().documents
+                .filter { it.id != item.id }
+            val existingCodes = existingLabDocs.mapNotNull { it.getString("code")?.trim()?.uppercase() }
+            val resolvedCode = if (autoResolveDuplicateCode) {
+                com.example.util.ConsumableCodeHelper.resolveUniqueCode(
+                    rawCode = initialCode,
+                    existingCodes = existingCodes,
+                    fallbackName = normalizedName
+                ).ifBlank { initialCode }
+            } else {
+                if (existingCodes.any { it.equals(initialCode, ignoreCase = true) }) {
+                    return Result.failure(
+                        IllegalStateException("Kode bahan '$initialCode' sudah terdaftar di ${item.labId}.")
+                    )
+                }
+                initialCode
+            }
+
             val normalized = item.copy(
-                code = item.code.trim().uppercase(),
+                code = resolvedCode,
                 name = normalizedName,
-                category = item.category.trim().ifBlank { "Kabel & Konektor" },
+                category = item.category.trim().ifBlank { "KABEL & KONEKTOR" },
                 unit = item.unit.trim().ifBlank { "pcs" },
                 majorId = item.majorId.ifBlank { scopeMeta.majorId },
                 majorCode = item.majorCode.ifBlank { scopeMeta.majorCode }
             )
 
-            val existingLabDocs = consumablesCol.whereEqualTo("labId", normalized.labId).get().await().documents
-                .filter { it.id != normalized.id }
-            if (existingLabDocs.any { it.getString("code").orEmpty().trim().equals(normalized.code, ignoreCase = true) }) {
-                return Result.failure(
-                    IllegalStateException("Kode bahan '${normalized.code}' sudah terdaftar di ${normalized.labId}.")
-                )
-            }
             if (existingLabDocs.any {
                     it.getString("name").orEmpty().trim().replace(Regex("\\s+"), " ")
                         .equals(normalized.name, ignoreCase = true)
@@ -155,6 +239,7 @@ class ConsumableRepository(private val db: FirebaseFirestore) {
                     IllegalStateException("Nama bahan '${normalized.name}' sudah terdaftar di ${normalized.labId}.")
                 )
             }
+            onCodeResolved?.invoke(resolvedCode)
 
             if (normalized.id.isBlank()) {
                 val docRef = consumablesCol.document()

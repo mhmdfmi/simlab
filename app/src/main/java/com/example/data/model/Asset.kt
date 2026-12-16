@@ -30,14 +30,28 @@ enum class AssetStatus(val code: String, val displayName: String) {
     }
 }
 
+enum class CategoryScope(val code: String) {
+    INVENTORY("INVENTORY"),
+    CONSUMABLE("CONSUMABLE"),
+    PROCUREMENT("PROCUREMENT");
+
+    companion object {
+        fun fromCode(code: String?): CategoryScope =
+            entries.firstOrNull { it.code.equals(code?.trim(), ignoreCase = true) } ?: INVENTORY
+    }
+}
+
 @IgnoreExtraProperties
 data class AssetCategory(
     @DocumentId val id: String = "",
     val name: String = "",
     val description: String = "",
+    val scope: String = CategoryScope.INVENTORY.code,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
-)
+) {
+    fun effectiveScope(): CategoryScope = CategoryScope.fromCode(scope)
+}
 
 @IgnoreExtraProperties
 data class Asset(

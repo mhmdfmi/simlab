@@ -37,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -231,6 +232,9 @@ fun UserCardItem(
                             )
                             Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = primary, modifier = Modifier.size(16.dp))
                         }
+                        DisposableEffect(Unit) {
+                            onDispose { roleDropdownExpanded = false }
+                        }
                         DropdownMenu(
                             expanded = roleDropdownExpanded,
                             onDismissRequest = { roleDropdownExpanded = false }
@@ -239,8 +243,8 @@ fun UserCardItem(
                                 DropdownMenuItem(
                                     text = { Text("${roleEnum.shortLabelFor(lang)} (${roleEnum.labelFor(lang)})", fontSize = 12.sp) },
                                     onClick = {
-                                        onRoleChange(roleEnum.code)
                                         roleDropdownExpanded = false
+                                        onRoleChange(roleEnum.code)
                                     }
                                 )
                             }

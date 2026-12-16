@@ -113,4 +113,44 @@ class LabShiftLogRepository(private val db: FirebaseFirestore) {
             Result.failure(e)
         }
     }
+
+    suspend fun getShiftLogsForReport(
+        labIdFilter: String? = null,
+        allowedLabIds: List<String>? = null
+    ): List<LabShiftLog> {
+        return try {
+            val cleanFilter = labIdFilter?.trim().orEmpty()
+            val targetLabs: List<String>? = if (allowedLabIds != null) {
+                val cleanAllowed = allowedLabIds.map { it.trim().uppercase() }.filter { it.isNotBlank() && it != "ALL" }.distinct()
+                if (cleanAllowed.isEmpty()) return emptyList()
+                if (cleanFilter.isNotBlank() && !cleanFilter.equals("ALL", ignoreCase = true)) {
+                    val match = cleanAllowed.firstOrNull { it.equals(cleanFilter, ignoreCase = true) } ?: return emptyList()
+                    listOf(match)
+                } else {
+                    cleanAllowed
+                }
+            } else if (cleanFilter.isNotBlank() && !cleanFilter.equals("ALL", ignoreCase = true)) {
+                listOf(cleanFilter)
+            } else {
+                null
+            }
+
+            val raw = if (targetLabs == null) {
+                collection.get().await().toObjects(LabShiftLog::class.java)
+            } else {
+                val acc = mutableListOf<LabShiftLog>()
+                targetLabs.chunked(10).forEach { chunk ->
+                    acc += collection.whereIn("labId", chunk).get().await().toObjects(LabShiftLog::class.java)
+                }
+                acc
+            }
+            raw.distinctBy { it.id }.sortedWith(
+                compareByDescending<LabShiftLog> { it.dateString }
+                    .thenByDescending { it.createdAt?.toDate()?.time ?: 0L }
+            )
+        } catch (e: Exception) {
+            Log.w("ShiftLogRepo", "Gagal mengambil data shift log untuk laporan: ${e.message}")
+            emptyList()
+        }
+    }
 }

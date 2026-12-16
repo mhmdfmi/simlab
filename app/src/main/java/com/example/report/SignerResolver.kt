@@ -18,29 +18,96 @@ data class LoadedSignatureAsset(
 
 object SignerResolver {
 
-    fun resolveForInventory(
-        lab: Lab,
+    fun defaultOptionsForReport(
+        reportType: ReportType,
+        signatory: SystemReportSignatory
+    ): SignerOptions {
+        val cfg = signatory.configForReport(reportType.code)
+        if (cfg.useDefault) return defaultSignerOptions()
+        return mapOf(
+            SignerKey.PENGELOLA to SignerOption(enabled = cfg.enablePengelola, mode = SignerMode.MANUAL),
+            SignerKey.KEPALA_LAB to SignerOption(enabled = cfg.enableKepalaLab, mode = SignerMode.MANUAL),
+            SignerKey.KAPROG to SignerOption(enabled = cfg.enableKaprog, mode = SignerMode.MANUAL)
+        )
+    }
+
+    fun applyPerReportOverrides(
+        reportType: ReportType,
+        signatory: SystemReportSignatory,
+        majorId: String = "",
+        majorCode: String = ""
+    ): SystemReportSignatory {
+        val cfg = signatory.configForReport(reportType.code)
+        if (cfg.useDefault) return signatory
+
+        val nextHeadUid = cfg.headOfLabUid.ifBlank { signatory.headOfLabUid }
+        val nextHeadName = cfg.headOfLabName.ifBlank { signatory.headOfLabName }
+        val nextHeadNip = cfg.headOfLabNip.ifBlank { signatory.headOfLabNip }
+        val nextHeadTitle = cfg.headOfLabTitle.ifBlank { signatory.headOfLabTitle }
+
+        val nextKaprogMap = signatory.kaprogSignatories.toMutableMap()
+        if (cfg.kaprogUid.isNotBlank() || cfg.kaprogName.isNotBlank()) {
+            val baseKaprog = resolveKaprogPerson(signatory, majorId, majorCode)
+            val overridePerson = ReportSignatoryPerson(
+                uid = cfg.kaprogUid.ifBlank { baseKaprog?.uid.orEmpty() },
+                name = cfg.kaprogName.ifBlank { baseKaprog?.name.orEmpty() },
+                nip = cfg.kaprogNip.ifBlank { baseKaprog?.nip.orEmpty() },
+                position = cfg.kaprogPosition.ifBlank {
+                    baseKaprog?.position.orEmpty().ifBlank {
+                        "Kepala Program Jurusan ${majorCode.trim().uppercase().ifBlank { "Lab" }}"
+                    }
+                }
+            )
+            val idKey = majorId.trim()
+            val codeKey = majorCode.trim().uppercase()
+            if (idKey.isNotBlank()) nextKaprogMap[idKey] = overridePerson
+            if (codeKey.isNotBlank()) nextKaprogMap[codeKey] = overridePerson
+            nextKaprogMap["DEFAULT"] = overridePerson
+        }
+
+        return signatory.copy(
+            headOfLabUid = nextHeadUid,
+            headOfLabName = nextHeadName,
+            headOfLabNip = nextHeadNip,
+            headOfLabTitle = nextHeadTitle,
+            kaprogSignatories = nextKaprogMap
+        )
+    }
+
+    fun resolveForReportType(
+        reportType: ReportType,
+        lab: Lab?,
         signatory: SystemReportSignatory,
         options: SignerOptions,
         signaturesByUid: Map<String, LoadedSignatureAsset>,
+        majorIdFallback: String = "",
         majorCodeFallback: String = ""
     ): List<ResolvedSigner> {
-        val effectiveMajorCode = lab.effectiveMajorCode().ifBlank { majorCodeFallback.trim().uppercase() }
-        val kaprogPerson = resolveKaprogPerson(signatory, lab.effectiveMajorId(), effectiveMajorCode)
+        val targetMajorId = lab?.effectiveMajorId().orEmpty().ifBlank { majorIdFallback.trim() }
+        val effectiveMajorCode = lab?.effectiveMajorCode().orEmpty().ifBlank { majorCodeFallback.trim().uppercase() }
+        val effectiveSignatory = applyPerReportOverrides(reportType, signatory, targetMajorId, effectiveMajorCode)
+        val kaprogPerson = resolveKaprogPerson(effectiveSignatory, targetMajorId, effectiveMajorCode)
+            ?: effectiveSignatory.kaprogSignatories["DEFAULT"]
+            ?: effectiveSignatory.kaprogSignatories.values.firstOrNull()
 
         val pengelolaOpt = options[SignerKey.PENGELOLA] ?: SignerOption()
         val kepalaOpt = options[SignerKey.KEPALA_LAB] ?: SignerOption()
         val kaprogOpt = options[SignerKey.KAPROG] ?: SignerOption()
+
+        val pengelolaTitle = lab?.picPosition?.ifBlank { "Pengelola Laboratorium" } ?: "Pengelola Laboratorium"
+        val pengelolaName = lab?.picName.orEmpty()
+        val pengelolaNip = lab?.picNip.orEmpty()
+        val pengelolaUid = lab?.picUserId.orEmpty()
 
         return listOf(
             resolveSingleSigner(
                 key = SignerKey.PENGELOLA,
                 option = pengelolaOpt,
                 preLabel = "Dibuat oleh,",
-                roleTitle = formatRoleTitle(lab.picPosition.ifBlank { "Pengelola Laboratorium" }),
-                name = lab.picName,
-                nip = lab.picNip,
-                uid = lab.picUserId,
+                roleTitle = formatRoleTitle(pengelolaTitle),
+                name = pengelolaName,
+                nip = pengelolaNip,
+                uid = pengelolaUid,
                 digitalPreconditionMet = true,
                 digitalPreconditionFailReason = null,
                 signedAtText = "",
@@ -50,10 +117,10 @@ object SignerResolver {
                 key = SignerKey.KEPALA_LAB,
                 option = kepalaOpt,
                 preLabel = "Diperiksa oleh,",
-                roleTitle = formatRoleTitle(signatory.headOfLabTitle.ifBlank { "Kepala Laboratorium" }),
-                name = signatory.headOfLabName,
-                nip = signatory.headOfLabNip,
-                uid = signatory.headOfLabUid,
+                roleTitle = formatRoleTitle(effectiveSignatory.headOfLabTitle.ifBlank { "Kepala Laboratorium" }),
+                name = effectiveSignatory.headOfLabName,
+                nip = effectiveSignatory.headOfLabNip,
+                uid = effectiveSignatory.headOfLabUid,
                 digitalPreconditionMet = true,
                 digitalPreconditionFailReason = null,
                 signedAtText = "",
@@ -78,6 +145,21 @@ object SignerResolver {
             )
         )
     }
+
+    fun resolveForInventory(
+        lab: Lab,
+        signatory: SystemReportSignatory,
+        options: SignerOptions,
+        signaturesByUid: Map<String, LoadedSignatureAsset>,
+        majorCodeFallback: String = ""
+    ): List<ResolvedSigner> = resolveForReportType(
+        reportType = ReportType.INVENTORY,
+        lab = lab,
+        signatory = signatory,
+        options = options,
+        signaturesByUid = signaturesByUid,
+        majorCodeFallback = majorCodeFallback
+    )
 
     fun resolveForProcurement(
         request: ProcurementRequest,
@@ -111,9 +193,11 @@ object SignerResolver {
         }
 
         val kepalaStage = request.approvals[ProcurementWorkflow.STAGE_KEPALA_LAB]
-        val kepalaApproved = kepalaStage?.state?.equals(ProcurementStageState.APPROVED.code, ignoreCase = true) == true
+        val kepalaState = kepalaStage?.stageState ?: ProcurementStageState.PENDING
+        val kepalaApproved = kepalaState == ProcurementStageState.APPROVED
         val kaprogStage = request.approvals[ProcurementWorkflow.STAGE_KAPROG]
-        val kaprogApproved = kaprogStage?.state?.equals(ProcurementStageState.APPROVED.code, ignoreCase = true) == true
+        val kaprogState = kaprogStage?.stageState ?: ProcurementStageState.PENDING
+        val kaprogApproved = kaprogState == ProcurementStageState.APPROVED
 
         val pengelolaSignedAt = request.submittedAt?.toDate()?.time?.takeIf { it > 0L }?.let {
             IndonesianNumber.formatTanggalPendek(it, timeZoneId)
@@ -128,6 +212,17 @@ object SignerResolver {
                 IndonesianNumber.formatTanggalPendek(it, timeZoneId)
             }.orEmpty()
         } else ""
+
+        val kepalaFailReason = when (kepalaState) {
+            ProcurementStageState.SKIPPED -> "Tahap Kepala Lab dilewati kebijakan/Creator; tanda tangan beralih ke Manual."
+            ProcurementStageState.AUTO_PASSED_24H -> "Tahap Kepala Lab lolos otomatis 24 jam; tanda tangan beralih ke Manual."
+            else -> "Tahap Kepala Lab belum disetujui; tanda tangan beralih ke Manual."
+        }
+        val kaprogFailReason = when (kaprogState) {
+            ProcurementStageState.SKIPPED -> "Tahap Kaprog dilewati kebijakan/Creator; tanda tangan beralih ke Manual."
+            ProcurementStageState.AUTO_PASSED_24H -> "Tahap Kaprog lolos otomatis 24 jam; tanda tangan beralih ke Manual."
+            else -> "Tahap Kaprog belum disetujui; tanda tangan beralih ke Manual."
+        }
 
         return listOf(
             resolveSingleSigner(
@@ -167,7 +262,7 @@ object SignerResolver {
                 },
                 uid = if (kepalaApproved) kepalaStage?.byUid.orEmpty() else "",
                 digitalPreconditionMet = kepalaApproved,
-                digitalPreconditionFailReason = "Tahap Kepala Lab belum disetujui; tanda tangan beralih ke Manual.",
+                digitalPreconditionFailReason = kepalaFailReason,
                 signedAtText = kepalaSignedAt,
                 signaturesByUid = signaturesByUid
             ),
@@ -200,7 +295,7 @@ object SignerResolver {
                 },
                 uid = if (kaprogApproved) kaprogStage?.byUid.orEmpty() else "",
                 digitalPreconditionMet = kaprogApproved,
-                digitalPreconditionFailReason = "Tahap Kaprog belum disetujui; tanda tangan beralih ke Manual.",
+                digitalPreconditionFailReason = kaprogFailReason,
                 signedAtText = kaprogSignedAt,
                 signaturesByUid = signaturesByUid
             )

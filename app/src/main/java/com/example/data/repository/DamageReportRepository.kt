@@ -667,4 +667,42 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
             Log.e("DamageRepo", "Gagal seed laporan kerusakan", e)
         }
     }
+
+    suspend fun getReportsForReport(
+        labIdFilter: String? = null,
+        allowedLabIds: List<String>? = null
+    ): List<DamageReport> {
+        return try {
+            val cleanFilter = labIdFilter?.trim().orEmpty()
+            val targetLabs: List<String>? = if (allowedLabIds != null) {
+                val cleanAllowed = allowedLabIds.map { it.trim().uppercase() }.filter { it.isNotBlank() && it != "ALL" }.distinct()
+                if (cleanAllowed.isEmpty()) return emptyList()
+                if (cleanFilter.isNotBlank() && !cleanFilter.equals("ALL", ignoreCase = true)) {
+                    val match = cleanAllowed.firstOrNull { it.equals(cleanFilter, ignoreCase = true) } ?: return emptyList()
+                    listOf(match)
+                } else {
+                    cleanAllowed
+                }
+            } else if (cleanFilter.isNotBlank() && !cleanFilter.equals("ALL", ignoreCase = true)) {
+                listOf(cleanFilter)
+            } else {
+                null
+            }
+
+            val raw = if (targetLabs == null) {
+                reportsCollection.get().await().toObjects(DamageReport::class.java)
+            } else {
+                val acc = mutableListOf<DamageReport>()
+                targetLabs.chunked(10).forEach { chunk ->
+                    acc += reportsCollection.whereIn("labId", chunk).get().await().toObjects(DamageReport::class.java)
+                }
+                acc
+            }
+            com.example.domain.HistoryDeduplicator.deduplicateReports(raw)
+                .filter { !it.isDummyData }
+        } catch (e: Exception) {
+            Log.w("DamageRepo", "Gagal mengambil laporan kerusakan untuk dokumen resmi: ${e.message}")
+            emptyList()
+        }
+    }
 }

@@ -13,6 +13,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
@@ -27,8 +28,11 @@ import com.example.data.repository.AppPreferences
 import com.example.data.repository.SimlabRepositories
 import com.example.domain.AccessPolicy
 import com.example.domain.ReportSignatoryLinker
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.withContext
 import com.example.ui.components.SecureScreenEffect
 import com.example.ui.screens.AboutAndGuidesScreen
 import com.example.ui.screens.AnalyticsScreen
@@ -115,18 +119,33 @@ fun SimlabNavRouter(
     onConsumePrefilledReportAsset: () -> Unit = {},
     prefilledMaintenanceAsset: Asset? = null,
     onConsumePrefilledMaintenanceAsset: () -> Unit = {},
+    prefilledBookingLab: com.example.data.model.Lab? = null,
+    onConsumePrefilledBookingLab: () -> Unit = {},
     onCheckAppUpdates: () -> Unit = {},
-    onSignOutComplete: () -> Unit
+    onSignOutComplete: () -> Unit,
+    sharedSchoolLogoBase64: String? = null
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
     val reduceMotion = LocalReduceMotion.current
-    val schoolLogoFlow = remember(repositories.systemConfigRepository, context) {
-        repositories.systemConfigRepository.observeSchoolLogoBase64(context)
+    val cachedSchoolLogoFallback by produceState(
+        initialValue = "",
+        sharedSchoolLogoBase64 == null,
+        repositories.systemConfigRepository,
+        context
+    ) {
+        if (sharedSchoolLogoBase64 == null) {
+            value = withContext(Dispatchers.IO) {
+                repositories.systemConfigRepository.getCachedSchoolLogoBase64(context)
+            }
+        }
     }
-    val schoolLogoBase64 by schoolLogoFlow.collectAsStateWithLifecycle(
-        initialValue = repositories.systemConfigRepository.getCachedSchoolLogoBase64(context)
-    )
+    val schoolLogoFlow = remember(sharedSchoolLogoBase64 == null, repositories.systemConfigRepository, context) {
+        if (sharedSchoolLogoBase64 != null) emptyFlow()
+        else repositories.systemConfigRepository.observeSchoolLogoBase64(context)
+    }
+    val observedSchoolLogo by schoolLogoFlow.collectAsStateWithLifecycle(initialValue = "")
+    val schoolLogoBase64 = sharedSchoolLogoBase64 ?: observedSchoolLogo.ifBlank { cachedSchoolLogoFallback }
 
     LaunchedEffect(currentDestination, userProfile, lang) {
         if (
@@ -248,7 +267,8 @@ fun SimlabNavRouter(
                 sharedConsumables = uiState.sharedConsumables,
                 sharedAnnouncements = uiState.sharedAnnouncements,
                 sharedCloudSyncStatus = uiState.cloudSyncStatus,
-                sharedPushConfig = uiState.pushConfig
+                sharedPushConfig = uiState.pushConfig,
+                sharedSchoolLogoBase64 = schoolLogoBase64
             )
             SimlabNavDestination.ANALYTICS -> AnalyticsScreen(
                 userProfile = userProfile,
@@ -302,6 +322,8 @@ fun SimlabNavRouter(
                 consumableLogs = uiState.sharedConsumableLogs,
                 consumableRepository = repositories.consumableRepository,
                 auditRepository = repositories.auditRepository,
+                categories = uiState.categories,
+                defaultViewMode = appPreferences.defaultViewMode,
                 defaultMinStock = uiState.operationalPolicy.defaultConsumableMinStock,
                 isReadOnlyMaintenance = isReadOnlyMaintenance
             )
@@ -312,6 +334,7 @@ fun SimlabNavRouter(
                 shiftLogs = uiState.sharedShiftLogs,
                 shiftLogRepository = repositories.labShiftLogRepository,
                 auditRepository = repositories.auditRepository,
+                defaultViewMode = appPreferences.defaultViewMode,
                 isReadOnlyMaintenance = isReadOnlyMaintenance
             )
             SimlabNavDestination.BOOKING -> LabBookingScreen(
@@ -329,7 +352,14 @@ fun SimlabNavRouter(
                 sharedAssets = uiState.sharedAssets,
                 defaultViewMode = appPreferences.defaultViewMode,
                 isReadOnlyMaintenance = isReadOnlyMaintenance,
-                operationalPolicy = uiState.operationalPolicy
+                operationalPolicy = uiState.operationalPolicy,
+                kbmExclusionRepository = repositories.kbmExclusionRepository,
+                sharedKbmExclusions = uiState.sharedKbmExclusions,
+                prefilledLab = prefilledBookingLab,
+                onConsumePrefilledLab = onConsumePrefilledBookingLab,
+                onOpenOperationalPolicy = if (AccessPolicy.canSee(SimlabNavDestination.SYSTEM_OPERATIONAL_POLICY, userProfile)) {
+                    { onNavigateWithReturn(SimlabNavDestination.SYSTEM_OPERATIONAL_POLICY, SimlabNavDestination.BOOKING) }
+                } else null
             )
             SimlabNavDestination.SCHEDULE -> ScheduleScreen(
                 userProfile = userProfile,
@@ -343,7 +373,12 @@ fun SimlabNavRouter(
                 schoolSubjects = uiState.subjects,
                 sharedBookings = uiState.sharedBookings,
                 sharedOperationalHours = uiState.operationalHours,
-                isReadOnlyMaintenance = isReadOnlyMaintenance
+                isReadOnlyMaintenance = isReadOnlyMaintenance,
+                kbmExclusionRepository = repositories.kbmExclusionRepository,
+                sharedKbmExclusions = uiState.sharedKbmExclusions,
+                onOpenOperationalPolicy = if (AccessPolicy.canSee(SimlabNavDestination.SYSTEM_OPERATIONAL_POLICY, userProfile)) {
+                    { onNavigateWithReturn(SimlabNavDestination.SYSTEM_OPERATIONAL_POLICY, SimlabNavDestination.SCHEDULE) }
+                } else null
             )
             SimlabNavDestination.LOAN -> EquipmentLoanScreen(
                 userProfile = userProfile,
@@ -410,7 +445,8 @@ fun SimlabNavRouter(
                 reportSignatureRepository = repositories.reportSignatureRepository,
                 appPreferencesRepository = repositories.appPreferencesRepository,
                 auditRepository = repositories.auditRepository,
-                reportVerificationRepository = repositories.reportVerificationRepository
+                reportVerificationRepository = repositories.reportVerificationRepository,
+                operationalPolicy = uiState.operationalPolicy
             )
             SimlabNavDestination.STOCK_OPNAME -> StockOpnameScreen(
                 userProfile = userProfile,
@@ -437,7 +473,16 @@ fun SimlabNavRouter(
                 prefilledAsset = prefilledMaintenanceAsset,
                 onConsumePrefilledAsset = onConsumePrefilledMaintenanceAsset,
                 defaultViewMode = appPreferences.defaultViewMode,
-                isReadOnlyMaintenance = isReadOnlyMaintenance
+                isReadOnlyMaintenance = isReadOnlyMaintenance,
+                majors = uiState.majors,
+                generalInfo = uiState.generalInfo,
+                reportSignatory = uiState.reportSignatory,
+                schoolLogoBase64 = schoolLogoBase64,
+                consumableRepository = repositories.consumableRepository,
+                workstationRepository = repositories.workstationRepository,
+                reportSignatureRepository = repositories.reportSignatureRepository,
+                appPreferencesRepository = repositories.appPreferencesRepository,
+                reportVerificationRepository = repositories.reportVerificationRepository
             )
             SimlabNavDestination.AUDIT -> AuditTrailScreen(
                 selectedLabId = selectedLabId,
@@ -460,7 +505,15 @@ fun SimlabNavRouter(
                 reportSignatureRepository = repositories.reportSignatureRepository,
                 appPreferencesRepository = repositories.appPreferencesRepository,
                 auditRepository = repositories.auditRepository,
-                reportVerificationRepository = repositories.reportVerificationRepository
+                reportVerificationRepository = repositories.reportVerificationRepository,
+                bookingRepository = repositories.bookingRepository,
+                maintenanceRepository = repositories.maintenanceRepository,
+                loanRepository = repositories.loanRepository,
+                damageReportRepository = repositories.damageReportRepository,
+                stockOpnameRepository = repositories.stockOpnameRepository,
+                labShiftLogRepository = repositories.labShiftLogRepository,
+                systemConfigRepository = repositories.systemConfigRepository,
+                kbmExclusionRepository = repositories.kbmExclusionRepository
             )
             SimlabNavDestination.SETTINGS -> {
                 SettingsScreen(
@@ -478,6 +531,9 @@ fun SimlabNavRouter(
                     },
                     onOpenAboutGuides = {
                         onNavigateWithReturn(SimlabNavDestination.ABOUT_GUIDES, SimlabNavDestination.SETTINGS)
+                    },
+                    onOpenOperationalPolicy = {
+                        onNavigateWithReturn(SimlabNavDestination.SYSTEM_OPERATIONAL_POLICY, SimlabNavDestination.SETTINGS)
                     },
                     onOpenSystemSettings = { onNavigate(SimlabNavDestination.SYSTEM_SETTINGS) },
                     onSignOutComplete = onSignOutComplete,
@@ -691,12 +747,17 @@ fun SimlabNavRouter(
                 }
             }
             SimlabNavDestination.SYSTEM_OPERATIONAL_POLICY -> {
-                if (userProfile?.isPermanentCreatorWeb == true) {
+                if (AccessPolicy.canSee(SimlabNavDestination.SYSTEM_OPERATIONAL_POLICY, userProfile)) {
                     SystemOperationalPolicyScreen(
                         currentUserProfile = userProfile,
                         operationalPolicy = uiState.operationalPolicy,
                         systemPoliciesRepository = repositories.systemPoliciesRepository,
-                        auditRepository = repositories.auditRepository
+                        auditRepository = repositories.auditRepository,
+                        labs = uiState.allLabs,
+                        majors = uiState.majors,
+                        kbmExclusionRepository = repositories.kbmExclusionRepository,
+                        kbmExclusions = uiState.sharedKbmExclusions,
+                        isReadOnlyMaintenance = isReadOnlyMaintenance
                     )
                 } else {
                     LaunchedEffect(Unit) { onNavigate(SimlabNavDestination.DASHBOARD) }

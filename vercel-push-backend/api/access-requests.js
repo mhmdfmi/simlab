@@ -147,6 +147,148 @@ async function purgeUserRecordAndAuth({ admin, db, uid, email, reason, actorId, 
   return { deleted: true, authDeleted, deletedInvitesCount: inviteRefs.size };
 }
 
+const PROCUREMENT_AUTO_PASS_MS = 24 * 60 * 60 * 1000;
+const SATISFIED_PROCUREMENT_STAGE_STATES = new Set([
+  "APPROVED",
+  "SKIPPED",
+  "AUTO_PASSED_24H",
+]);
+
+function extractTimestampMillis(val) {
+  if (val == null) return 0;
+  if (typeof val === "number") return Number.isFinite(val) ? val : 0;
+  if (typeof val.toMillis === "function") return val.toMillis();
+  if (val instanceof Date) return Number.isFinite(val.getTime()) ? val.getTime() : 0;
+  if (typeof val === "object") {
+    if (typeof val._seconds === "number") return val._seconds * 1000;
+    if (typeof val.seconds === "number") return val.seconds * 1000;
+  }
+  if (typeof val === "string") {
+    const parsed = Date.parse(val);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  return 0;
+}
+
+function resolveProcurementApprovedAtMs(data) {
+  const directApproved = extractTimestampMillis(data.approvedAt);
+  if (directApproved > 0) return directApproved;
+  const approvals = data.approvals || {};
+  const kepAt = extractTimestampMillis(approvals.kepalaLab && approvals.kepalaLab.at);
+  const kapAt = extractTimestampMillis(approvals.kaprog && approvals.kaprog.at);
+  const maxStageAt = Math.max(kepAt, kapAt);
+  if (maxStageAt > 0) return maxStageAt;
+  return (
+    extractTimestampMillis(data.updatedAt) ||
+    extractTimestampMillis(data.submittedAt) ||
+    extractTimestampMillis(data.createdAt)
+  );
+}
+
+async function runProcurementAutoPass24h({ db, fieldValue, nowMs, actorId, actorName }) {
+  let autoPassedProcurementCount = 0;
+  const errors = [];
+  try {
+    const policySnap = await db.collection("system_config").doc("operational_policy").get();
+    const policyData = policySnap && policySnap.exists ? (policySnap.data() || {}) : {};
+    if (policyData.autoPassProcurementAfter24h !== true) {
+      return { autoPassedProcurementCount: 0, errors: [] };
+    }
+
+    const procSnap = await db
+      .collection("procurement_requests")
+      .where("status", "==", "APPROVED")
+      .get();
+
+    const nowDate = new Date(nowMs);
+    const effectiveActorId = cleanText(actorId || "SYSTEM_AUTO_24H", 128);
+    const effectiveActorName = cleanText(actorName || "Sistem Auto-Pass 24 Jam", 120);
+
+    for (const doc of procSnap.docs || []) {
+      const data = doc.data() || {};
+      const approvedMs = resolveProcurementApprovedAtMs(data);
+      if (approvedMs <= 0 || nowMs - approvedMs < PROCUREMENT_AUTO_PASS_MS) continue;
+
+      const items = Array.isArray(data.items) ? data.items : [];
+      const existingDecisions =
+        data.itemDecisions && typeof data.itemDecisions === "object" ? data.itemDecisions : {};
+      const normalizedDecisions = {};
+      for (let i = 0; i < items.length; i += 1) {
+        const key = String(i);
+        const cur = existingDecisions[key];
+        const curDecision =
+          cur && String(cur.decision || "").trim().toUpperCase() === "REJECTED"
+            ? "REJECTED"
+            : "ACCEPTED";
+        normalizedDecisions[key] = {
+          decision: curDecision,
+          note: cleanText(cur && cur.note, 300),
+        };
+      }
+
+      const prevTimeline = Array.isArray(data.timeline) ? data.timeline : [];
+      const updatedTimeline = [
+        ...prevTimeline,
+        {
+          action: "AUTO_PASSED_CREATOR_24H",
+          byUid: effectiveActorId,
+          byName: effectiveActorName,
+          byRole: "system",
+          at: nowDate,
+          note: "Lolos penyaringan otomatis ke Tersaring setelah 24 jam tanpa respons Creator Web.",
+        },
+      ].slice(-60);
+
+      const requestNo = cleanText(data.requestNo || doc.id, 60);
+      const title = cleanText(data.title || "Pengajuan", 120);
+      const auditId = crypto.randomUUID
+        ? crypto.randomUUID()
+        : `audit_proc_24h_${Date.now()}_${doc.id.slice(0, 6)}`;
+
+      try {
+        const batch = db.batch();
+        batch.update(doc.ref, {
+          status: "SCREENED",
+          itemDecisions: normalizedDecisions,
+          creatorReview: {
+            state: "SCREENED",
+            byUid: "SYSTEM_AUTO_24H",
+            byName: effectiveActorName,
+            byRole: "system",
+            at: nowDate,
+            note: "Lolos penyaringan otomatis ke Tersaring setelah 24 jam tanpa respons Creator Web.",
+            byNip: "",
+            byPosition: "",
+          },
+          timeline: updatedTimeline,
+          updatedAt: fieldValue.serverTimestamp(),
+        });
+        batch.set(db.collection("audit_logs").doc(auditId), {
+          actorId: effectiveActorId,
+          actorName: effectiveActorName,
+          actorRole: "system",
+          action: "AUTO_PASS_PROCUREMENT_24H",
+          entityType: "PROCUREMENT_REQUEST",
+          entityId: doc.id,
+          labId: cleanText(data.labId || "ALL", 40) || "ALL",
+          majorId: cleanText(data.majorId || "ALL", 40) || "ALL",
+          majorCode: cleanText(data.majorCode || "ALL", 30) || "ALL",
+          details: `Auto-pass 24 jam (Disetujui -> Tersaring) untuk ${requestNo} (${title}) tanpa respons Creator Web.`,
+          createdAt: fieldValue.serverTimestamp(),
+          timestamp: fieldValue.serverTimestamp(),
+        });
+        await batch.commit();
+        autoPassedProcurementCount += 1;
+      } catch {
+        errors.push({ procurementId: doc.id, error: "Procurement auto-pass failed" });
+      }
+    }
+  } catch {
+    errors.push({ procurementId: "policy_scan", error: "Procurement auto-pass scan failed" });
+  }
+  return { autoPassedProcurementCount, errors };
+}
+
 async function handleCleanup({ admin, deps, actorId, actorName, nowMs = Date.now(), res }) {
   const db = admin.db;
   const fieldValue = getFieldValue(admin, deps);
@@ -194,16 +336,25 @@ async function handleCleanup({ admin, deps, actorId, actorName, nowMs = Date.now
     actorName: actorName || "SIMLAB Retention Auto-Cleanup",
   });
 
+  const procurementAutoPass = await runProcurementAutoPass24h({
+    db,
+    fieldValue,
+    nowMs,
+    actorId: actorId || "VERCEL_CRON",
+    actorName: actorName || "Sistem Auto-Pass 24 Jam",
+  });
+
   return res.status(200).json({
     ok: true,
     action: "cleanup",
     scannedCount,
     deletedCount,
+    autoPassedProcurementCount: procurementAutoPass.autoPassedProcurementCount,
     purgedNotifCount: retention.purgedNotifCount,
     archivedLogCount: retention.archivedLogCount,
     purgedLogCount: retention.purgedLogCount,
-    errorCount: errors.length + retention.errors.length,
-    errors: [...errors, ...retention.errors],
+    errorCount: errors.length + retention.errors.length + procurementAutoPass.errors.length,
+    errors: [...errors, ...retention.errors, ...procurementAutoPass.errors],
   });
 }
 

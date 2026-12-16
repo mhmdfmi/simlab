@@ -203,4 +203,54 @@ class ProcurementWorkflowTest {
         assertEquals("ITEMS_COUNT_INVALID", ProcurementWorkflow.validateRequestInput("TKJ1", "Pengadaan", "", emptyList()))
         assertEquals("TITLE_INVALID", ProcurementWorkflow.validateRequestInput("TKJ1", "AB", "", listOf(validItem)))
     }
+
+    @Test
+    fun eitherOneAndNoneModes_handleApprovalsAndRejectionPrecedence() {
+        val eitherApprovedByKep = mapOf(
+            ProcurementWorkflow.STAGE_KEPALA_LAB to stage("APPROVED", "kep_1"),
+            ProcurementWorkflow.STAGE_KAPROG to stage("PENDING")
+        )
+        assertEquals(
+            "APPROVED",
+            ProcurementWorkflow.expectedStatus(eitherApprovedByKep, com.example.data.model.ProcurementApprovalMode.EITHER_ONE)
+        )
+        assertEquals(
+            "SUBMITTED",
+            ProcurementWorkflow.expectedStatus(eitherApprovedByKep, com.example.data.model.ProcurementApprovalMode.REQUIRED_BOTH)
+        )
+
+        val eitherConflict = mapOf(
+            ProcurementWorkflow.STAGE_KEPALA_LAB to stage("APPROVED", "kep_1"),
+            ProcurementWorkflow.STAGE_KAPROG to stage("REJECTED", "kap_1")
+        )
+        assertEquals(
+            "REJECTED",
+            ProcurementWorkflow.expectedStatus(eitherConflict, com.example.data.model.ProcurementApprovalMode.EITHER_ONE)
+        )
+
+        val noneApprovals = ProcurementWorkflow.initialApprovalsForMode(
+            creatorRole = UserRole.STAF_LAB.code,
+            uid = "staf_1",
+            name = "Staf",
+            approvalMode = com.example.data.model.ProcurementApprovalMode.NONE
+        )
+        assertEquals("SKIPPED", noneApprovals[ProcurementWorkflow.STAGE_KEPALA_LAB]?.state)
+        assertEquals("SKIPPED", noneApprovals[ProcurementWorkflow.STAGE_KAPROG]?.state)
+        assertEquals(
+            "SCREENED",
+            ProcurementWorkflow.expectedStatus(noneApprovals, com.example.data.model.ProcurementApprovalMode.NONE)
+        )
+
+        val kaprog = activeUser("kap_1", UserRole.KAPROG)
+        val approvedEitherReq = baseRequest(
+            status = "APPROVED",
+            kepalaState = "APPROVED",
+            kaprogState = "PENDING"
+        ).copy(approvalMode = com.example.data.model.ProcurementApprovalMode.EITHER_ONE.code)
+        assertTrue(ProcurementWorkflow.canRejectOnApprovedEitherOne(kaprog, approvedEitherReq, ProcurementWorkflow.STAGE_KAPROG))
+        assertFalse(ProcurementWorkflow.canRejectOnApprovedEitherOne(activeUser("kep_1", UserRole.KEPALA_LAB_TIK), approvedEitherReq, ProcurementWorkflow.STAGE_KEPALA_LAB))
+
+        val noneReq = baseRequest(status = "SUBMITTED").copy(approvalMode = com.example.data.model.ProcurementApprovalMode.NONE.code)
+        assertFalse(ProcurementWorkflow.canApprove(kaprog, noneReq, ProcurementWorkflow.STAGE_KAPROG))
+    }
 }

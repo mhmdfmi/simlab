@@ -453,8 +453,8 @@ fun SystemSettingsScreen(
             )
 
             SettingsMenuCard(
-                title = localizedText("Kebijakan Pinjam & Libur Lab", "Loan Policy & Lab Holidays"),
-                subtitle = localizedText("Batas durasi pinjam, wajib ACC, stok minimal BHP & kalender libur", "Max loan days, approval rules, default min stock & holiday dates"),
+                title = localizedText("Kebijakan Lab & Tanpa KBM", "Lab Policy & No-KBM"),
+                subtitle = localizedText("Hari Tanpa KBM, batas pinjam, ACC pengajuan, stok min BHP & libur", "No-KBM dates, loan limits, procurement rules, min stock & holidays"),
                 icon = Icons.Default.EventBusy,
                 accentColor = Color(0xFF0E7490),
                 testTag = "btn_sys_operational_policy",
@@ -502,8 +502,11 @@ fun SystemSettingsScreen(
             )
 
             SettingsMenuCard(
-                title = localizedText("Kategori Aset", "Asset Categories"),
-                subtitle = localizedText("Daftar kategori inventaris aset", "Asset inventory category list"),
+                title = localizedText("Master Data Kategori", "Master Category Data"),
+                subtitle = localizedText(
+                    "Kategori Inventaris, Bahan Habis Pakai, & Pengadaan",
+                    "Inventory, Consumables, & Procurement categories"
+                ),
                 icon = Icons.Default.Category,
                 accentColor = Color(0xFF0284C7),
                 testTag = "btn_sys_categories",

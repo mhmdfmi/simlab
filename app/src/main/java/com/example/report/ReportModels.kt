@@ -1,6 +1,62 @@
 package com.example.report
 
-enum class ReportType { INVENTORY, PROCUREMENT }
+enum class ReportType(val code: String) {
+    INVENTORY("INVENTORY"),
+    PROCUREMENT("PROCUREMENT"),
+    MAINTENANCE("MAINTENANCE"),
+    LAB_BOOKING("LAB_BOOKING"),
+    EQUIPMENT_LOAN("EQUIPMENT_LOAN"),
+    DAMAGE_REPORT("DAMAGE_REPORT"),
+    CONSUMABLE("CONSUMABLE"),
+    STOCK_OPNAME("STOCK_OPNAME"),
+    SHIFT_LOGBOOK("SHIFT_LOGBOOK"),
+    COMBINED("COMBINED");
+
+    fun titleId(): String = when (this) {
+        INVENTORY -> "Laporan Inventaris Lab"
+        PROCUREMENT -> "Formulir Pengajuan Alat & Bahan"
+        MAINTENANCE -> "Laporan Bulanan Perawatan"
+        LAB_BOOKING -> "Laporan Peminjaman Ruang Lab"
+        EQUIPMENT_LOAN -> "Laporan Peminjaman Alat"
+        DAMAGE_REPORT -> "Laporan Kerusakan Aset"
+        CONSUMABLE -> "Laporan Bahan Habis Pakai"
+        STOCK_OPNAME -> "Laporan Stock Opname"
+        SHIFT_LOGBOOK -> "Laporan Logbook Shift Lab"
+        COMBINED -> "Laporan Gabungan (1 Dokumen)"
+    }
+
+    fun titleEn(): String = when (this) {
+        INVENTORY -> "Laboratory Inventory Report"
+        PROCUREMENT -> "Equipment & Supply Request Form"
+        MAINTENANCE -> "Monthly Maintenance Report"
+        LAB_BOOKING -> "Lab Room Booking Report"
+        EQUIPMENT_LOAN -> "Equipment Loan Report"
+        DAMAGE_REPORT -> "Damage & Repair Report"
+        CONSUMABLE -> "Consumable Supplies Report"
+        STOCK_OPNAME -> "Stock Opname Report"
+        SHIFT_LOGBOOK -> "Lab Shift Logbook Report"
+        COMBINED -> "Combined Official Report (1 File)"
+    }
+
+    companion object {
+        val INDIVIDUAL_TYPES: List<ReportType> = listOf(
+            INVENTORY,
+            PROCUREMENT,
+            MAINTENANCE,
+            LAB_BOOKING,
+            EQUIPMENT_LOAN,
+            DAMAGE_REPORT,
+            CONSUMABLE,
+            STOCK_OPNAME,
+            SHIFT_LOGBOOK
+        )
+
+        fun fromCode(code: String?): ReportType? {
+            val clean = code?.trim()?.uppercase().orEmpty()
+            return entries.firstOrNull { it.name == clean || it.code == clean }
+        }
+    }
+}
 
 enum class ReportFormat { PDF, DOCX }
 

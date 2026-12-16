@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -779,6 +780,7 @@ fun MaintenanceDataTable(
     canOperate: Boolean,
     canDelete: Boolean,
     isWideMode: Boolean = false,
+    isFocusMode: Boolean = false,
     onComplete: (MaintenanceTask) -> Unit,
     onEdit: (MaintenanceTask) -> Unit,
     onDelete: (MaintenanceTask) -> Unit,
@@ -807,7 +809,7 @@ fun MaintenanceDataTable(
             .background(MaterialTheme.colorScheme.surface)
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
     ) {
-        Column(modifier = Modifier.horizontalScroll(scrollState)) {
+        Column(modifier = Modifier.fillMaxSize().horizontalScroll(scrollState)) {
             Row(
                 modifier = Modifier
                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
@@ -825,7 +827,7 @@ fun MaintenanceDataTable(
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
 
-            LazyColumn(modifier = Modifier.fillMaxWidth()) {
+            LazyColumn(modifier = Modifier.fillMaxSize()) {
                 itemsIndexed(tasks, key = { _, t -> t.id }) { idx, task ->
                     val rowBg = if (idx % 2 == 1) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f) else Color.Transparent
                     val effStatus = task.effectiveStatus()
@@ -874,7 +876,7 @@ fun MaintenanceDataTable(
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                 }
-                item { Spacer(modifier = Modifier.height(16.dp)) }
+                item { Spacer(modifier = Modifier.height(if (isFocusMode) 16.dp else 84.dp)) }
             }
         }
     }

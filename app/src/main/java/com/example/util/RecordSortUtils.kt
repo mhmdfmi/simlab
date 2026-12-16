@@ -3,13 +3,22 @@ package com.example.util
 import com.example.data.model.Asset
 import com.example.data.model.AuditLog
 import com.example.data.model.BookingStatus
+import com.example.data.model.ConsumableItem
+import com.example.data.model.ConsumableTransaction
 import com.example.data.model.DamageReport
 import com.example.data.model.DamageReportStatus
 import com.example.data.model.DamageSeverity
 import com.example.data.model.EquipmentLoan
 import com.example.data.model.LabBooking
 import com.example.data.model.LabDocument
+import com.example.data.model.LabShiftLog
 import com.example.data.model.LoanStatus
+import com.example.data.model.MaintenanceStatus
+import com.example.data.model.MaintenanceTask
+import com.example.data.model.OpnameItemCheckStatus
+import com.example.data.model.OpnameSessionStatus
+import com.example.data.model.StockOpnameItem
+import com.example.data.model.StockOpnameSession
 import com.example.domain.AssetStockPolicy
 import com.google.firebase.Timestamp
 
@@ -320,6 +329,122 @@ object RecordSortUtils {
             )
         }
         return logs.sortedWith(comparator)
+    }
+
+    fun sortConsumables(items: List<ConsumableItem>, option: OperationalSortOption): List<ConsumableItem> {
+        val comparator = when (option) {
+            OperationalSortOption.NEWEST -> compareByDescending<ConsumableItem> {
+                it.updatedAt.epochMillis().takeIf { ms -> ms > 0L } ?: it.createdAt.epochMillis()
+            }.thenBy { it.name.lowercase() }
+            OperationalSortOption.OLDEST -> compareBy<ConsumableItem> {
+                it.createdAt.epochMillis().takeIf { ms -> ms > 0L } ?: it.updatedAt.epochMillis()
+            }.thenBy { it.name.lowercase() }
+            OperationalSortOption.URGENT_FIRST -> compareBy<ConsumableItem>(
+                {
+                    when {
+                        it.isOutOfStock -> 0
+                        it.isLowStock -> 1
+                        else -> 2
+                    }
+                },
+                { it.currentStock },
+                { it.name.lowercase() }
+            )
+            OperationalSortOption.NAME_ASC -> compareBy<ConsumableItem>(
+                { it.name.lowercase() },
+                { it.code.lowercase() }
+            )
+            OperationalSortOption.LAB_ASC -> compareBy<ConsumableItem>(
+                { it.labId.lowercase() },
+                { it.name.lowercase() }
+            )
+        }
+        return items.sortedWith(comparator)
+    }
+
+    fun sortConsumableLogs(logs: List<ConsumableTransaction>, sortOrder: RecordSortOrder): List<ConsumableTransaction> {
+        return when (sortOrder) {
+            RecordSortOrder.NEWEST -> logs.sortedByDescending { it.createdAt.epochMillis() }
+            RecordSortOrder.OLDEST -> logs.sortedBy { it.createdAt.epochMillis() }
+        }
+    }
+
+    fun sortMaintenanceTasks(
+        tasks: List<MaintenanceTask>,
+        option: OperationalSortOption,
+        nowMs: Long = System.currentTimeMillis()
+    ): List<MaintenanceTask> {
+        return when (option) {
+            OperationalSortOption.NEWEST -> tasks.sortedByDescending { it.scheduledAtMs }
+            OperationalSortOption.OLDEST -> tasks.sortedBy { it.scheduledAtMs }
+            OperationalSortOption.URGENT_FIRST -> tasks.sortedWith(
+                compareBy<MaintenanceTask>(
+                    {
+                        when (it.effectiveStatus(nowMs)) {
+                            MaintenanceStatus.OVERDUE -> 0
+                            MaintenanceStatus.SCHEDULED -> 1
+                            MaintenanceStatus.COMPLETED -> 2
+                            MaintenanceStatus.CANCELLED -> 3
+                        }
+                    },
+                    { it.scheduledAtMs }
+                )
+            )
+            OperationalSortOption.NAME_ASC -> tasks.sortedBy { it.title.lowercase() }
+            OperationalSortOption.LAB_ASC -> tasks.sortedBy { it.labId.lowercase() }
+        }
+    }
+
+    fun sortOpnameSessions(sessions: List<StockOpnameSession>, option: OperationalSortOption): List<StockOpnameSession> {
+        return when (option) {
+            OperationalSortOption.NEWEST -> sessions.sortedByDescending { it.createdAt.epochMillis() }
+            OperationalSortOption.OLDEST -> sessions.sortedBy { it.createdAt.epochMillis() }
+            OperationalSortOption.URGENT_FIRST -> sessions.sortedWith(
+                compareBy<StockOpnameSession> { it.sessionStatus != OpnameSessionStatus.DRAFT }
+                    .thenByDescending { it.discrepancyItems }
+            )
+            OperationalSortOption.NAME_ASC -> sessions.sortedBy { it.title.lowercase() }
+            OperationalSortOption.LAB_ASC -> sessions.sortedBy { it.labId.lowercase() }
+        }
+    }
+
+    fun sortOpnameItems(items: List<StockOpnameItem>, option: OperationalSortOption): List<StockOpnameItem> {
+        return when (option) {
+            OperationalSortOption.NEWEST -> items.sortedByDescending { it.updatedAt.epochMillis() }
+            OperationalSortOption.OLDEST -> items.sortedBy { it.updatedAt.epochMillis() }
+            OperationalSortOption.URGENT_FIRST -> items.sortedWith(
+                compareBy<StockOpnameItem> {
+                    when (it.itemStatus) {
+                        OpnameItemCheckStatus.PENDING -> 0
+                        OpnameItemCheckStatus.ADJUSTED -> 1
+                        OpnameItemCheckStatus.MATCH -> 2
+                    }
+                }.thenBy { it.assetCode.lowercase() }
+            )
+            OperationalSortOption.NAME_ASC -> items.sortedBy { it.assetName.lowercase() }
+            OperationalSortOption.LAB_ASC -> items.sortedBy { it.assetCode.lowercase() }
+        }
+    }
+
+    fun sortShiftLogs(logs: List<LabShiftLog>, option: OperationalSortOption): List<LabShiftLog> {
+        return when (option) {
+            OperationalSortOption.NEWEST -> compareByDescending<LabShiftLog> { it.dateString }
+                .thenByDescending { it.createdAt.epochMillis() }
+                .let { logs.sortedWith(it) }
+            OperationalSortOption.OLDEST -> compareBy<LabShiftLog> { it.dateString }
+                .thenBy { it.createdAt.epochMillis() }
+                .let { logs.sortedWith(it) }
+            OperationalSortOption.URGENT_FIRST -> compareBy<LabShiftLog> { it.passedChecklistCount }
+                .thenByDescending { it.dateString }
+                .thenByDescending { it.createdAt.epochMillis() }
+                .let { logs.sortedWith(it) }
+            OperationalSortOption.NAME_ASC -> compareBy<LabShiftLog> { it.createdByName.lowercase() }
+                .thenByDescending { it.dateString }
+                .let { logs.sortedWith(it) }
+            OperationalSortOption.LAB_ASC -> compareBy<LabShiftLog> { it.labId.lowercase() }
+                .thenByDescending { it.dateString }
+                .let { logs.sortedWith(it) }
+        }
     }
 
     inline fun <T> sortByTimestamp(

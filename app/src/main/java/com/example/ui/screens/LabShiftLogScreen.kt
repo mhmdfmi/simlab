@@ -3,22 +3,20 @@ package com.example.ui.screens
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -28,6 +26,7 @@ import androidx.compose.material.icons.filled.AssignmentTurnedIn
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -45,10 +44,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,7 +57,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -70,22 +68,33 @@ import com.example.data.model.LabShiftLog
 import com.example.data.model.ShiftPeriod
 import com.example.data.model.UserProfile
 import com.example.data.repository.AuditRepository
+import com.example.data.repository.DefaultListViewMode
 import com.example.data.repository.LabShiftLogRepository
+import com.example.domain.AccessPolicy
 import com.example.domain.MultiMajorScopePolicy
 import com.example.ui.components.BadgeVariant
 import com.example.ui.components.ConditionFilterChip
+import com.example.ui.components.LabShiftLogDataTable
 import com.example.ui.components.SimlabConfirmDialog
 import com.example.ui.components.SimlabEmptyState
+import com.example.ui.components.SimlabFocusTableButton
+import com.example.ui.components.SimlabFocusTableDialog
 import com.example.ui.components.SimlabMiniStatItem
-import com.example.ui.components.SimlabPageHeader
-import com.example.ui.components.SimlabSearchFilterBar
+import com.example.ui.components.SimlabOperationalListScaffold
+import com.example.ui.components.SimlabSortMenuChip
 import com.example.ui.components.SimlabStatusBadge
-import com.example.ui.components.SimlabUniformStatGrid
+import com.example.ui.components.SimlabToolbarActionChip
+import com.example.ui.components.SimlabViewModeToggle
+import com.example.ui.components.computeAdaptiveColumns
+import com.example.ui.components.simlabAdaptiveGridRows
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.labelFor
 import com.example.ui.theme.localizedText
+import com.example.util.ExcelExportHelper
+import com.example.util.OperationalSortOption
+import com.example.util.RecordSortUtils
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -100,6 +109,7 @@ fun LabShiftLogScreen(
     shiftLogs: List<LabShiftLog>,
     shiftLogRepository: LabShiftLogRepository,
     auditRepository: AuditRepository,
+    defaultViewMode: DefaultListViewMode = DefaultListViewMode.TABLE,
     isReadOnlyMaintenance: Boolean = false
 ) {
     val context = LocalContext.current
@@ -123,14 +133,21 @@ fun LabShiftLogScreen(
 
     var searchQuery by remember { mutableStateOf("") }
     var shiftFilter by remember { mutableStateOf<String?>(null) }
+    var sortOption by remember { mutableStateOf(OperationalSortOption.NEWEST) }
+    var isTableMode by remember(defaultViewMode) {
+        mutableStateOf(defaultViewMode != DefaultListViewMode.CARDS)
+    }
+    var showFocusTableDialog by remember { mutableStateOf(false) }
+    var isFocusWideMode by remember { mutableStateOf(true) }
+
     var showCreateDialog by remember { mutableStateOf(false) }
     var editingLog by remember { mutableStateOf<LabShiftLog?>(null) }
     var deletingLog by remember { mutableStateOf<LabShiftLog?>(null) }
     var isBusy by remember { mutableStateOf(false) }
 
-    val filteredLogs = remember(scopedLogs, searchQuery, shiftFilter) {
+    val filteredLogs = remember(scopedLogs, searchQuery, shiftFilter, sortOption) {
         val q = searchQuery.trim()
-        scopedLogs.filter { log ->
+        val filtered = scopedLogs.filter { log ->
             val matchQ = q.isBlank() ||
                 log.summaryNotes.contains(q, ignoreCase = true) ||
                 log.handoverNotes.contains(q, ignoreCase = true) ||
@@ -140,65 +157,178 @@ fun LabShiftLogScreen(
             val matchShift = shiftFilter == null || log.shiftPeriod == shiftFilter
             matchQ && matchShift
         }
+        RecordSortUtils.sortShiftLogs(filtered, sortOption)
     }
 
     val allPassedCount = remember(scopedLogs) { scopedLogs.count { it.passedChecklistCount == 5 } }
     val issueFlaggedCount = remember(scopedLogs) { scopedLogs.count { it.passedChecklistCount < 5 } }
     val withHandoverCount = remember(scopedLogs) { scopedLogs.count { it.handoverNotes.isNotBlank() } }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0.dp),
-        floatingActionButton = {
-            if (canOperate && scopedLabs.isNotEmpty()) {
+    val statItems = remember(scopedLogs.size, allPassedCount, issueFlaggedCount, withHandoverCount, lang) {
+        listOf(
+            SimlabMiniStatItem(SimlabStrings.pick(lang, "Total Log", "Total Logs"), "${scopedLogs.size}", SimlabStrings.pick(lang, "Catatan shift", "Shift entries"), Icons.Default.AssignmentTurnedIn, TealDark),
+            SimlabMiniStatItem(SimlabStrings.pick(lang, "Kondisi Prima", "All Clear"), "$allPassedCount", "5/5 OK", Icons.Default.CheckCircle, Color(0xFF10B981)),
+            SimlabMiniStatItem(SimlabStrings.pick(lang, "Ada Temuan", "Flagged"), "$issueFlaggedCount", SimlabStrings.pick(lang, "Perlu perhatian", "Needs attention"), Icons.Default.Warning, Color(0xFFF59E0B)),
+            SimlabMiniStatItem(SimlabStrings.pick(lang, "Serah Terima", "Handovers"), "$withHandoverCount", SimlabStrings.pick(lang, "Ada catatan", "With notes"), Icons.Default.SwapHoriz, Color(0xFF0284C7))
+        )
+    }
+
+    SimlabOperationalListScaffold(
+        headerTitle = SimlabStrings.shiftLogbook(lang),
+        headerSubtitle = localizedText(
+            "Checklist kesiapan lab (listrik, jaringan, AC, kebersihan, kunci) & serah terima shift",
+            "Daily readiness checklist (power, network, AC, cleanliness, security) & shift handover"
+        ),
+        headerIcon = Icons.Default.AssignmentTurnedIn,
+        stats = statItems,
+        searchQuery = searchQuery,
+        onSearchQueryChange = { searchQuery = it },
+        searchPlaceholder = localizedText("Cari catatan shift, petugas, tanggal, atau lab...", "Search notes, staff, date, or lab room..."),
+        filterChipsContent = {
+            ConditionFilterChip(
+                label = SimlabStrings.all(lang),
+                count = scopedLogs.size,
+                isSelected = shiftFilter == null,
+                onClick = { shiftFilter = null }
+            )
+            ShiftPeriod.entries.forEach { sp ->
+                ConditionFilterChip(
+                    label = sp.labelFor(lang),
+                    count = scopedLogs.count { it.shiftEnum == sp },
+                    isSelected = shiftFilter == sp.code,
+                    onClick = { shiftFilter = if (shiftFilter == sp.code) null else sp.code }
+                )
+            }
+        },
+        countText = localizedText("${filteredLogs.size} Log Shift", "${filteredLogs.size} Shift Logs"),
+        sortContent = {
+            SimlabSortMenuChip(
+                options = OperationalSortOption.entries,
+                selectedOption = sortOption,
+                optionLabel = { it.labelFor(lang) },
+                onSelect = { sortOption = it },
+                testTag = "btn_sort_shift_log"
+            )
+        },
+        exportAction = if (filteredLogs.isNotEmpty()) {
+            { compact ->
+                SimlabToolbarActionChip(
+                    label = SimlabStrings.pick(lang, "Ekspor", "Export"),
+                    icon = Icons.Default.Share,
+                    accentColor = Color(0xFF10B981),
+                    compact = compact,
+                    contentDescription = SimlabStrings.exportExcel(lang),
+                    modifier = Modifier.testTag("btn_export_shift_logs_xlsx"),
+                    onClick = {
+                        val res = ExcelExportHelper.exportShiftLogs(
+                            context = context,
+                            logs = filteredLogs,
+                            labFilter = selectedLabId,
+                            actorName = userProfile?.name ?: SimlabStrings.pick(lang, "Staf Lab", "Lab Staff"),
+                            language = lang
+                        )
+                        res.onFailure {
+                            val errMsg = SimlabStrings.localizeMessage(it.message, lang)
+                            Toast.makeText(context, SimlabStrings.pick(lang, "Gagal ekspor: $errMsg", "Export failed: $errMsg"), Toast.LENGTH_LONG).show()
+                        }
+                    }
+                )
+            }
+        } else null,
+        focusButton = { compact ->
+            SimlabFocusTableButton(
+                onClick = { showFocusTableDialog = true },
+                testTag = "btn_focus_shift_log_table",
+                compact = compact
+            )
+        },
+        viewToggle = { compact ->
+            SimlabViewModeToggle(
+                isTableMode = isTableMode,
+                onModeChange = { isTableMode = it },
+                compact = compact,
+                tableTag = "btn_shift_log_view_table",
+                cardTag = "btn_shift_log_view_card"
+            )
+        },
+        mainFab = if (canOperate && scopedLabs.isNotEmpty()) {
+            {
                 FloatingActionButton(
                     onClick = { showCreateDialog = true },
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.testTag("fab_add_shift_log")
                 ) {
                     Icon(Icons.Default.Add, contentDescription = localizedText("Catat Log Shift", "Add Shift Log"))
                 }
             }
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .padding(innerPadding)
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Spacer(modifier = Modifier.height(8.dp))
-
-            SimlabPageHeader(
-                title = SimlabStrings.shiftLogbook(lang),
-                subtitle = localizedText(
-                    "Checklist kesiapan lab (listrik, jaringan, AC, kebersihan, kunci) & serah terima shift",
-                    "Daily readiness checklist (power, network, AC, cleanliness, security) & shift handover"
-                ),
-                leadingIcon = Icons.Default.AssignmentTurnedIn
-            )
-
-            SimlabUniformStatGrid(
-                stats = listOf(
-                    SimlabMiniStatItem(localizedText("Total Log", "Total Logs"), "${scopedLogs.size}", localizedText("Catatan shift", "Shift entries"), Icons.Default.AssignmentTurnedIn, TealDark),
-                    SimlabMiniStatItem(localizedText("Kondisi Prima", "All Clear"), "$allPassedCount", "5/5 OK", Icons.Default.CheckCircle, Color(0xFF10B981)),
-                    SimlabMiniStatItem(localizedText("Ada Temuan", "Flagged"), "$issueFlaggedCount", localizedText("Perlu perhatian", "Needs attention"), Icons.Default.Warning, Color(0xFFF59E0B)),
-                    SimlabMiniStatItem(localizedText("Serah Terima", "Handovers"), "$withHandoverCount", localizedText("Ada catatan", "With notes"), Icons.Default.SwapHoriz, Color(0xFF0284C7))
+        } else null
+    ) {
+        if (filteredLogs.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                SimlabEmptyState(
+                    icon = Icons.Default.AssignmentTurnedIn,
+                    title = localizedText("Belum Ada Log Harian Lab", "No Daily Shift Logs Yet"),
+                    subtitle = localizedText(
+                        "Catat kondisi ruang lab saat pembukaan atau penutupan shift beserta catatan serah terima petugas berikutnya.",
+                        "Record lab readiness checks during shift open/close along with handover notes for the next shift."
+                    )
                 )
+            }
+        } else if (isTableMode) {
+            LabShiftLogDataTable(
+                logs = filteredLogs,
+                labs = labs,
+                userProfile = userProfile,
+                canOperate = canOperate,
+                isWideMode = false,
+                isFocusMode = false,
+                onEdit = { editingLog = it },
+                onDelete = { deletingLog = it },
+                modifier = Modifier.fillMaxSize()
             )
+        } else {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val isCompact = maxWidth < 380.dp
+                val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 2)
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    simlabAdaptiveGridRows(
+                        items = filteredLogs,
+                        columns = columns,
+                        isCompact = isCompact,
+                        keyPrefix = "shift_log",
+                        keySelector = { it.id }
+                    ) { log, _ ->
+                        ShiftLogCard(
+                            log = log,
+                            labs = labs,
+                            userProfile = userProfile,
+                            canOperate = canOperate,
+                            onEdit = { editingLog = log },
+                            onDelete = { deletingLog = log }
+                        )
+                    }
+                    item(key = "shift_log_bottom_spacer") { Spacer(modifier = Modifier.height(84.dp)) }
+                }
+            }
+        }
+    }
 
-            SimlabSearchFilterBar(
-                query = searchQuery,
-                onQueryChanged = { searchQuery = it },
-                placeholder = localizedText("Cari catatan shift, petugas, tanggal, atau lab...", "Search notes, staff, date, or lab room...")
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth().clipToBounds().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+    if (showFocusTableDialog) {
+        SimlabFocusTableDialog(
+            title = localizedText("Mode Fokus • Buku Log Shift Lab", "Focus Mode • Lab Shift Logbook"),
+            countLabel = localizedText("${filteredLogs.size} Log Shift", "${filteredLogs.size} Shift Logs"),
+            isWideMode = isFocusWideMode,
+            onToggleWideMode = { isFocusWideMode = !isFocusWideMode },
+            onDismiss = { showFocusTableDialog = false },
+            searchQuery = searchQuery,
+            onSearchQueryChange = { searchQuery = it },
+            searchPlaceholder = localizedText("Cari catatan shift, petugas, atau lab...", "Search notes, staff, or lab..."),
+            filterContent = {
                 ConditionFilterChip(
                     label = SimlabStrings.all(lang),
                     count = scopedLogs.size,
@@ -213,117 +343,65 @@ fun LabShiftLogScreen(
                         onClick = { shiftFilter = if (shiftFilter == sp.code) null else sp.code }
                     )
                 }
-            }
-
+            },
+            sortContent = {
+                SimlabSortMenuChip(
+                    options = OperationalSortOption.entries,
+                    selectedOption = sortOption,
+                    optionLabel = { it.labelFor(lang) },
+                    onSelect = { sortOption = it },
+                    testTag = "btn_focus_sort_shift_log"
+                )
+            },
+            isTableView = isTableMode,
+            onViewModeChange = { isTableMode = it }
+        ) {
             if (filteredLogs.isEmpty()) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     SimlabEmptyState(
                         icon = Icons.Default.AssignmentTurnedIn,
-                        title = localizedText("Belum Ada Log Harian Lab", "No Daily Shift Logs Yet"),
-                        subtitle = localizedText(
-                            "Catat kondisi ruang lab saat pembukaan atau penutupan shift beserta catatan serah terima petugas berikutnya.",
-                            "Record lab readiness checks during shift open/close along with handover notes for the next shift."
-                        )
+                        title = localizedText("Log Shift Tidak Ditemukan", "No Shift Logs Found"),
+                        subtitle = localizedText("Ubah filter atau kata kunci.", "Adjust filters or keywords.")
                     )
                 }
+            } else if (isTableMode) {
+                LabShiftLogDataTable(
+                    logs = filteredLogs,
+                    labs = labs,
+                    userProfile = userProfile,
+                    canOperate = canOperate,
+                    isWideMode = isFocusWideMode,
+                    isFocusMode = true,
+                    onEdit = { editingLog = it },
+                    onDelete = { deletingLog = it },
+                    modifier = Modifier.fillMaxSize()
+                )
             } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    items(filteredLogs, key = { it.id }) { log ->
-                        val allOk = log.passedChecklistCount == 5
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(MaterialTheme.colorScheme.surface)
-                                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "${log.labName.ifBlank { log.labId }} • ${log.dateString}",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    SimlabStatusBadge(text = log.shiftEnum.labelFor(lang), variant = BadgeVariant.INFO)
-                                    SimlabStatusBadge(
-                                        text = "${log.passedChecklistCount}/5 OK",
-                                        variant = if (allOk) BadgeVariant.SUCCESS else BadgeVariant.WARNING
-                                    )
-                                }
-                            }
-
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                CheckBadge(localizedText("Listrik", "Power"), log.powerOk)
-                                CheckBadge(localizedText("Jaringan", "Network"), log.networkOk)
-                                CheckBadge("AC", log.acOk)
-                                CheckBadge(localizedText("Kebersihan", "Cleanliness"), log.cleanlinessOk)
-                                CheckBadge(localizedText("Kunci Aman", "Security Lock"), log.securityLockOk)
-                            }
-
-                            Text(log.summaryNotes, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
-
-                            if (log.handoverNotes.isNotBlank()) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(0x140284C7))
-                                        .border(1.dp, Color(0x330284C7), RoundedCornerShape(10.dp))
-                                        .padding(10.dp)
-                                ) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            text = localizedText("Catatan Serah Terima Shift:", "Shift Handover Notes:"),
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF0284C7)
-                                        )
-                                        Text(log.handoverNotes, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
-                                    }
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "${localizedText("Petugas", "Staff")}: ${log.createdByName.ifBlank { "-" }}",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                val canOperateLog = com.example.domain.AccessPolicy.canOperateLab(userProfile, log.labId, labs)
-                                val canModify = canOperateLog || log.createdBy == userProfile?.id
-                                if (canOperate && canModify) {
-                                    Row {
-                                        IconButton(onClick = { editingLog = log }) {
-                                            Icon(Icons.Default.Edit, contentDescription = SimlabStrings.edit(lang), modifier = Modifier.size(18.dp))
-                                        }
-                                        if (canOperateLog) {
-                                            IconButton(onClick = { deletingLog = log }) {
-                                                Icon(Icons.Default.DeleteOutline, contentDescription = SimlabStrings.delete(lang), tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val isCompact = maxWidth < 380.dp
+                    val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 2)
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        simlabAdaptiveGridRows(
+                            items = filteredLogs,
+                            columns = columns,
+                            isCompact = isCompact,
+                            keyPrefix = "focus_shift_log",
+                            keySelector = { it.id }
+                        ) { log, _ ->
+                            ShiftLogCard(
+                                log = log,
+                                labs = labs,
+                                userProfile = userProfile,
+                                canOperate = canOperate,
+                                onEdit = { editingLog = log },
+                                onDelete = { deletingLog = log }
+                            )
                         }
+                        item(key = "focus_shift_bottom") { Spacer(modifier = Modifier.height(16.dp)) }
                     }
-                    item { Spacer(modifier = Modifier.height(80.dp)) }
                 }
             }
         }
@@ -351,7 +429,7 @@ fun LabShiftLogScreen(
                     res.onSuccess { docId ->
                         val baseDetails = "Shift ${enriched.shiftPeriod} (${enriched.dateString}) • ${enriched.passedChecklistCount}/5 OK"
                         val details = if (editingLog != null) {
-                            com.example.domain.AccessPolicy.withNonAdminOwnerAttribution(
+                            AccessPolicy.withNonAdminOwnerAttribution(
                                 baseDetails,
                                 userProfile,
                                 editingLog!!.createdBy,
@@ -403,7 +481,7 @@ fun LabShiftLogScreen(
                                 entityType = "LAB_SHIFT_LOG",
                                 entityId = log.id,
                                 labId = log.labId,
-                                details = com.example.domain.AccessPolicy.withNonAdminOwnerAttribution(
+                                details = AccessPolicy.withNonAdminOwnerAttribution(
                                     "Menghapus log shift ${log.dateString} (${log.shiftPeriod})",
                                     userProfile,
                                     log.createdBy,
@@ -418,6 +496,110 @@ fun LabShiftLogScreen(
             },
             onDismiss = { deletingLog = null }
         )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ShiftLogCard(
+    log: LabShiftLog,
+    labs: List<Lab>,
+    userProfile: UserProfile?,
+    canOperate: Boolean,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val lang = LocalAppLanguage.current
+    val allOk = log.passedChecklistCount == 5
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+            .padding(14.dp)
+            .testTag("card_shift_log_${log.id}"),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "${log.labName.ifBlank { log.labId }} • ${log.dateString}",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SimlabStatusBadge(text = log.shiftEnum.labelFor(lang), variant = BadgeVariant.INFO)
+                SimlabStatusBadge(
+                    text = "${log.passedChecklistCount}/5 OK",
+                    variant = if (allOk) BadgeVariant.SUCCESS else BadgeVariant.WARNING
+                )
+            }
+        }
+
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            CheckBadge(localizedText("Listrik", "Power"), log.powerOk)
+            CheckBadge(localizedText("Jaringan", "Network"), log.networkOk)
+            CheckBadge("AC", log.acOk)
+            CheckBadge(localizedText("Kebersihan", "Cleanliness"), log.cleanlinessOk)
+            CheckBadge(localizedText("Kunci Aman", "Security Lock"), log.securityLockOk)
+        }
+
+        Text(log.summaryNotes, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
+
+        if (log.handoverNotes.isNotBlank()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0x140284C7))
+                    .border(1.dp, Color(0x330284C7), RoundedCornerShape(10.dp))
+                    .padding(10.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = localizedText("Catatan Serah Terima Shift:", "Shift Handover Notes:"),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF0284C7)
+                    )
+                    Text(log.handoverNotes, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "${localizedText("Petugas", "Staff")}: ${log.createdByName.ifBlank { "-" }}",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            val canOperateLog = AccessPolicy.canOperateLab(userProfile, log.labId, labs)
+            val canModify = canOperateLog || log.createdBy == userProfile?.id
+            if (canOperate && canModify) {
+                Row {
+                    IconButton(onClick = onEdit, modifier = Modifier.minimumInteractiveComponentSize()) {
+                        Icon(Icons.Default.Edit, contentDescription = SimlabStrings.edit(lang), modifier = Modifier.size(18.dp))
+                    }
+                    if (canOperateLog) {
+                        IconButton(onClick = onDelete, modifier = Modifier.minimumInteractiveComponentSize()) {
+                            Icon(Icons.Default.DeleteOutline, contentDescription = SimlabStrings.delete(lang), tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -491,8 +673,8 @@ private fun ShiftLogFormDialog(
                             DropdownMenuItem(
                                 text = { Text("${lab.name} (${lab.code})") },
                                 onClick = {
-                                    selectedLabId = lab.code
                                     labExpanded = false
+                                    selectedLabId = lab.code
                                 }
                             )
                         }

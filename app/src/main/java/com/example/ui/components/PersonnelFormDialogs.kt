@@ -218,7 +218,11 @@ internal fun AddEditPersonnelDialog(
                                         color = TealDark
                                     )
                                 },
-                                onClick = { selectedHomeroomClassId = ""; homeroomDropdownExpanded = false; validationError = null }
+                                onClick = {
+                                    homeroomDropdownExpanded = false
+                                    selectedHomeroomClassId = ""
+                                    validationError = null
+                                }
                             )
                             classes.forEach { cls ->
                                 val occupant = allPersonnel.firstOrNull { it.id != initialPersonnel?.id && it.homeroomClassId == cls.id }
@@ -229,7 +233,11 @@ internal fun AddEditPersonnelDialog(
                                             if (occupant != null) Text(SimlabStrings.pick(lang, "Sudah diampu: ${occupant.name}", "Assigned to: ${occupant.name}"), fontSize = 10.sp, color = Color(0xFFD97706))
                                         }
                                     },
-                                    onClick = { selectedHomeroomClassId = cls.id; homeroomDropdownExpanded = false; validationError = null }
+                                    onClick = {
+                                        homeroomDropdownExpanded = false
+                                        selectedHomeroomClassId = cls.id
+                                        validationError = null
+                                    }
                                 )
                             }
                         }

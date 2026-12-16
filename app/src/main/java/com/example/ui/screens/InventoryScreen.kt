@@ -69,6 +69,7 @@ import com.example.data.model.Asset
 import com.example.data.model.AssetCategory
 import com.example.data.model.AssetCondition
 import com.example.data.model.AssetStatus
+import com.example.data.model.CategoryScope
 import com.example.data.model.DamageReport
 import com.example.data.model.EquipmentLoan
 import com.example.data.model.Lab
@@ -105,15 +106,9 @@ import com.example.ui.components.SimlabEmptyState
 import com.example.ui.components.SimlabFocusTableButton
 import com.example.ui.components.SimlabFocusTableDialog
 import com.example.ui.components.SimlabMiniStatItem
-import com.example.ui.components.SimlabPageHeader
-import com.example.ui.components.SimlabSearchFilterBar
+import com.example.ui.components.SimlabOperationalListScaffold
 import com.example.ui.components.SimlabSortMenuChip
 import com.example.ui.components.SimlabSpeedDialAction
-import com.example.ui.components.SimlabSpeedDialFabColumn
-import com.example.ui.components.SimlabSpeedDialScrim
-import com.example.ui.components.SimlabTableToolbarHeader
-import com.example.ui.components.SimlabToolbarActionChip
-import com.example.ui.components.SimlabUniformStatGrid
 import com.example.ui.components.SimlabViewModeToggle
 import com.example.ui.components.computeAdaptiveColumns
 import com.example.ui.components.simlabAdaptiveGridRows
@@ -216,8 +211,9 @@ fun InventoryScreen(
         }
     }
     val categoryOptions = remember(sharedCategories, observedCategories) {
-        val raw = sharedCategories ?: observedCategories
-        if (raw.isNotEmpty()) raw else CategoryRepository.DEFAULT_CATEGORIES
+        val raw = (sharedCategories ?: observedCategories)
+            .filter { it.effectiveScope() == CategoryScope.INVENTORY }
+        if (raw.isNotEmpty()) raw else CategoryRepository.DEFAULT_INVENTORY_CATEGORIES
     }
 
     var searchQuery by remember { mutableStateOf("") }
@@ -426,141 +422,82 @@ fun InventoryScreen(
         }
     }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0.dp),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        floatingActionButton = {
-            SimlabSpeedDialFabColumn(
-                actions = speedDialActions,
-                expanded = isQuickMenuOpen,
-                onExpandedChange = { isQuickMenuOpen = it },
-                toggleTestTag = "fab_speed_dial_inventory",
-                mainFab = if (scopedLabs.isNotEmpty() && canManageInventory) {
-                    {
-                        FloatingActionButton(
-                            onClick = {
-                                isQuickMenuOpen = false
-                                showAddDialog = true
-                            },
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.testTag("fab_add_asset")
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = localizedText("Tambah Aset", "Add Asset"))
-                        }
-                    }
-                } else null
+    SimlabOperationalListScaffold(
+        headerTitle = localizedText("Inventaris Aset", "Asset Inventory"),
+        headerIcon = Icons.Default.Inventory2,
+        stats = statItems,
+        searchQuery = searchQuery,
+        onSearchQueryChange = { searchQuery = it },
+        searchPlaceholder = localizedText("Cari aset...", "Search assets..."),
+        filterChipsContent = {
+            ConditionFilterChip(
+                label = "${SimlabStrings.all(lang)} (${assets.size})",
+                isSelected = selectedConditionFilter == null && selectedStatusFilter == null,
+                onClick = {
+                    selectedConditionFilter = null
+                    selectedStatusFilter = null
+                },
+                modifier = Modifier.testTag("chip_filter_all")
             )
-        }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .padding(innerPadding)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp)
-            ) {
-            Spacer(modifier = Modifier.height(12.dp))
-
-            SimlabPageHeader(
-                title = localizedText("Inventaris Aset", "Asset Inventory"),
-                leadingIcon = Icons.Default.Inventory2
+            ConditionFilterChip(
+                label = "${AssetCondition.GOOD.labelFor(lang)} ($goodItemCount)",
+                isSelected = selectedConditionFilter == AssetCondition.GOOD.code,
+                onClick = {
+                    selectedConditionFilter = if (selectedConditionFilter == AssetCondition.GOOD.code) null else AssetCondition.GOOD.code
+                },
+                modifier = Modifier.testTag("chip_filter_good")
             )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            SimlabUniformStatGrid(stats = statItems)
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            SimlabSearchFilterBar(
-                query = searchQuery,
-                onQueryChanged = { searchQuery = it },
-                placeholder = localizedText("Cari aset...", "Search assets...")
+            ConditionFilterChip(
+                label = localizedText("Rusak Ringan ($repairItemCount)", "Minor ($repairItemCount)"),
+                isSelected = selectedConditionFilter == AssetCondition.MINOR_DAMAGE.code,
+                onClick = {
+                    selectedConditionFilter = if (selectedConditionFilter == AssetCondition.MINOR_DAMAGE.code) null else AssetCondition.MINOR_DAMAGE.code
+                },
+                modifier = Modifier.testTag("chip_filter_minor_damage")
             )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clipToBounds()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                ConditionFilterChip(
-                    label = "${SimlabStrings.all(lang)} (${assets.size})",
-                    isSelected = selectedConditionFilter == null && selectedStatusFilter == null,
-                    onClick = {
-                        selectedConditionFilter = null
-                        selectedStatusFilter = null
-                    },
-                    modifier = Modifier.testTag("chip_filter_all")
-                )
-                ConditionFilterChip(
-                    label = "${AssetCondition.GOOD.labelFor(lang)} ($goodItemCount)",
-                    isSelected = selectedConditionFilter == AssetCondition.GOOD.code,
-                    onClick = {
-                        selectedConditionFilter = if (selectedConditionFilter == AssetCondition.GOOD.code) null else AssetCondition.GOOD.code
-                    },
-                    modifier = Modifier.testTag("chip_filter_good")
-                )
-                ConditionFilterChip(
-                    label = localizedText("Rusak Ringan ($repairItemCount)", "Minor ($repairItemCount)"),
-                    isSelected = selectedConditionFilter == AssetCondition.MINOR_DAMAGE.code,
-                    onClick = {
-                        selectedConditionFilter = if (selectedConditionFilter == AssetCondition.MINOR_DAMAGE.code) null else AssetCondition.MINOR_DAMAGE.code
-                    },
-                    modifier = Modifier.testTag("chip_filter_minor_damage")
-                )
-                ConditionFilterChip(
-                    label = "${AssetCondition.HEAVY_DAMAGE.labelFor(lang)} ($heavyItemCount)",
-                    isSelected = selectedConditionFilter == AssetCondition.HEAVY_DAMAGE.code,
-                    onClick = {
-                        selectedConditionFilter = if (selectedConditionFilter == AssetCondition.HEAVY_DAMAGE.code) null else AssetCondition.HEAVY_DAMAGE.code
-                    },
-                    modifier = Modifier.testTag("chip_filter_heavy_damage")
-                )
-                ConditionFilterChip(
-                    label = "${AssetCondition.LOST.labelFor(lang)} ($lostItemCount)",
-                    isSelected = selectedConditionFilter == AssetCondition.LOST.code,
-                    onClick = {
-                        selectedConditionFilter = if (selectedConditionFilter == AssetCondition.LOST.code) null else AssetCondition.LOST.code
-                    },
-                    modifier = Modifier.testTag("chip_filter_lost")
-                )
-                ConditionFilterChip(
-                    label = localizedText("Nonaktif ($nonActiveItemCount)", "Inactive ($nonActiveItemCount)"),
-                    isSelected = selectedConditionFilter == FILTER_NONACTIVE_LOST,
-                    onClick = {
-                        selectedConditionFilter = if (selectedConditionFilter == FILTER_NONACTIVE_LOST) null else FILTER_NONACTIVE_LOST
-                    },
-                    modifier = Modifier.testTag("chip_filter_nonactive")
-                )
-                ConditionFilterChip(
-                    label = SimlabStrings.maintenance(lang),
-                    isSelected = selectedStatusFilter == AssetStatus.UNDER_REPAIR.code,
-                    onClick = {
-                        selectedStatusFilter = if (selectedStatusFilter == AssetStatus.UNDER_REPAIR.code) null else AssetStatus.UNDER_REPAIR.code
-                    },
-                    modifier = Modifier.testTag("chip_filter_maintenance")
-                )
-                ConditionFilterChip(
-                    label = "${AssetStatus.AVAILABLE.labelFor(lang)} ($availableItemCount)",
-                    isSelected = selectedStatusFilter == AssetStatus.AVAILABLE.code,
-                    onClick = {
-                        selectedStatusFilter = if (selectedStatusFilter == AssetStatus.AVAILABLE.code) null else AssetStatus.AVAILABLE.code
-                    },
-                    modifier = Modifier.testTag("chip_filter_available")
-                )
-            }
-
-            if (conditionSummaryBanner != null) {
+            ConditionFilterChip(
+                label = "${AssetCondition.HEAVY_DAMAGE.labelFor(lang)} ($heavyItemCount)",
+                isSelected = selectedConditionFilter == AssetCondition.HEAVY_DAMAGE.code,
+                onClick = {
+                    selectedConditionFilter = if (selectedConditionFilter == AssetCondition.HEAVY_DAMAGE.code) null else AssetCondition.HEAVY_DAMAGE.code
+                },
+                modifier = Modifier.testTag("chip_filter_heavy_damage")
+            )
+            ConditionFilterChip(
+                label = "${AssetCondition.LOST.labelFor(lang)} ($lostItemCount)",
+                isSelected = selectedConditionFilter == AssetCondition.LOST.code,
+                onClick = {
+                    selectedConditionFilter = if (selectedConditionFilter == AssetCondition.LOST.code) null else AssetCondition.LOST.code
+                },
+                modifier = Modifier.testTag("chip_filter_lost")
+            )
+            ConditionFilterChip(
+                label = localizedText("Nonaktif ($nonActiveItemCount)", "Inactive ($nonActiveItemCount)"),
+                isSelected = selectedConditionFilter == FILTER_NONACTIVE_LOST,
+                onClick = {
+                    selectedConditionFilter = if (selectedConditionFilter == FILTER_NONACTIVE_LOST) null else FILTER_NONACTIVE_LOST
+                },
+                modifier = Modifier.testTag("chip_filter_nonactive")
+            )
+            ConditionFilterChip(
+                label = SimlabStrings.maintenance(lang),
+                isSelected = selectedStatusFilter == AssetStatus.UNDER_REPAIR.code,
+                onClick = {
+                    selectedStatusFilter = if (selectedStatusFilter == AssetStatus.UNDER_REPAIR.code) null else AssetStatus.UNDER_REPAIR.code
+                },
+                modifier = Modifier.testTag("chip_filter_maintenance")
+            )
+            ConditionFilterChip(
+                label = "${AssetStatus.AVAILABLE.labelFor(lang)} ($availableItemCount)",
+                isSelected = selectedStatusFilter == AssetStatus.AVAILABLE.code,
+                onClick = {
+                    selectedStatusFilter = if (selectedStatusFilter == AssetStatus.AVAILABLE.code) null else AssetStatus.AVAILABLE.code
+                },
+                modifier = Modifier.testTag("chip_filter_available")
+            )
+        },
+        extraHeaderBanner = if (conditionSummaryBanner != null) {
+            {
                 Spacer(modifier = Modifier.height(8.dp))
                 Box(
                     modifier = Modifier
@@ -578,145 +515,152 @@ fun InventoryScreen(
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            SimlabTableToolbarHeader(
-                countText = localizedText(
-                    "${filteredAssets.size} Aset • ${filteredAssets.sumOf { AssetStockPolicy.effectiveAvailableStock(it, activeLoans) }}/${filteredAssets.sumOf { it.totalStock }} Unit",
-                    "${filteredAssets.size} Assets • ${filteredAssets.sumOf { AssetStockPolicy.effectiveAvailableStock(it, activeLoans) }}/${filteredAssets.sumOf { it.totalStock }} Units"
-                ),
-                sortContent = {
-                    SimlabSortMenuChip(
-                        options = AssetSortOption.entries,
-                        selectedOption = sortOption,
-                        optionLabel = { it.labelFor(lang) },
-                        onSelect = { sortOption = it },
-                        testTag = "btn_sort_inventory"
-                    )
-                },
-                exportAction = { compact ->
-                    SimlabToolbarActionChip(
-                        label = localizedText("Ekspor", "Export"),
-                        icon = Icons.Default.Share,
-                        accentColor = Color(0xFF10B981),
-                        compact = compact,
-                        contentDescription = SimlabStrings.exportExcel(lang),
-                        onClick = { showExportCategoryDialog = true }
-                    )
-                },
-                focusButton = if (assets.isNotEmpty()) {
-                    { compact ->
-                        SimlabFocusTableButton(
-                            onClick = { showFocusTableDialog = true },
-                            testTag = "btn_focus_inventory_table",
-                            compact = compact
-                        )
-                    }
-                } else null,
-                viewToggle = { compact ->
-                    SimlabViewModeToggle(
-                        isTableMode = viewMode == InventoryViewMode.TABLE,
-                        onModeChange = { isTable -> viewMode = if (isTable) InventoryViewMode.TABLE else InventoryViewMode.CARD },
-                        compact = compact
-                    )
-                },
-                modifier = Modifier.padding(bottom = 6.dp)
+        } else null,
+        countText = localizedText(
+            "${filteredAssets.size} Aset • ${filteredAssets.sumOf { AssetStockPolicy.effectiveAvailableStock(it, activeLoans) }}/${filteredAssets.sumOf { it.totalStock }} Unit",
+            "${filteredAssets.size} Assets • ${filteredAssets.sumOf { AssetStockPolicy.effectiveAvailableStock(it, activeLoans) }}/${filteredAssets.sumOf { it.totalStock }} Units"
+        ),
+        sortContent = {
+            SimlabSortMenuChip(
+                options = AssetSortOption.entries,
+                selectedOption = sortOption,
+                optionLabel = { it.labelFor(lang) },
+                onSelect = { sortOption = it },
+                testTag = "btn_sort_inventory"
             )
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            val contentState = when {
-                filteredAssets.isEmpty() -> 0
-                viewMode == InventoryViewMode.TABLE -> 1
-                else -> 2
+        },
+        exportAction = { compact ->
+            com.example.ui.components.SimlabToolbarActionChip(
+                label = localizedText("Ekspor", "Export"),
+                icon = Icons.Default.Share,
+                accentColor = Color(0xFF10B981),
+                compact = compact,
+                contentDescription = SimlabStrings.exportExcel(lang),
+                onClick = { showExportCategoryDialog = true }
+            )
+        },
+        focusButton = if (assets.isNotEmpty()) {
+            { compact ->
+                SimlabFocusTableButton(
+                    onClick = { showFocusTableDialog = true },
+                    testTag = "btn_focus_inventory_table",
+                    compact = compact
+                )
             }
+        } else null,
+        viewToggle = { compact ->
+            SimlabViewModeToggle(
+                isTableMode = viewMode == InventoryViewMode.TABLE,
+                onModeChange = { isTable -> viewMode = if (isTable) InventoryViewMode.TABLE else InventoryViewMode.CARD },
+                compact = compact
+            )
+        },
+        speedDialActions = speedDialActions,
+        speedDialExpanded = isQuickMenuOpen,
+        onSpeedDialExpandedChange = { isQuickMenuOpen = it },
+        speedDialToggleTag = "fab_speed_dial_inventory",
+        mainFab = if (scopedLabs.isNotEmpty() && canManageInventory) {
+            {
+                FloatingActionButton(
+                    onClick = {
+                        isQuickMenuOpen = false
+                        showAddDialog = true
+                    },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.testTag("fab_add_asset")
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = localizedText("Tambah Aset", "Add Asset"))
+                }
+            }
+        } else null,
+        snackbarHost = { SnackbarHost(snackbarHostState) }
+    ) {
+        val contentState = when {
+            filteredAssets.isEmpty() -> 0
+            viewMode == InventoryViewMode.TABLE -> 1
+            else -> 2
+        }
 
-            AnimatedContent(
-                targetState = contentState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
-                label = "inventory_view_mode"
-            ) { state ->
-                when (state) {
-                    0 -> Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        SimlabEmptyState(
-                            icon = Icons.Default.Inventory2,
-                            title = localizedText("Tidak Ada Aset", "No Assets Found"),
-                            subtitle = localizedText("Ubah filter atau kata kunci pencarian.", "Adjust filters or search keywords.")
-                        )
-                    }
-                    1 -> InventoryDataTable(
-                        assets = filteredAssets,
-                        activeLoans = activeLoans,
-                        labs = labs,
-                        userProfile = userProfile,
-                        modifier = Modifier.fillMaxSize(),
-                        onEditAsset = { target ->
-                            if (isReadOnlyMaintenance) {
-                                Toast.makeText(
-                                    context,
-                                    SimlabStrings.pick(lang, "Mode pemeliharaan aktif: perubahan data dinonaktifkan.", "Maintenance mode active: data changes are disabled."),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            } else {
-                                assetToEdit = target
-                            }
-                        },
-                        onViewDetail = { assetToViewDetail = it },
-                        onDeleteAsset = { target ->
-                            if (isReadOnlyMaintenance) {
-                                Toast.makeText(
-                                    context,
-                                    SimlabStrings.pick(lang, "Mode pemeliharaan aktif: penghapusan dinonaktifkan.", "Maintenance mode active: deletion is disabled."),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            } else {
-                                assetToDelete = target
-                            }
-                        }
+        AnimatedContent(
+            targetState = contentState,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+            label = "inventory_view_mode"
+        ) { state ->
+            when (state) {
+                0 -> Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    SimlabEmptyState(
+                        icon = Icons.Default.Inventory2,
+                        title = localizedText("Tidak Ada Aset", "No Assets Found"),
+                        subtitle = localizedText("Ubah filter atau kata kunci pencarian.", "Adjust filters or search keywords.")
                     )
-                    else -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                        val isCompact = maxWidth < 380.dp
-                        val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 3)
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize().testTag("inventory_card_list"),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            simlabAdaptiveGridRows(
-                                items = filteredAssets,
-                                columns = columns,
-                                isCompact = isCompact,
-                                keyPrefix = "inv",
-                                keySelector = { it.id.ifBlank { it.code } }
-                            ) { asset, compact ->
-                                val canEdit = !isReadOnlyMaintenance && AccessPolicy.canAct(AccessAction.MANAGE_ASSETS, userProfile, asset.labId, labs)
-                                val canDelete = !isReadOnlyMaintenance && AccessPolicy.canAct(AccessAction.DELETE_ASSET, userProfile, asset.labId, labs)
-                                AssetItemCardWithActions(
-                                    asset = asset,
-                                    activeLoans = activeLoans,
-                                    canEdit = canEdit,
-                                    canDelete = canDelete,
-                                    isCompact = compact,
-                                    onEdit = { assetToEdit = asset },
-                                    onViewDetail = { assetToViewDetail = asset },
-                                    onDelete = { assetToDelete = asset }
-                                )
-                            }
-                            item(key = "inv_bottom_spacer") { Spacer(modifier = Modifier.height(112.dp)) }
+                }
+                1 -> InventoryDataTable(
+                    assets = filteredAssets,
+                    activeLoans = activeLoans,
+                    labs = labs,
+                    userProfile = userProfile,
+                    modifier = Modifier.fillMaxSize(),
+                    onEditAsset = { target ->
+                        if (isReadOnlyMaintenance) {
+                            Toast.makeText(
+                                context,
+                                SimlabStrings.pick(lang, "Mode pemeliharaan aktif: perubahan data dinonaktifkan.", "Maintenance mode active: data changes are disabled."),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            assetToEdit = target
                         }
+                    },
+                    onViewDetail = { assetToViewDetail = it },
+                    onDeleteAsset = { target ->
+                        if (isReadOnlyMaintenance) {
+                            Toast.makeText(
+                                context,
+                                SimlabStrings.pick(lang, "Mode pemeliharaan aktif: penghapusan dinonaktifkan.", "Maintenance mode active: deletion is disabled."),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            assetToDelete = target
+                        }
+                    }
+                )
+                else -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val isCompact = maxWidth < 380.dp
+                    val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 3)
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize().testTag("inventory_card_list"),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        simlabAdaptiveGridRows(
+                            items = filteredAssets,
+                            columns = columns,
+                            isCompact = isCompact,
+                            keyPrefix = "inv",
+                            keySelector = { it.id.ifBlank { it.code } }
+                        ) { asset, compact ->
+                            val canEdit = !isReadOnlyMaintenance && AccessPolicy.canAct(AccessAction.MANAGE_ASSETS, userProfile, asset.labId, labs)
+                            val canDelete = !isReadOnlyMaintenance && AccessPolicy.canAct(AccessAction.DELETE_ASSET, userProfile, asset.labId, labs)
+                            AssetItemCardWithActions(
+                                asset = asset,
+                                activeLoans = activeLoans,
+                                canEdit = canEdit,
+                                canDelete = canDelete,
+                                isCompact = compact,
+                                onEdit = { assetToEdit = asset },
+                                onViewDetail = { assetToViewDetail = asset },
+                                onDelete = { assetToDelete = asset }
+                            )
+                        }
+                        item(key = "inv_bottom_spacer") { Spacer(modifier = Modifier.height(112.dp)) }
                     }
                 }
             }
-            }
-
-            SimlabSpeedDialScrim(
-                visible = isQuickMenuOpen,
-                onDismiss = { isQuickMenuOpen = false }
-            )
         }
     }
 

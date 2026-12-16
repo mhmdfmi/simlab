@@ -23,6 +23,7 @@ import com.example.data.model.MaintenanceType
 import com.example.data.model.OpnameItemCheckStatus
 import com.example.data.model.OpnameSessionStatus
 import com.example.data.model.PersonnelType
+import com.example.data.model.ProcurementApprovalMode
 import com.example.data.model.ProcurementDecision
 import com.example.data.model.ProcurementItemType
 import com.example.data.model.ProcurementPriority
@@ -728,12 +729,39 @@ fun ProcurementStageState.labelFor(lang: AppLanguage): String = when (this) {
     ProcurementStageState.APPROVED -> SimlabStrings.pick(lang, "Disetujui", "Approved")
     ProcurementStageState.REJECTED -> SimlabStrings.pick(lang, "Ditolak", "Rejected")
     ProcurementStageState.REVISION -> SimlabStrings.pick(lang, "Revisi", "Revision")
+    ProcurementStageState.SKIPPED -> SimlabStrings.pick(lang, "Dilewati Kebijakan", "Skipped by Policy")
+    ProcurementStageState.AUTO_PASSED_24H -> SimlabStrings.pick(lang, "Lolos Otomatis 24 Jam", "Auto-Passed (24h)")
 }
 
 fun ProcurementDecision.labelFor(lang: AppLanguage): String = when (this) {
     ProcurementDecision.ACCEPTED -> SimlabStrings.pick(lang, "Diterima", "Accepted")
     ProcurementDecision.REJECTED -> SimlabStrings.pick(lang, "Ditolak", "Rejected")
 }
+
+fun ProcurementApprovalMode.labelFor(lang: AppLanguage): String = when (this) {
+    ProcurementApprovalMode.REQUIRED_BOTH -> SimlabStrings.pick(
+        lang,
+        "Wajib Kepala Lab & Kaprog",
+        "Require Lab Head & Program Head"
+    )
+    ProcurementApprovalMode.EITHER_ONE -> SimlabStrings.pick(
+        lang,
+        "Salah Satu (Kepala Lab / Kaprog)",
+        "Either Lab Head or Program Head"
+    )
+    ProcurementApprovalMode.NONE -> SimlabStrings.pick(
+        lang,
+        "Tanpa Persetujuan (Langsung Final)",
+        "No Approval (Direct Final)"
+    )
+}
+
+fun ProcurementApprovalMode.shortLabelFor(lang: AppLanguage): String = when (this) {
+    ProcurementApprovalMode.REQUIRED_BOTH -> SimlabStrings.pick(lang, "Wajib Keduanya", "Require Both")
+    ProcurementApprovalMode.EITHER_ONE -> SimlabStrings.pick(lang, "Salah Satu", "Either One")
+    ProcurementApprovalMode.NONE -> SimlabStrings.pick(lang, "Tanpa Persetujuan", "No Approval")
+}
+
 
 
 

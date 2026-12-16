@@ -1,51 +1,45 @@
 package com.example.ui.screens
 
 import android.widget.Toast
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -58,37 +52,49 @@ import com.example.data.model.Lab
 import com.example.data.model.MaintenanceScope
 import com.example.data.model.MaintenanceStatus
 import com.example.data.model.MaintenanceTask
+import com.example.data.model.SchoolMajor
 import com.example.data.model.UserProfile
-import com.example.data.model.UserRole
 import com.example.data.model.WorkstationUnit
+import com.example.data.repository.AppPreferencesRepository
 import com.example.data.repository.AuditRepository
+import com.example.data.repository.ConsumableRepository
 import com.example.data.repository.DefaultListViewMode
 import com.example.data.repository.InventoryRepository
 import com.example.data.repository.MaintenanceRepository
+import com.example.data.repository.ReportSignatureRepository
+import com.example.data.repository.ReportVerificationRepository
+import com.example.data.repository.SystemGeneralInfo
+import com.example.data.repository.SystemReportSignatory
+import com.example.data.repository.WorkstationRepository
+import com.example.domain.AccessAction
+import com.example.domain.AccessPolicy
 import com.example.domain.MultiMajorScopePolicy
+import com.example.report.ReportType
 import com.example.ui.components.CompleteMaintenanceDialog
 import com.example.ui.components.ConditionFilterChip
 import com.example.ui.components.CreateOrEditMaintenanceDialog
 import com.example.ui.components.MaintenanceDataTable
 import com.example.ui.components.MaintenanceTaskCard
-import com.example.ui.components.SimlabAdaptiveCardGrid
+import com.example.ui.components.PrintReportDialog
 import com.example.ui.components.SimlabEmptyState
 import com.example.ui.components.SimlabFocusTableButton
 import com.example.ui.components.SimlabFocusTableDialog
 import com.example.ui.components.SimlabMiniStatItem
-import com.example.ui.components.SimlabPageHeader
-import com.example.ui.components.SimlabSearchFilterBar
+import com.example.ui.components.SimlabOperationalListScaffold
 import com.example.ui.components.SimlabSortMenuChip
-import com.example.ui.components.SimlabTableToolbarHeader
-import com.example.ui.components.SimlabUniformStatGrid
+import com.example.ui.components.SimlabToolbarActionChip
 import com.example.ui.components.SimlabViewModeToggle
+import com.example.ui.components.computeAdaptiveColumns
+import com.example.ui.components.simlabAdaptiveGridRows
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.labelFor
 import com.example.ui.theme.localizedText
 import com.example.ui.theme.scopeSummaryFor
+import com.example.util.ExcelExportHelper
 import com.example.util.OperationalSortOption
+import com.example.util.RecordSortUtils
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 
@@ -109,14 +115,23 @@ fun MaintenanceScreen(
     prefilledAsset: Asset? = null,
     onConsumePrefilledAsset: () -> Unit = {},
     defaultViewMode: DefaultListViewMode = DefaultListViewMode.TABLE,
-    isReadOnlyMaintenance: Boolean = false
+    isReadOnlyMaintenance: Boolean = false,
+    majors: List<SchoolMajor> = emptyList(),
+    generalInfo: SystemGeneralInfo = SystemGeneralInfo(),
+    reportSignatory: SystemReportSignatory = SystemReportSignatory(),
+    schoolLogoBase64: String = "",
+    consumableRepository: ConsumableRepository? = null,
+    workstationRepository: WorkstationRepository? = null,
+    reportSignatureRepository: ReportSignatureRepository? = null,
+    appPreferencesRepository: AppPreferencesRepository? = null,
+    reportVerificationRepository: ReportVerificationRepository? = null
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
     val canOperate = userProfile?.isActiveApproved == true && !isReadOnlyMaintenance
-    val canDelete = !isReadOnlyMaintenance && com.example.domain.AccessPolicy.canAct(
-        com.example.domain.AccessAction.MANAGE_MAINTENANCE,
+    val canDelete = !isReadOnlyMaintenance && AccessPolicy.canAct(
+        AccessAction.MANAGE_MAINTENANCE,
         userProfile
     )
 
@@ -166,6 +181,7 @@ fun MaintenanceScreen(
     var editingTask by remember { mutableStateOf<MaintenanceTask?>(null) }
     var completingTask by remember { mutableStateOf<MaintenanceTask?>(null) }
     var deletingTask by remember { mutableStateOf<MaintenanceTask?>(null) }
+    var showMonthlyReportDialog by remember { mutableStateOf(false) }
     var isSubmitting by remember { mutableStateOf(false) }
 
     LaunchedEffect(prefilledAsset, isReadOnlyMaintenance) {
@@ -214,32 +230,127 @@ fun MaintenanceScreen(
                 t.targetUnitLabels.any { it.contains(q, ignoreCase = true) }
             matchFilter && matchQuery
         }
-
-        when (sortOption) {
-            OperationalSortOption.NEWEST -> filtered.sortedByDescending { it.scheduledAtMs }
-            OperationalSortOption.OLDEST -> filtered.sortedBy { it.scheduledAtMs }
-            OperationalSortOption.URGENT_FIRST -> filtered.sortedWith(
-                compareBy<MaintenanceTask>(
-                    {
-                        when (it.effectiveStatus(nowMs)) {
-                            MaintenanceStatus.OVERDUE -> 0
-                            MaintenanceStatus.SCHEDULED -> 1
-                            MaintenanceStatus.COMPLETED -> 2
-                            MaintenanceStatus.CANCELLED -> 3
-                        }
-                    },
-                    { it.scheduledAtMs }
-                )
-            )
-            OperationalSortOption.NAME_ASC -> filtered.sortedBy { it.title.lowercase() }
-            OperationalSortOption.LAB_ASC -> filtered.sortedBy { it.labId.lowercase() }
-        }
+        RecordSortUtils.sortMaintenanceTasks(filtered, sortOption, nowMs)
     }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        floatingActionButton = {
-            if (canOperate) {
+    val statItems = remember(tasks.size, specificUnitCount, scheduledCount, overdueCount, completedCount, lang) {
+        listOf(
+            SimlabMiniStatItem(SimlabStrings.pick(lang, "Total Jadwal", "Total Tasks"), "${tasks.size}", SimlabStrings.pick(lang, "$specificUnitCount per-unit", "$specificUnitCount per-unit"), Icons.Default.Build, TealDark),
+            SimlabMiniStatItem(MaintenanceStatus.SCHEDULED.labelFor(lang), "$scheduledCount", SimlabStrings.pick(lang, "Menunggu servis", "Pending service"), Icons.Default.Schedule, Color(0xFF0284C7)),
+            SimlabMiniStatItem(MaintenanceStatus.OVERDUE.labelFor(lang), "$overdueCount", SimlabStrings.pick(lang, "Perlu tindakan", "Action needed"), Icons.Default.Warning, Color(0xFFEF4444)),
+            SimlabMiniStatItem(MaintenanceStatus.COMPLETED.labelFor(lang), "$completedCount", SimlabStrings.pick(lang, "Tercatat rapi", "Logged"), Icons.Default.CheckCircle, Color(0xFF10B981))
+        )
+    }
+
+    SimlabOperationalListScaffold(
+        headerTitle = localizedText("Jadwal Perawatan", "Maintenance Schedule"),
+        headerSubtitle = localizedText(
+            "Perawatan berkala PC, aset, atau Ruang Lab",
+            "Scheduled maintenance for PCs, assets, or Lab Rooms"
+        ),
+        headerIcon = Icons.Default.Build,
+        headerTrailing = if (
+            consumableRepository != null &&
+            workstationRepository != null &&
+            reportSignatureRepository != null &&
+            appPreferencesRepository != null
+        ) {
+            {
+                SimlabToolbarActionChip(
+                    label = localizedText("Laporan", "Report"),
+                    icon = Icons.Default.Description,
+                    accentColor = Color(0xFF1D4ED8),
+                    compact = false,
+                    contentDescription = localizedText("Cetak Laporan Bulanan Perawatan", "Print Monthly Maintenance Report"),
+                    onClick = { showMonthlyReportDialog = true },
+                    modifier = Modifier.testTag("btn_maintenance_monthly_report")
+                )
+            }
+        } else null,
+        stats = statItems,
+        searchQuery = searchQuery,
+        onSearchQueryChange = { searchQuery = it },
+        searchPlaceholder = localizedText("Cari jadwal, PC-01, aset, atau Lab...", "Search task, PC-01, asset, or Lab..."),
+        filterChipsContent = {
+            ConditionFilterChip(label = SimlabStrings.all(lang), count = tasks.size, isSelected = activeFilter == null, onClick = { activeFilter = null })
+            ConditionFilterChip(label = localizedText("Per Unit / PC", "Per Unit"), count = specificUnitCount, isSelected = activeFilter == MaintenanceScope.SPECIFIC_UNITS.code, onClick = { activeFilter = MaintenanceScope.SPECIFIC_UNITS.code })
+            ConditionFilterChip(label = localizedText("Semua Unit", "All Units"), isSelected = activeFilter == MaintenanceScope.ALL_UNITS.code, onClick = { activeFilter = MaintenanceScope.ALL_UNITS.code })
+            ConditionFilterChip(label = localizedText("Seluruh Lab", "Lab-Wide"), isSelected = activeFilter == MaintenanceScope.LAB_WIDE.code, onClick = { activeFilter = MaintenanceScope.LAB_WIDE.code })
+            ConditionFilterChip(label = MaintenanceStatus.OVERDUE.labelFor(lang), count = overdueCount, isSelected = activeFilter == FILTER_OVERDUE, onClick = { activeFilter = FILTER_OVERDUE })
+            ConditionFilterChip(label = MaintenanceStatus.COMPLETED.labelFor(lang), count = completedCount, isSelected = activeFilter == FILTER_COMPLETED, onClick = { activeFilter = FILTER_COMPLETED })
+        },
+        countText = localizedText("${filteredTasks.size} Jadwal", "${filteredTasks.size} Tasks"),
+        sortContent = {
+            SimlabSortMenuChip(
+                options = OperationalSortOption.entries,
+                selectedOption = sortOption,
+                optionLabel = { it.labelFor(lang) },
+                onSelect = { sortOption = it },
+                testTag = "btn_sort_maintenance"
+            )
+        },
+        exportAction = if (filteredTasks.isNotEmpty()) {
+            { compact ->
+                SimlabToolbarActionChip(
+                    label = SimlabStrings.pick(lang, "Ekspor", "Export"),
+                    icon = Icons.Default.Share,
+                    accentColor = Color(0xFF10B981),
+                    compact = compact,
+                    contentDescription = SimlabStrings.exportExcel(lang),
+                    modifier = Modifier.testTag("btn_export_maintenance_xlsx"),
+                    onClick = {
+                        val res = ExcelExportHelper.exportMaintenanceTasks(
+                            context = context,
+                            tasks = filteredTasks,
+                            labFilter = selectedLabId,
+                            actorName = userProfile?.name ?: SimlabStrings.pick(lang, "Pengelola Lab", "Lab Manager"),
+                            language = lang
+                        )
+                        res.onFailure {
+                            val errMsg = SimlabStrings.localizeMessage(it.message, lang)
+                            Toast.makeText(context, SimlabStrings.pick(lang, "Gagal ekspor: $errMsg", "Export failed: $errMsg"), Toast.LENGTH_LONG).show()
+                        }
+                    }
+                )
+            }
+        } else null,
+        focusButton = { compact ->
+            SimlabFocusTableButton(
+                onClick = { showFocusTable = true },
+                testTag = "btn_focus_maintenance_table",
+                compact = compact
+            )
+        },
+        viewToggle = { compact ->
+            SimlabViewModeToggle(
+                isTableMode = isTableMode,
+                onModeChange = { isTableMode = it },
+                compact = compact,
+                tableTag = "btn_maint_view_table",
+                cardTag = "btn_maint_view_card"
+            )
+        },
+        bottomFooter = if (tasks.size >= taskLimit) {
+            {
+                OutlinedButton(
+                    onClick = { taskLimit += MaintenanceRepository.DEFAULT_TASKS_LIMIT },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp, bottom = 10.dp)
+                        .heightIn(min = 48.dp)
+                        .testTag("btn_load_more_maintenance")
+                ) {
+                    Text(
+                        text = SimlabStrings.pick(lang, "Muat lebih banyak", "Load more"),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        } else null,
+        mainFab = if (canOperate) {
+            {
                 FloatingActionButton(
                     onClick = {
                         prefillTargetAsset = null
@@ -248,175 +359,77 @@ fun MaintenanceScreen(
                     },
                     containerColor = TealDark,
                     contentColor = Color.White,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.testTag("fab_create_maintenance")
                 ) {
                     Icon(Icons.Default.Add, contentDescription = localizedText("Buat Jadwal Perawatan", "Create Maintenance Schedule"))
                 }
             }
-        }
-    ) { paddingValues ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .padding(paddingValues)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item(key = "header") {
-                SimlabPageHeader(
-                    title = localizedText("Jadwal Perawatan", "Maintenance Schedule"),
-                    subtitle = localizedText(
-                        "Perawatan berkala PC, aset, atau Ruang Lab",
-                        "Scheduled maintenance for PCs, assets, or Lab Rooms"
-                    ),
-                    leadingIcon = Icons.Default.Build
+        } else null
+    ) {
+        if (filteredTasks.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                SimlabEmptyState(
+                    icon = Icons.Default.Build,
+                    title = if (tasks.isEmpty()) {
+                        localizedText("Belum Ada Jadwal Perawatan", "No Maintenance Tasks Yet")
+                    } else {
+                        localizedText("Jadwal Tidak Ditemukan", "No Matching Tasks Found")
+                    },
+                    subtitle = if (tasks.isEmpty()) {
+                        localizedText(
+                            "Buat jadwal perawatan per PC, unit aset, atau Ruang Lab.",
+                            "Create maintenance schedules per PC, asset unit, or Lab Room."
+                        )
+                    } else {
+                        localizedText(
+                            "Tidak ada jadwal yang sesuai dengan filter atau pencarian.",
+                            "No schedules match your current filter or search."
+                        )
+                    },
+                    actionLabel = if (tasks.isEmpty() && canOperate) localizedText("Buat Jadwal", "Create Schedule") else null,
+                    onActionClick = if (tasks.isEmpty() && canOperate) ({ showCreateDialog = true }) else null
                 )
             }
-
-            item(key = "stats") {
-                SimlabUniformStatGrid(
-                    stats = listOf(
-                        SimlabMiniStatItem(localizedText("Total Jadwal", "Total Tasks"), "${tasks.size}", localizedText("$specificUnitCount per-unit", "$specificUnitCount per-unit"), Icons.Default.Build, TealDark),
-                        SimlabMiniStatItem(MaintenanceStatus.SCHEDULED.labelFor(lang), "$scheduledCount", localizedText("Menunggu servis", "Pending service"), Icons.Default.Schedule, Color(0xFF0284C7)),
-                        SimlabMiniStatItem(MaintenanceStatus.OVERDUE.labelFor(lang), "$overdueCount", localizedText("Perlu tindakan", "Action needed"), Icons.Default.Warning, Color(0xFFEF4444)),
-                        SimlabMiniStatItem(MaintenanceStatus.COMPLETED.labelFor(lang), "$completedCount", localizedText("Tercatat rapi", "Logged"), Icons.Default.CheckCircle, Color(0xFF10B981))
-                    )
-                )
-            }
-
-            item(key = "filters") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SimlabSearchFilterBar(
-                        query = searchQuery,
-                        onQueryChanged = { searchQuery = it },
-                        placeholder = localizedText("Cari jadwal, PC-01, aset, atau Lab...", "Search task, PC-01, asset, or Lab...")
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clipToBounds()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        ConditionFilterChip(label = SimlabStrings.all(lang), count = tasks.size, isSelected = activeFilter == null, onClick = { activeFilter = null })
-                        ConditionFilterChip(label = localizedText("Per Unit / PC", "Per Unit"), count = specificUnitCount, isSelected = activeFilter == MaintenanceScope.SPECIFIC_UNITS.code, onClick = { activeFilter = MaintenanceScope.SPECIFIC_UNITS.code })
-                        ConditionFilterChip(label = localizedText("Semua Unit", "All Units"), isSelected = activeFilter == MaintenanceScope.ALL_UNITS.code, onClick = { activeFilter = MaintenanceScope.ALL_UNITS.code })
-                        ConditionFilterChip(label = localizedText("Seluruh Lab", "Lab-Wide"), isSelected = activeFilter == MaintenanceScope.LAB_WIDE.code, onClick = { activeFilter = MaintenanceScope.LAB_WIDE.code })
-                        ConditionFilterChip(label = MaintenanceStatus.OVERDUE.labelFor(lang), count = overdueCount, isSelected = activeFilter == FILTER_OVERDUE, onClick = { activeFilter = FILTER_OVERDUE })
-                        ConditionFilterChip(label = MaintenanceStatus.COMPLETED.labelFor(lang), count = completedCount, isSelected = activeFilter == FILTER_COMPLETED, onClick = { activeFilter = FILTER_COMPLETED })
-                    }
-                    SimlabTableToolbarHeader(
-                        countText = localizedText(
-                            "${filteredTasks.size} Jadwal",
-                            "${filteredTasks.size} Tasks"
-                        ),
-                        sortContent = {
-                            SimlabSortMenuChip(
-                                options = OperationalSortOption.entries,
-                                selectedOption = sortOption,
-                                optionLabel = { it.labelFor(lang) },
-                                onSelect = { sortOption = it },
-                                testTag = "btn_sort_maintenance"
-                            )
-                        },
-                        focusButton = { compact ->
-                            SimlabFocusTableButton(
-                                onClick = { showFocusTable = true },
-                                testTag = "btn_focus_maintenance_table",
-                                compact = compact
-                            )
-                        },
-                        viewToggle = { compact ->
-                            SimlabViewModeToggle(
-                                isTableMode = isTableMode,
-                                onModeChange = { isTableMode = it },
-                                compact = compact,
-                                tableTag = "btn_maint_view_table",
-                                cardTag = "btn_maint_view_card"
-                            )
-                        }
-                    )
-                }
-            }
-
-            if (filteredTasks.isEmpty()) {
-                item(key = "empty") {
-                    SimlabEmptyState(
-                        icon = Icons.Default.Build,
-                        title = if (tasks.isEmpty()) {
-                            localizedText("Belum Ada Jadwal Perawatan", "No Maintenance Tasks Yet")
-                        } else {
-                            localizedText("Jadwal Tidak Ditemukan", "No Matching Tasks Found")
-                        },
-                        subtitle = if (tasks.isEmpty()) {
-                            localizedText(
-                                "Buat jadwal perawatan per PC, unit aset, atau Ruang Lab.",
-                                "Create maintenance schedules per PC, asset unit, or Lab Room."
-                            )
-                        } else {
-                            localizedText(
-                                "Tidak ada jadwal yang sesuai dengan filter atau pencarian.",
-                                "No schedules match your current filter or search."
-                            )
-                        },
-                        actionLabel = if (tasks.isEmpty() && canOperate) localizedText("Buat Jadwal", "Create Schedule") else null,
-                        onActionClick = if (tasks.isEmpty() && canOperate) ({ showCreateDialog = true }) else null
-                    )
-                }
-            } else if (isTableMode) {
-                item(key = "table") {
-                    MaintenanceDataTable(
-                        tasks = filteredTasks,
-                        canOperate = canOperate,
-                        canDelete = canDelete,
-                        isWideMode = false,
-                        onComplete = { completingTask = it },
-                        onEdit = { editingTask = it; prefillTargetAsset = null; showCreateDialog = true },
-                        onDelete = { deletingTask = it },
-                        modifier = Modifier.height(440.dp)
-                    )
-                }
-            } else {
-                item(key = "cards") {
-                    SimlabAdaptiveCardGrid(
+        } else if (isTableMode) {
+            MaintenanceDataTable(
+                tasks = filteredTasks,
+                canOperate = canOperate,
+                canDelete = canDelete,
+                isWideMode = false,
+                isFocusMode = false,
+                onComplete = { completingTask = it },
+                onEdit = { editingTask = it; prefillTargetAsset = null; showCreateDialog = true },
+                onDelete = { deletingTask = it },
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val isCompact = maxWidth < 380.dp
+                val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 2)
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    simlabAdaptiveGridRows(
                         items = filteredTasks,
-                        minCardWidth = 300.dp,
-                        maxColumns = 2,
-                        key = { it.id }
+                        columns = columns,
+                        isCompact = isCompact,
+                        keyPrefix = "maint",
+                        keySelector = { it.id }
                     ) { task, _ ->
                         MaintenanceTaskCard(
                             task = task,
                             canOperate = canOperate,
-                            canDelete = !isReadOnlyMaintenance && com.example.domain.AccessPolicy.canOperateLab(userProfile, task.labId, labs),
+                            canDelete = !isReadOnlyMaintenance && AccessPolicy.canOperateLab(userProfile, task.labId, labs),
                             onComplete = { completingTask = it },
                             onEdit = { editingTask = it; prefillTargetAsset = null; showCreateDialog = true },
                             onDelete = { deletingTask = it }
                         )
                     }
+                    item(key = "maint_bottom_spacer") { Spacer(modifier = Modifier.height(84.dp)) }
                 }
             }
-
-            if (tasks.size >= taskLimit) {
-                item(key = "load_more_maintenance") {
-                    OutlinedButton(
-                        onClick = { taskLimit += MaintenanceRepository.DEFAULT_TASKS_LIMIT },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("btn_load_more_maintenance")
-                    ) {
-                        Text(
-                            text = SimlabStrings.pick(lang, "Muat lebih banyak", "Load more"),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
-
-            item(key = "bottom_space") { Spacer(modifier = Modifier.height(72.dp)) }
         }
     }
 
@@ -444,7 +457,7 @@ fun MaintenanceScreen(
                     res.onSuccess { taskId ->
                         val baseDetails = "${if (isEdit) "Memperbarui" else "Membuat"} jadwal perawatan '${task.title}' (${task.scopeSummary()})"
                         val details = if (isEdit) {
-                            com.example.domain.AccessPolicy.withNonAdminOwnerAttribution(
+                            AccessPolicy.withNonAdminOwnerAttribution(
                                 baseDetails,
                                 userProfile,
                                 editingTask?.createdBy ?: task.createdBy,
@@ -509,7 +522,7 @@ fun MaintenanceScreen(
                             entityType = "MAINTENANCE_TASK",
                             entityId = target.id,
                             labId = target.labId,
-                            details = com.example.domain.AccessPolicy.withNonAdminOwnerAttribution(
+                            details = AccessPolicy.withNonAdminOwnerAttribution(
                                 buildString {
                                     append("Menyelesaikan perawatan '${target.title}' (${target.scopeSummary()})")
                                     if (assetSync != null) append(" + sinkron kondisi inventaris")
@@ -570,7 +583,7 @@ fun MaintenanceScreen(
                                     entityType = "MAINTENANCE_TASK",
                                     entityId = target.id,
                                     labId = target.labId,
-                                    details = com.example.domain.AccessPolicy.withNonAdminOwnerAttribution(
+                                    details = AccessPolicy.withNonAdminOwnerAttribution(
                                         "Menghapus jadwal perawatan '${target.title}'",
                                         userProfile,
                                         target.createdBy,
@@ -640,30 +653,73 @@ fun MaintenanceScreen(
                     canOperate = canOperate,
                     canDelete = canDelete,
                     isWideMode = isFocusWideMode,
+                    isFocusMode = true,
                     onComplete = { completingTask = it },
                     onEdit = { editingTask = it; prefillTargetAsset = null; showCreateDialog = true },
                     onDelete = { deletingTask = it },
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                SimlabAdaptiveCardGrid(
-                    items = filteredTasks,
-                    minCardWidth = 300.dp,
-                    maxColumns = 2,
-                    bottomPadding = 16.dp,
-                    key = { it.id },
-                    modifier = Modifier.fillMaxSize()
-                ) { task, _ ->
-                    MaintenanceTaskCard(
-                        task = task,
-                        canOperate = canOperate,
-                        canDelete = !isReadOnlyMaintenance && com.example.domain.AccessPolicy.canOperateLab(userProfile, task.labId, labs),
-                        onComplete = { completingTask = it },
-                        onEdit = { editingTask = it; prefillTargetAsset = null; showCreateDialog = true },
-                        onDelete = { deletingTask = it }
-                    )
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val isCompact = maxWidth < 380.dp
+                    val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 2)
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        simlabAdaptiveGridRows(
+                            items = filteredTasks,
+                            columns = columns,
+                            isCompact = isCompact,
+                            keyPrefix = "focus_maint",
+                            keySelector = { it.id }
+                        ) { task, _ ->
+                            MaintenanceTaskCard(
+                                task = task,
+                                canOperate = canOperate,
+                                canDelete = !isReadOnlyMaintenance && AccessPolicy.canOperateLab(userProfile, task.labId, labs),
+                                onComplete = { completingTask = it },
+                                onEdit = { editingTask = it; prefillTargetAsset = null; showCreateDialog = true },
+                                onDelete = { deletingTask = it }
+                            )
+                        }
+                        item(key = "focus_maint_bottom") { Spacer(modifier = Modifier.height(16.dp)) }
+                    }
                 }
             }
         }
+    }
+
+    if (showMonthlyReportDialog &&
+        consumableRepository != null &&
+        workstationRepository != null &&
+        reportSignatureRepository != null &&
+        appPreferencesRepository != null
+    ) {
+        val initialLab = remember(scopedLabs, selectedLabId) {
+            if (selectedLabId.isBlank() || selectedLabId.equals("ALL", ignoreCase = true)) null
+            else scopedLabs.firstOrNull { it.code.equals(selectedLabId, ignoreCase = true) }
+        }
+        PrintReportDialog(
+            initialType = ReportType.MAINTENANCE,
+            initialLab = initialLab,
+            lockTargetType = true,
+            userProfile = userProfile,
+            labs = labs,
+            majors = majors,
+            generalInfo = generalInfo,
+            reportSignatory = reportSignatory,
+            schoolLogoBase64 = schoolLogoBase64,
+            requests = emptyList(),
+            inventoryRepository = inventoryRepository,
+            consumableRepository = consumableRepository,
+            workstationRepository = workstationRepository,
+            reportSignatureRepository = reportSignatureRepository,
+            appPreferencesRepository = appPreferencesRepository,
+            auditRepository = auditRepository,
+            reportVerificationRepository = reportVerificationRepository,
+            maintenanceRepository = maintenanceRepository,
+            onDismiss = { showMonthlyReportDialog = false }
+        )
     }
 }

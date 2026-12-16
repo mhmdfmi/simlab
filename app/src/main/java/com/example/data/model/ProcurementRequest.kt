@@ -47,7 +47,9 @@ enum class ProcurementStageState(val code: String) {
     PENDING("PENDING"),
     APPROVED("APPROVED"),
     REJECTED("REJECTED"),
-    REVISION("REVISION");
+    REVISION("REVISION"),
+    SKIPPED("SKIPPED"),
+    AUTO_PASSED_24H("AUTO_PASSED_24H");
 
     companion object {
         fun fromCode(code: String?): ProcurementStageState =
@@ -62,6 +64,17 @@ enum class ProcurementDecision(val code: String) {
     companion object {
         fun fromCode(code: String?): ProcurementDecision? =
             entries.firstOrNull { it.code.equals(code?.trim(), ignoreCase = true) }
+    }
+}
+
+enum class ProcurementApprovalMode(val code: String) {
+    REQUIRED_BOTH("REQUIRED_BOTH"),
+    EITHER_ONE("EITHER_ONE"),
+    NONE("NONE");
+
+    companion object {
+        fun fromCode(code: String?): ProcurementApprovalMode =
+            entries.firstOrNull { it.code.equals(code?.trim(), ignoreCase = true) } ?: REQUIRED_BOTH
     }
 }
 
@@ -126,6 +139,7 @@ data class ProcurementRequest(
     val neededBy: Timestamp? = null,
     val items: List<ProcurementItem> = emptyList(),
     val status: String = ProcurementStatus.DRAFT.code,
+    val approvalMode: String = ProcurementApprovalMode.REQUIRED_BOTH.code,
     val approvals: Map<String, ProcurementStage> = mapOf(
         "kepalaLab" to ProcurementStage(),
         "kaprog" to ProcurementStage()
@@ -138,6 +152,7 @@ data class ProcurementRequest(
     val createdByName: String = "",
     val createdByRole: String = "",
     val submittedAt: Timestamp? = null,
+    val approvedAt: Timestamp? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
     val createdByNip: String = "",
@@ -146,6 +161,10 @@ data class ProcurementRequest(
     @get:Exclude
     val statusEnum: ProcurementStatus
         get() = ProcurementStatus.fromCode(status)
+
+    @get:Exclude
+    val approvalModeEnum: ProcurementApprovalMode
+        get() = ProcurementApprovalMode.fromCode(approvalMode)
 
     @get:Exclude
     val priorityEnum: ProcurementPriority

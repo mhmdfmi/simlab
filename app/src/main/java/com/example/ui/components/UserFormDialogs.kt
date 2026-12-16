@@ -178,6 +178,7 @@ fun AddUserDialog(
                             DropdownMenuItem(
                                 text = { Text("${roleEnum.shortLabelFor(lang)} (${roleEnum.labelFor(lang)})") },
                                 onClick = {
+                                    roleDropdownExpanded = false
                                     selectedRole = roleEnum.code
                                     if (roleEnum == UserRole.KAPROG && selectedLabs.isEmpty()) {
                                         selectedLabs = MultiMajorScopePolicy.defaultLabCodesForRole(
@@ -186,7 +187,6 @@ fun AddUserDialog(
                                             allLabs = labs
                                         ).toSet()
                                     }
-                                    roleDropdownExpanded = false
                                 }
                             )
                         }
@@ -673,6 +673,7 @@ fun InviteUserDialog(
                             DropdownMenuItem(
                                 text = { Text("${roleEnum.shortLabelFor(lang)} (${roleEnum.labelFor(lang)})") },
                                 onClick = {
+                                    roleDropdownExpanded = false
                                     selectedRole = roleEnum.code
                                     if (roleEnum == UserRole.KAPROG && selectedLabs.isEmpty()) {
                                         selectedLabs = MultiMajorScopePolicy.defaultLabCodesForRole(
@@ -681,7 +682,6 @@ fun InviteUserDialog(
                                             allLabs = labs
                                         ).toSet()
                                     }
-                                    roleDropdownExpanded = false
                                 }
                             )
                         }
@@ -903,6 +903,7 @@ fun ApproveAccessRequestDialog(
                             DropdownMenuItem(
                                 text = { Text("${roleEnum.shortLabelFor(lang)} (${roleEnum.labelFor(lang)})") },
                                 onClick = {
+                                    roleDropdownExpanded = false
                                     selectedRole = roleEnum.code
                                     if (roleEnum == UserRole.KAPROG && selectedLabs.isEmpty()) {
                                         selectedLabs = MultiMajorScopePolicy.defaultLabCodesForRole(
@@ -911,7 +912,6 @@ fun ApproveAccessRequestDialog(
                                             allLabs = labs
                                         ).toSet()
                                     }
-                                    roleDropdownExpanded = false
                                 }
                             )
                         }

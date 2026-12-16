@@ -1,12 +1,14 @@
 package com.example.util
 
 import com.example.data.model.BookingStatus
+import com.example.data.model.KbmExclusion
 import com.example.data.model.LabBooking
 import com.example.data.repository.SchoolOperationalHours
 import com.google.firebase.Timestamp
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 data class TimeWindow(
     val startMinutes: Int,
@@ -32,7 +34,89 @@ data class DayScheduleResolution(
 
 object ScheduleTimeUtils {
 
+    const val MAX_SEMESTER_DAYS = 186L
     val WORK_DAYS = listOf("Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu")
+
+    fun findMatchingKbmExclusion(
+        isoDate: String,
+        labId: String,
+        exclusions: List<KbmExclusion>,
+        majorId: String? = null,
+        majorCode: String? = null
+    ): KbmExclusion? {
+        if (isoDate.isBlank() || exclusions.isEmpty()) return null
+        return exclusions.firstOrNull { ex ->
+            ex.coversDate(isoDate) && ex.appliesToLab(
+                targetLabId = labId,
+                targetMajorId = majorId,
+                targetMajorCode = majorCode
+            )
+        }
+    }
+
+    fun countDaysInclusive(startIso: String, endIso: String): Long? {
+        return try {
+            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
+            val start = sdf.parse(startIso.trim()) ?: return null
+            val end = sdf.parse(endIso.trim()) ?: return null
+            if (end.time < start.time) return null
+            TimeUnit.MILLISECONDS.toDays(end.time - start.time) + 1L
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun validateSemesterRange(startIso: String, endIso: String): String? {
+        val cleanStart = startIso.trim()
+        val cleanEnd = endIso.trim()
+        if (cleanStart.isBlank() || cleanEnd.isBlank()) {
+            return "Tanggal mulai dan selesai periode wajib diisi."
+        }
+        val days = countDaysInclusive(cleanStart, cleanEnd)
+            ?: return "Tanggal selesai harus sama atau lebih besar dari tanggal mulai."
+        if (days > MAX_SEMESTER_DAYS) {
+            return "Rentang laporan maksimal 1 semester ajaran (6 bulan / $MAX_SEMESTER_DAYS hari). Saat ini: $days hari."
+        }
+        return null
+    }
+
+    fun defaultSemesterRange(todayIso: String = todayIsoDate()): Pair<String, String> {
+        val (year, monthZero) = yearMonthFromIsoDate(todayIso)
+        return if (monthZero >= Calendar.JULY) {
+            String.format(Locale.US, "%04d-07-01", year) to todayIso
+        } else {
+            String.format(Locale.US, "%04d-01-01", year) to todayIso
+        }
+    }
+
+    fun enumerateDates(startIso: String, endIso: String): List<CalendarDayMeta> {
+        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
+        val startDate = runCatching { sdf.parse(startIso.trim()) }.getOrNull() ?: return emptyList()
+        val endDate = runCatching { sdf.parse(endIso.trim()) }.getOrNull() ?: return emptyList()
+        if (endDate.time < startDate.time) return emptyList()
+        val days = TimeUnit.MILLISECONDS.toDays(endDate.time - startDate.time) + 1L
+        if (days > MAX_SEMESTER_DAYS) return emptyList()
+
+        val cal = Calendar.getInstance().apply {
+            time = startDate
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val list = mutableListOf<CalendarDayMeta>()
+        for (i in 0 until days.toInt()) {
+            list.add(
+                CalendarDayMeta(
+                    isoDate = sdf.format(cal.time),
+                    dayOfMonth = cal.get(Calendar.DAY_OF_MONTH),
+                    dayName = indonesianDayName(cal.get(Calendar.DAY_OF_WEEK))
+                )
+            )
+            cal.add(Calendar.DAY_OF_YEAR, 1)
+        }
+        return list
+    }
 
     fun parseTimeMinutes(raw: String): Int? {
         val match = Regex("""(\d{1,2})[:.](\d{2})""").find(raw.trim()) ?: return null
@@ -188,7 +272,8 @@ object ScheduleTimeUtils {
         dayName: String,
         labFilter: String,
         schoolHours: SchoolOperationalHours,
-        allBookings: List<LabBooking>
+        allBookings: List<LabBooking>,
+        kbmExclusions: List<KbmExclusion> = emptyList()
     ): DayScheduleResolution {
         val opStart = parseTimeMinutes(schoolHours.startTime) ?: (7 * 60)
         val opEnd = parseTimeMinutes(schoolHours.endTime) ?: (16 * 60)
@@ -217,6 +302,13 @@ object ScheduleTimeUtils {
             val rawRange = parseTimeRange(kbm.lessonHour) ?: TimeWindow(opStart, opEnd)
             val clampedStart = maxOf(rawRange.startMinutes, opStart)
             val clampedEnd = minOf(rawRange.endMinutes, opEnd)
+            val matchedExclusion = findMatchingKbmExclusion(
+                isoDate = isoDate,
+                labId = kbm.labId,
+                exclusions = kbmExclusions,
+                majorId = kbm.majorId,
+                majorCode = kbm.majorCode
+            )
 
             val applicableOverrides = specialActivities.filter { act ->
                 (act.overrideKbm || act.isFullDay) &&
@@ -231,6 +323,17 @@ object ScheduleTimeUtils {
                     isCompletelyReplaced = true,
                     wasAdjusted = true,
                     adjustmentReason = "Hari $dayName di luar hari operasional sekolah.",
+                    overridingActivities = emptyList()
+                )
+            } else if (matchedExclusion != null) {
+                val reasonSuffix = matchedExclusion.reason.trim().takeIf { it.isNotBlank() }?.let { " — $it" }.orEmpty()
+                EffectiveKbmEntry(
+                    masterBooking = kbm,
+                    originalWindow = rawRange,
+                    effectiveSegments = emptyList(),
+                    isCompletelyReplaced = true,
+                    wasAdjusted = true,
+                    adjustmentReason = "Tanpa KBM (${matchedExclusion.title}): ${matchedExclusion.startDateIso} s.d. ${matchedExclusion.endDateIso}$reasonSuffix",
                     overridingActivities = emptyList()
                 )
             } else if (clampedEnd <= clampedStart) {
@@ -445,7 +548,10 @@ object ScheduleTimeUtils {
         schoolHours: SchoolOperationalHours,
         allBookings: List<LabBooking>,
         includeKbm: Boolean = true,
-        includeActivity: Boolean = true
+        includeActivity: Boolean = true,
+        kbmExclusions: List<KbmExclusion> = emptyList(),
+        excludeReplacedKbm: Boolean = false,
+        excludeTanpaKbm: Boolean = true
     ): List<LabBooking> {
         if (dates.isEmpty()) return emptyList()
         val results = mutableListOf<LabBooking>()
@@ -455,7 +561,8 @@ object ScheduleTimeUtils {
                 dayName = dayMeta.dayName,
                 labFilter = labFilter,
                 schoolHours = schoolHours,
-                allBookings = allBookings
+                allBookings = allBookings,
+                kbmExclusions = kbmExclusions
             )
             val dayEntries = mutableListOf<Pair<Int, LabBooking>>()
             if (includeActivity) {
@@ -471,6 +578,16 @@ object ScheduleTimeUtils {
             }
             if (includeKbm) {
                 resolved.effectiveKbmEntries.forEach { entry ->
+                    val isTanpaKbm = excludeTanpaKbm && findMatchingKbmExclusion(
+                        isoDate = dayMeta.isoDate,
+                        labId = entry.masterBooking.labId,
+                        exclusions = kbmExclusions,
+                        majorId = entry.masterBooking.majorId,
+                        majorCode = entry.masterBooking.majorCode
+                    ) != null
+                    if (isTanpaKbm || (excludeReplacedKbm && entry.isCompletelyReplaced)) {
+                        return@forEach
+                    }
                     val effectiveLessonHour = when {
                         entry.isCompletelyReplaced -> "Digantikan (${entry.adjustmentReason})"
                         entry.wasAdjusted -> entry.effectiveSegments.joinToString(", ") { "${it.format()} WIB" }

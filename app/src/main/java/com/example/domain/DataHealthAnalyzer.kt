@@ -369,10 +369,14 @@ object DataHealthAnalyzer {
                     )
                 )
             }
-            val computedStatus = ProcurementWorkflow.expectedStatus(req.approvals)
+            val mode = req.approvalModeEnum
+            val computedStatus = ProcurementWorkflow.expectedStatus(req.approvals, mode)
             val staleSubmitted = req.status == ProcurementStatus.SUBMITTED.code && computedStatus != ProcurementStatus.SUBMITTED.code
-            val prematureApproval = req.status in setOf(ProcurementStatus.APPROVED.code, ProcurementStatus.SCREENED.code) &&
-                computedStatus != ProcurementStatus.APPROVED.code
+            val prematureApproval = when (mode) {
+                com.example.data.model.ProcurementApprovalMode.NONE -> false
+                else -> req.status in setOf(ProcurementStatus.APPROVED.code, ProcurementStatus.SCREENED.code) &&
+                    computedStatus != ProcurementStatus.APPROVED.code
+            }
             if (staleSubmitted || prematureApproval) {
                 issues.add(
                     DataHealthIssue(

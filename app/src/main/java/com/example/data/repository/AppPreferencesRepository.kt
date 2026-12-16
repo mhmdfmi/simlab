@@ -341,13 +341,14 @@ class AppPreferencesRepository(private val context: Context) {
 
     suspend fun getReportSignerOptions(
         uid: String,
-        reportType: com.example.report.ReportType
+        reportType: com.example.report.ReportType,
+        fallback: com.example.report.SignerOptions = com.example.report.defaultSignerOptions()
     ): com.example.report.SignerOptions {
         val cleanUid = uid.trim().ifBlank { "anonymous" }
         val key = stringPreferencesKey("report_signer_prefs_${cleanUid}_${reportType.name}")
         val raw = runCatching { context.appPreferencesDataStore.data.first()[key] }.getOrNull().orEmpty()
-        if (raw.isBlank()) return com.example.report.defaultSignerOptions()
-        val parsed = com.example.report.defaultSignerOptions().toMutableMap()
+        if (raw.isBlank()) return fallback
+        val parsed = fallback.toMutableMap()
         raw.split("|").forEach { entry ->
             val parts = entry.split(":")
             if (parts.size == 3) {

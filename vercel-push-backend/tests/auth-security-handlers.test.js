@@ -857,5 +857,170 @@ test("complete-invite rejects unverified email tokens and downgrades creator_web
   assert.equal(saved.isSystemOwner, false);
 });
 
+test("access-requests cron cleanup auto-passes APPROVED procurements >=24h to SCREENED and records audit_logs when enabled", async () => {
+  const prevCron = process.env.CRON_SECRET;
+  process.env.CRON_SECRET = "test-cron-secret-value";
+  try {
+    const nowMs = 2_000_000_000_000;
+    const oldMs = nowMs - 25 * 60 * 60 * 1000;
+    const freshMs = nowMs - 2 * 60 * 60 * 1000;
+
+    const db = createInMemoryFirestore({
+      system_config: {
+        operational_policy: {
+          autoPassProcurementAfter24h: true,
+        },
+      },
+      procurement_requests: {
+        proc_approved_old: {
+          requestNo: "PGJ-20261201-OLD1",
+          title: "Switch 24 Port",
+          labId: "TKJ1",
+          majorId: "MAJOR_TKJ",
+          majorCode: "TKJ",
+          status: "APPROVED",
+          approvedAt: { toMillis: () => oldMs },
+          items: [{ name: "Switch 24P", quantity: 2 }],
+          approvals: {
+            kepalaLab: { state: "APPROVED", byName: "Kepala Lab" },
+            kaprog: { state: "APPROVED", byName: "Kaprog" },
+          },
+          timeline: [],
+        },
+        proc_approved_fresh: {
+          requestNo: "PGJ-20261215-NEW1",
+          title: "Router Board",
+          labId: "TKJ1",
+          status: "APPROVED",
+          approvedAt: { toMillis: () => freshMs },
+          items: [{ name: "Mikrotik", quantity: 1 }],
+          approvals: {
+            kepalaLab: { state: "APPROVED", byName: "Kepala Lab" },
+            kaprog: { state: "APPROVED", byName: "Kaprog" },
+          },
+          timeline: [],
+        },
+        proc_submitted_old: {
+          requestNo: "PGJ-20261201-SUB1",
+          title: "Kabel UTP",
+          labId: "TKJ1",
+          status: "SUBMITTED",
+          submittedAt: { toMillis: () => oldMs },
+          items: [{ name: "UTP Cat6", quantity: 5 }],
+          approvals: {
+            kepalaLab: { state: "PENDING" },
+            kaprog: { state: "PENDING" },
+          },
+          timeline: [],
+        },
+      },
+    });
+
+    const handler = createAccessRequestsHandler({
+      FieldValue: fakeFieldValue,
+      nowMs: () => nowMs,
+      ensureAdminInitialized: () => ({
+        db,
+        FieldValue: fakeFieldValue,
+        auth: {
+          verifyIdToken: async () => ({}),
+          deleteUser: async () => {},
+        },
+      }),
+    });
+
+    const res = createMockRes();
+    await handler(
+      { method: "GET", headers: { authorization: "Bearer test-cron-secret-value" } },
+      res
+    );
+
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.autoPassedProcurementCount, 1);
+
+    const oldDoc = db._store.get("procurement_requests").get("proc_approved_old");
+    assert.equal(oldDoc.status, "SCREENED");
+    assert.equal(oldDoc.creatorReview.state, "SCREENED");
+    assert.equal(oldDoc.creatorReview.byRole, "system");
+    assert.equal(oldDoc.itemDecisions["0"].decision, "ACCEPTED");
+    assert.equal(oldDoc.timeline.length, 1);
+    assert.equal(oldDoc.timeline[0].action, "AUTO_PASSED_CREATOR_24H");
+
+    const auditEntries = Array.from((db._store.get("audit_logs") || new Map()).values());
+    const procAudit = auditEntries.find(
+      (entry) => entry.action === "AUTO_PASS_PROCUREMENT_24H" && entry.entityId === "proc_approved_old"
+    );
+    assert.ok(procAudit, "Expected audit_logs entry for AUTO_PASS_PROCUREMENT_24H");
+    assert.equal(procAudit.actorRole, "system");
+    assert.equal(procAudit.labId, "TKJ1");
+
+    const freshDoc = db._store.get("procurement_requests").get("proc_approved_fresh");
+    assert.equal(freshDoc.status, "APPROVED");
+
+    const submittedDoc = db._store.get("procurement_requests").get("proc_submitted_old");
+    assert.equal(submittedDoc.status, "SUBMITTED");
+  } finally {
+    if (prevCron === undefined) delete process.env.CRON_SECRET;
+    else process.env.CRON_SECRET = prevCron;
+  }
+});
+
+test("access-requests cron cleanup does not auto-pass APPROVED procurements when autoPassProcurementAfter24h is false", async () => {
+  const prevCron = process.env.CRON_SECRET;
+  process.env.CRON_SECRET = "test-cron-secret-value";
+  try {
+    const nowMs = 2_000_000_000_000;
+    const oldMs = nowMs - 48 * 60 * 60 * 1000;
+
+    const db = createInMemoryFirestore({
+      system_config: {
+        operational_policy: {
+          autoPassProcurementAfter24h: false,
+        },
+      },
+      procurement_requests: {
+        proc_old: {
+          status: "APPROVED",
+          approvedAt: { toMillis: () => oldMs },
+          items: [{ name: "Switch", quantity: 1 }],
+          approvals: {
+            kepalaLab: { state: "APPROVED" },
+            kaprog: { state: "APPROVED" },
+          },
+          timeline: [],
+        },
+      },
+    });
+
+    const handler = createAccessRequestsHandler({
+      FieldValue: fakeFieldValue,
+      nowMs: () => nowMs,
+      ensureAdminInitialized: () => ({
+        db,
+        FieldValue: fakeFieldValue,
+        auth: {
+          verifyIdToken: async () => ({}),
+          deleteUser: async () => {},
+        },
+      }),
+    });
+
+    const res = createMockRes();
+    await handler(
+      { method: "GET", headers: { authorization: "Bearer test-cron-secret-value" } },
+      res
+    );
+
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.autoPassedProcurementCount, 0);
+    const oldDoc = db._store.get("procurement_requests").get("proc_old");
+    assert.equal(oldDoc.status, "APPROVED");
+  } finally {
+    if (prevCron === undefined) delete process.env.CRON_SECRET;
+    else process.env.CRON_SECRET = prevCron;
+  }
+});
+
+
 
 

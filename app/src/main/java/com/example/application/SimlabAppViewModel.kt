@@ -12,6 +12,7 @@ import com.example.data.model.ConsumableTransaction
 import com.example.data.model.DamageReport
 import com.example.data.model.EquipmentLoan
 import com.example.data.model.GlobalAnnouncement
+import com.example.data.model.KbmExclusion
 import com.example.data.model.Lab
 import com.example.data.model.LabBooking
 import com.example.data.model.LabNotification
@@ -37,6 +38,7 @@ import com.example.data.repository.FirestoreQueryUtils.safeFirestoreList
 import com.example.data.repository.FirestoreQueryUtils.safeObserve
 import com.example.data.repository.GlobalAnnouncementRepository
 import com.example.data.repository.InventoryRepository
+import com.example.data.repository.KbmExclusionRepository
 import com.example.data.repository.LabNotificationRepository
 import com.example.data.repository.LabRepository
 import com.example.data.repository.LabShiftLogRepository
@@ -102,6 +104,7 @@ data class SimlabAppUiState(
     val sharedShiftLogs: List<LabShiftLog> = emptyList(),
     val sharedAnnouncements: List<GlobalAnnouncement> = emptyList(),
     val sharedProcurementRequests: List<ProcurementRequest> = emptyList(),
+    val sharedKbmExclusions: List<KbmExclusion> = emptyList(),
     val isDummyCleaned: Boolean = true,
     val operationalHours: SchoolOperationalHours = SchoolOperationalHours(),
     val generalInfo: SystemGeneralInfo = SystemGeneralInfo(),
@@ -141,7 +144,8 @@ private data class LabOperationsExtraBundle(
     val consumableLogs: List<ConsumableTransaction> = emptyList(),
     val shiftLogs: List<LabShiftLog> = emptyList(),
     val announcements: List<GlobalAnnouncement> = emptyList(),
-    val procurementRequests: List<ProcurementRequest> = emptyList()
+    val procurementRequests: List<ProcurementRequest> = emptyList(),
+    val kbmExclusions: List<KbmExclusion> = emptyList()
 )
 
 private data class SystemPoliciesBundle(
@@ -196,7 +200,8 @@ class SimlabAppViewModel(
     private val labShiftLogRepository: LabShiftLogRepository? = null,
     private val globalAnnouncementRepository: GlobalAnnouncementRepository? = null,
     private val systemPoliciesRepository: SystemPoliciesRepository = SystemPoliciesRepository(appContext),
-    private val procurementRepository: ProcurementRepository? = null
+    private val procurementRepository: ProcurementRepository? = null,
+    private val kbmExclusionRepository: KbmExclusionRepository? = null
 ) : ViewModel() {
 
     private val analyticsPeriodState = MutableStateFlow(AnalyticsPeriod.MONTH_30D)
@@ -447,7 +452,23 @@ class SimlabAppViewModel(
             }
             val procurementFlow = (procurementRepository?.observeForUser(profile, allowedLabCodes.orEmpty())
                 ?: flowOf(emptyList())).safeFirestoreList("VM_Procurements")
-            combine(wsFlow, consFlow, consLogsFlow, shiftFlow, annFlow, procurementFlow) { values ->
+            val allowedMajorIds = if (profile.isPermanentCreatorWeb) {
+                null
+            } else {
+                buildSet<String> {
+                    if (profile.assignedMajorId.isNotBlank()) add(profile.assignedMajorId.trim().uppercase())
+                    MultiMajorScopePolicy.scopedLabsForUser(profile, labs).forEach { lab ->
+                        val mId = lab.effectiveMajorId().trim().uppercase()
+                        if (mId.isNotBlank() && mId != Lab.SHARED_MAJOR_ID) add(mId)
+                    }
+                }
+            }
+            val kbmExclusionsFlow = (kbmExclusionRepository?.observeExclusions(
+                labIdFilter = "ALL",
+                allowedLabIds = allowedLabCodes,
+                allowedMajorIds = allowedMajorIds
+            ) ?: flowOf(emptyList())).safeFirestoreList("VM_KbmExclusions")
+            combine(wsFlow, consFlow, consLogsFlow, shiftFlow, annFlow, procurementFlow, kbmExclusionsFlow) { values ->
                 @Suppress("UNCHECKED_CAST")
                 LabOperationsExtraBundle(
                     workstations = values[0] as List<WorkstationUnit>,
@@ -455,7 +476,8 @@ class SimlabAppViewModel(
                     consumableLogs = values[2] as List<ConsumableTransaction>,
                     shiftLogs = values[3] as List<LabShiftLog>,
                     announcements = values[4] as List<GlobalAnnouncement>,
-                    procurementRequests = values[5] as List<ProcurementRequest>
+                    procurementRequests = values[5] as List<ProcurementRequest>,
+                    kbmExclusions = values[6] as List<KbmExclusion>
                 )
             }
         }
@@ -547,8 +569,16 @@ class SimlabAppViewModel(
         labsFlow,
         appStateFlow,
         reminderPrefsFlow,
-        scopedDataFlow
-    ) { profile, labs, rawAppState, remPrefs, bundle ->
+        scopedDataFlow,
+        labOpsExtraFlow
+    ) { values ->
+        val profile = values[0] as UserProfile?
+        @Suppress("UNCHECKED_CAST")
+        val labs = values[1] as List<Lab>
+        val rawAppState = values[2] as SystemAppState?
+        val remPrefs = values[3] as ReminderPreferences
+        val bundle = values[4] as ScopedOperationalBundle
+        val extra = values[5] as LabOperationsExtraBundle
         val hours = (rawAppState ?: SystemAppState()).operationalHours
         val nowMs = System.currentTimeMillis()
         val uid = profile?.id.orEmpty()
@@ -559,7 +589,8 @@ class SimlabAppViewModel(
             bookings = bundle.bookings,
             schoolHours = hours,
             preferences = remPrefs,
-            maintenanceTasks = bundle.maintenanceTasks
+            maintenanceTasks = bundle.maintenanceTasks,
+            kbmExclusions = extra.kbmExclusions
         )
         val filteredSummary = rawSummary.copy(
             kbmAlerts = rawSummary.kbmAlerts.filterNot { remPrefs.isLocalAlertExpiredRead("rem_${it.dedupeKey}", nowMs) },
@@ -581,7 +612,8 @@ class SimlabAppViewModel(
             bookings = bundle.bookings,
             schoolHours = hours,
             preferences = remPrefs,
-            maintenanceTasks = bundle.maintenanceTasks
+            maintenanceTasks = bundle.maintenanceTasks,
+            kbmExclusions = extra.kbmExclusions
         )
         val unreadTeamCount = visibleTeam.count { notif ->
             !notif.isReadForUser(
@@ -650,6 +682,7 @@ class SimlabAppViewModel(
             sharedShiftLogs = extra.shiftLogs,
             sharedAnnouncements = extra.announcements,
             sharedProcurementRequests = extra.procurementRequests,
+            sharedKbmExclusions = extra.kbmExclusions,
             isDummyCleaned = if (meta.hasLoadedAppState) meta.appState.isDummyCleaned else true,
             operationalHours = meta.appState.operationalHours,
             generalInfo = meta.generalInfo,
@@ -814,7 +847,8 @@ class SimlabAppViewModelFactory(
     private val labShiftLogRepository: LabShiftLogRepository? = null,
     private val globalAnnouncementRepository: GlobalAnnouncementRepository? = null,
     private val systemPoliciesRepository: SystemPoliciesRepository = SystemPoliciesRepository(appContext),
-    private val procurementRepository: ProcurementRepository? = null
+    private val procurementRepository: ProcurementRepository? = null,
+    private val kbmExclusionRepository: KbmExclusionRepository? = null
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -840,7 +874,8 @@ class SimlabAppViewModelFactory(
             labShiftLogRepository = labShiftLogRepository,
             globalAnnouncementRepository = globalAnnouncementRepository,
             systemPoliciesRepository = systemPoliciesRepository,
-            procurementRepository = procurementRepository
+            procurementRepository = procurementRepository,
+            kbmExclusionRepository = kbmExclusionRepository
         ) as T
     }
 }

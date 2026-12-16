@@ -1,28 +1,29 @@
 package com.example.ui.screens
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -41,7 +42,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -55,7 +55,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -64,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.AssetCategory
 import com.example.data.model.ConsumableItem
 import com.example.data.model.ConsumableTransaction
 import com.example.data.model.ConsumableTxType
@@ -72,27 +72,44 @@ import com.example.data.model.UserProfile
 import com.example.data.repository.AppLanguage
 import com.example.data.repository.AuditRepository
 import com.example.data.repository.ConsumableRepository
+import com.example.data.repository.DefaultListViewMode
+import com.example.domain.AccessPolicy
 import com.example.domain.MultiMajorScopePolicy
 import com.example.ui.components.BadgeVariant
 import com.example.ui.components.ConditionFilterChip
+import com.example.ui.components.ConsumableDataTable
 import com.example.ui.components.ConsumableFormDialog
 import com.example.ui.components.ConsumableTransactionDialog
 import com.example.ui.components.SimlabConfirmDialog
 import com.example.ui.components.SimlabEmptyState
+import com.example.ui.components.SimlabFocusTableButton
+import com.example.ui.components.SimlabFocusTableDialog
 import com.example.ui.components.SimlabMiniStatItem
-import com.example.ui.components.SimlabPageHeader
-import com.example.ui.components.SimlabSearchFilterBar
+import com.example.ui.components.SimlabOperationalListScaffold
+import com.example.ui.components.SimlabSortMenuChip
+import com.example.ui.components.SimlabSortToggleChip
 import com.example.ui.components.SimlabStatusBadge
-import com.example.ui.components.SimlabUniformStatGrid
+import com.example.ui.components.SimlabToolbarActionChip
+import com.example.ui.components.SimlabViewModeToggle
+import com.example.ui.components.computeAdaptiveColumns
+import com.example.ui.components.simlabAdaptiveGridRows
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.labelFor
 import com.example.ui.theme.localizedText
 import com.example.util.ExcelExportHelper
+import com.example.util.OperationalSortOption
+import com.example.util.RecordSortOrder
+import com.example.util.RecordSortUtils
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Locale
+
+private enum class ConsumableViewMode {
+    TABLE,
+    CARD
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -104,6 +121,8 @@ fun ConsumablesScreen(
     consumableLogs: List<ConsumableTransaction>,
     consumableRepository: ConsumableRepository,
     auditRepository: AuditRepository,
+    categories: List<AssetCategory> = emptyList(),
+    defaultViewMode: DefaultListViewMode = DefaultListViewMode.TABLE,
     defaultMinStock: Int = 5,
     isReadOnlyMaintenance: Boolean = false
 ) {
@@ -137,15 +156,25 @@ fun ConsumablesScreen(
     var selectedTab by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
     var stockFilter by remember { mutableStateOf<String?>(null) } // null, "LOW", "OUT"
+    var sortOption by remember { mutableStateOf(OperationalSortOption.NEWEST) }
+    var logSortOrder by remember { mutableStateOf(RecordSortOrder.NEWEST) }
+    var viewMode by remember(defaultViewMode) {
+        mutableStateOf(
+            if (defaultViewMode == DefaultListViewMode.CARDS) ConsumableViewMode.CARD else ConsumableViewMode.TABLE
+        )
+    }
+    var showFocusDialog by remember { mutableStateOf(false) }
+    var isFocusWideMode by remember { mutableStateOf(true) }
+
     var showCreateDialog by remember { mutableStateOf(false) }
     var editingItem by remember { mutableStateOf<ConsumableItem?>(null) }
     var txTarget by remember { mutableStateOf<Pair<ConsumableItem, ConsumableTxType>?>(null) }
     var deletingItem by remember { mutableStateOf<ConsumableItem?>(null) }
     var isBusy by remember { mutableStateOf(false) }
 
-    val filteredItems = remember(scopedItems, searchQuery, stockFilter) {
+    val filteredItems = remember(scopedItems, searchQuery, stockFilter, sortOption) {
         val q = searchQuery.trim()
-        scopedItems.filter { item ->
+        val matched = scopedItems.filter { item ->
             val matchQ = q.isBlank() ||
                 item.name.contains(q, ignoreCase = true) ||
                 item.code.contains(q, ignoreCase = true) ||
@@ -158,17 +187,19 @@ fun ConsumablesScreen(
             }
             matchQ && matchFilter
         }
+        RecordSortUtils.sortConsumables(matched, sortOption)
     }
 
-    val filteredLogs = remember(scopedLogs, searchQuery) {
+    val filteredLogs = remember(scopedLogs, searchQuery, logSortOrder) {
         val q = searchQuery.trim()
-        scopedLogs.filter { log ->
+        val matched = scopedLogs.filter { log ->
             q.isBlank() ||
                 log.consumableName.contains(q, ignoreCase = true) ||
                 log.purposeOrSource.contains(q, ignoreCase = true) ||
                 log.actorName.contains(q, ignoreCase = true) ||
                 log.labId.contains(q, ignoreCase = true)
         }
+        RecordSortUtils.sortConsumableLogs(matched, logSortOrder)
     }
 
     val lowCount = remember(scopedItems) { scopedItems.count { it.isLowStock && !it.isOutOfStock } }
@@ -177,78 +208,37 @@ fun ConsumablesScreen(
         SimpleDateFormat("dd MMM, HH:mm", if (lang == AppLanguage.ENGLISH) Locale.US else Locale.forLanguageTag("id-ID"))
     }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0.dp),
-        floatingActionButton = {
-            if (canOperate && scopedLabs.isNotEmpty() && selectedTab == 0) {
-                FloatingActionButton(
-                    onClick = { showCreateDialog = true },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.testTag("fab_add_consumable")
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = localizedText("Tambah Bahan", "Add Consumable"))
-                }
-            }
+    val exportActionClick = {
+        ExcelExportHelper.exportConsumables(
+            context = context,
+            items = filteredItems,
+            labFilter = selectedLabId,
+            actorName = userProfile?.name ?: "Staf Lab",
+            language = lang
+        ).onFailure { err ->
+            Toast.makeText(context, SimlabStrings.localizeMessage(err.message, lang), Toast.LENGTH_LONG).show()
         }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .padding(innerPadding)
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Spacer(modifier = Modifier.height(8.dp))
+        Unit
+    }
 
-            SimlabPageHeader(
-                title = SimlabStrings.consumables(lang),
-                subtitle = localizedText(
-                    "Stok bahan habis pakai & riwayat mutasi lab",
-                    "Consumable supplies & stock mutation ledger"
-                ),
-                leadingIcon = Icons.Default.Cable,
-                trailingContent = {
-                    Box(
-                        modifier = Modifier
-                            .heightIn(min = 40.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0x1810B981))
-                            .border(1.dp, Color(0xFF10B981).copy(alpha = 0.45f), RoundedCornerShape(12.dp))
-                            .clickable {
-                                ExcelExportHelper.exportConsumables(
-                                    context = context,
-                                    items = filteredItems,
-                                    labFilter = selectedLabId,
-                                    actorName = userProfile?.name ?: "Staf Lab",
-                                    language = lang
-                                ).onFailure { err ->
-                                    Toast.makeText(context, SimlabStrings.localizeMessage(err.message, lang), Toast.LENGTH_LONG).show()
-                                }
-                            }
-                            .padding(horizontal = 10.dp, vertical = 8.dp)
-                            .testTag("btn_export_consumables_xlsx"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Icon(Icons.Default.Share, contentDescription = SimlabStrings.exportExcel(lang), tint = Color(0xFF10B981), modifier = Modifier.size(15.dp))
-                            Text("XLSX", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF10B981))
-                        }
-                    }
-                }
-            )
-
-            SimlabUniformStatGrid(
-                stats = listOf(
-                    SimlabMiniStatItem(localizedText("Total Item", "Total Items"), "${scopedItems.size}", localizedText("Terdaftar", "Registered"), Icons.Default.Inventory2, TealDark),
-                    SimlabMiniStatItem(localizedText("Stok Menipis", "Low Stock"), "$lowCount", localizedText("Perlu restock", "Restock soon"), Icons.Default.Warning, Color(0xFFF59E0B)),
-                    SimlabMiniStatItem(localizedText("Stok Habis", "Out of Stock"), "$outCount", localizedText("Kritis", "Critical"), Icons.Default.RemoveCircleOutline, Color(0xFFEF4444)),
-                    SimlabMiniStatItem(localizedText("Mutasi Log", "Ledger Logs"), "${scopedLogs.size}", localizedText("Tercatat", "Recorded"), Icons.Default.History, Color(0xFF0284C7))
-                )
-            )
-
-            TabRow(selectedTabIndex = selectedTab) {
+    SimlabOperationalListScaffold(
+        headerTitle = SimlabStrings.consumables(lang),
+        headerSubtitle = localizedText(
+            "Stok bahan habis pakai & riwayat mutasi lab",
+            "Consumable supplies & stock mutation ledger"
+        ),
+        headerIcon = Icons.Default.Cable,
+        stats = listOf(
+            SimlabMiniStatItem(localizedText("Total Item", "Total Items"), "${scopedItems.size}", localizedText("Terdaftar", "Registered"), Icons.Default.Inventory2, TealDark),
+            SimlabMiniStatItem(localizedText("Stok Menipis", "Low Stock"), "$lowCount", localizedText("Perlu restock", "Restock soon"), Icons.Default.Warning, Color(0xFFF59E0B)),
+            SimlabMiniStatItem(localizedText("Stok Habis", "Out of Stock"), "$outCount", localizedText("Kritis", "Critical"), Icons.Default.RemoveCircleOutline, Color(0xFFEF4444)),
+            SimlabMiniStatItem(localizedText("Mutasi Log", "Ledger Logs"), "${scopedLogs.size}", localizedText("Tercatat", "Recorded"), Icons.Default.History, Color(0xFF0284C7))
+        ),
+        topTabsContent = {
+            TabRow(
+                selectedTabIndex = selectedTab,
+                modifier = Modifier.clip(RoundedCornerShape(12.dp))
+            ) {
                 Tab(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
@@ -260,25 +250,119 @@ fun ConsumablesScreen(
                     text = { Text(localizedText("Mutasi (${scopedLogs.size})", "Ledger (${scopedLogs.size})"), fontSize = 12.sp) }
                 )
             }
-
-            SimlabSearchFilterBar(
-                query = searchQuery,
-                onQueryChanged = { searchQuery = it },
-                placeholder = localizedText("Cari bahan, kode, atau kategori...", "Search item, code, or category...")
+        },
+        searchQuery = searchQuery,
+        onSearchQueryChange = { searchQuery = it },
+        searchPlaceholder = localizedText("Cari bahan, kode, atau kategori...", "Search item, code, or category..."),
+        searchTestTag = "input_search_consumables",
+        filterChipsContent = if (selectedTab == 0) {
+            {
+                ConditionFilterChip(
+                    label = SimlabStrings.all(lang),
+                    count = scopedItems.size,
+                    isSelected = stockFilter == null,
+                    onClick = { stockFilter = null }
+                )
+                ConditionFilterChip(
+                    label = localizedText("Stok Menipis", "Low Stock"),
+                    count = scopedItems.count { it.isLowStock },
+                    isSelected = stockFilter == "LOW",
+                    onClick = { stockFilter = if (stockFilter == "LOW") null else "LOW" }
+                )
+                ConditionFilterChip(
+                    label = localizedText("Habis", "Out of Stock"),
+                    count = outCount,
+                    isSelected = stockFilter == "OUT",
+                    onClick = { stockFilter = if (stockFilter == "OUT") null else "OUT" }
+                )
+            }
+        } else null,
+        countText = if (selectedTab == 0) {
+            localizedText(
+                "${filteredItems.size} Bahan • ${filteredItems.sumOf { it.currentStock.coerceAtLeast(0) }} Total Stok",
+                "${filteredItems.size} Items • ${filteredItems.sumOf { it.currentStock.coerceAtLeast(0) }} Total Units"
             )
-
+        } else {
+            localizedText("${filteredLogs.size} Mutasi Stok", "${filteredLogs.size} Stock Mutations")
+        },
+        sortContent = {
             if (selectedTab == 0) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().clipToBounds().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                SimlabSortMenuChip(
+                    options = OperationalSortOption.entries,
+                    selectedOption = sortOption,
+                    optionLabel = { it.labelFor(lang) },
+                    onSelect = { sortOption = it },
+                    testTag = "btn_sort_consumables"
+                )
+            } else {
+                SimlabSortToggleChip(
+                    sortOrder = logSortOrder,
+                    onToggle = { logSortOrder = logSortOrder.toggled() },
+                    testTag = "btn_sort_consumable_logs"
+                )
+            }
+        },
+        exportAction = if (selectedTab == 0) {
+            { compact ->
+                SimlabToolbarActionChip(
+                    label = localizedText("Ekspor", "Export"),
+                    icon = Icons.Default.Share,
+                    accentColor = Color(0xFF10B981),
+                    compact = compact,
+                    contentDescription = SimlabStrings.exportExcel(lang),
+                    onClick = exportActionClick,
+                    modifier = Modifier.testTag("btn_export_consumables_xlsx")
+                )
+            }
+        } else null,
+        focusButton = if (selectedTab == 0 && scopedItems.isNotEmpty()) {
+            { compact ->
+                SimlabFocusTableButton(
+                    onClick = { showFocusDialog = true },
+                    testTag = "btn_focus_consumables_table",
+                    compact = compact
+                )
+            }
+        } else null,
+        viewToggle = if (selectedTab == 0) {
+            { compact ->
+                SimlabViewModeToggle(
+                    isTableMode = viewMode == ConsumableViewMode.TABLE,
+                    onModeChange = { isTable ->
+                        viewMode = if (isTable) ConsumableViewMode.TABLE else ConsumableViewMode.CARD
+                    },
+                    compact = compact
+                )
+            }
+        } else null,
+        mainFab = if (canOperate && scopedLabs.isNotEmpty() && selectedTab == 0) {
+            {
+                FloatingActionButton(
+                    onClick = { showCreateDialog = true },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.testTag("fab_add_consumable")
                 ) {
-                    ConditionFilterChip(label = SimlabStrings.all(lang), count = scopedItems.size, isSelected = stockFilter == null, onClick = { stockFilter = null })
-                    ConditionFilterChip(label = localizedText("Stok Menipis", "Low Stock"), count = scopedItems.count { it.isLowStock }, isSelected = stockFilter == "LOW", onClick = { stockFilter = if (stockFilter == "LOW") null else "LOW" })
-                    ConditionFilterChip(label = localizedText("Habis", "Out of Stock"), count = outCount, isSelected = stockFilter == "OUT", onClick = { stockFilter = if (stockFilter == "OUT") null else "OUT" })
+                    Icon(Icons.Default.Add, contentDescription = localizedText("Tambah Bahan", "Add Consumable"))
                 }
-
-                if (filteredItems.isEmpty()) {
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            }
+        } else null
+    ) {
+        if (selectedTab == 0) {
+            val contentState = when {
+                filteredItems.isEmpty() -> 0
+                viewMode == ConsumableViewMode.TABLE -> 1
+                else -> 2
+            }
+            AnimatedContent(
+                targetState = contentState,
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+                label = "consumables_view_mode"
+            ) { state ->
+                when (state) {
+                    0 -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         SimlabEmptyState(
                             icon = Icons.Default.Cable,
                             title = localizedText("Belum Ada Bahan", "No Consumables Yet"),
@@ -288,146 +372,192 @@ fun ConsumablesScreen(
                             )
                         )
                     }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        items(filteredItems, key = { it.id.ifBlank { it.code } }) { item ->
-                            val badgeVariant = when {
-                                item.isOutOfStock -> BadgeVariant.DANGER
-                                item.isLowStock -> BadgeVariant.WARNING
-                                else -> BadgeVariant.SUCCESS
-                            }
-                            val badgeText = when {
-                                item.isOutOfStock -> localizedText("Habis", "Out of Stock")
-                                item.isLowStock -> localizedText("Stok Menipis", "Low Stock")
-                                else -> localizedText("Aman", "Sufficient")
-                            }
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(MaterialTheme.colorScheme.surface)
-                                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "${item.labId} • ${item.code}",
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF0284C7)
-                                    )
-                                    SimlabStatusBadge(text = badgeText, variant = badgeVariant)
-                                }
-                                Text(item.name, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                Text(
-                                    text = "${item.category} • ${localizedText("Batas min", "Min threshold")}: ${item.minStock} ${item.unit}",
-                                    fontSize = 11.5.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    1 -> ConsumableDataTable(
+                        items = filteredItems,
+                        labs = labs,
+                        userProfile = userProfile,
+                        canOperate = canOperate,
+                        onUseStock = { txTarget = it to ConsumableTxType.OUT },
+                        onRestock = { txTarget = it to ConsumableTxType.IN },
+                        onEditItem = { editingItem = it },
+                        onDeleteItem = { deletingItem = it },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    else -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val isCompact = maxWidth < 380.dp
+                        val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 3)
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            simlabAdaptiveGridRows(
+                                items = filteredItems,
+                                columns = columns,
+                                isCompact = isCompact,
+                                keyPrefix = "bhp",
+                                keySelector = { it.id.ifBlank { it.code } }
+                            ) { item, _ ->
+                                ConsumableItemCard(
+                                    item = item,
+                                    canOperate = canOperate,
+                                    canDelete = AccessPolicy.canOperateLab(userProfile, item.labId, labs),
+                                    onUseStock = { txTarget = item to ConsumableTxType.OUT },
+                                    onRestock = { txTarget = item to ConsumableTxType.IN },
+                                    onEdit = { editingItem = item },
+                                    onDelete = { deletingItem = item }
                                 )
-                                if (item.notes.isNotBlank()) {
-                                    Text(item.notes, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "${item.currentStock} ${item.unit}",
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (item.isLowStock) Color(0xFFEF4444) else Color(0xFF059669)
-                                    )
-                                    if (canOperate) {
-                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            OutlinedButton(
-                                                onClick = { txTarget = item to ConsumableTxType.OUT },
-                                                enabled = item.currentStock > 0,
-                                                modifier = Modifier.heightIn(min = 40.dp)
-                                            ) {
-                                                Text(localizedText("- Pakai", "- Use"), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                            }
-                                            Button(
-                                                onClick = { txTarget = item to ConsumableTxType.IN },
-                                                colors = ButtonDefaults.buttonColors(containerColor = TealDark),
-                                                modifier = Modifier.heightIn(min = 40.dp)
-                                            ) {
-                                                Text(localizedText("+ Restock", "+ Restock"), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                            }
-                                            IconButton(onClick = { editingItem = item }) {
-                                                Icon(Icons.Default.Edit, contentDescription = SimlabStrings.edit(lang), modifier = Modifier.size(18.dp))
-                                            }
-                                            if (com.example.domain.AccessPolicy.canOperateLab(userProfile, item.labId, labs)) {
-                                                IconButton(onClick = { deletingItem = item }) {
-                                                    Icon(Icons.Default.DeleteOutline, contentDescription = SimlabStrings.delete(lang), tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
                             }
+                            item(key = "bhp_bottom_spacer") { Spacer(modifier = Modifier.height(104.dp)) }
                         }
-                        item { Spacer(modifier = Modifier.height(80.dp)) }
                     }
                 }
-            } else {
-                if (filteredLogs.isEmpty()) {
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        SimlabEmptyState(
-                            icon = Icons.Default.History,
-                            title = localizedText("Belum Ada Riwayat Mutasi", "No Stock Transactions Yet"),
-                            subtitle = localizedText(
-                                "Setiap pemakaian dan penambahan stok bahan habis pakai tercatat permanen di sini.",
-                                "Every consumable restock and usage is permanently logged here."
-                            )
+            }
+        } else {
+            if (filteredLogs.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    SimlabEmptyState(
+                        icon = Icons.Default.History,
+                        title = localizedText("Belum Ada Riwayat Mutasi", "No Stock Transactions Yet"),
+                        subtitle = localizedText(
+                            "Setiap pemakaian dan penambahan stok bahan habis pakai tercatat permanen di sini.",
+                            "Every consumable restock and usage is permanently logged here."
                         )
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(filteredLogs, key = { it.id }) { log ->
-                            val isIn = log.typeEnum == ConsumableTxType.IN
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(MaterialTheme.colorScheme.surface)
-                                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
-                                    .padding(12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(log.consumableName, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                    Text(log.purposeOrSource, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    val timeStr = log.createdAt?.toDate()?.let { dateFmt.format(it) } ?: "-"
-                                    Text("${log.labId} • ${log.actorName} • $timeStr", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.primary)
-                                }
-                                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    SimlabStatusBadge(
-                                        text = if (isIn) "+${log.quantity}" else "-${log.quantity}",
-                                        variant = if (isIn) BadgeVariant.SUCCESS else BadgeVariant.INFO
-                                    )
-                                    Text(
-                                        text = "${log.beforeStock} → ${log.afterStock}",
-                                        fontSize = 10.5.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(filteredLogs, key = { it.id }) { log ->
+                        val isIn = log.typeEnum == ConsumableTxType.IN
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surface)
+                                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(log.consumableName, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Text(log.purposeOrSource, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                val timeStr = log.createdAt?.toDate()?.let { dateFmt.format(it) } ?: "-"
+                                Text("${log.labId} • ${log.actorName} • $timeStr", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.primary)
+                            }
+                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                SimlabStatusBadge(
+                                    text = if (isIn) "+${log.quantity}" else "-${log.quantity}",
+                                    variant = if (isIn) BadgeVariant.SUCCESS else BadgeVariant.INFO
+                                )
+                                Text(
+                                    text = "${log.beforeStock} → ${log.afterStock}",
+                                    fontSize = 10.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
-                        item { Spacer(modifier = Modifier.height(40.dp)) }
+                    }
+                    item { Spacer(modifier = Modifier.height(40.dp)) }
+                }
+            }
+        }
+    }
+
+    if (showFocusDialog) {
+        SimlabFocusTableDialog(
+            title = localizedText("Mode Fokus • Bahan Habis Pakai", "Focus Mode • Consumables"),
+            countLabel = localizedText("${filteredItems.size} Bahan", "${filteredItems.size} Items"),
+            isWideMode = isFocusWideMode,
+            onToggleWideMode = { isFocusWideMode = !isFocusWideMode },
+            onDismiss = { showFocusDialog = false },
+            searchQuery = searchQuery,
+            onSearchQueryChange = { searchQuery = it },
+            searchPlaceholder = localizedText("Cari bahan, kode, atau kategori...", "Search item, code, or category..."),
+            filterContent = {
+                ConditionFilterChip(
+                    label = SimlabStrings.all(lang),
+                    count = scopedItems.size,
+                    isSelected = stockFilter == null,
+                    onClick = { stockFilter = null }
+                )
+                ConditionFilterChip(
+                    label = localizedText("Stok Menipis", "Low Stock"),
+                    count = scopedItems.count { it.isLowStock },
+                    isSelected = stockFilter == "LOW",
+                    onClick = { stockFilter = if (stockFilter == "LOW") null else "LOW" }
+                )
+                ConditionFilterChip(
+                    label = localizedText("Habis", "Out of Stock"),
+                    count = outCount,
+                    isSelected = stockFilter == "OUT",
+                    onClick = { stockFilter = if (stockFilter == "OUT") null else "OUT" }
+                )
+            },
+            sortContent = {
+                SimlabSortMenuChip(
+                    options = OperationalSortOption.entries,
+                    selectedOption = sortOption,
+                    optionLabel = { it.labelFor(lang) },
+                    onSelect = { sortOption = it },
+                    testTag = "btn_focus_sort_consumables"
+                )
+            },
+            isTableView = viewMode == ConsumableViewMode.TABLE,
+            onViewModeChange = { isTable ->
+                viewMode = if (isTable) ConsumableViewMode.TABLE else ConsumableViewMode.CARD
+            }
+        ) {
+            if (filteredItems.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    SimlabEmptyState(
+                        icon = Icons.Default.Cable,
+                        title = localizedText("Belum Ada Bahan", "No Consumables Yet"),
+                        subtitle = localizedText("Ubah filter atau kata kunci.", "Adjust filters or keywords.")
+                    )
+                }
+            } else if (viewMode == ConsumableViewMode.TABLE) {
+                ConsumableDataTable(
+                    items = filteredItems,
+                    labs = labs,
+                    userProfile = userProfile,
+                    canOperate = canOperate,
+                    isWideMode = isFocusWideMode,
+                    isFocusMode = true,
+                    onUseStock = { txTarget = it to ConsumableTxType.OUT },
+                    onRestock = { txTarget = it to ConsumableTxType.IN },
+                    onEditItem = { editingItem = it },
+                    onDeleteItem = { deletingItem = it },
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val isCompact = maxWidth < 380.dp
+                    val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 3)
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        simlabAdaptiveGridRows(
+                            items = filteredItems,
+                            columns = columns,
+                            isCompact = isCompact,
+                            keyPrefix = "focus_bhp",
+                            keySelector = { it.id.ifBlank { it.code } }
+                        ) { item, _ ->
+                            ConsumableItemCard(
+                                item = item,
+                                canOperate = canOperate,
+                                canDelete = AccessPolicy.canOperateLab(userProfile, item.labId, labs),
+                                onUseStock = { txTarget = item to ConsumableTxType.OUT },
+                                onRestock = { txTarget = item to ConsumableTxType.IN },
+                                onEdit = { editingItem = item },
+                                onDelete = { deletingItem = item }
+                            )
+                        }
+                        item(key = "focus_bhp_bottom") { Spacer(modifier = Modifier.height(16.dp)) }
                     }
                 }
             }
@@ -439,6 +569,8 @@ fun ConsumablesScreen(
             labs = scopedLabs,
             defaultLabId = selectedLabId,
             initial = editingItem,
+            categories = categories,
+            existingConsumables = consumables,
             defaultMinStock = defaultMinStock,
             isSubmitting = isBusy,
             onDismiss = {
@@ -448,12 +580,26 @@ fun ConsumablesScreen(
             onSave = { item ->
                 isBusy = true
                 scope.launch {
+                    var resolvedCode = item.code
                     val res = consumableRepository.saveConsumable(
-                        item.copy(createdBy = item.createdBy.ifBlank { userProfile?.id.orEmpty() }),
-                        actorName = userProfile?.name ?: "Staf Lab"
+                        item = item.copy(createdBy = item.createdBy.ifBlank { userProfile?.id.orEmpty() }),
+                        actorName = userProfile?.name ?: "Staf Lab",
+                        autoResolveDuplicateCode = true,
+                        onCodeResolved = { resolvedCode = it }
                     )
                     isBusy = false
                     res.onSuccess { docId ->
+                        if (resolvedCode != item.code) {
+                            Toast.makeText(
+                                context,
+                                SimlabStrings.pick(
+                                    lang,
+                                    "Kode disesuaikan otomatis menjadi $resolvedCode karena duplikat di lab ini.",
+                                    "Code auto-adjusted to $resolvedCode to avoid duplicates in this lab."
+                                ),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
                         auditRepository.logActivity(
                             actorId = userProfile?.id.orEmpty(),
                             actorName = userProfile?.name ?: "Staf Lab",
@@ -462,7 +608,7 @@ fun ConsumablesScreen(
                             entityType = "CONSUMABLE",
                             entityId = docId,
                             labId = item.labId,
-                            details = "${item.code} • ${item.name} (${item.currentStock} ${item.unit})"
+                            details = "$resolvedCode • ${item.name} (${item.currentStock} ${item.unit})"
                         )
                         showCreateDialog = false
                         editingItem = null
@@ -545,5 +691,100 @@ fun ConsumablesScreen(
             },
             onDismiss = { deletingItem = null }
         )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ConsumableItemCard(
+    item: ConsumableItem,
+    canOperate: Boolean,
+    canDelete: Boolean,
+    onUseStock: () -> Unit,
+    onRestock: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val lang = LocalAppLanguage.current
+    val badgeVariant = when {
+        item.isOutOfStock -> BadgeVariant.DANGER
+        item.isLowStock -> BadgeVariant.WARNING
+        else -> BadgeVariant.SUCCESS
+    }
+    val badgeText = when {
+        item.isOutOfStock -> localizedText("Habis", "Out of Stock")
+        item.isLowStock -> localizedText("Stok Menipis", "Low Stock")
+        else -> localizedText("Aman", "Sufficient")
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "${item.labId} • ${item.code}",
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF0284C7)
+            )
+            SimlabStatusBadge(text = badgeText, variant = badgeVariant)
+        }
+        Text(item.name, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+        Text(
+            text = "${item.category} • ${localizedText("Batas min", "Min threshold")}: ${item.minStock} ${item.unit}",
+            fontSize = 11.5.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (item.notes.isNotBlank()) {
+            Text(item.notes, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "${item.currentStock} ${item.unit}",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (item.isLowStock) Color(0xFFEF4444) else Color(0xFF059669)
+            )
+            if (canOperate) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(
+                        onClick = onUseStock,
+                        enabled = item.currentStock > 0,
+                        modifier = Modifier.heightIn(min = 40.dp)
+                    ) {
+                        Text(localizedText("- Pakai", "- Use"), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Button(
+                        onClick = onRestock,
+                        colors = ButtonDefaults.buttonColors(containerColor = TealDark),
+                        modifier = Modifier.heightIn(min = 40.dp)
+                    ) {
+                        Text(localizedText("+ Restock", "+ Restock"), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                    IconButton(onClick = onEdit) {
+                        Icon(Icons.Default.Edit, contentDescription = SimlabStrings.edit(lang), modifier = Modifier.size(18.dp))
+                    }
+                    if (canDelete) {
+                        IconButton(onClick = onDelete) {
+                            Icon(Icons.Default.DeleteOutline, contentDescription = SimlabStrings.delete(lang), tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+        }
     }
 }

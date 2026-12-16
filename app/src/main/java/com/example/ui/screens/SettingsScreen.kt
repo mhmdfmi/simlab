@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import com.example.BuildConfig
 import com.example.data.model.UserProfile
+import com.example.data.model.UserRole
 import com.example.data.repository.AppLanguage
 import com.example.data.repository.AppPreferences
 import com.example.data.repository.AuditRepository
@@ -85,6 +87,7 @@ fun SettingsScreen(
     onOpenPreferencesSettings: () -> Unit = {},
     onOpenStorageSync: () -> Unit = {},
     onOpenAboutGuides: () -> Unit = {},
+    onOpenOperationalPolicy: () -> Unit = {},
     onOpenSystemSettings: () -> Unit,
     onSignOutComplete: () -> Unit,
     onCheckAppUpdates: () -> Unit = {},
@@ -282,6 +285,28 @@ fun SettingsScreen(
                     accentColor = Color(0xFF7C3AED),
                     testTag = "btn_settings_system",
                     onClick = onOpenSystemSettings
+                )
+            }
+        } else if (userProfile != null && userProfile.isActiveApproved && userProfile.userRole in setOf(UserRole.KEPALA_LAB_TIK, UserRole.STAF_LAB)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = localizedText("Manajemen Lab", "Lab Management"),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = accentColor,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+                SettingsMenuCard(
+                    title = localizedText("Kebijakan Lab & Tanpa KBM", "Lab Policy & No-KBM"),
+                    subtitle = localizedText(
+                        "Atur rentang tanggal Tanpa KBM (event, rapor) & lihat kebijakan operasional lab",
+                        "Manage No-KBM date ranges (events, report card day) & view lab operational policy"
+                    ),
+                    badgeText = userProfile.userRole.shortName,
+                    icon = Icons.Default.EventBusy,
+                    accentColor = Color(0xFF0E7490),
+                    testTag = "btn_settings_operational_policy",
+                    onClick = onOpenOperationalPolicy
                 )
             }
         }

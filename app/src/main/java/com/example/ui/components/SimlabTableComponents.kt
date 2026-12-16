@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -224,6 +225,9 @@ fun <T> SimlabSortMenuChip(
     val lang = LocalAppLanguage.current
     val resolvedPrefix = prefix ?: localizedText("Urut", "Sort")
     var expanded by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        onDispose { expanded = false }
+    }
     val accent = MaterialTheme.colorScheme.primary
     val currentLabel = optionLabel(selectedOption)
 
@@ -292,8 +296,8 @@ fun <T> SimlabSortMenuChip(
                         }
                     },
                     onClick = {
-                        onSelect(opt)
                         expanded = false
+                        onSelect(opt)
                     },
                     modifier = Modifier.testTag("${testTag}_opt_$idx")
                 )
@@ -382,7 +386,7 @@ fun SimlabToolbarActionChip(
 fun SimlabTableToolbarHeader(
     countText: String,
     sortContent: @Composable () -> Unit,
-    viewToggle: @Composable (compact: Boolean) -> Unit,
+    viewToggle: (@Composable (compact: Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier,
     focusButton: (@Composable (compact: Boolean) -> Unit)? = null,
     exportAction: (@Composable (compact: Boolean) -> Unit)? = null
@@ -420,26 +424,30 @@ fun SimlabTableToolbarHeader(
             sortContent()
         }
 
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val needsCompact = when {
-                exportAction != null && focusButton != null -> maxWidth < 372.dp
-                else -> maxWidth < 310.dp
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = if (exportAction != null) {
-                    Arrangement.spacedBy(6.dp)
-                } else {
-                    Arrangement.spacedBy(8.dp, Alignment.End)
-                },
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (exportAction != null) {
-                    exportAction(needsCompact)
-                    Spacer(modifier = Modifier.weight(1f))
+        if (exportAction != null || focusButton != null || viewToggle != null) {
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val needsCompact = when {
+                    exportAction != null && focusButton != null && viewToggle != null -> maxWidth < 372.dp
+                    else -> maxWidth < 310.dp
                 }
-                focusButton?.invoke(needsCompact)
-                viewToggle(needsCompact)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = if (exportAction != null) {
+                        Arrangement.spacedBy(6.dp)
+                    } else {
+                        Arrangement.spacedBy(8.dp, Alignment.End)
+                    },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (exportAction != null) {
+                        exportAction(needsCompact)
+                        if (focusButton != null || viewToggle != null) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                    focusButton?.invoke(needsCompact)
+                    viewToggle?.invoke(needsCompact)
+                }
             }
         }
     }

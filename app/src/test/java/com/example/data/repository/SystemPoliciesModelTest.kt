@@ -74,4 +74,37 @@ class SystemPoliciesModelTest {
         )
         assertEquals(CloudSyncState.ONLINE_SYNCED, syncedOnline.state)
     }
+
+    @Test
+    fun `SystemOperationalPolicy resolves per-major procurement approval modes with legacy fallback`() {
+        val policy = SystemOperationalPolicy(
+            procurementApprovalModesByMajor = mapOf(
+                "MAJOR_TKJ" to com.example.data.model.ProcurementApprovalMode.EITHER_ONE,
+                "TKR" to com.example.data.model.ProcurementApprovalMode.NONE
+            ),
+            requireProcurementKepalaLabApproval = true,
+            requireProcurementKaprogApproval = false
+        )
+        assertEquals(
+            com.example.data.model.ProcurementApprovalMode.EITHER_ONE,
+            policy.resolveProcurementApprovalMode(majorId = "major_tkj", majorCode = "TKJ")
+        )
+        assertEquals(
+            com.example.data.model.ProcurementApprovalMode.NONE,
+            policy.resolveProcurementApprovalMode(majorId = "MAJOR_TKR", majorCode = "tkr")
+        )
+        assertEquals(
+            com.example.data.model.ProcurementApprovalMode.EITHER_ONE,
+            policy.resolveProcurementApprovalMode(majorId = "MAJOR_RPL", majorCode = "RPL")
+        )
+
+        val noneLegacy = SystemOperationalPolicy(
+            requireProcurementKepalaLabApproval = false,
+            requireProcurementKaprogApproval = false
+        )
+        assertEquals(
+            com.example.data.model.ProcurementApprovalMode.NONE,
+            noneLegacy.resolveProcurementApprovalMode(majorId = "MAJOR_RPL", majorCode = "RPL")
+        )
+    }
 }

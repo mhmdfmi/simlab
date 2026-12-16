@@ -1,5 +1,7 @@
 package com.example.data.repository
 
+import com.example.data.model.ProcurementApprovalMode
+
 data class LabHoliday(
     val dateIso: String = "",
     val label: String = ""
@@ -11,8 +13,38 @@ data class SystemOperationalPolicy(
     val autoApproveSameDayLoans: Boolean = false,
     val defaultConsumableMinStock: Int = 5,
     val holidays: List<LabHoliday> = emptyList(),
+    val procurementApprovalModesByMajor: Map<String, ProcurementApprovalMode> = emptyMap(),
+    val requireProcurementKepalaLabApproval: Boolean = true,
+    val requireProcurementKaprogApproval: Boolean = true,
+    val autoPassProcurementAfter24h: Boolean = false,
     val updatedByName: String = ""
-)
+) {
+    fun resolveProcurementApprovalMode(
+        majorId: String = "",
+        majorCode: String = ""
+    ): ProcurementApprovalMode {
+        val idKey = majorId.trim()
+        val codeKey = majorCode.trim().uppercase()
+        if (idKey.isNotBlank()) {
+            procurementApprovalModesByMajor[idKey]?.let { return it }
+            procurementApprovalModesByMajor.entries.firstOrNull {
+                it.key.equals(idKey, ignoreCase = true)
+            }?.value?.let { return it }
+        }
+        if (codeKey.isNotBlank()) {
+            procurementApprovalModesByMajor[codeKey]?.let { return it }
+            procurementApprovalModesByMajor.entries.firstOrNull {
+                it.key.equals(codeKey, ignoreCase = true)
+            }?.value?.let { return it }
+        }
+        procurementApprovalModesByMajor["DEFAULT"]?.let { return it }
+        return when {
+            requireProcurementKepalaLabApproval && requireProcurementKaprogApproval -> ProcurementApprovalMode.REQUIRED_BOTH
+            !requireProcurementKepalaLabApproval && !requireProcurementKaprogApproval -> ProcurementApprovalMode.NONE
+            else -> ProcurementApprovalMode.EITHER_ONE
+        }
+    }
+}
 
 enum class QrLabelPreset(
     val code: String,
@@ -83,6 +115,21 @@ data class ReportSignatoryPerson(
     val position: String = ""
 )
 
+data class ReportTypeSignatoryConfig(
+    val useDefault: Boolean = true,
+    val enablePengelola: Boolean = true,
+    val enableKepalaLab: Boolean = true,
+    val enableKaprog: Boolean = true,
+    val headOfLabUid: String = "",
+    val headOfLabName: String = "",
+    val headOfLabNip: String = "",
+    val headOfLabTitle: String = "",
+    val kaprogUid: String = "",
+    val kaprogName: String = "",
+    val kaprogNip: String = "",
+    val kaprogPosition: String = ""
+)
+
 data class SystemReportSignatory(
     val headOfLabName: String = "",
     val headOfLabNip: String = "",
@@ -92,5 +139,14 @@ data class SystemReportSignatory(
     val includeSignatoryInPdf: Boolean = true,
     val updatedByName: String = "",
     val headOfLabUid: String = "",
-    val kaprogSignatories: Map<String, ReportSignatoryPerson> = emptyMap()
-)
+    val kaprogSignatories: Map<String, ReportSignatoryPerson> = emptyMap(),
+    val perReportSignatories: Map<String, ReportTypeSignatoryConfig> = emptyMap()
+) {
+    fun configForReport(reportTypeCode: String): ReportTypeSignatoryConfig {
+        val key = reportTypeCode.trim().uppercase()
+        if (key.isBlank()) return ReportTypeSignatoryConfig()
+        return perReportSignatories[key]
+            ?: perReportSignatories.entries.firstOrNull { it.key.equals(key, ignoreCase = true) }?.value
+            ?: ReportTypeSignatoryConfig()
+    }
+}

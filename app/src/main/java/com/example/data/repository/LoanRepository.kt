@@ -723,4 +723,42 @@ class LoanRepository(private val db: FirebaseFirestore) {
             Log.e("LoanRepo", "Gagal seeding pinjam alat", e)
         }
     }
+
+    suspend fun getLoansForReport(
+        labIdFilter: String? = null,
+        allowedLabIds: List<String>? = null
+    ): List<EquipmentLoan> {
+        return try {
+            val cleanFilter = labIdFilter?.trim().orEmpty()
+            val targetLabs: List<String>? = if (allowedLabIds != null) {
+                val cleanAllowed = allowedLabIds.map { it.trim().uppercase() }.filter { it.isNotBlank() && it != "ALL" }.distinct()
+                if (cleanAllowed.isEmpty()) return emptyList()
+                if (cleanFilter.isNotBlank() && !cleanFilter.equals("ALL", ignoreCase = true)) {
+                    val match = cleanAllowed.firstOrNull { it.equals(cleanFilter, ignoreCase = true) } ?: return emptyList()
+                    listOf(match)
+                } else {
+                    cleanAllowed
+                }
+            } else if (cleanFilter.isNotBlank() && !cleanFilter.equals("ALL", ignoreCase = true)) {
+                listOf(cleanFilter)
+            } else {
+                null
+            }
+
+            val raw = if (targetLabs == null) {
+                loansCollection.get().await().toObjects(EquipmentLoan::class.java)
+            } else {
+                val acc = mutableListOf<EquipmentLoan>()
+                targetLabs.chunked(10).forEach { chunk ->
+                    acc += loansCollection.whereIn("labId", chunk).get().await().toObjects(EquipmentLoan::class.java)
+                }
+                acc
+            }
+            com.example.domain.HistoryDeduplicator.deduplicateAndSortLoans(raw)
+                .filter { !it.isDummyData }
+        } catch (e: Exception) {
+            Log.w("LoanRepo", "Gagal mengambil data peminjaman alat untuk laporan: ${e.message}")
+            emptyList()
+        }
+    }
 }

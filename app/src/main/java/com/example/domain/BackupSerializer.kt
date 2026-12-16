@@ -42,7 +42,8 @@ data class BackupLabDto(
 data class BackupCategoryDto(
     val id: String = "",
     val name: String = "",
-    val description: String = ""
+    val description: String = "",
+    val scope: String = "INVENTORY"
 )
 
 data class BackupMajorDto(
@@ -387,7 +388,7 @@ object BackupSerializer {
             labs = labs.map {
                 BackupLabDto(it.id, it.code, it.name, it.majorId, it.majorCode, it.isSharedRoom, it.capacity, it.location, it.isActive, it.picName, it.picUserId)
             },
-            categories = categories.map { BackupCategoryDto(it.id, it.name, it.description) },
+            categories = categories.map { BackupCategoryDto(it.id, it.name, it.description, it.scope) },
             majors = majors.map { BackupMajorDto(it.id, it.code, it.name, it.description, it.logoBase64) },
             classes = classes.map { BackupClassDto(it.id, it.name, it.gradeLevel, it.majorId, it.majorCode, it.section) },
             subjects = subjects.map {

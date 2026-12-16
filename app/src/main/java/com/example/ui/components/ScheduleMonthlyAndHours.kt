@@ -46,10 +46,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.KbmExclusion
+import com.example.data.model.Lab
 import com.example.data.model.LabBooking
 import com.example.data.repository.SchoolOperationalHours
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
+import com.example.ui.theme.StatusAmberBg
+import com.example.ui.theme.StatusAmberText
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.TealLight
 import com.example.ui.theme.localizeDayName
@@ -67,6 +71,8 @@ fun ScheduleMonthlyCalendarCard(
     activeLabFilter: String,
     operationalHours: SchoolOperationalHours,
     allBookings: List<LabBooking>,
+    kbmExclusions: List<KbmExclusion> = emptyList(),
+    labs: List<Lab> = emptyList(),
     onPrevMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onJumpToday: () -> Unit,
@@ -170,26 +176,37 @@ fun ScheduleMonthlyCalendarCard(
                             val isToday = cell.isoDate == todayIsoDate
                             val isWorkDay = operationalHours.workDays.any { it.equals(cell.dayName, ignoreCase = true) }
 
-                            val markers = remember(allBookings, cell.isoDate, cell.dayName, operationalHours, activeLabFilter) {
+                            val markers = remember(allBookings, kbmExclusions, cell.isoDate, cell.dayName, operationalHours, activeLabFilter) {
                                 val res = ScheduleTimeUtils.resolveEffectiveDaySchedule(
                                     isoDate = cell.isoDate,
                                     dayName = cell.dayName,
                                     labFilter = activeLabFilter,
                                     schoolHours = operationalHours,
-                                    allBookings = allBookings
+                                    allBookings = allBookings,
+                                    kbmExclusions = kbmExclusions
                                 )
                                 val hasKbm = res.effectiveKbmEntries.any { !it.isCompletelyReplaced }
                                 val hasSpecial = res.specialActivities.isNotEmpty()
-                                hasKbm to hasSpecial
+                                val activeLabObj = labs.firstOrNull { it.code.equals(activeLabFilter, ignoreCase = true) }
+                                val hasExclusion = ScheduleTimeUtils.findMatchingKbmExclusion(
+                                    isoDate = cell.isoDate,
+                                    labId = activeLabFilter,
+                                    exclusions = kbmExclusions,
+                                    majorId = activeLabObj?.effectiveMajorId(),
+                                    majorCode = activeLabObj?.effectiveMajorCode()
+                                ) != null
+                                Triple(hasKbm, hasSpecial, hasExclusion)
                             }
 
                             val bgColor = when {
                                 isSelected -> TealDark
+                                markers.third -> StatusAmberBg.copy(alpha = 0.65f)
                                 isToday -> TealDark.copy(alpha = 0.12f)
                                 else -> Color.Transparent
                             }
                             val borderColor = when {
                                 isSelected -> TealLight
+                                markers.third -> StatusAmberText.copy(alpha = 0.55f)
                                 isToday -> TealDark.copy(alpha = 0.65f)
                                 else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
                             }
@@ -240,6 +257,13 @@ fun ScheduleMonthlyCalendarCard(
                                                     .background(Color(0xFFF59E0B), CircleShape)
                                             )
                                         }
+                                        if (markers.third && !markers.first && !markers.second) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(5.dp)
+                                                    .background(if (isSelected) Color.White else StatusAmberText, CircleShape)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -251,11 +275,12 @@ fun ScheduleMonthlyCalendarCard(
 
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             CalendarLegendItem(dotColor = TealLight, label = localizedText("KBM Tetap", "Regular Classes"))
-            CalendarLegendItem(dotColor = Color(0xFFF59E0B), label = localizedText("Kegiatan / Peminjaman Lab", "Activities / Lab Bookings"))
+            CalendarLegendItem(dotColor = Color(0xFFF59E0B), label = localizedText("Kegiatan / Pinjam Lab", "Activities / Bookings"))
+            CalendarLegendItem(dotColor = StatusAmberText, label = localizedText("Tanpa KBM", "No-KBM"))
             CalendarLegendItem(dotColor = TealDark, label = localizedText("Hari Ini", "Today"), isOutlined = true)
         }
     }

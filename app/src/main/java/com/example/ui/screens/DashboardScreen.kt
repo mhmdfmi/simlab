@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,7 +34,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FactCheck
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Cable
 import androidx.compose.material.icons.filled.CalendarToday
@@ -43,16 +43,17 @@ import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.MeetingRoom
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.ReportProblem
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -106,6 +107,9 @@ import com.example.ui.components.DashboardReminderBannerCard
 import com.example.ui.components.SimlabEqualHeightRow
 import com.example.ui.components.SimlabHeroCard
 import com.example.ui.components.SimlabSectionHeader
+import com.example.ui.components.SimlabSpeedDialAction
+import com.example.ui.components.SimlabSpeedDialFabColumn
+import com.example.ui.components.SimlabSpeedDialScrim
 import com.example.ui.components.SimlabStatChip
 import com.example.ui.components.SimlabStatusBadge
 import com.example.ui.navigation.SimlabNavDestination
@@ -114,9 +118,11 @@ import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.labelFor
 import com.example.ui.theme.localizedText
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 @Composable
@@ -145,7 +151,8 @@ fun DashboardScreen(
     sharedConsumables: List<ConsumableItem> = emptyList(),
     sharedAnnouncements: List<GlobalAnnouncement> = emptyList(),
     sharedCloudSyncStatus: CloudSyncStatus = CloudSyncStatus(),
-    sharedPushConfig: PushDispatcherConfig = PushDispatcherConfig()
+    sharedPushConfig: PushDispatcherConfig = PushDispatcherConfig(),
+    sharedSchoolLogoBase64: String? = null
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
@@ -158,20 +165,52 @@ fun DashboardScreen(
     val appState by appStateFlow.collectAsStateWithLifecycle(initialValue = null)
     val isDummyCleaned = sharedIsDummyCleaned ?: appState?.isDummyCleaned ?: true
     val operationalHours = sharedOperationalHours ?: appState?.operationalHours ?: SchoolOperationalHours()
-    val generalInfoFallbackFlow = remember(sharedGeneralInfo == null, systemConfigRepository) {
+    val cachedGeneralInfoFallback by produceState(
+        initialValue = SystemGeneralInfo(),
+        sharedGeneralInfo == null,
+        systemConfigRepository,
+        context
+    ) {
+        if (sharedGeneralInfo == null) {
+            value = withContext(Dispatchers.IO) {
+                systemConfigRepository.getCachedGeneralInfo(context)
+            }
+        }
+    }
+    val generalInfoFallbackFlow = remember(sharedGeneralInfo == null, systemConfigRepository, context) {
         if (sharedGeneralInfo != null) emptyFlow()
         else systemConfigRepository.observeGeneralInfo(context)
     }
     val observedGeneralInfo by generalInfoFallbackFlow.collectAsStateWithLifecycle(
-        initialValue = systemConfigRepository.getCachedGeneralInfo(context)
+        initialValue = SystemGeneralInfo()
     )
-    val effectiveGeneralInfo = sharedGeneralInfo ?: observedGeneralInfo
-    val cachedSchoolLogo = remember { systemConfigRepository.getCachedSchoolLogoBase64(context) }
-    val schoolLogoBase64 by systemConfigRepository.observeSchoolLogoBase64(context)
-        .collectAsStateWithLifecycle(initialValue = cachedSchoolLogo)
+    val effectiveGeneralInfo = sharedGeneralInfo ?: if (observedGeneralInfo != SystemGeneralInfo()) {
+        observedGeneralInfo
+    } else {
+        cachedGeneralInfoFallback
+    }
+    val cachedSchoolLogoFallback by produceState(
+        initialValue = "",
+        sharedSchoolLogoBase64 == null,
+        systemConfigRepository,
+        context
+    ) {
+        if (sharedSchoolLogoBase64 == null) {
+            value = withContext(Dispatchers.IO) {
+                systemConfigRepository.getCachedSchoolLogoBase64(context)
+            }
+        }
+    }
+    val schoolLogoFallbackFlow = remember(sharedSchoolLogoBase64 == null, systemConfigRepository, context) {
+        if (sharedSchoolLogoBase64 != null) emptyFlow()
+        else systemConfigRepository.observeSchoolLogoBase64(context)
+    }
+    val observedSchoolLogo by schoolLogoFallbackFlow.collectAsStateWithLifecycle(initialValue = "")
+    val schoolLogoBase64 = sharedSchoolLogoBase64 ?: observedSchoolLogo.ifBlank { cachedSchoolLogoFallback }
     var showClearDummyDialog by remember { mutableStateOf(false) }
     var isCleaningDummy by remember { mutableStateOf(false) }
     var dismissedAnnouncementIds by remember { mutableStateOf(setOf<String>()) }
+    var isQuickMenuOpen by remember { mutableStateOf(false) }
 
     val allowedLabIds = remember(userProfile, labs) {
         MultiMajorScopePolicy.scopedLabCodesForUser(userProfile, labs)
@@ -305,14 +344,135 @@ fun DashboardScreen(
         }.getOrDefault("Storage: Internal OK")
     }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .testTag("dashboard_scroll_list"),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+    val quickDialActions = remember(
+        userProfile,
+        lang,
+        canSeeOpname,
+        canSeeMaintenance,
+        onNavigate
     ) {
+        buildList {
+            if (AccessPolicy.canSee(SimlabNavDestination.BOOKING, userProfile)) {
+                add(
+                    SimlabSpeedDialAction(
+                        label = SimlabStrings.labBookings(lang),
+                        icon = Icons.Default.CalendarToday,
+                        accentColor = Color(0xFFF59E0B),
+                        testTag = "btn_dashboard_booking",
+                        onClick = { onNavigate(SimlabNavDestination.BOOKING) }
+                    )
+                )
+            }
+            if (AccessPolicy.canSee(SimlabNavDestination.LOAN, userProfile)) {
+                add(
+                    SimlabSpeedDialAction(
+                        label = SimlabStrings.equipmentLoans(lang),
+                        icon = Icons.Default.Handyman,
+                        accentColor = Color(0xFF10B981),
+                        testTag = "btn_dashboard_loan",
+                        onClick = { onNavigate(SimlabNavDestination.LOAN) }
+                    )
+                )
+            }
+            if (AccessPolicy.canSee(SimlabNavDestination.SCHEDULE, userProfile)) {
+                add(
+                    SimlabSpeedDialAction(
+                        label = SimlabStrings.pick(lang, "Jadwal", "Schedule"),
+                        icon = Icons.Default.Schedule,
+                        accentColor = Color(0xFF0284C7),
+                        testTag = "btn_dashboard_schedule",
+                        onClick = { onNavigate(SimlabNavDestination.SCHEDULE) }
+                    )
+                )
+            }
+            if (canSeeOpname) {
+                add(
+                    SimlabSpeedDialAction(
+                        label = "Stock Opname",
+                        icon = Icons.AutoMirrored.Filled.FactCheck,
+                        accentColor = Color(0xFF7C3AED),
+                        testTag = "btn_dashboard_stock_opname",
+                        onClick = { onNavigate(SimlabNavDestination.STOCK_OPNAME) }
+                    )
+                )
+            }
+            if (canSeeMaintenance) {
+                add(
+                    SimlabSpeedDialAction(
+                        label = SimlabStrings.maintenance(lang),
+                        icon = Icons.Default.Build,
+                        accentColor = Color(0xFFD97706),
+                        testTag = "btn_dashboard_maintenance",
+                        onClick = { onNavigate(SimlabNavDestination.MAINTENANCE) }
+                    )
+                )
+            }
+            if (AccessPolicy.canSee(SimlabNavDestination.CONSUMABLES, userProfile)) {
+                add(
+                    SimlabSpeedDialAction(
+                        label = SimlabStrings.consumables(lang),
+                        icon = Icons.Default.Cable,
+                        accentColor = Color(0xFF0D9488),
+                        testTag = "btn_dashboard_consumables",
+                        onClick = { onNavigate(SimlabNavDestination.CONSUMABLES) }
+                    )
+                )
+            }
+            if (AccessPolicy.canSee(SimlabNavDestination.SHIFT_LOGBOOK, userProfile)) {
+                add(
+                    SimlabSpeedDialAction(
+                        label = SimlabNavDestination.SHIFT_LOGBOOK.localizedShortTitle(lang),
+                        icon = Icons.Default.EditNote,
+                        accentColor = Color(0xFF475569),
+                        testTag = "btn_dashboard_shift_log",
+                        onClick = { onNavigate(SimlabNavDestination.SHIFT_LOGBOOK) }
+                    )
+                )
+            }
+        }
+    }
+
+    Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
+        floatingActionButton = {
+            SimlabSpeedDialFabColumn(
+                actions = quickDialActions,
+                expanded = isQuickMenuOpen,
+                onExpandedChange = { isQuickMenuOpen = it },
+                toggleTestTag = "fab_speed_dial_dashboard",
+                mainFab = {
+                    FloatingActionButton(
+                        onClick = {
+                            isQuickMenuOpen = false
+                            onOpenQrScanner()
+                        },
+                        shape = CircleShape,
+                        containerColor = TealDark,
+                        contentColor = Color.White,
+                        modifier = Modifier.testTag("btn_dashboard_scan_qr")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.QrCodeScanner,
+                            contentDescription = SimlabStrings.scanQr(lang)
+                        )
+                    }
+                }
+            )
+        }
+    ) { scaffoldPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(scaffoldPadding)
+        ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("dashboard_scroll_list"),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
         item(key = "hero") {
             SimlabHeroCard(
                 userProfile = userProfile,
@@ -419,101 +579,6 @@ fun DashboardScreen(
 
         item(key = "quick_actions") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    localizedText("Aksi Cepat", "Quick Actions"),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = { onNavigate(SimlabNavDestination.BOOKING) },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(SimlabStrings.labBookings(lang), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    OutlinedButton(
-                        onClick = { onNavigate(SimlabNavDestination.LOAN) },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(SimlabStrings.equipmentLoans(lang), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    OutlinedButton(
-                        onClick = { onNavigate(SimlabNavDestination.SCHEDULE) },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                    ) {
-                        Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(localizedText("Jadwal", "Schedule"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = onOpenQrScanner,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("btn_dashboard_scan_qr")
-                    ) {
-                        Icon(Icons.Default.QrCodeScanner, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(SimlabStrings.scanQr(lang), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    if (canSeeOpname) {
-                        OutlinedButton(
-                            onClick = { onNavigate(SimlabNavDestination.STOCK_OPNAME) },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("btn_dashboard_stock_opname")
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.FactCheck, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Opname", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    if (canSeeMaintenance) {
-                        OutlinedButton(
-                            onClick = { onNavigate(SimlabNavDestination.MAINTENANCE) },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("btn_dashboard_maintenance")
-                        ) {
-                            Icon(Icons.Default.Build, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(SimlabStrings.maintenance(lang), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = { onNavigate(SimlabNavDestination.CONSUMABLES) },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("btn_dashboard_consumables")
-                    ) {
-                        Icon(Icons.Default.Cable, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(SimlabStrings.consumables(lang), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    OutlinedButton(
-                        onClick = { onNavigate(SimlabNavDestination.SHIFT_LOGBOOK) },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("btn_dashboard_shift_log")
-                    ) {
-                        Icon(Icons.Default.EditNote, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(SimlabNavDestination.SHIFT_LOGBOOK.localizedShortTitle(lang), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-
                 if (canSeeAnalytics) {
                     DashboardAnalyticsShortcutCard(onClick = { onNavigate(SimlabNavDestination.ANALYTICS) })
                 }
@@ -652,7 +717,16 @@ fun DashboardScreen(
             }
         }
 
-        item(key = "bottom_spacer") { Spacer(modifier = Modifier.height(12.dp)) }
+        item(key = "bottom_spacer") { Spacer(modifier = Modifier.height(120.dp)) }
+            }
+
+            if (quickDialActions.isNotEmpty()) {
+                SimlabSpeedDialScrim(
+                    visible = isQuickMenuOpen,
+                    onDismiss = { isQuickMenuOpen = false }
+                )
+            }
+        }
     }
 
     if (showClearDummyDialog) {

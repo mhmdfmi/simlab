@@ -58,6 +58,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,6 +101,8 @@ import com.example.report.TableRow
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.max
@@ -122,11 +125,19 @@ fun ReportInAppViewerDialog(
     onDismiss: () -> Unit
 ) {
     val lang = LocalAppLanguage.current
+    val coroutineScope = rememberCoroutineScope()
     var zoom by remember(file.absolutePath) { mutableFloatStateOf(1f) }
     var showExternalMenu by remember { mutableStateOf(false) }
 
+    DisposableEffect(Unit) {
+        onDispose { showExternalMenu = false }
+    }
+
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            showExternalMenu = false
+            onDismiss()
+        },
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             dismissOnBackPress = true,
@@ -158,7 +169,10 @@ fun ReportInAppViewerDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             IconButton(
-                                onClick = onDismiss,
+                                onClick = {
+                                    showExternalMenu = false
+                                    onDismiss()
+                                },
                                 modifier = Modifier
                                     .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("btn_inapp_viewer_close")
@@ -293,7 +307,10 @@ fun ReportInAppViewerDialog(
                                             },
                                             onClick = {
                                                 showExternalMenu = false
-                                                onOpenExternal(viewer)
+                                                coroutineScope.launch {
+                                                    delay(90)
+                                                    onOpenExternal(viewer)
+                                                }
                                             }
                                         )
                                     }
@@ -308,7 +325,10 @@ fun ReportInAppViewerDialog(
                                             },
                                             onClick = {
                                                 showExternalMenu = false
-                                                onOpenExternal(null)
+                                                coroutineScope.launch {
+                                                    delay(90)
+                                                    onOpenExternal(null)
+                                                }
                                             }
                                         )
                                     }

@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.AssetCategory
+import com.example.data.model.CategoryScope
 import com.example.data.model.Lab
 import com.example.data.model.ProcurementDecision
 import com.example.data.model.ProcurementItemDecision
@@ -86,6 +87,7 @@ import com.example.data.repository.ProcurementRepository
 import com.example.data.repository.ReportSignatureRepository
 import com.example.data.repository.ReportVerificationRepository
 import com.example.data.repository.SystemGeneralInfo
+import com.example.data.repository.SystemOperationalPolicy
 import com.example.data.repository.SystemReportSignatory
 import com.example.data.repository.WorkstationRepository
 import com.example.domain.AccessAction
@@ -147,7 +149,8 @@ fun ProcurementScreen(
     reportSignatureRepository: ReportSignatureRepository? = null,
     appPreferencesRepository: AppPreferencesRepository? = null,
     auditRepository: AuditRepository? = null,
-    reportVerificationRepository: ReportVerificationRepository? = null
+    reportVerificationRepository: ReportVerificationRepository? = null,
+    operationalPolicy: SystemOperationalPolicy = SystemOperationalPolicy()
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
@@ -247,10 +250,12 @@ fun ProcurementScreen(
     var requestToEdit by remember { mutableStateOf<ProcurementRequest?>(null) }
     var selectedDetailRequest by remember { mutableStateOf<ProcurementRequest?>(null) }
     var requestToScreen by remember { mutableStateOf<ProcurementRequest?>(null) }
+    var requestToBypassScreen by remember { mutableStateOf<ProcurementRequest?>(null) }
     var requestToDelete by remember { mutableStateOf<ProcurementRequest?>(null) }
     var requestToPrint by remember { mutableStateOf<ProcurementRequest?>(null) }
     var showBulkApproveDialog by remember { mutableStateOf(false) }
     var isMutating by remember { mutableStateOf(false) }
+
     val canPrintForm = inventoryRepository != null &&
         consumableRepository != null &&
         workstationRepository != null &&
@@ -818,16 +823,25 @@ fun ProcurementScreen(
     }
 
     if (showFormDialog && userProfile != null) {
+        val scopedProcurementCategories = remember(categories) {
+            categories.filter { it.effectiveScope() == CategoryScope.PROCUREMENT }
+                .ifEmpty { com.example.data.repository.CategoryRepository.DEFAULT_PROCUREMENT_CATEGORIES }
+        }
         ProcurementFormDialog(
             existingRequest = requestToEdit,
             scopedLabs = if (isCreator) labs else scopedLabs,
-            categories = categories,
+            categories = scopedProcurementCategories,
             defaultLabId = selectedLabId,
             isSubmitting = isMutating,
             onSave = { draft, submitNow ->
                 isMutating = true
                 scope.launch {
-                    val result = procurementRepository.saveDraft(draft, userProfile, submitNow = submitNow)
+                    val result = procurementRepository.saveDraft(
+                        draft = draft,
+                        actor = userProfile,
+                        submitNow = submitNow,
+                        operationalPolicy = operationalPolicy
+                    )
                     isMutating = false
                     result.onSuccess {
                         showFormDialog = false
@@ -868,7 +882,7 @@ fun ProcurementScreen(
                 val actor = userProfile ?: return@ProcurementDetailDialog
                 isMutating = true
                 scope.launch {
-                    val result = procurementRepository.submit(liveDetailRequest, actor)
+                    val result = procurementRepository.submit(liveDetailRequest, actor, operationalPolicy = operationalPolicy)
                     isMutating = false
                     result.onSuccess {
                         selectedDetailRequest = null
@@ -911,6 +925,12 @@ fun ProcurementScreen(
                 selectedDetailRequest = null
                 requestToScreen = liveDetailRequest
             },
+            onBypassAndScreen = if (isCreator) {
+                {
+                    selectedDetailRequest = null
+                    requestToBypassScreen = liveDetailRequest
+                }
+            } else null,
             onPrintForm = if (canPrintForm) {
                 {
                     selectedDetailRequest = null
@@ -941,6 +961,34 @@ fun ProcurementScreen(
                 }
             },
             onDismiss = { requestToScreen = null }
+        )
+    }
+
+    val bypassTarget = requestToBypassScreen
+    if (bypassTarget != null && userProfile != null) {
+        ProcurementScreenItemsDialog(
+            request = bypassTarget,
+            isProcessing = isMutating,
+            onConfirmScreen = { decisions, overallNote ->
+                isMutating = true
+                scope.launch {
+                    val result = procurementRepository.creatorBypassAndScreen(
+                        requestId = bypassTarget.id,
+                        decisions = decisions,
+                        overallNote = overallNote,
+                        actor = userProfile
+                    )
+                    isMutating = false
+                    result.onSuccess {
+                        requestToBypassScreen = null
+                        selectedCreatorIds = selectedCreatorIds - bypassTarget.id
+                        showFeedback("Bypass & penyaringan langsung berhasil disimpan.", "Bypass & direct screening saved.")
+                    }.onFailure { err ->
+                        Toast.makeText(context, SimlabStrings.localizeMessage(err.message, lang), Toast.LENGTH_LONG).show()
+                    }
+                }
+            },
+            onDismiss = { requestToBypassScreen = null }
         )
     }
 

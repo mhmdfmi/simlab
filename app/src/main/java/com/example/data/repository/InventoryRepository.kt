@@ -81,15 +81,42 @@ class InventoryRepository(private val db: FirebaseFirestore) {
     suspend fun getAssetsForReport(labId: String): List<Asset> {
         val cleanLab = labId.trim()
         if (cleanLab.isBlank()) return emptyList()
+        return getAssetsForReport(labIdFilter = cleanLab, allowedLabIds = null)
+    }
+
+    suspend fun getAssetsForReport(
+        labIdFilter: String?,
+        allowedLabIds: List<String>?
+    ): List<Asset> {
         return try {
-            assetsCollection
-                .whereEqualTo("labId", cleanLab)
-                .get()
-                .await()
-                .toObjects(Asset::class.java)
-                .distinctBy { it.id }
+            val cleanFilter = labIdFilter?.trim().orEmpty()
+            val targetLabs: List<String>? = if (allowedLabIds != null) {
+                val cleanAllowed = allowedLabIds.map { it.trim().uppercase() }.filter { it.isNotBlank() && it != "ALL" }.distinct()
+                if (cleanAllowed.isEmpty()) return emptyList()
+                if (cleanFilter.isNotBlank() && !cleanFilter.equals("ALL", ignoreCase = true)) {
+                    val match = cleanAllowed.firstOrNull { it.equals(cleanFilter, ignoreCase = true) } ?: return emptyList()
+                    listOf(match)
+                } else {
+                    cleanAllowed
+                }
+            } else if (cleanFilter.isNotBlank() && !cleanFilter.equals("ALL", ignoreCase = true)) {
+                listOf(cleanFilter)
+            } else {
+                null
+            }
+
+            val raw = if (targetLabs == null) {
+                assetsCollection.get().await().toObjects(Asset::class.java)
+            } else {
+                val acc = mutableListOf<Asset>()
+                targetLabs.chunked(10).forEach { chunk ->
+                    acc += assetsCollection.whereIn("labId", chunk).get().await().toObjects(Asset::class.java)
+                }
+                acc
+            }
+            raw.distinctBy { it.id }
         } catch (e: Exception) {
-            Log.w("InventoryRepo", "Gagal mengambil aset laporan untuk $cleanLab: ${e.message}")
+            Log.w("InventoryRepo", "Gagal mengambil aset laporan: ${e.message}")
             emptyList()
         }
     }
