@@ -3,6 +3,9 @@ package com.example.util
 import android.content.Context
 import android.os.Environment
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.repository.AppLanguage
+import com.example.data.repository.CloudSyncStatus
+import com.example.data.repository.SyncErrorCategory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -107,5 +110,32 @@ class CacheStorageManagerTest {
 
         assertTrue(datastoreFile.exists())
         assertTrue(firestoreDbFile.exists())
+    }
+
+    @Test
+    fun `buildDiagnosticsText includes structured error code, category, source, operation, path, and auth halt flag`() {
+        val summary = StorageScanSummary(
+            buckets = emptyList(),
+            protectedOfflineDataBytes = 1024L
+        )
+        val cloudStatus = CloudSyncStatus(
+            isNetworkOnline = true,
+            isServingFromCache = false,
+            lastError = "Missing or insufficient permissions.",
+            errorCode = "PERMISSION_DENIED",
+            errorCategory = SyncErrorCategory.PERMISSION_DENIED,
+            errorOperation = "GET",
+            errorDocumentPath = "system_config/app_state",
+            errorSourceKey = "CloudSyncWorker",
+            heartbeatAuthHalted = true
+        )
+
+        val text = CacheStorageManager.buildDiagnosticsText(summary, cloudStatus, AppLanguage.INDONESIAN)
+        assertTrue(text.contains("Error Category: PERMISSION_DENIED"))
+        assertTrue(text.contains("Error Code: PERMISSION_DENIED"))
+        assertTrue(text.contains("Error Source: CloudSyncWorker"))
+        assertTrue(text.contains("Error Operation: GET"))
+        assertTrue(text.contains("Error Document Path: system_config/app_state"))
+        assertTrue(text.contains("Auth Retry Halted: true"))
     }
 }

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.repository.FirestoreQueryUtils.safeFirestoreList
 import com.example.data.repository.FirestoreQueryUtils.safeObserve
+import com.example.worker.CloudSyncWorker
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -299,6 +300,126 @@ class CloudSyncMonitorAndSafeObserveTest {
         assertTrue(CloudSyncMonitor.hasStreamError("InventoryRepo_Assets"))
         assertTrue(CloudSyncMonitor.status.value.lastError.contains("[InventoryRepo_Assets]"))
         assertEquals(CloudSyncState.SERVER_ERROR, CloudSyncMonitor.status.value.state)
+    }
+
+    @Test
+    fun heartbeatAuthFailureAfterRefresh_haltsRetryLoops_preservesNonCache_and_capturesDiagnostics() {
+        CloudSyncMonitor.authStateProvider = { true }
+        CloudSyncMonitor.onAuthenticatedSessionStarted(context, "uid_denied_user")
+        val epochBeforeHalt = CloudSyncMonitor.resyncEpoch.value
+
+        CloudSyncMonitor.reportHeartbeatAuthFailureAfterRefresh(
+            error = FirebaseFirestoreException(
+                "Missing or insufficient permissions.",
+                FirebaseFirestoreException.Code.PERMISSION_DENIED
+            ),
+            sourceKey = CloudSyncMonitor.KEY_WORKER,
+            operation = "GET",
+            documentPath = "system_config/app_state"
+        )
+
+        val status = CloudSyncMonitor.status.value
+        assertEquals(CloudSyncState.SERVER_ERROR, status.state)
+        assertFalse(status.isServingFromCache)
+        assertTrue(status.heartbeatAuthHalted)
+        assertEquals(SyncErrorCategory.PERMISSION_DENIED, status.errorCategory)
+        assertEquals("PERMISSION_DENIED", status.errorCode)
+        assertEquals("GET", status.errorOperation)
+        assertEquals("system_config/app_state", status.errorDocumentPath)
+        assertEquals(CloudSyncMonitor.KEY_WORKER, status.errorSourceKey)
+
+        // Foregrounding or re-calling onAuthenticatedSessionStarted with the SAME UID must NOT wipe diagnostics or restart retry loops
+        CloudSyncMonitor.onAppForegrounded(context, "uid_denied_user")
+        CloudSyncMonitor.onAuthenticatedSessionStarted(context, "uid_denied_user")
+        assertTrue(CloudSyncMonitor.status.value.heartbeatAuthHalted)
+        assertEquals(epochBeforeHalt, CloudSyncMonitor.resyncEpoch.value)
+        assertEquals("system_config/app_state", CloudSyncMonitor.status.value.errorDocumentPath)
+
+        // Switching to a different UID resets the auth halt cleanly
+        CloudSyncMonitor.onAuthenticatedSessionStarted(context, "uid_other_user")
+        assertFalse(CloudSyncMonitor.status.value.heartbeatAuthHalted)
+        assertEquals("", CloudSyncMonitor.status.value.lastError)
+    }
+
+    @Test
+    fun backgroundSyncSuccess_clearsWorkerAndTransientErrors_butPreservesNamedNonHeartbeatPermissionDenied() {
+        CloudSyncMonitor.authStateProvider = { true }
+        CloudSyncMonitor.onAuthenticatedSessionStarted(context, "uid_mixed_errors")
+
+        CloudSyncMonitor.reportServerError(
+            error = FirebaseFirestoreException(
+                "Missing or insufficient permissions.",
+                FirebaseFirestoreException.Code.PERMISSION_DENIED
+            ),
+            sourceKey = "InventoryRepo_Assets",
+            operation = "LISTEN",
+            documentPath = "assets"
+        )
+        CloudSyncMonitor.reportServerError(
+            error = FirebaseFirestoreException(
+                "Service unavailable",
+                FirebaseFirestoreException.Code.UNAVAILABLE
+            ),
+            sourceKey = "BookingRepo_Active",
+            operation = "LISTEN",
+            documentPath = "bookings"
+        )
+        CloudSyncMonitor.reportHeartbeatAuthFailureAfterRefresh(
+            error = FirebaseFirestoreException(
+                "Auth expired",
+                FirebaseFirestoreException.Code.UNAUTHENTICATED
+            ),
+            sourceKey = CloudSyncMonitor.KEY_WORKER,
+            operation = "GET",
+            documentPath = "system_config/app_state"
+        )
+
+        CloudSyncMonitor.reportBackgroundSyncSucceeded(context)
+
+        assertFalse(CloudSyncMonitor.hasStreamError(CloudSyncMonitor.KEY_WORKER))
+        assertFalse(CloudSyncMonitor.hasStreamError("BookingRepo_Active"))
+        assertTrue(CloudSyncMonitor.hasStreamError("InventoryRepo_Assets"))
+        assertEquals(CloudSyncState.SERVER_ERROR, CloudSyncMonitor.status.value.state)
+        assertEquals("InventoryRepo_Assets", CloudSyncMonitor.status.value.errorSourceKey)
+        assertEquals("PERMISSION_DENIED", CloudSyncMonitor.status.value.errorCode)
+        assertEquals("assets", CloudSyncMonitor.status.value.errorDocumentPath)
+    }
+
+    @Test
+    fun workerFailureDisposition_neverRetriesAuthOrPermission_and_retriesTransientWithinBound() {
+        val permErr = FirebaseFirestoreException(
+            "Missing or insufficient permissions.",
+            FirebaseFirestoreException.Code.PERMISSION_DENIED
+        )
+        val unauthErr = FirebaseFirestoreException(
+            "Unauthenticated",
+            FirebaseFirestoreException.Code.UNAUTHENTICATED
+        )
+        val unavailableErr = FirebaseFirestoreException(
+            "Unavailable",
+            FirebaseFirestoreException.Code.UNAVAILABLE
+        )
+
+        assertEquals(
+            CloudSyncWorker.WorkerFailureDisposition.FAIL_AUTH_OR_PERMISSION,
+            CloudSyncWorker.classifyWorkerFailure(permErr, runAttemptCount = 0, isSignedIn = true)
+        )
+        assertEquals(
+            CloudSyncWorker.WorkerFailureDisposition.FAIL_AUTH_OR_PERMISSION,
+            CloudSyncWorker.classifyWorkerFailure(unauthErr, runAttemptCount = 0, isSignedIn = true)
+        )
+        assertEquals(
+            CloudSyncWorker.WorkerFailureDisposition.RETRY_TRANSIENT,
+            CloudSyncWorker.classifyWorkerFailure(unavailableErr, runAttemptCount = 1, isSignedIn = true)
+        )
+        assertEquals(
+            CloudSyncWorker.WorkerFailureDisposition.FAIL_MAX_ATTEMPTS,
+            CloudSyncWorker.classifyWorkerFailure(unavailableErr, runAttemptCount = 4, isSignedIn = true)
+        )
+        assertEquals(
+            CloudSyncWorker.WorkerFailureDisposition.SUCCEED_SIGNED_OUT,
+            CloudSyncWorker.classifyWorkerFailure(permErr, runAttemptCount = 0, isSignedIn = false)
+        )
     }
 }
 

@@ -178,6 +178,20 @@ object CacheStorageManager {
             appendLine("Serving From Cache: ${cloudStatus.isServingFromCache}")
             appendLine("Pending Writes: ${cloudStatus.hasPendingWrites} (queued=${cloudStatus.pendingWriteCountEstimate})")
             appendLine("Last Server Sync Ms: ${cloudStatus.lastServerSyncAtMs}")
+            appendLine("Auth Retry Halted: ${cloudStatus.heartbeatAuthHalted}")
+            if (cloudStatus.errorCode.isNotBlank() || cloudStatus.errorCategory.name != "NONE") {
+                appendLine("Error Category: ${cloudStatus.errorCategory.name}")
+                appendLine("Error Code: ${cloudStatus.errorCode.ifBlank { "UNKNOWN" }}")
+                if (cloudStatus.errorSourceKey.isNotBlank()) {
+                    appendLine("Error Source: ${cloudStatus.errorSourceKey}")
+                }
+                if (cloudStatus.errorOperation.isNotBlank()) {
+                    appendLine("Error Operation: ${cloudStatus.errorOperation}")
+                }
+                if (cloudStatus.errorDocumentPath.isNotBlank()) {
+                    appendLine("Error Document Path: ${cloudStatus.errorDocumentPath}")
+                }
+            }
             if (cloudStatus.lastError.isNotBlank()) {
                 appendLine("Last Sync Error: ${cloudStatus.lastError}")
             }

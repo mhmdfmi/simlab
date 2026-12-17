@@ -92,6 +92,7 @@ import com.example.data.repository.CategoryRepository
 import com.example.data.repository.CloudSyncStatus
 import com.example.data.repository.CloudSyncMonitor
 import com.example.data.repository.DamageReportRepository
+import com.example.data.repository.SyncErrorCategory
 import com.example.data.repository.InventoryRepository
 import com.example.data.repository.LoanRepository
 import com.example.data.repository.MaintenanceRepository
@@ -1754,6 +1755,42 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("btn_scan_qr_inventory").assertIsDisplayed()
         composeRule.onNodeWithTag("btn_print_inventory_labels").assertIsDisplayed()
+    }
+
+    @Test
+    fun storageAndOfflineSyncScreen_rendersStructuredPermissionDeniedDiagnostics() {
+        val status = CloudSyncStatus(
+            isNetworkOnline = true,
+            isServingFromCache = false,
+            lastError = "Missing or insufficient permissions.",
+            errorCode = "PERMISSION_DENIED",
+            errorCategory = SyncErrorCategory.PERMISSION_DENIED,
+            errorOperation = "GET",
+            errorDocumentPath = "system_config/app_state",
+            errorSourceKey = "CloudSyncWorker",
+            heartbeatAuthHalted = true
+        )
+
+        composeRule.setContent {
+            SimlabTheme {
+                Box(modifier = Modifier.width(380.dp).height(820.dp)) {
+                    StorageAndOfflineSyncScreen(
+                        cloudSyncStatus = status,
+                        generalInfo = SystemGeneralInfo()
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sync_diagnostic_card").assertIsDisplayed()
+        composeRule.onNodeWithText("Akses Cloud Ditolak (PERMISSION_DENIED)").assertIsDisplayed()
+        composeRule.onNodeWithText("CloudSyncWorker").assertIsDisplayed()
+        composeRule.onNodeWithText("PERMISSION_DENIED (PERMISSION_DENIED)").assertIsDisplayed()
+        composeRule.onNodeWithText("GET").assertIsDisplayed()
+        composeRule.onNodeWithText("system_config/app_state").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_force_cloud_sync").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_copy_sync_diagnostics").performScrollTo().assertIsDisplayed()
     }
 
     private fun <T> runWithMainLooperPumped(

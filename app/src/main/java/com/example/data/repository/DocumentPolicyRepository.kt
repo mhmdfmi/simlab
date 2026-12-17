@@ -11,6 +11,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
@@ -42,14 +43,20 @@ class DocumentPolicyRepository(private val db: FirebaseFirestore) {
 
     suspend fun getUploadPolicyOnce(): DocumentUploadPolicy {
         return try {
-            val snap = try {
-                policyDoc.get(Source.SERVER).await()
-            } catch (_: Exception) {
-                policyDoc.get().await()
-            }
+            val snap = FirestoreQueryUtils.getDocumentServerOrTransientCache(
+                docRef = policyDoc,
+                logTag = "DocPolicyRepo",
+                documentPath = "system_config/document_policy"
+            )
             DocumentFolderPolicyHelper.parsePolicySnapshot(snap.data)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Log.w("DocPolicyRepo", "Gagal membaca kebijakan upload, gunakan default: ${e.message}")
+            val (category, codeName) = CloudSyncMonitor.classifyFirestoreError(e)
+            Log.w(
+                "DocPolicyRepo",
+                "Gagal membaca kebijakan upload [code=$codeName, cat=$category, op=GET, path=system_config/document_policy]: ${e.message}"
+            )
             DocumentUploadPolicy()
         }
     }

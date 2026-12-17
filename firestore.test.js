@@ -1769,6 +1769,228 @@ test("Procurement requests (live rules): lifecycle, dual parallel approval, crea
   await assertSucceeds(creatorDb.collection("procurement_requests").doc("proc_ro_creator").set(makePayload(CREATOR_UID, "creator_web", "TKJ1", "DRAFT")));
 });
 
+test("Procurement requests (live rules): creator bypass & screening metadata guards", async () => {
+  await seedLabAndUsers();
+  const KEPALA_UID = "kepala_bypass_uid";
+  const KEPALA_EMAIL = "kepala.bypass@smk.sch.id";
+  const KAPROG_UID = "kaprog_bypass_uid";
+  const KAPROG_EMAIL = "kaprog.bypass@smk.sch.id";
+  const now = new Date(Date.now() - 2000);
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    for (const [uid, email, role] of [
+      [KEPALA_UID, KEPALA_EMAIL, "kepala_lab_tik"],
+      [KAPROG_UID, KAPROG_EMAIL, "kaprog"],
+    ]) {
+      await db.collection("users").doc(uid).set({
+        email,
+        name: uid,
+        role,
+        status: "ACTIVE",
+        assignedMajorId: "MAJOR_TKJ",
+        assignedMajorCode: "TKJ",
+        assignedLabIds: ["TKJ1"],
+        banned: false,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+  });
+
+  const stafDb = testEnv.authenticatedContext(STAF_UID, { email: STAF_EMAIL, email_verified: true }).firestore();
+  const kepalaDb = testEnv.authenticatedContext(KEPALA_UID, { email: KEPALA_EMAIL, email_verified: true }).firestore();
+  const kaprogDb = testEnv.authenticatedContext(KAPROG_UID, { email: KAPROG_EMAIL, email_verified: true }).firestore();
+  const creatorDb = testEnv.authenticatedContext(CREATOR_UID, { email: CREATOR_EMAIL, email_verified: true }).firestore();
+
+  const makeSubmitted = (suffix) => ({
+    requestNo: `PGJ-20261216-${suffix}`,
+    labId: "TKJ1",
+    labName: "Lab TKJ 1",
+    majorId: "MAJOR_TKJ",
+    majorCode: "TKJ",
+    title: "Pengadaan Alat Bypass",
+    reason: "Kebutuhan praktik jaringan",
+    priority: "HIGH",
+    items: [{ name: "MikroTik Router", itemType: "EQUIPMENT", category: "Jaringan", quantity: 2, unit: "unit", estUnitPrice: 950000, specification: "RB4011" }],
+    status: "SUBMITTED",
+    approvalMode: "REQUIRED_BOTH",
+    approvals: {
+      kepalaLab: { state: "PENDING", byUid: "", byName: "", byRole: "", at: null, note: "" },
+      kaprog: { state: "PENDING", byUid: "", byName: "", byRole: "", at: null, note: "" },
+    },
+    itemDecisions: {},
+    creatorReview: { state: "", byUid: "", byName: "", byRole: "", at: null, note: "" },
+    timeline: [{ action: "SUBMITTED", byUid: STAF_UID, byName: "Staf", byRole: "staf_lab", at: now, note: "" }],
+    revisionCount: 0,
+    createdBy: STAF_UID,
+    createdByName: "Staf TKJ",
+    createdByRole: "staf_lab",
+    submittedAt: now,
+    approvedAt: null,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  const validBypassStage = (uid = CREATOR_UID, role = "creator_web", note = "Dilanjutkan langsung oleh Creator Web Permanen", at = now, byName = "Creator") => ({
+    state: "SKIPPED",
+    byUid: uid,
+    byName,
+    byRole: role,
+    at,
+    note,
+  });
+
+  // Seed dual-PENDING doc, partial-APPROVED doc, revision doc, and fully-APPROVED doc
+  await assertSucceeds(stafDb.collection("procurement_requests").doc("proc_bypass_both_pending").set(makeSubmitted("BP01")));
+  await assertSucceeds(stafDb.collection("procurement_requests").doc("proc_bypass_one_pending").set(makeSubmitted("BP02")));
+  await assertSucceeds(kepalaDb.collection("procurement_requests").doc("proc_bypass_one_pending").update({
+    "approvals.kepalaLab": { state: "APPROVED", byUid: KEPALA_UID, byName: "Kepala", byRole: "kepala_lab_tik", at: now, note: "ACC" },
+    status: "SUBMITTED",
+    updatedAt: now,
+  }));
+  await assertSucceeds(stafDb.collection("procurement_requests").doc("proc_bypass_revision").set(makeSubmitted("BP03")));
+  await assertSucceeds(kepalaDb.collection("procurement_requests").doc("proc_bypass_revision").update({
+    "approvals.kepalaLab": { state: "REVISION", byUid: KEPALA_UID, byName: "Kepala", byRole: "kepala_lab_tik", at: now, note: "Perlu rincian" },
+    status: "REVISION_REQUESTED",
+    updatedAt: now,
+  }));
+  await assertSucceeds(stafDb.collection("procurement_requests").doc("proc_normal_screen").set(makeSubmitted("BP04")));
+  await assertSucceeds(kepalaDb.collection("procurement_requests").doc("proc_normal_screen").update({
+    "approvals.kepalaLab": { state: "APPROVED", byUid: KEPALA_UID, byName: "Kepala", byRole: "kepala_lab_tik", at: now, note: "OK" },
+    status: "SUBMITTED",
+    updatedAt: now,
+  }));
+  await assertSucceeds(kaprogDb.collection("procurement_requests").doc("proc_normal_screen").update({
+    "approvals.kaprog": { state: "APPROVED", byUid: KAPROG_UID, byName: "Kaprog", byRole: "kaprog", at: now, note: "OK" },
+    status: "APPROVED",
+    approvedAt: now,
+    updatedAt: now,
+  }));
+
+  // 1. Negative: Screening when BOTH kepalaLab & kaprog are PENDING (without valid SKIPPED bypass) must fail
+  await assertFails(creatorDb.collection("procurement_requests").doc("proc_bypass_both_pending").update({
+    itemDecisions: { "0": { decision: "ACCEPTED", note: "" } },
+    status: "SCREENED",
+    creatorReview: { state: "SCREENED", byUid: CREATOR_UID, byName: "Creator", byRole: "creator_web", at: now, note: "Bypass ilegal" },
+    updatedAt: now,
+  }));
+
+  // 2. Negative: Screening when ONE stage is APPROVED and ONE stage remains PENDING must fail
+  await assertFails(creatorDb.collection("procurement_requests").doc("proc_bypass_one_pending").update({
+    itemDecisions: { "0": { decision: "ACCEPTED", note: "" } },
+    status: "SCREENED",
+    creatorReview: { state: "SCREENED", byUid: CREATOR_UID, byName: "Creator", byRole: "creator_web", at: now, note: "Setengah" },
+    updatedAt: now,
+  }));
+
+  // 3. Negative: Forged SKIPPED metadata must fail (SYSTEM_POLICY uid, empty note, wrong byRole, non-timestamp at, tampering APPROVED stage, non-creator)
+  await assertFails(creatorDb.collection("procurement_requests").doc("proc_bypass_both_pending").update({
+    approvals: {
+      kepalaLab: validBypassStage("SYSTEM_POLICY"),
+      kaprog: validBypassStage("SYSTEM_POLICY"),
+    },
+    itemDecisions: { "0": { decision: "ACCEPTED", note: "" } },
+    status: "SCREENED",
+    creatorReview: { state: "SCREENED", byUid: CREATOR_UID, byName: "Creator", byRole: "creator_web", at: now, note: "" },
+    updatedAt: now,
+  }));
+  await assertFails(creatorDb.collection("procurement_requests").doc("proc_bypass_both_pending").update({
+    approvals: {
+      kepalaLab: validBypassStage(CREATOR_UID, "creator_web", ""),
+      kaprog: validBypassStage(CREATOR_UID, "creator_web", ""),
+    },
+    itemDecisions: { "0": { decision: "ACCEPTED", note: "" } },
+    status: "SCREENED",
+    creatorReview: { state: "SCREENED", byUid: CREATOR_UID, byName: "Creator", byRole: "creator_web", at: now, note: "" },
+    updatedAt: now,
+  }));
+  await assertFails(creatorDb.collection("procurement_requests").doc("proc_bypass_both_pending").update({
+    approvals: {
+      kepalaLab: validBypassStage(CREATOR_UID, "staf_lab"),
+      kaprog: validBypassStage(CREATOR_UID, "creator_web"),
+    },
+    itemDecisions: { "0": { decision: "ACCEPTED", note: "" } },
+    status: "SCREENED",
+    creatorReview: { state: "SCREENED", byUid: CREATOR_UID, byName: "Creator", byRole: "creator_web", at: now, note: "" },
+    updatedAt: now,
+  }));
+  await assertFails(creatorDb.collection("procurement_requests").doc("proc_bypass_both_pending").update({
+    approvals: {
+      kepalaLab: validBypassStage(CREATOR_UID, "creator_web", "Sah", null),
+      kaprog: validBypassStage(CREATOR_UID, "creator_web", "Sah", now),
+    },
+    itemDecisions: { "0": { decision: "ACCEPTED", note: "" } },
+    status: "SCREENED",
+    creatorReview: { state: "SCREENED", byUid: CREATOR_UID, byName: "Creator", byRole: "creator_web", at: now, note: "" },
+    updatedAt: now,
+  }));
+  await assertFails(creatorDb.collection("procurement_requests").doc("proc_bypass_one_pending").update({
+    approvals: {
+      kepalaLab: validBypassStage(), // Tampering already-APPROVED kepalaLab into SKIPPED must fail
+      kaprog: validBypassStage(),
+    },
+    itemDecisions: { "0": { decision: "ACCEPTED", note: "" } },
+    status: "SCREENED",
+    creatorReview: { state: "SCREENED", byUid: CREATOR_UID, byName: "Creator", byRole: "creator_web", at: now, note: "" },
+    updatedAt: now,
+  }));
+  await assertFails(stafDb.collection("procurement_requests").doc("proc_bypass_both_pending").update({
+    approvals: {
+      kepalaLab: validBypassStage(STAF_UID, "creator_web"),
+      kaprog: validBypassStage(STAF_UID, "creator_web"),
+    },
+    itemDecisions: { "0": { decision: "ACCEPTED", note: "" } },
+    status: "SCREENED",
+    creatorReview: { state: "SCREENED", byUid: STAF_UID, byName: "Staf", byRole: "creator_web", at: now, note: "" },
+    updatedAt: now,
+  }));
+
+  // 4. Positive: Creator bypass with valid SKIPPED metadata succeeds for dual-PENDING, partial-APPROVED, and REVISION_REQUESTED
+  await assertSucceeds(creatorDb.collection("procurement_requests").doc("proc_bypass_both_pending").update({
+    approvals: {
+      kepalaLab: validBypassStage(),
+      kaprog: validBypassStage(),
+    },
+    itemDecisions: { "0": { decision: "ACCEPTED", note: "Prioritas mendesak" } },
+    status: "SCREENED",
+    creatorReview: { state: "SCREENED", byUid: CREATOR_UID, byName: "Creator", byRole: "creator_web", at: now, note: "Disetujui cepat" },
+    timeline: [
+      { action: "SUBMITTED", byUid: STAF_UID, byName: "Staf", byRole: "staf_lab", at: now, note: "" },
+      { action: "CREATOR_BYPASS_SCREENED", byUid: CREATOR_UID, byName: "Creator", byRole: "creator_web", at: now, note: "Disetujui cepat" },
+    ],
+    updatedAt: now,
+  }));
+  await assertSucceeds(creatorDb.collection("procurement_requests").doc("proc_bypass_one_pending").update({
+    approvals: {
+      kepalaLab: { state: "APPROVED", byUid: KEPALA_UID, byName: "Kepala", byRole: "kepala_lab_tik", at: now, note: "ACC" },
+      kaprog: validBypassStage(),
+    },
+    itemDecisions: { "0": { decision: "ACCEPTED", note: "" } },
+    status: "SCREENED",
+    creatorReview: { state: "SCREENED", byUid: CREATOR_UID, byName: "Creator", byRole: "creator_web", at: now, note: "Bypass kaprog" },
+    updatedAt: now,
+  }));
+  await assertSucceeds(creatorDb.collection("procurement_requests").doc("proc_bypass_revision").update({
+    approvals: {
+      kepalaLab: validBypassStage(),
+      kaprog: validBypassStage(),
+    },
+    itemDecisions: { "0": { decision: "REJECTED", note: "Tunda" } },
+    status: "SCREENED",
+    creatorReview: { state: "SCREENED", byUid: CREATOR_UID, byName: "Creator", byRole: "creator_web", at: now, note: "Ditutup Creator" },
+    updatedAt: now,
+  }));
+
+  // 5. Positive: Normal screening after full approval succeeds
+  await assertSucceeds(creatorDb.collection("procurement_requests").doc("proc_normal_screen").update({
+    itemDecisions: { "0": { decision: "ACCEPTED", note: "Lengkap" } },
+    status: "SCREENED",
+    creatorReview: { state: "SCREENED", byUid: CREATOR_UID, byName: "Creator", byRole: "creator_web", at: now, note: "Masuk RAB" },
+    updatedAt: now,
+  }));
+});
+
 test("Procurement requests (live rules): read authorization & query scope matrix (9 scenarios)", async () => {
   await seedLabAndUsers();
   const assert = require("node:assert/strict");
@@ -2793,6 +3015,45 @@ describe("FASE B Hardened Rules (firestore.rules.next)", () => {
     await assertSucceeds(stafDb.collection("procurement_requests").doc("next_draft").set(makeDoc(STAF_UID, "staf_lab", "TKJ1", "DRAFT")));
     await assertFails(stafDb.collection("procurement_requests").doc("next_req_1").delete());
     await assertSucceeds(stafDb.collection("procurement_requests").doc("next_draft").delete());
+
+    // Sysadmin bypass & negative guards on .next rules
+    await assertSucceeds(stafDb.collection("procurement_requests").doc("next_bypass").set(makeDoc(STAF_UID, "staf_lab", "TKJ1", "SUBMITTED")));
+    await assertFails(sysadminDb.collection("procurement_requests").doc("next_bypass").update({
+      itemDecisions: { "0": { decision: "ACCEPTED", note: "" } },
+      status: "SCREENED",
+      creatorReview: { state: "SCREENED", byUid: SYSADMIN_UID, byName: "Sysadmin", byRole: "creator_web", at: now, note: "Tanpa skip" },
+      updatedAt: now,
+    }));
+    await assertFails(sysadminDb.collection("procurement_requests").doc("next_bypass").update({
+      approvals: {
+        kepalaLab: { state: "SKIPPED", byUid: "SYSTEM_POLICY", byName: "Fake", byRole: "creator_web", at: now, note: "Palsu" },
+        kaprog: { state: "SKIPPED", byUid: "SYSTEM_POLICY", byName: "Fake", byRole: "creator_web", at: now, note: "Palsu" },
+      },
+      itemDecisions: { "0": { decision: "ACCEPTED", note: "" } },
+      status: "SCREENED",
+      creatorReview: { state: "SCREENED", byUid: SYSADMIN_UID, byName: "Sysadmin", byRole: "creator_web", at: now, note: "Palsu" },
+      updatedAt: now,
+    }));
+    await assertFails(fakeCreatorDb.collection("procurement_requests").doc("next_bypass").update({
+      approvals: {
+        kepalaLab: { state: "SKIPPED", byUid: FAKE_CREATOR_UID, byName: "Fake", byRole: "creator_web", at: now, note: "No claim" },
+        kaprog: { state: "SKIPPED", byUid: FAKE_CREATOR_UID, byName: "Fake", byRole: "creator_web", at: now, note: "No claim" },
+      },
+      itemDecisions: { "0": { decision: "ACCEPTED", note: "" } },
+      status: "SCREENED",
+      creatorReview: { state: "SCREENED", byUid: FAKE_CREATOR_UID, byName: "Fake", byRole: "creator_web", at: now, note: "No claim" },
+      updatedAt: now,
+    }));
+    await assertSucceeds(sysadminDb.collection("procurement_requests").doc("next_bypass").update({
+      approvals: {
+        kepalaLab: { state: "SKIPPED", byUid: SYSADMIN_UID, byName: "Sysadmin", byRole: "creator_web", at: now, note: "Bypass sah" },
+        kaprog: { state: "SKIPPED", byUid: SYSADMIN_UID, byName: "Sysadmin", byRole: "creator_web", at: now, note: "Bypass sah" },
+      },
+      itemDecisions: { "0": { decision: "ACCEPTED", note: "OK" } },
+      status: "SCREENED",
+      creatorReview: { state: "SCREENED", byUid: SYSADMIN_UID, byName: "Sysadmin", byRole: "creator_web", at: now, note: "Bypass sah" },
+      updatedAt: now,
+    }));
   });
 });
 

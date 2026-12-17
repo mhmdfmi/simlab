@@ -9,6 +9,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -231,13 +232,13 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun getSchoolOperationalHoursOnce(): SchoolOperationalHours {
+    suspend fun getSchoolOperationalHoursOnce(throwOnAuthError: Boolean = false): SchoolOperationalHours {
         return try {
-            val snap = try {
-                appStateDoc.get(Source.SERVER).await()
-            } catch (_: Exception) {
-                appStateDoc.get().await()
-            }
+            val snap = FirestoreQueryUtils.getDocumentServerOrTransientCache(
+                docRef = appStateDoc,
+                logTag = "SystemConfigRepo",
+                documentPath = "system_config/app_state"
+            )
             val startTime = snap.getString("schoolStartTime")?.takeIf { it.isNotBlank() } ?: "07:00"
             val endTime = snap.getString("schoolEndTime")?.takeIf { it.isNotBlank() } ?: "16:00"
             @Suppress("UNCHECKED_CAST")
@@ -249,8 +250,17 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
                 workDays = rawDays,
                 updatedByName = snap.getString("updatedByName") ?: ""
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Log.w("SystemConfigRepo", "Gagal membaca jam operasional sekolah: ${e.message}")
+            val (category, codeName) = CloudSyncMonitor.classifyFirestoreError(e)
+            Log.w(
+                "SystemConfigRepo",
+                "Gagal membaca jam operasional sekolah [code=$codeName, cat=$category, op=GET, path=system_config/app_state]: ${e.message}"
+            )
+            if (throwOnAuthError && category.isAuthOrPermission) {
+                throw e
+            }
             SchoolOperationalHours()
         }
     }
@@ -439,12 +449,12 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
 
     suspend fun refreshPushDispatcherConfigFromServer(context: Context): PushDispatcherConfig {
         val cached = getCachedPushDispatcherConfig(context)
-        return runCatching {
-            val snap = runCatching {
-                pushDispatcherDoc.get(Source.SERVER).await()
-            }.getOrElse {
-                pushDispatcherDoc.get().await()
-            }
+        return try {
+            val snap = FirestoreQueryUtils.getDocumentServerOrTransientCache(
+                docRef = pushDispatcherDoc,
+                logTag = "SystemConfigRepo",
+                documentPath = "system_config/push_dispatcher"
+            )
             val cfg = PushDispatcherConfig(
                 endpointUrl = PushDispatcherConfig.resolveWithBuildDefault(
                     snap.getString("endpointUrl").orEmpty()
@@ -454,7 +464,16 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
             )
             saveCachedPushDispatcherConfig(context, cfg, syncedNow = true)
             cfg
-        }.getOrDefault(cached)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val (category, codeName) = CloudSyncMonitor.classifyFirestoreError(e)
+            Log.w(
+                "SystemConfigRepo",
+                "Gagal menyegarkan konfigurasi push_dispatcher [code=$codeName, cat=$category, op=GET, path=system_config/push_dispatcher]: ${e.message}"
+            )
+            cached
+        }
     }
 
     suspend fun getPushDispatcherConfigFast(context: Context): PushDispatcherConfig {
@@ -670,20 +689,27 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
         timeoutMs: Long = CLIENT_POLICY_TIMEOUT_MS
     ): ClientVersionPolicy {
         val cached = getCachedClientPolicy(context)
-        return runCatching {
+        return try {
             withTimeout(timeoutMs) {
-                val snap = try {
-                    clientPolicyDoc.get(Source.SERVER).await()
-                } catch (_: Exception) {
-                    clientPolicyDoc.get().await()
-                }
+                val snap = FirestoreQueryUtils.getDocumentServerOrTransientCache(
+                    docRef = clientPolicyDoc,
+                    logTag = "SystemConfigRepo",
+                    documentPath = "system_config/client_policy"
+                )
                 val parsed = parseClientPolicySnapshot(snap, cached)
                 saveCachedClientPolicy(context, parsed)
                 parsed
             }
-        }.onFailure { err ->
-            Log.w("SystemConfigRepo", "Gagal membaca client_policy saat startup (non-blocking): ${err.message}")
-        }.getOrDefault(cached)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (err: Exception) {
+            val (category, codeName) = CloudSyncMonitor.classifyFirestoreError(err)
+            Log.w(
+                "SystemConfigRepo",
+                "Gagal membaca client_policy saat startup [code=$codeName, cat=$category, op=GET, path=system_config/client_policy]: ${err.message}"
+            )
+            cached
+        }
     }
 
     fun observeClientPolicy(context: Context? = null): Flow<ClientVersionPolicy> {

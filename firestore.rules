@@ -2285,26 +2285,30 @@ service cloud.firestore {
     }
 
     // --- PROCUREMENT REQUESTS (Pengajuan Alat & Bahan v3.6) ---
+    function procBoundedStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function procIsTwoStageMap(ap) {
+      return ap is map && ap.size() == 2 && 'kepalaLab' in ap && 'kaprog' in ap;
+    }
+
     function procStageSatisfied(state) {
       return state in ['APPROVED', 'SKIPPED', 'AUTO_PASSED_24H'];
     }
 
     function procStatusFromStates(k, p, mode) {
-      return mode == 'NONE'
-        ? ((k == 'REJECTED' || p == 'REJECTED')
-            ? 'REJECTED'
-            : ((k == 'REVISION' || p == 'REVISION') ? 'REVISION_REQUESTED' : 'SCREENED'))
-        : (mode == 'EITHER_ONE'
-            ? ((k == 'REJECTED' || p == 'REJECTED')
-                ? 'REJECTED'
-                : ((k == 'REVISION' || p == 'REVISION')
-                    ? 'REVISION_REQUESTED'
-                    : ((procStageSatisfied(k) || procStageSatisfied(p)) ? 'APPROVED' : 'SUBMITTED')))
-            : ((k == 'REJECTED' || p == 'REJECTED')
-                ? 'REJECTED'
-                : ((k == 'REVISION' || p == 'REVISION')
-                    ? 'REVISION_REQUESTED'
-                    : ((procStageSatisfied(k) && procStageSatisfied(p)) ? 'APPROVED' : 'SUBMITTED'))));
+      let ks = procStageSatisfied(k);
+      let ps = procStageSatisfied(p);
+      return (k == 'REJECTED' || p == 'REJECTED')
+        ? 'REJECTED'
+        : ((k == 'REVISION' || p == 'REVISION')
+            ? 'REVISION_REQUESTED'
+            : (mode == 'NONE'
+                ? 'SCREENED'
+                : (mode == 'EITHER_ONE'
+                    ? ((ks || ps) ? 'APPROVED' : 'SUBMITTED')
+                    : ((ks && ps) ? 'APPROVED' : 'SUBMITTED'))));
     }
 
     function procExpectedStatus(ap, mode) {
@@ -2328,200 +2332,252 @@ service cloud.firestore {
     }
 
     function procAreFreshApprovalsForRole(ap, canSelfKepala, canSelfKaprog, uid, mode) {
-      return ap is map &&
-        ap.keys().hasAll(['kepalaLab', 'kaprog']) &&
-        ap.keys().hasOnly(['kepalaLab', 'kaprog']) && (
-          mode == 'NONE'
-            ? (
-                (procStagePending(ap.kepalaLab) && procStagePending(ap.kaprog)) ||
-                (procStageSkippedPolicy(ap.kepalaLab) && procStageSkippedPolicy(ap.kaprog))
-              )
-            : (
-                (procStagePending(ap.kepalaLab) || (canSelfKepala && !canSelfKaprog && procStageSelfApproved(ap.kepalaLab, uid))) &&
-                (procStagePending(ap.kaprog) || (canSelfKaprog && !canSelfKepala && procStageSelfApproved(ap.kaprog, uid)))
-              )
-        );
+      return procIsTwoStageMap(ap) && (
+        mode == 'NONE'
+          ? (
+              (procStagePending(ap.kepalaLab) && procStagePending(ap.kaprog)) ||
+              (procStageSkippedPolicy(ap.kepalaLab) && procStageSkippedPolicy(ap.kaprog))
+            )
+          : (
+              (procStagePending(ap.kepalaLab) || (canSelfKepala && !canSelfKaprog && procStageSelfApproved(ap.kepalaLab, uid))) &&
+              (procStagePending(ap.kaprog) || (canSelfKaprog && !canSelfKepala && procStageSelfApproved(ap.kaprog, uid)))
+            )
+      );
+    }
+
+    function procHasValidContentFields(d) {
+      let reason = d.get('reason', '');
+      let tl = d.get('timeline', []);
+      return procBoundedStr(d.get('title', null), 3, 120) &&
+        reason is string && reason.size() <= 1000 &&
+        d.get('priority', 'NORMAL') in ['LOW', 'NORMAL', 'HIGH', 'URGENT'] &&
+        d.get('items', null) is list && d.items.size() >= 1 && d.items.size() <= 30 &&
+        tl is list && tl.size() <= 60;
     }
 
     function isValidProcurement(d) {
-      let reason = d.get('reason', '');
+      let lab = d.get('labId', null);
       let rev = d.get('revisionCount', 0);
-      let tl = d.get('timeline', []);
-      let mode = d.get('approvalMode', 'REQUIRED_BOTH');
-      return d.labId is string && d.labId.size() >= 1 && d.labId.size() <= 30 && d.labId != 'ALL' &&
-        d.requestNo is string && d.requestNo.size() >= 6 && d.requestNo.size() <= 40 &&
-        d.title is string && d.title.size() >= 3 && d.title.size() <= 120 &&
-        reason is string && reason.size() <= 1000 &&
-        d.get('priority', 'NORMAL') in ['LOW', 'NORMAL', 'HIGH', 'URGENT'] &&
-        mode in ['REQUIRED_BOTH', 'EITHER_ONE', 'NONE'] &&
-        d.status in ['DRAFT', 'SUBMITTED', 'REVISION_REQUESTED', 'REJECTED', 'CANCELLED', 'APPROVED', 'SCREENED'] &&
-        d.items is list && d.items.size() >= 1 && d.items.size() <= 30 &&
-        d.approvals is map && d.approvals.keys().hasAll(['kepalaLab', 'kaprog']) && d.approvals.keys().hasOnly(['kepalaLab', 'kaprog']) &&
-        tl is list && tl.size() <= 60 &&
-        d.createdBy is string && d.createdBy.size() >= 1 && d.createdBy.size() <= 128 &&
-        d.createdByRole is string && d.createdByRole.size() >= 1 && d.createdByRole.size() <= 40 &&
-        rev is int && rev >= 0 && rev <= 100;
+      return procBoundedStr(lab, 1, 30) && lab != 'ALL' &&
+        procBoundedStr(d.get('requestNo', null), 6, 40) &&
+        d.get('approvalMode', 'REQUIRED_BOTH') in ['REQUIRED_BOTH', 'EITHER_ONE', 'NONE'] &&
+        d.get('status', '') in ['DRAFT', 'SUBMITTED', 'REVISION_REQUESTED', 'REJECTED', 'CANCELLED', 'APPROVED', 'SCREENED'] &&
+        procIsTwoStageMap(d.get('approvals', null)) &&
+        procBoundedStr(d.get('createdBy', null), 1, 128) &&
+        procBoundedStr(d.get('createdByRole', null), 1, 40) &&
+        rev is int && rev >= 0 && rev <= 100 &&
+        procHasValidContentFields(d);
     }
 
     function procValidDirectFinalCreate(d) {
+      let itemDec = d.get('itemDecisions', {});
+      let cr = d.get('creatorReview', {});
+      let ap = d.approvals;
       return d.get('approvalMode', 'REQUIRED_BOTH') == 'NONE' &&
         d.status == 'SCREENED' &&
         d.get('submittedAt', null) != null &&
         d.get('approvedAt', null) != null &&
-        d.get('itemDecisions', {}) is map &&
-        d.get('itemDecisions', {}).size() == d.items.size() &&
-        d.get('creatorReview', {}) is map &&
-        d.get('creatorReview', {}).get('state', '') == 'SCREENED' &&
-        d.get('creatorReview', {}).get('byUid', '') == 'SYSTEM_POLICY' &&
-        procStageSkippedPolicy(d.approvals.kepalaLab) &&
-        procStageSkippedPolicy(d.approvals.kaprog);
+        itemDec is map &&
+        itemDec.size() == d.items.size() &&
+        cr is map &&
+        cr.get('state', '') == 'SCREENED' &&
+        cr.get('byUid', '') == 'SYSTEM_POLICY' &&
+        procStageSkippedPolicy(ap.kepalaLab) &&
+        procStageSkippedPolicy(ap.kaprog);
     }
 
-    function procValidInitialStatusForSubmit(d) {
+    function procValidStandardInitialSubmit(d) {
       let mode = d.get('approvalMode', 'REQUIRED_BOTH');
-      return (d.status == 'DRAFT' && d.get('itemDecisions', {}) is map && d.get('itemDecisions', {}).size() == 0 && d.get('creatorReview', {'state': ''}).get('state', '') == '') ||
-        (procValidDirectFinalCreate(d)) ||
-        (
-          d.status in ['SUBMITTED', 'APPROVED'] &&
-          d.status == procExpectedStatus(d.approvals, mode) &&
-          (d.status != 'APPROVED' || d.get('approvedAt', null) != null) &&
-          d.get('submittedAt', null) != null &&
-          d.get('itemDecisions', {}) is map &&
-          d.get('itemDecisions', {}).size() == 0 &&
-          d.get('creatorReview', {'state': ''}).get('state', '') == ''
+      let itemDec = d.get('itemDecisions', {});
+      let cr = d.get('creatorReview', {'state': ''});
+      return itemDec is map &&
+        itemDec.size() == 0 &&
+        cr.get('state', '') == '' && (
+          d.status == 'DRAFT' || (
+            d.status in ['SUBMITTED', 'APPROVED'] &&
+            d.get('submittedAt', null) != null &&
+            (d.status != 'APPROVED' || d.get('approvedAt', null) != null) &&
+            d.status == procExpectedStatus(d.approvals, mode)
+          )
         );
     }
 
-    function procValidRequesterEdit(canSelfKepala, canSelfKaprog, oldData, newData) {
+    function procValidInitialStatusForSubmit(d) {
+      return d.status == 'SCREENED'
+        ? procValidDirectFinalCreate(d)
+        : procValidStandardInitialSubmit(d);
+    }
+
+    function procValidRequesterEditOutcome(canSelfKepala, canSelfKaprog, oldData, newData, newMode) {
       let oldRev = oldData.get('revisionCount', 0);
       let newRev = newData.get('revisionCount', 0);
-      let oldMode = oldData.get('approvalMode', 'REQUIRED_BOTH');
-      let newMode = newData.get('approvalMode', 'REQUIRED_BOTH');
-      let modePreservedOnRevision = oldData.status != 'REVISION_REQUESTED' || newMode == oldMode;
-      let standardReviewPreserved = newData.get('itemDecisions', {}) == oldData.get('itemDecisions', {}) &&
-        newData.get('creatorReview', {'state': ''}) == oldData.get('creatorReview', {'state': ''});
-      let isDirectFinalEdit = oldData.status == 'DRAFT' && procValidDirectFinalCreate(newData);
-      return oldData.createdBy == request.auth.uid &&
-        oldData.status in ['DRAFT', 'REVISION_REQUESTED'] &&
-        newData.createdBy == oldData.createdBy &&
-        newData.createdByRole == oldData.createdByRole &&
-        newData.labId == oldData.labId &&
-        newData.requestNo == oldData.requestNo &&
-        newMode in ['REQUIRED_BOTH', 'EITHER_ONE', 'NONE'] &&
-        modePreservedOnRevision &&
-        newData.title is string && newData.title.size() >= 3 && newData.title.size() <= 120 &&
-        newData.get('reason', '') is string && newData.get('reason', '').size() <= 1000 &&
-        newData.get('priority', 'NORMAL') in ['LOW', 'NORMAL', 'HIGH', 'URGENT'] &&
-        newData.items is list && newData.items.size() >= 1 && newData.items.size() <= 30 &&
-        newData.get('timeline', []) is list && newData.get('timeline', []).size() <= 60 &&
-        (
-          isDirectFinalEdit ||
-          (
-            standardReviewPreserved &&
-            newData.status in ['DRAFT', 'SUBMITTED', 'APPROVED'] &&
-            (newData.status == 'DRAFT' || (newData.status == procExpectedStatus(newData.approvals, newMode) && newData.get('submittedAt', null) != null)) &&
-            (newData.status != 'APPROVED' || newData.get('approvedAt', null) != null)
-          )
-        ) &&
+      return (
+        newData.status == 'SCREENED'
+          ? (oldData.status == 'DRAFT' && procValidDirectFinalCreate(newData))
+          : (
+              newData.status in ['DRAFT', 'SUBMITTED', 'APPROVED'] &&
+              newData.get('itemDecisions', {}) == oldData.get('itemDecisions', {}) &&
+              newData.get('creatorReview', {'state': ''}) == oldData.get('creatorReview', {'state': ''}) &&
+              (newData.status == 'DRAFT' || (newData.get('submittedAt', null) != null && newData.status == procExpectedStatus(newData.approvals, newMode))) &&
+              (newData.status != 'APPROVED' || newData.get('approvedAt', null) != null)
+            )
+      ) &&
         (newRev == oldRev || (oldData.status == 'REVISION_REQUESTED' && newData.status in ['SUBMITTED', 'APPROVED'] && newRev == oldRev + 1 && newRev <= 100)) &&
         procAreFreshApprovalsForRole(newData.approvals, canSelfKepala, canSelfKaprog, request.auth.uid, newMode);
     }
 
-    function procValidScreen(oldData, newData) {
-      let tl = newData.get('timeline', []);
-      return oldData.status == 'APPROVED' &&
-        newData.status == 'SCREENED' &&
-        newData.approvals == oldData.approvals &&
-        newData.items == oldData.items &&
-        newData.get('creatorReview', {}).get('byUid', '') == request.auth.uid &&
-        newData.get('creatorReview', {}).get('state', '') == 'SCREENED' &&
-        tl is list && tl.size() <= 60 &&
-        newData.diff(oldData).affectedKeys().hasOnly(['itemDecisions', 'status', 'creatorReview', 'updatedAt', 'timeline']);
+    function procValidRequesterEditBody(canSelfKepala, canSelfKaprog, oldData, newData) {
+      let oldMode = oldData.get('approvalMode', 'REQUIRED_BOTH');
+      let newMode = newData.get('approvalMode', 'REQUIRED_BOTH');
+      return newData.createdBy == oldData.createdBy &&
+        newData.createdByRole == oldData.createdByRole &&
+        newData.labId == oldData.labId &&
+        newData.requestNo == oldData.requestNo &&
+        newMode in ['REQUIRED_BOTH', 'EITHER_ONE', 'NONE'] &&
+        (oldData.status != 'REVISION_REQUESTED' || newMode == oldMode) &&
+        procHasValidContentFields(newData) &&
+        procValidRequesterEditOutcome(canSelfKepala, canSelfKaprog, oldData, newData, newMode);
     }
 
-    function procValidCreatorBypassScreen(oldData, newData) {
-      let tl = newData.get('timeline', []);
-      return oldData.status in ['SUBMITTED', 'REVISION_REQUESTED'] &&
-        newData.status == 'SCREENED' &&
-        newData.items == oldData.items &&
-        newData.approvals is map &&
-        newData.approvals.keys().hasAll(['kepalaLab', 'kaprog']) &&
-        newData.approvals.keys().hasOnly(['kepalaLab', 'kaprog']) &&
-        newData.get('itemDecisions', {}) is map &&
-        newData.get('itemDecisions', {}).size() == newData.items.size() &&
-        newData.get('creatorReview', {}).get('byUid', '') == request.auth.uid &&
-        newData.get('creatorReview', {}).get('state', '') == 'SCREENED' &&
-        tl is list && tl.size() <= 60 &&
+    function procValidRequesterEdit(canSelfKepala, canSelfKaprog, oldData, newData) {
+      return oldData.createdBy == request.auth.uid &&
+        oldData.status in ['DRAFT', 'REVISION_REQUESTED'] &&
+        newData.status in ['DRAFT', 'SUBMITTED', 'APPROVED', 'SCREENED'] &&
+        procValidRequesterEditBody(canSelfKepala, canSelfKaprog, oldData, newData);
+    }
+
+    function procValidBypassStage(oldSt, newSt) {
+      let oldState = oldSt is map ? oldSt.get('state', 'PENDING') : 'PENDING';
+      return newSt is map && (
+        (procStageSatisfied(oldState) && newSt == oldSt) ||
+        (
+          oldState in ['PENDING', 'REVISION'] &&
+          newSt.get('state', '') == 'SKIPPED' &&
+          newSt.get('byUid', '') == request.auth.uid &&
+          newSt.get('byRole', '') == 'creator_web' &&
+          procBoundedStr(newSt.get('byName', ''), 1, 120) &&
+          newSt.get('at', null) is timestamp &&
+          procBoundedStr(newSt.get('note', ''), 1, 500)
+        )
+      );
+    }
+
+    function procValidCreatorBypassApprovals(oldData, newData) {
+      let ap = newData.get('approvals', null);
+      let oldAp = oldData.get('approvals', null);
+      let itemDec = newData.get('itemDecisions', {});
+      let cr = newData.get('creatorReview', {});
+      return procIsTwoStageMap(ap) &&
+        procIsTwoStageMap(oldAp) &&
+        procValidBypassStage(oldAp.kepalaLab, ap.kepalaLab) &&
+        procValidBypassStage(oldAp.kaprog, ap.kaprog) &&
+        itemDec is map &&
+        itemDec.size() == newData.items.size() &&
+        cr.get('byRole', '') == 'creator_web' &&
+        cr.get('at', null) is timestamp &&
+        procBoundedStr(cr.get('byName', ''), 1, 120) &&
         newData.diff(oldData).affectedKeys().hasOnly(['approvals', 'itemDecisions', 'status', 'creatorReview', 'updatedAt', 'timeline']);
+    }
+
+    function procValidCreatorScreening(oldData, newData) {
+      let cr = newData.get('creatorReview', {});
+      let tl = newData.get('timeline', []);
+      return newData.status == 'SCREENED' &&
+        oldData.status in ['APPROVED', 'SUBMITTED', 'REVISION_REQUESTED'] &&
+        newData.items == oldData.items &&
+        cr is map &&
+        cr.get('byUid', '') == request.auth.uid &&
+        cr.get('state', '') == 'SCREENED' &&
+        tl is list && tl.size() <= 60 && (
+          oldData.status == 'APPROVED'
+            ? (
+                newData.approvals == oldData.approvals &&
+                newData.diff(oldData).affectedKeys().hasOnly(['itemDecisions', 'status', 'creatorReview', 'updatedAt', 'timeline'])
+              )
+            : procValidCreatorBypassApprovals(oldData, newData)
+        );
     }
 
     function procValidCancel(oldData, newData) {
       let tl = newData.get('timeline', []);
-      return oldData.createdBy == request.auth.uid &&
+      return newData.status == 'CANCELLED' &&
+        oldData.createdBy == request.auth.uid &&
         oldData.status in ['DRAFT', 'SUBMITTED', 'REVISION_REQUESTED'] &&
-        newData.status == 'CANCELLED' &&
         tl is list && tl.size() <= 60 &&
         newData.diff(oldData).affectedKeys().hasOnly(['status', 'updatedAt', 'timeline']);
     }
 
-    function procValidStageDecision(oldData, newData, stage, other) {
-      return oldData.approvals[stage].get('state', '') == 'PENDING' &&
-        newData.approvals[stage].get('state', '') in ['APPROVED', 'REJECTED', 'REVISION'] &&
-        newData.approvals[stage].get('byUid', '') == request.auth.uid &&
-        newData.approvals[other] == oldData.approvals[other];
+    function procValidStageDecision(oldAp, newAp, stage, other) {
+      let st = newAp[stage];
+      return oldAp[stage].get('state', '') == 'PENDING' &&
+        st.get('state', '') in ['APPROVED', 'REJECTED', 'REVISION'] &&
+        st.get('byUid', '') == request.auth.uid &&
+        newAp[other] == oldAp[other];
+    }
+
+    function procValidApproveBody(isKep, isKap, oldData, newData) {
+      let mode = oldData.get('approvalMode', 'REQUIRED_BOTH');
+      let tl = newData.get('timeline', []);
+      let oldAp = oldData.approvals;
+      let newAp = newData.approvals;
+      return mode != 'NONE' &&
+        (oldData.status == 'SUBMITTED' || mode == 'EITHER_ONE') &&
+        tl is list && tl.size() <= 60 &&
+        newData.diff(oldData).affectedKeys().hasOnly(['approvals', 'status', 'approvedAt', 'updatedAt', 'timeline']) &&
+        newData.status == procExpectedStatus(newAp, mode) && (
+          (isKep && procValidStageDecision(oldAp, newAp, 'kepalaLab', 'kaprog')) ||
+          (isKap && procValidStageDecision(oldAp, newAp, 'kaprog', 'kepalaLab'))
+        );
     }
 
     function procValidApprove(isKep, isKap, oldData, newData) {
-      let tl = newData.get('timeline', []);
-      let mode = oldData.get('approvalMode', 'REQUIRED_BOTH');
-      let canRejectEitherOneApproved = oldData.status == 'APPROVED' &&
-        mode == 'EITHER_ONE' &&
-        newData.status == 'REJECTED';
       return (isKep || isKap) &&
-        mode != 'NONE' &&
-        (oldData.status == 'SUBMITTED' || canRejectEitherOneApproved) &&
-        newData.diff(oldData).affectedKeys().hasOnly(['approvals', 'status', 'approvedAt', 'updatedAt', 'timeline']) &&
-        tl is list && tl.size() <= 60 &&
-        newData.status == procExpectedStatus(newData.approvals, mode) && (
-          (isKep && procValidStageDecision(oldData, newData, 'kepalaLab', 'kaprog')) ||
-          (isKap && procValidStageDecision(oldData, newData, 'kaprog', 'kepalaLab'))
-        );
+        (oldData.status == 'SUBMITTED' || (oldData.status == 'APPROVED' && newData.status == 'REJECTED')) &&
+        procValidApproveBody(isKep, isKap, oldData, newData);
     }
 
-    function procNonCreatorCreateAllowed(newData) {
-      let u = callerUserData();
-      let role = u.get('role', '');
-      let mode = newData.get('approvalMode', 'REQUIRED_BOTH');
-      return isUserOperator(u) &&
-        userLabAllowed(u, newData.labId) &&
-        newData.createdByRole == role &&
-        procAreFreshApprovalsForRole(newData.approvals, role == 'kepala_lab_tik', role == 'kaprog', request.auth.uid, mode);
-    }
-
-    function procNonCreatorUpdate(oldData, newData) {
-      let u = callerUserData();
-      let role = u.get('role', '');
-      return isUserOperator(u) &&
-        userLabAllowed(u, oldData.labId) && (
-          procValidCancel(oldData, newData) ||
-          procValidApprove(role == 'kepala_lab_tik', role == 'kaprog', oldData, newData) ||
-          procValidRequesterEdit(role == 'kepala_lab_tik', role == 'kaprog', oldData, newData)
-        );
+    function procCreateAllowed(newData) {
+      let isPerm = isPermanentCreatorEmail();
+      let u = isPerm ? null : callerUserData();
+      let role = isPerm ? '' : u.get('role', '');
+      return (
+        isPerm || (
+          !isNonPermMaintenanceReadOnly() &&
+          userExists() &&
+          isUserRecordActiveApproved(u) &&
+          role in ['staf_lab', 'kepala_lab_tik', 'kaprog', 'creator_web'] &&
+          userLabAllowed(u, newData.get('labId', '')) &&
+          newData.get('createdByRole', '') == role
+        )
+      ) && procAreFreshApprovalsForRole(
+        newData.get('approvals', null),
+        !isPerm && role == 'kepala_lab_tik',
+        !isPerm && role == 'kaprog',
+        request.auth.uid,
+        newData.get('approvalMode', 'REQUIRED_BOTH')
+      );
     }
 
     function procCanUpdate(oldData, newData) {
-      return isPermanentCreatorEmail()
-        ? (
-            procValidScreen(oldData, newData) ||
-            procValidCreatorBypassScreen(oldData, newData) ||
-            procValidCancel(oldData, newData) ||
-            procValidRequesterEdit(false, false, oldData, newData)
-          )
-        : (
-            !isNonPermMaintenanceReadOnly() &&
-            userExists() &&
-            procNonCreatorUpdate(oldData, newData)
-          );
+      let isPerm = isPermanentCreatorEmail();
+      let u = isPerm ? null : callerUserData();
+      let role = isPerm ? '' : u.get('role', '');
+      let isKep = role == 'kepala_lab_tik';
+      let isKap = role == 'kaprog';
+      return (
+        isPerm || (
+          !isNonPermMaintenanceReadOnly() &&
+          userExists() &&
+          isUserRecordActiveApproved(u) &&
+          role in ['staf_lab', 'kepala_lab_tik', 'kaprog', 'creator_web'] &&
+          userLabAllowed(u, oldData.labId)
+        )
+      ) && (
+        (isPerm && procValidCreatorScreening(oldData, newData)) ||
+        (!isPerm && procValidApprove(isKep, isKap, oldData, newData)) ||
+        procValidCancel(oldData, newData) ||
+        procValidRequesterEdit(isKep, isKap, oldData, newData)
+      );
     }
 
     match /procurement_requests/{reqId} {
@@ -2530,26 +2586,11 @@ service cloud.firestore {
         userHasLabScope(callerUserData(), resource.data.labId)
       );
       allow create: if isValidId(reqId) &&
-        isValidProcurement(request.resource.data) &&
-        request.resource.data.createdBy == request.auth.uid &&
+        request.resource.data.get('createdBy', '') == request.auth.uid &&
         request.resource.data.get('revisionCount', 0) == 0 &&
-        procValidInitialStatusForSubmit(request.resource.data) && (
-          (
-            isPermanentCreatorEmail() &&
-            procAreFreshApprovalsForRole(
-              request.resource.data.approvals,
-              false,
-              false,
-              request.auth.uid,
-              request.resource.data.get('approvalMode', 'REQUIRED_BOTH')
-            )
-          ) || (
-            !isPermanentCreatorEmail() &&
-            !isNonPermMaintenanceReadOnly() &&
-            userExists() &&
-            procNonCreatorCreateAllowed(request.resource.data)
-          )
-        );
+        procCreateAllowed(request.resource.data) &&
+        isValidProcurement(request.resource.data) &&
+        procValidInitialStatusForSubmit(request.resource.data);
       allow update: if resource != null &&
         isValidId(reqId) &&
         procCanUpdate(resource.data, request.resource.data);

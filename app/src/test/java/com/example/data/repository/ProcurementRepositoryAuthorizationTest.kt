@@ -334,7 +334,7 @@ class ProcurementRepositoryAuthorizationTest : FirestoreEmulatorTestBase() {
         val repo = ProcurementRepository(firestore)
         assertEquals(ProcurementRepository.ProcurementAccessState.Ok, repo.accessState.value)
 
-        // 1) PERMISSION_DENIED sets accessState to Denied(sourceKey) and does NOT pollute CloudSyncMonitor
+        // 1) PERMISSION_DENIED sets accessState to Denied(sourceKey, errorCode, documentPath) and does NOT pollute CloudSyncMonitor
         repo.handleListenerErrorForTesting(
             tag = "ProcurementRepo_AwaitingScreen",
             error = FirebaseFirestoreException(
@@ -344,9 +344,25 @@ class ProcurementRepositoryAuthorizationTest : FirestoreEmulatorTestBase() {
         )
         val denied = repo.accessState.value
         assertTrue(denied is ProcurementRepository.ProcurementAccessState.Denied)
-        assertEquals("ProcurementRepo_AwaitingScreen", (denied as ProcurementRepository.ProcurementAccessState.Denied).sourceKey)
+        val typedDenied = denied as ProcurementRepository.ProcurementAccessState.Denied
+        assertEquals("ProcurementRepo_AwaitingScreen", typedDenied.sourceKey)
+        assertEquals("PERMISSION_DENIED", typedDenied.errorCode)
+        assertEquals("procurement_requests", typedDenied.documentPath)
         assertEquals("", CloudSyncMonitor.status.value.lastError)
         assertEquals(CloudSyncState.ONLINE_SYNCED, CloudSyncMonitor.status.value.state)
+
+        // 1b) UNAUTHENTICATED is also isolated to ProcurementAccessState.Denied with structured errorCode
+        repo.handleListenerErrorForTesting(
+            tag = "ProcurementRepo_AwaitingScreen",
+            error = FirebaseFirestoreException(
+                "User unauthenticated",
+                FirebaseFirestoreException.Code.UNAUTHENTICATED
+            )
+        )
+        val unauthDenied = repo.accessState.value as ProcurementRepository.ProcurementAccessState.Denied
+        assertEquals("UNAUTHENTICATED", unauthDenied.errorCode)
+        assertEquals("procurement_requests", unauthDenied.documentPath)
+        assertEquals("", CloudSyncMonitor.status.value.lastError)
 
         // 2) Emission on a DIFFERENT sourceKey does NOT clear Denied for ProcurementRepo_AwaitingScreen
         repo.markEmissionSuccessForTesting("ProcurementRepo_Screened")

@@ -46,7 +46,12 @@ class ProcurementRepository @VisibleForTesting internal constructor(
 ) {
     sealed interface ProcurementAccessState {
         data object Ok : ProcurementAccessState
-        data class Denied(val sourceKey: String, val message: String) : ProcurementAccessState
+        data class Denied(
+            val sourceKey: String,
+            val message: String,
+            val errorCode: String = "",
+            val documentPath: String = "procurement_requests"
+        ) : ProcurementAccessState
     }
 
     @VisibleForTesting
@@ -90,22 +95,27 @@ class ProcurementRepository @VisibleForTesting internal constructor(
         clearDeniedIfSource(tag)
     }
 
-    private fun isPermissionDeniedError(error: Throwable): Boolean {
-        val code = FirestoreQueryUtils.unwrapFirestoreException(error)?.code
-        if (code == FirebaseFirestoreException.Code.PERMISSION_DENIED) return true
-        return error.message.orEmpty().contains("PERMISSION_DENIED", ignoreCase = true)
-    }
-
     private fun markDenied(tag: String, error: Throwable) {
-        if (isPermissionDeniedError(error)) {
-            Log.w("ProcurementRepo", "Akses Firestore pengajuan ditolak [$tag]: ${error.message}")
+        val (category, codeName) = CloudSyncMonitor.classifyFirestoreError(error)
+        if (category.isAuthOrPermission) {
+            Log.w(
+                "ProcurementRepo",
+                "Akses Firestore pengajuan ditolak [source=$tag, code=$codeName, cat=$category, op=LISTEN, path=procurement_requests]: ${error.message}"
+            )
             _accessState.value = ProcurementAccessState.Denied(
                 sourceKey = tag,
-                message = error.message.orEmpty()
+                message = error.message.orEmpty(),
+                errorCode = codeName,
+                documentPath = "procurement_requests"
             )
         } else {
             if (CloudSyncMonitor.isSessionCurrentlyAuthenticated()) {
-                CloudSyncMonitor.reportServerError(error, sourceKey = tag)
+                CloudSyncMonitor.reportServerError(
+                    error = error,
+                    sourceKey = tag,
+                    operation = "LISTEN",
+                    documentPath = "procurement_requests"
+                )
             }
         }
     }
@@ -919,7 +929,7 @@ class ProcurementRepository @VisibleForTesting internal constructor(
 
             val docRef = collection.document(requestId)
             val actorUid = actor.id.trim().ifBlank { FirestoreProvider.requireUserId() }
-            val actorName = actor.name.trim().ifBlank { actor.email.ifBlank { "Creator Web" } }
+            val actorName = actor.name.trim().ifBlank { actor.email.ifBlank { "Creator Web" } }.take(120)
             val cleanOverallNote = overallNote.trim().take(500)
 
             var requestNoForAudit = ""
@@ -979,7 +989,7 @@ class ProcurementRepository @VisibleForTesting internal constructor(
                     state = ProcurementStatus.SCREENED.code,
                     byUid = actorUid,
                     byName = actorName,
-                    byRole = actor.role.trim().lowercase().ifBlank { "creator_web" },
+                    byRole = "creator_web",
                     at = nowTs,
                     note = cleanOverallNote,
                     byNip = actor.nipNim.trim().take(50),

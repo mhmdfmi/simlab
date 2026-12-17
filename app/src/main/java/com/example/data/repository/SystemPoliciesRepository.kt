@@ -66,13 +66,16 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
             }
     }
 
-    suspend fun getOperationalPolicyOnce(context: Context? = null): SystemOperationalPolicy {
-        return runCatching {
-            val snap = try {
-                operationalPolicyDoc.get(Source.SERVER).await()
-            } catch (_: Exception) {
-                operationalPolicyDoc.get().await()
-            }
+    suspend fun getOperationalPolicyOnce(
+        context: Context? = null,
+        throwOnAuthError: Boolean = false
+    ): SystemOperationalPolicy {
+        return try {
+            val snap = FirestoreQueryUtils.getDocumentServerOrTransientCache(
+                docRef = operationalPolicyDoc,
+                logTag = TAG,
+                documentPath = "system_config/operational_policy"
+            )
             val rawHolidays = (snap.get("holidays") as? List<*>)
                 ?.mapNotNull { entry ->
                     val map = entry as? Map<*, *> ?: return@mapNotNull null
@@ -95,7 +98,17 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
                 autoPassProcurementAfter24h = snap.getBoolean("autoPassProcurementAfter24h") ?: false,
                 updatedByName = snap.getString("updatedByName").orEmpty()
             ).also { saveCachedOperationalPolicy(context, it) }
-        }.getOrElse {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val (category, codeName) = CloudSyncMonitor.classifyFirestoreError(e)
+            Log.w(
+                TAG,
+                "Gagal membaca operational_policy [code=$codeName, cat=$category, op=GET, path=system_config/operational_policy]: ${e.message}"
+            )
+            if (throwOnAuthError && category.isAuthOrPermission) {
+                throw e
+            }
             context?.let { getCachedOperationalPolicyStatic(it) } ?: SystemOperationalPolicy()
         }
     }
@@ -177,11 +190,11 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
 
     suspend fun getNumberingQrPolicyOnce(context: Context? = null): SystemNumberingQrPolicy {
         return runCatching {
-            val snap = try {
-                numberingQrPolicyDoc.get(Source.SERVER).await()
-            } catch (_: Exception) {
-                numberingQrPolicyDoc.get().await()
-            }
+            val snap = FirestoreQueryUtils.getDocumentServerOrTransientCache(
+                docRef = numberingQrPolicyDoc,
+                logTag = TAG,
+                documentPath = "system_config/numbering_qr_policy"
+            )
             SystemNumberingQrPolicy(
                 assetCodePrefix = sanitizePrefix(snap.getString("assetCodePrefix"), "AST"),
                 loanCodePrefix = sanitizePrefix(snap.getString("loanCodePrefix"), "PNJ"),

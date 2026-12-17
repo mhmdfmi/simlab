@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.repository.CloudSyncState
 import com.example.data.repository.CloudSyncStatus
 import com.example.data.repository.FirestoreProvider
+import com.example.data.repository.SyncErrorCategory
 import com.example.data.repository.SystemConfigRepository
 import com.example.data.repository.SystemGeneralInfo
 import com.example.ui.components.BadgeVariant
@@ -129,7 +130,25 @@ fun StorageAndOfflineSyncScreen(
         CloudSyncState.ONLINE_SYNCED -> localizedText("Cloud Firebase Tersinkronisasi", "Firebase Cloud Synced")
         CloudSyncState.SYNCING_PENDING_WRITES -> localizedText("Mengirim Antrean Data Offline...", "Syncing Offline Queue...")
         CloudSyncState.OFFLINE_CACHE -> localizedText("Mode Cache Offline Aktif", "Offline Cache Mode Active")
-        CloudSyncState.SERVER_ERROR -> localizedText("Sinkronisasi Cloud Bermasalah", "Cloud Sync Error")
+        CloudSyncState.SERVER_ERROR -> when (cloudSyncStatus.errorCategory) {
+            SyncErrorCategory.PERMISSION_DENIED -> localizedText(
+                "Akses Cloud Ditolak (PERMISSION_DENIED)",
+                "Cloud Access Denied (PERMISSION_DENIED)"
+            )
+            SyncErrorCategory.UNAUTHENTICATED -> localizedText(
+                "Sesi Autentikasi Cloud Berakhir (UNAUTHENTICATED)",
+                "Cloud Authentication Required (UNAUTHENTICATED)"
+            )
+            SyncErrorCategory.UNAVAILABLE -> localizedText(
+                "Layanan Server Firestore Tidak Tersedia",
+                "Firestore Server Unavailable"
+            )
+            SyncErrorCategory.NETWORK -> localizedText(
+                "Gangguan Jaringan / Timeout Sinkronisasi",
+                "Sync Network / Timeout Issue"
+            )
+            else -> localizedText("Sinkronisasi Cloud Bermasalah", "Cloud Sync Error")
+        }
     }
     val lastSyncLabel = remember(cloudSyncStatus.lastServerSyncAtMs, generalInfo.timeZoneId, lang) {
         if (cloudSyncStatus.lastServerSyncAtMs > 0L) {
@@ -226,12 +245,76 @@ fun StorageAndOfflineSyncScreen(
                 label = localizedText("Sinkron Server Terakhir", "Last Server Sync"),
                 value = "$lastSyncLabel (${generalInfo.shortZoneTag})"
             )
-            if (cloudSyncStatus.lastError.isNotBlank()) {
-                Text(
-                    text = "${localizedText("Detail error:", "Error detail:")} ${cloudSyncStatus.lastError}",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.error
-                )
+            if (cloudSyncStatus.lastError.isNotBlank() ||
+                cloudSyncStatus.errorCode.isNotBlank() ||
+                cloudSyncStatus.heartbeatAuthHalted
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f))
+                        .border(
+                            1.dp,
+                            MaterialTheme.colorScheme.error.copy(alpha = 0.45f),
+                            RoundedCornerShape(12.dp)
+                        )
+                        .padding(12.dp)
+                        .testTag("sync_diagnostic_card")
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = localizedText("Diagnostik Gangguan Sinkronisasi", "Sync Failure Diagnostics"),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                        if (cloudSyncStatus.errorSourceKey.isNotBlank()) {
+                            DetailRow(
+                                label = localizedText("Sumber", "Source"),
+                                value = cloudSyncStatus.errorSourceKey
+                            )
+                        }
+                        if (cloudSyncStatus.errorCode.isNotBlank()) {
+                            DetailRow(
+                                label = localizedText("Kode / Kategori", "Code / Category"),
+                                value = "${cloudSyncStatus.errorCode} (${cloudSyncStatus.errorCategory.name})"
+                            )
+                        }
+                        if (cloudSyncStatus.errorOperation.isNotBlank()) {
+                            DetailRow(
+                                label = localizedText("Operasi", "Operation"),
+                                value = cloudSyncStatus.errorOperation
+                            )
+                        }
+                        if (cloudSyncStatus.errorDocumentPath.isNotBlank()) {
+                            DetailRow(
+                                label = localizedText("Dokumen / Path", "Document / Path"),
+                                value = cloudSyncStatus.errorDocumentPath
+                            )
+                        }
+                        if (cloudSyncStatus.heartbeatAuthHalted) {
+                            Text(
+                                text = localizedText(
+                                    "Retry otomatis dihentikan setelah 1x refresh token gagal. Verifikasi email/status akun aktif di /users/{uid}, atau tekan Sinkronkan Ulang Cloud untuk mencoba manual.",
+                                    "Automatic retries halted after single token refresh failed. Verify active approved /users/{uid} profile or tap Resync Cloud manually."
+                                ),
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                        if (cloudSyncStatus.lastError.isNotBlank()) {
+                            Text(
+                                text = "${localizedText("Detail error:", "Error detail:")} ${cloudSyncStatus.lastError}",
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
             }
 
             // Offline Write Behavior Guide Box

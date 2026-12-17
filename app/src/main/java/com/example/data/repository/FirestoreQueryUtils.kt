@@ -107,7 +107,28 @@ object FirestoreQueryUtils {
     private const val MAX_AUTH_PROPAGATION_RETRIES = 2L
 
     fun isTransientFirestoreError(error: Throwable): Boolean {
-        return unwrapFirestoreException(error)?.code in TRANSIENT_CODES
+        val (category, _) = CloudSyncMonitor.classifyFirestoreError(error)
+        return category == SyncErrorCategory.UNAVAILABLE || category == SyncErrorCategory.NETWORK
+    }
+
+    suspend fun getDocumentServerOrTransientCache(
+        docRef: com.google.firebase.firestore.DocumentReference,
+        logTag: String,
+        documentPath: String = docRef.path
+    ): com.google.firebase.firestore.DocumentSnapshot {
+        return try {
+            docRef.get(com.google.firebase.firestore.Source.SERVER).await()
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            val (category, codeName) = CloudSyncMonitor.classifyFirestoreError(e)
+            if (isTransientFirestoreError(e)) {
+                Log.w(logTag, "Server unreachable ($codeName) membaca $documentPath, fallback ke cache lokal.")
+                docRef.get(com.google.firebase.firestore.Source.CACHE).await()
+            } else {
+                Log.w(logTag, "Gagal membaca $documentPath [code=$codeName, category=$category, op=GET]: ${e.message}")
+                throw e
+            }
+        }
     }
 
     fun <T> Flow<T>.safeObserve(
@@ -139,7 +160,7 @@ object FirestoreQueryUtils {
                 if (code in AUTH_PROPAGATION_CODES && attempt < MAX_AUTH_PROPAGATION_RETRIES) {
                     Log.w(
                         logTag,
-                        "Auth/permission race pada listener Firestore (attempt ${attempt + 1}/$MAX_AUTH_PROPAGATION_RETRIES); menyegarkan token..."
+                        "Auth/permission race pada listener Firestore (attempt ${attempt + 1}/$MAX_AUTH_PROPAGATION_RETRIES, code=${code?.name}); menyegarkan token..."
                     )
                     tokenRefreshAction()
                     val backoffMs = if (attempt == 0L) 250L else 750L
@@ -147,7 +168,7 @@ object FirestoreQueryUtils {
                     true
                 } else if (attempt < maxRetries && code in TRANSIENT_CODES) {
                     val backoffMs = (1_000L * (1L shl attempt.toInt().coerceAtMost(4))).coerceAtMost(15_000L)
-                    Log.w(logTag, "Transient Firestore error (attempt ${attempt + 1}/$maxRetries): ${cause.message}")
+                    Log.w(logTag, "Transient Firestore error (attempt ${attempt + 1}/$maxRetries, code=${code?.name}): ${cause.message}")
                     delay(backoffMs)
                     true
                 } else {
@@ -162,16 +183,17 @@ object FirestoreQueryUtils {
                 }
                 val reportedError = firestoreError ?: error
                 val authenticated = isAuthenticatedProvider()
-                val code = firestoreError?.code
-                if (!authenticated && code in AUTH_PROPAGATION_CODES) {
-                    Log.d(logTag, "Listener Firestore berhenti aman saat sesi berakhir: ${reportedError.message}")
+                val (category, codeName) = CloudSyncMonitor.classifyFirestoreError(reportedError)
+                if (!authenticated && category.isAuthOrPermission) {
+                    Log.d(logTag, "Listener Firestore berhenti aman saat sesi berakhir [code=$codeName]: ${reportedError.message}")
                 } else {
-                    Log.w(logTag, "Listener Firestore berhenti aman: ${reportedError.message}")
+                    Log.w(logTag, "Listener Firestore berhenti aman [source=$logTag, code=$codeName, cat=$category, op=LISTEN]: ${reportedError.message}")
                     if (reportToSyncMonitor && authenticated) {
                         CloudSyncMonitor.reportServerError(
                             error = reportedError,
                             expectedSessionEpoch = capturedSessionEpoch,
-                            sourceKey = logTag
+                            sourceKey = logTag,
+                            operation = "LISTEN"
                         )
                     }
                 }
