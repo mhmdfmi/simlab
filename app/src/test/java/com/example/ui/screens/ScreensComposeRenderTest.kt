@@ -103,12 +103,22 @@ import com.example.data.repository.SchoolOperationalHours
 import com.example.data.repository.StockOpnameRepository
 import com.example.data.repository.SystemConfigRepository
 import com.example.data.repository.SystemGeneralInfo
+import android.graphics.Bitmap
+import android.util.Base64
+import com.example.data.model.ConsumableItem
+import com.example.data.repository.AppPreferencesRepository
+import com.example.data.repository.ConsumableRepository
+import com.example.data.repository.DefaultListViewMode
+import com.example.data.repository.ReportSignatureRepository
+import com.example.data.repository.WorkstationRepository
 import com.example.ui.components.AssetQuickActionSheet
 import com.example.ui.components.QrScannerDialog
+import com.example.ui.components.UserCardItem
 import com.example.util.QrCodeUtils
 import com.example.worker.LabReminderNotificationDispatcher
 import com.example.ui.theme.SimlabTheme
 import com.google.firebase.firestore.FirebaseFirestoreException
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -1791,6 +1801,258 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
         composeRule.onNodeWithText("system_config/app_state").assertIsDisplayed()
         composeRule.onNodeWithTag("btn_force_cloud_sync").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("btn_copy_sync_diagnostics").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun consumablesScreen_cardModeLongUnit_keepsDeleteAndEditButtonsVisibleAt360dp() {
+        val profile = creatorProfile()
+        val consumableRepo = ConsumableRepository(firestore)
+        val auditRepo = AuditRepository(firestore)
+        val items = listOf(
+            ConsumableItem(
+                id = "bhp-utp-long",
+                labId = "TIK",
+                code = "BHP-UTP-CAT6",
+                name = "UTP Cat6",
+                category = "KABEL & KONEKTOR",
+                unit = "meter panjang roll",
+                currentStock = 10,
+                minStock = 5
+            )
+        )
+
+        composeRule.setContent {
+            SimlabTheme {
+                Box(modifier = Modifier.width(360.dp).height(960.dp)) {
+                    ConsumablesScreen(
+                        userProfile = profile,
+                        labs = listOf(
+                            Lab(
+                                id = "TIK",
+                                code = "TIK",
+                                name = "Lab TIK",
+                                isSharedRoom = true,
+                                isActive = true
+                            )
+                        ),
+                        selectedLabId = "ALL",
+                        consumables = items,
+                        consumableLogs = emptyList(),
+                        consumableRepository = consumableRepo,
+                        auditRepository = auditRepo,
+                        defaultViewMode = DefaultListViewMode.CARDS
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("card_consumable_bhp-utp-long").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_use_consumable_bhp-utp-long").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_restock_consumable_bhp-utp-long").performScrollTo().assertIsDisplayed()
+        val editBounds = composeRule.onNodeWithTag("btn_edit_consumable_bhp-utp-long").performScrollTo().assertIsDisplayed().getBoundsInRoot()
+        val deleteBounds = composeRule.onNodeWithTag("btn_delete_consumable_bhp-utp-long").performScrollTo().assertIsDisplayed().getBoundsInRoot()
+        assertTrue(
+            "Delete icon must remain inside 360dp card width (right=${deleteBounds.right.value})",
+            deleteBounds.right.value <= 360f && deleteBounds.left.value >= editBounds.right.value - 2f
+        )
+    }
+
+    @Test
+    fun scheduleScreen_fabAndSpeedDial_rendersExportAndCreatorHoursCorrectly() {
+        val permCreator = creatorProfile()
+        val staf = UserProfile(
+            id = "uid-staf-sched",
+            email = "staf@smk.sch.id",
+            name = "Budi Staf",
+            role = UserRole.STAF_LAB.code,
+            status = UserProfile.STATUS_ACTIVE,
+            assignedMajorId = "MAJOR_TKJ",
+            assignedMajorCode = "TKJ",
+            assignedLabIds = listOf("TKJ1")
+        )
+        val bookingRepo = BookingRepository(firestore)
+        val sysRepo = SystemConfigRepository(firestore)
+        val auditRepo = AuditRepository(firestore)
+
+        var activeUser by mutableStateOf(permCreator)
+        composeRule.setContent {
+            SimlabTheme {
+                Box(modifier = Modifier.width(380.dp).height(820.dp)) {
+                    ScheduleScreen(
+                        userProfile = activeUser,
+                        labs = defaultLabs.map {
+                            it.copy(majorId = "MAJOR_TKJ", majorCode = "TKJ")
+                        },
+                        selectedLabId = "ALL",
+                        bookingRepository = bookingRepo,
+                        systemConfigRepository = sysRepo,
+                        auditRepository = auditRepo,
+                        sharedBookings = emptyList(),
+                        sharedOperationalHours = SchoolOperationalHours(),
+                        sharedKbmExclusions = emptyList()
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val fabBounds = composeRule.onNodeWithTag("fab_add_schedule").assertIsDisplayed().getBoundsInRoot()
+        composeRule.onNodeWithTag("btn_export_schedule_excel").assertDoesNotExist()
+        composeRule.onNodeWithTag("btn_edit_school_hours").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("fab_speed_dial_schedule").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        val exportBounds = composeRule.onNodeWithTag("btn_export_schedule_excel").assertIsDisplayed().getBoundsInRoot()
+        val hoursBounds = composeRule.onNodeWithTag("btn_edit_school_hours").assertIsDisplayed().getBoundsInRoot()
+        assertTrue(
+            "Speed dial items must appear above main FAB",
+            exportBounds.bottom.value <= fabBounds.top.value &&
+                hoursBounds.bottom.value <= fabBounds.top.value
+        )
+
+        // Collapse menu and switch to non-permanent staff: Atur Jam must not be in speed dial
+        composeRule.onNodeWithTag("fab_speed_dial_schedule").performClick()
+        composeRule.waitForIdle()
+        activeUser = staf
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("fab_speed_dial_schedule").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_export_schedule_excel").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_edit_school_hours").assertDoesNotExist()
+    }
+
+    @Test
+    fun maintenanceScreen_speedDial_movesMonthlyReportAboveMainFab() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val profile = creatorProfile()
+        val maintRepo = MaintenanceRepository(firestore)
+        val invRepo = InventoryRepository(firestore)
+        val auditRepo = AuditRepository(firestore)
+        val consumableRepo = ConsumableRepository(firestore)
+        val workstationRepo = WorkstationRepository(firestore)
+        val sigRepo = ReportSignatureRepository(firestore)
+        val prefsRepo = AppPreferencesRepository(context)
+
+        composeRule.setContent {
+            SimlabTheme {
+                Box(modifier = Modifier.width(380.dp).height(840.dp)) {
+                    MaintenanceScreen(
+                        userProfile = profile,
+                        labs = defaultLabs,
+                        selectedLabId = "ALL",
+                        maintenanceRepository = maintRepo,
+                        inventoryRepository = invRepo,
+                        auditRepository = auditRepo,
+                        sharedMaintenanceTasks = emptyList(),
+                        sharedAssets = emptyList(),
+                        consumableRepository = consumableRepo,
+                        workstationRepository = workstationRepo,
+                        reportSignatureRepository = sigRepo,
+                        appPreferencesRepository = prefsRepo
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val mainFabBounds = composeRule.onNodeWithTag("fab_create_maintenance").assertIsDisplayed().getBoundsInRoot()
+        composeRule.onNodeWithTag("btn_maintenance_monthly_report").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("fab_speed_dial_maintenance").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        val reportBounds = composeRule.onNodeWithTag("btn_maintenance_monthly_report").assertIsDisplayed().getBoundsInRoot()
+        assertTrue(
+            "Report speed dial action must render above main maintenance FAB",
+            reportBounds.bottom.value <= mainFabBounds.top.value
+        )
+    }
+
+    @Test
+    fun userManagementCard_displaysAvatarImageAndInitialsFallbackAndActionGrid() {
+        val permCreator = creatorProfile()
+        val tinyPngBase64 = rememberTestPngBase64()
+        val photoUser = UserProfile(
+            id = "usr-photo-1",
+            email = "kalab.tkj@smk.sch.id",
+            name = "Rina Kepala Lab",
+            role = UserRole.KEPALA_LAB_TIK.code,
+            status = UserProfile.STATUS_ACTIVE,
+            assignedMajorId = "MAJOR_TKJ",
+            assignedMajorCode = "TKJ",
+            assignedLabIds = listOf("TKJ1"),
+            position = "Kepala Lab TKJ",
+            avatarBase64 = tinyPngBase64
+        )
+        val initialsUser = UserProfile(
+            id = "usr-init-2",
+            email = "staf.tkj@smk.sch.id",
+            name = "Andi Pratama",
+            role = UserRole.STAF_LAB.code,
+            status = UserProfile.STATUS_ACTIVE,
+            assignedMajorId = "MAJOR_TKJ",
+            assignedMajorCode = "TKJ",
+            assignedLabIds = listOf("TKJ2"),
+            banned = true
+        )
+
+        composeRule.setContent {
+            SimlabTheme {
+                androidx.compose.foundation.layout.Column(
+                    modifier = Modifier.width(360.dp).height(820.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        UserCardItem(
+                            user = photoUser,
+                            currentUser = permCreator,
+                            labs = defaultLabs,
+                            isCompact = true,
+                            onRoleChange = {},
+                            onOpenLabAssignment = {},
+                            onEditDetails = {},
+                            onDelete = {},
+                            onToggleBan = {}
+                        )
+                    }
+                    Box(modifier = Modifier.weight(1f)) {
+                        UserCardItem(
+                            user = initialsUser,
+                            currentUser = permCreator,
+                            labs = defaultLabs,
+                            isCompact = true,
+                            onRoleChange = {},
+                            onOpenLabAssignment = {},
+                            onEditDetails = {},
+                            onDelete = {},
+                            onToggleBan = {}
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithText("AP").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("avatar_user_usr-photo-1").assertIsDisplayed()
+        composeRule.onNodeWithTag("avatar_user_usr-init-2").assertIsDisplayed()
+        composeRule.onNodeWithText("AP").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_edit_user_usr-photo-1").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_delete_user_usr-photo-1").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_assign_labs_usr-photo-1").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_toggle_ban_usr-photo-1").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_toggle_ban_usr-init-2").assertIsDisplayed()
+    }
+
+    private fun rememberTestPngBase64(): String {
+        val bmp = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(0xFF0D9488.toInt())
+        val out = ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+        bmp.recycle()
+        return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
     }
 
     private fun <T> runWithMainLooperPumped(

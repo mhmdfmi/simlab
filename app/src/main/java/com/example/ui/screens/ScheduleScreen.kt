@@ -15,13 +15,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,14 +28,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -83,6 +80,9 @@ import com.example.ui.components.ScheduleMonthlyCalendarCard
 import com.example.ui.components.ScheduleViewMode
 import com.example.ui.components.ScheduleWeeklyNavigatorBar
 import com.example.ui.components.SimlabPageHeader
+import com.example.ui.components.SimlabSpeedDialAction
+import com.example.ui.components.SimlabSpeedDialFabColumn
+import com.example.ui.components.SimlabSpeedDialScrim
 import com.example.ui.components.canManageKbmExclusions
 import com.example.ui.components.computeAdaptiveColumns
 import com.example.ui.components.renderAdaptiveKbmRows
@@ -167,6 +167,7 @@ fun ScheduleScreen(
     var bookingToSwapClass by remember { mutableStateOf<LabBooking?>(null) }
     var showExportCategoryDialog by remember { mutableStateOf(false) }
     var bookingToDelete by remember { mutableStateOf<LabBooking?>(null) }
+    var isQuickMenuOpen by remember { mutableStateOf(false) }
 
     val allowedMajorIds = remember(userProfile, scopedLabs, isPermanentCreator) {
         if (isPermanentCreator) null
@@ -270,293 +271,344 @@ fun ScheduleScreen(
     }
 
     val primary = MaterialTheme.colorScheme.primary
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 16.dp)
-    ) {
-        Spacer(modifier = Modifier.height(12.dp))
+    val canCreateSchedule = scopedLabs.isNotEmpty() && userProfile?.banned != true && !isReadOnlyMaintenance
+    val canConfigureHours = isPermanentCreator && !isReadOnlyMaintenance
+    val speedDialActions = buildList {
+        add(
+            SimlabSpeedDialAction(
+                label = localizedText("Ekspor Excel", "Export Excel"),
+                icon = Icons.Default.FileDownload,
+                accentColor = Color(0xFF10B981),
+                testTag = "btn_export_schedule_excel",
+                onClick = { showExportCategoryDialog = true }
+            )
+        )
+        if (canConfigureHours) {
+            add(
+                SimlabSpeedDialAction(
+                    label = localizedText("Atur Jam", "Operating Hours"),
+                    icon = Icons.Default.Tune,
+                    accentColor = primary,
+                    testTag = "btn_edit_school_hours",
+                    onClick = { showOperationalDialog = true }
+                )
+            )
+        }
+    }
 
-        SimlabPageHeader(
-            title = localizedText("Jadwal & KBM Ruang Lab", "Lab Room Schedule & Classes"),
-            leadingIcon = Icons.Default.CalendarMonth,
-            trailingContent = {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (scopedLabs.isNotEmpty() && userProfile?.banned != true && !isReadOnlyMaintenance) {
-                        Button(
-                            onClick = { showAddScheduleDialog = true },
-                            colors = ButtonDefaults.buttonColors(containerColor = primary),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.heightIn(min = 40.dp).testTag("btn_add_schedule")
+    Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
+        floatingActionButton = {
+            SimlabSpeedDialFabColumn(
+                actions = speedDialActions,
+                expanded = isQuickMenuOpen,
+                onExpandedChange = { isQuickMenuOpen = it },
+                toggleTestTag = "fab_speed_dial_schedule",
+                mainFab = if (canCreateSchedule) {
+                    {
+                        FloatingActionButton(
+                            onClick = {
+                                isQuickMenuOpen = false
+                                showAddScheduleDialog = true
+                            },
+                            containerColor = primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.testTag("fab_add_schedule")
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(SimlabStrings.add(lang), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = localizedText("Tambah Jadwal Lab", "Add Lab Schedule")
+                            )
                         }
                     }
-                    OutlinedButton(
-                        onClick = { showExportCategoryDialog = true },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.heightIn(min = 40.dp).testTag("btn_export_schedule_excel")
-                    ) {
-                        Icon(Icons.Default.FileDownload, contentDescription = SimlabStrings.exportExcel(lang), tint = primary, modifier = Modifier.size(16.dp))
-                    }
-                }
-            }
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
+                } else null
+            )
+        }
+    ) { innerPadding ->
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(primary.copy(alpha = 0.08f))
-                .border(1.dp, primary.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
-                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(innerPadding)
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Default.AccessTime, contentDescription = null, tint = primary, modifier = Modifier.size(16.dp))
-                    Column {
-                        Text(localizedText("Operasional: ${operationalHours.startTime}–${operationalHours.endTime} WIB", "Operating Hours: ${operationalHours.startTime}–${operationalHours.endTime} WIB"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = primary)
-                        Text(operationalHours.workDays.joinToString(", ") { localizeDayName(it, lang) }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (isPermanentCreator && !isReadOnlyMaintenance) {
-                        OutlinedButton(onClick = { showOperationalDialog = true }, shape = RoundedCornerShape(8.dp), modifier = Modifier.heightIn(min = 38.dp).testTag("btn_edit_school_hours")) {
-                            Icon(Icons.Default.Tune, contentDescription = null, tint = primary, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(localizedText("Atur", "Configure"), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = primary)
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(horizontal = 16.dp)
+            ) {
+                Spacer(modifier = Modifier.height(12.dp))
+
+                SimlabPageHeader(
+                    title = localizedText("Jadwal & KBM Ruang Lab", "Lab Room Schedule & Classes"),
+                    leadingIcon = Icons.Default.CalendarMonth
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(primary.copy(alpha = 0.08f))
+                        .border(1.dp, primary.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Default.AccessTime, contentDescription = null, tint = primary, modifier = Modifier.size(16.dp))
+                        Column {
+                            Text(
+                                localizedText(
+                                    "Operasional: ${operationalHours.startTime}–${operationalHours.endTime} WIB",
+                                    "Operating Hours: ${operationalHours.startTime}–${operationalHours.endTime} WIB"
+                                ),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = primary
+                            )
+                            Text(
+                                operationalHours.workDays.joinToString(", ") { localizeDayName(it, lang) },
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
-            }
-        }
 
-        Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-        Row(modifier = Modifier.fillMaxWidth().clipToBounds().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (showAllScopedChip) {
-                val allLabel = if (isPermanentCreator) SimlabStrings.allLabRooms(lang) else "${SimlabStrings.allLabRooms(lang)} (${userProfile?.effectiveMajorLabelFor(lang).orEmpty()})"
-                ConditionFilterChip(label = allLabel, count = allBookings.size, isSelected = activeLabFilter == "ALL" || activeLabFilter.isBlank(), onClick = { activeLabFilter = "ALL" })
-            }
-            scopedLabs.forEach { lab ->
-                val labCount = labBookingCounts[lab.code] ?: 0
-                ConditionFilterChip(label = lab.name, count = labCount, isSelected = activeLabFilter == lab.code, onClick = { activeLabFilter = lab.code })
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-        ScheduleModeSwitcher(selectedMode = viewMode, onSelectMode = { viewMode = it })
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Row(modifier = Modifier.fillMaxWidth().clipToBounds().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            ScheduleCategoryFilter.entries.forEach { cat ->
-                ConditionFilterChip(label = cat.labelFor(lang), isSelected = categoryFilter == cat, onClick = { categoryFilter = cat })
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        AnimatedContent(
-            targetState = viewMode,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(150)) },
-            label = "schedule_mode_transition"
-        ) { mode ->
-            Column(modifier = Modifier.fillMaxSize()) {
-                when (mode) {
-                    ScheduleViewMode.DAILY -> {
-                        ScheduleDailyStripBar(
-                            calendarDaysList = calendarDaysList, selectedDayOffset = selectedDayOffset, customIsoDate = customIsoDate,
-                            activeLabFilter = activeLabFilter, operationalHours = operationalHours, allBookings = allBookings,
-                            kbmExclusions = activeExclusions,
-                            onSelectOffset = { customIsoDate = null; selectedDayOffset = it }, onOpenDatePicker = { showDatePickerDialog = true }
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
+                Row(modifier = Modifier.fillMaxWidth().clipToBounds().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (showAllScopedChip) {
+                        val allLabel = if (isPermanentCreator) SimlabStrings.allLabRooms(lang) else "${SimlabStrings.allLabRooms(lang)} (${userProfile?.effectiveMajorLabelFor(lang).orEmpty()})"
+                        ConditionFilterChip(label = allLabel, count = allBookings.size, isSelected = activeLabFilter == "ALL" || activeLabFilter.isBlank(), onClick = { activeLabFilter = "ALL" })
                     }
-                    ScheduleViewMode.WEEKLY -> {
-                        ScheduleWeeklyNavigatorBar(
-                            weekDays = weekDays, weekOffset = weekOffset, selectedWeekDayFilter = selectedWeekDayFilter,
-                            activeLabFilter = activeLabFilter, operationalHours = operationalHours, allBookings = allBookings,
-                            kbmExclusions = activeExclusions,
-                            onPrevWeek = { weekOffset -= 1 }, onNextWeek = { weekOffset += 1 }, onResetThisWeek = { weekOffset = 0 },
-                            onSelectDayFilter = { selectedWeekDayFilter = it }
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                    }
-                    ScheduleViewMode.MONTHLY -> Unit
-                }
-
-                val activeLabObj = remember(activeLabFilter, labs) {
-                    labs.firstOrNull { it.code.equals(activeLabFilter, ignoreCase = true) }
-                }
-                val focusedExclusions = remember(mode, activeExclusions, dailySelectedIso, weekDays, monthlySelectedIso, activeLabFilter, activeLabObj) {
-                    activeExclusions.filter { ex ->
-                        val labMatches = activeLabFilter == "ALL" || activeLabFilter.isBlank() || ex.appliesToLab(
-                            targetLabId = activeLabFilter,
-                            targetMajorId = activeLabObj?.effectiveMajorId(),
-                            targetMajorCode = activeLabObj?.effectiveMajorCode()
-                        )
-                        val dateMatches = when (mode) {
-                            ScheduleViewMode.DAILY -> ex.coversDate(dailySelectedIso)
-                            ScheduleViewMode.WEEKLY -> weekDays.any { ex.coversDate(it.isoDate) }
-                            ScheduleViewMode.MONTHLY -> ex.coversDate(monthlySelectedIso)
-                        }
-                        labMatches && dateMatches
+                    scopedLabs.forEach { lab ->
+                        val labCount = labBookingCounts[lab.code] ?: 0
+                        ConditionFilterChip(label = lab.name, count = labCount, isSelected = activeLabFilter == lab.code, onClick = { activeLabFilter = lab.code })
                     }
                 }
-                if (focusedExclusions.isNotEmpty()) {
-                    ActiveKbmExclusionBanner(
-                        exclusions = focusedExclusions,
-                        onManageClick = if (canManageTanpaKbm) (onOpenOperationalPolicy ?: { showKbmExclusionDialog = true }) else null,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
+
+                Spacer(modifier = Modifier.height(10.dp))
+                ScheduleModeSwitcher(selectedMode = viewMode, onSelectMode = { viewMode = it })
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(modifier = Modifier.fillMaxWidth().clipToBounds().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ScheduleCategoryFilter.entries.forEach { cat ->
+                        ConditionFilterChip(label = cat.labelFor(lang), isSelected = categoryFilter == cat, onClick = { categoryFilter = cat })
+                    }
                 }
 
-                BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    val isCompact = maxWidth < 380.dp
-                    val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 310.dp, maxColumns = 2)
+                Spacer(modifier = Modifier.height(8.dp))
 
-                    LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                AnimatedContent(
+                    targetState = viewMode,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(150)) },
+                    label = "schedule_mode_transition"
+                ) { mode ->
+                    Column(modifier = Modifier.fillMaxSize()) {
                         when (mode) {
                             ScheduleViewMode.DAILY -> {
-                                val visibleSpecial = if (categoryFilter == ScheduleCategoryFilter.KBM_ONLY) emptyList() else dailyResolution.specialActivities
-                                val visibleKbm = if (categoryFilter == ScheduleCategoryFilter.ACTIVITY_ONLY) {
-                                    emptyList()
-                                } else {
-                                    dailyResolution.effectiveKbmEntries.filterNot { entry ->
-                                        val labMeta = labs.firstOrNull { it.code.equals(entry.masterBooking.labId, ignoreCase = true) }
-                                        ScheduleTimeUtils.findMatchingKbmExclusion(
-                                            isoDate = dailySelectedIso,
-                                            labId = entry.masterBooking.labId,
-                                            exclusions = activeExclusions,
-                                            majorId = entry.masterBooking.majorId.ifBlank { labMeta?.effectiveMajorId() },
-                                            majorCode = entry.masterBooking.majorCode.ifBlank { labMeta?.effectiveMajorCode() }
-                                        ) != null
-                                    }
-                                }
-                                val activeCount = visibleSpecial.size + visibleKbm.count { !it.isCompletelyReplaced }
-
-                                item(key = "daily_hdr") {
-                                    Text("${localizeDayName(dailySelectedDayName, lang)}, $dailySelectedDateDisplay • ${localizedText("$activeCount sesi", "$activeCount sessions")}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                }
-                                if (visibleSpecial.isNotEmpty()) {
-                                    item(key = "daily_sp_hdr") { Text("${localizedText("Kegiatan & Peminjaman Lab", "Activities & Lab Bookings")} (${visibleSpecial.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706)) }
-                                    renderAdaptiveSpecialActivityRows("daily", visibleSpecial, columns, isCompact, dailySelectedIso, operationalHours, labs, userProfile,
-                                        { selectedBookingForDetail = it }, { if (!isReadOnlyMaintenance) bookingToEdit = it }, { if (!isReadOnlyMaintenance) bookingToSwapClass = it }, { if (!isReadOnlyMaintenance) bookingToDelete = it })
-                                }
-                                if (visibleKbm.isNotEmpty()) {
-                                    item(key = "daily_kbm_hdr") { Text("${localizedText("KBM Mingguan", "Weekly Classes")} (${visibleKbm.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = primary) }
-                                    renderAdaptiveKbmRows("daily", visibleKbm, columns, isCompact, labs, userProfile,
-                                        { selectedBookingForDetail = it }, { if (!isReadOnlyMaintenance) bookingToEdit = it }, { if (!isReadOnlyMaintenance) bookingToSwapClass = it }, { if (!isReadOnlyMaintenance) bookingToDelete = it })
-                                }
-                                if (visibleSpecial.isEmpty() && visibleKbm.isEmpty()) {
-                                    item(key = "daily_empty") { EmptyScheduleBox(localizedText("Tidak ada jadwal pada $dailySelectedDateDisplay.", "No schedule on $dailySelectedDateDisplay.")) }
-                                }
+                                ScheduleDailyStripBar(
+                                    calendarDaysList = calendarDaysList, selectedDayOffset = selectedDayOffset, customIsoDate = customIsoDate,
+                                    activeLabFilter = activeLabFilter, operationalHours = operationalHours, allBookings = allBookings,
+                                    kbmExclusions = activeExclusions,
+                                    onSelectOffset = { customIsoDate = null; selectedDayOffset = it }, onOpenDatePicker = { showDatePickerDialog = true }
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
                             }
-
                             ScheduleViewMode.WEEKLY -> {
-                                var anyWeekItem = false
-                                displayedWeekDays.forEach { dayMeta ->
-                                    val res = weekResolutions[dayMeta.isoDate] ?: DayScheduleResolution(emptyList(), emptyList())
-                                    val visibleSpecial = if (categoryFilter == ScheduleCategoryFilter.KBM_ONLY) emptyList() else res.specialActivities
-                                    val visibleKbm = if (categoryFilter == ScheduleCategoryFilter.ACTIVITY_ONLY) {
-                                        emptyList()
-                                    } else {
-                                        res.effectiveKbmEntries.filterNot { entry ->
-                                            val labMeta = labs.firstOrNull { it.code.equals(entry.masterBooking.labId, ignoreCase = true) }
-                                            ScheduleTimeUtils.findMatchingKbmExclusion(
-                                                isoDate = dayMeta.isoDate,
-                                                labId = entry.masterBooking.labId,
-                                                exclusions = activeExclusions,
-                                                majorId = entry.masterBooking.majorId.ifBlank { labMeta?.effectiveMajorId() },
-                                                majorCode = entry.masterBooking.majorCode.ifBlank { labMeta?.effectiveMajorCode() }
-                                            ) != null
-                                        }
-                                    }
-                                    val hasDayContent = visibleSpecial.isNotEmpty() || visibleKbm.isNotEmpty()
-                                    if (hasDayContent || selectedWeekDayFilter != "ALL") {
-                                        anyWeekItem = anyWeekItem || hasDayContent
-                                        item(key = "wk_hdr_${dayMeta.isoDate}") {
-                                            val dateFmt = formatShortDateForLanguage(dayMeta.isoDate, lang)
-                                            val count = visibleSpecial.size + visibleKbm.count { !it.isCompletelyReplaced }
-                                            Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                                Text("${localizeDayName(dayMeta.dayName, lang)}, $dateFmt", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (dayMeta.isoDate == todayIso) primary else MaterialTheme.colorScheme.onSurface)
-                                                Text(localizedText("$count sesi", "$count sessions"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = primary)
-                                            }
-                                        }
-                                        if (!hasDayContent) {
-                                            item(key = "wk_empty_${dayMeta.isoDate}") { EmptyScheduleBox(localizedText("Tidak ada jadwal.", "No schedule.")) }
-                                        } else {
-                                            renderAdaptiveSpecialActivityRows("wk_${dayMeta.isoDate}", visibleSpecial, columns, isCompact, dayMeta.isoDate, operationalHours, labs, userProfile,
-                                                { selectedBookingForDetail = it }, { if (!isReadOnlyMaintenance) bookingToEdit = it }, { if (!isReadOnlyMaintenance) bookingToSwapClass = it }, { if (!isReadOnlyMaintenance) bookingToDelete = it })
-                                            renderAdaptiveKbmRows("wk_${dayMeta.isoDate}", visibleKbm, columns, isCompact, labs, userProfile,
-                                                { selectedBookingForDetail = it }, { if (!isReadOnlyMaintenance) bookingToEdit = it }, { if (!isReadOnlyMaintenance) bookingToSwapClass = it }, { if (!isReadOnlyMaintenance) bookingToDelete = it })
-                                        }
-                                    }
-                                }
-                                if (!anyWeekItem && selectedWeekDayFilter == "ALL") {
-                                    item(key = "wk_empty_all") { EmptyScheduleBox(localizedText("Tidak ada jadwal pada minggu ini.", "No schedule this week.")) }
-                                }
+                                ScheduleWeeklyNavigatorBar(
+                                    weekDays = weekDays, weekOffset = weekOffset, selectedWeekDayFilter = selectedWeekDayFilter,
+                                    activeLabFilter = activeLabFilter, operationalHours = operationalHours, allBookings = allBookings,
+                                    kbmExclusions = activeExclusions,
+                                    onPrevWeek = { weekOffset -= 1 }, onNextWeek = { weekOffset += 1 }, onResetThisWeek = { weekOffset = 0 },
+                                    onSelectDayFilter = { selectedWeekDayFilter = it }
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
                             }
+                            ScheduleViewMode.MONTHLY -> Unit
+                        }
 
-                            ScheduleViewMode.MONTHLY -> {
-                                item(key = "monthly_grid") {
-                                    ScheduleMonthlyCalendarCard(
-                                        year = currentMonthYear.first, monthZeroBased = currentMonthYear.second, selectedIsoDate = monthlySelectedIso,
-                                        todayIsoDate = todayIso, activeLabFilter = activeLabFilter, operationalHours = operationalHours, allBookings = allBookings,
-                                        kbmExclusions = activeExclusions,
-                                        labs = labs,
-                                        onPrevMonth = { currentMonthYear = ScheduleTimeUtils.shiftMonth(currentMonthYear.first, currentMonthYear.second, -1) },
-                                        onNextMonth = { currentMonthYear = ScheduleTimeUtils.shiftMonth(currentMonthYear.first, currentMonthYear.second, 1) },
-                                        onJumpToday = { currentMonthYear = todayYearMonth; monthlySelectedIso = todayIso },
-                                        onSelectDate = { monthlySelectedIso = it }
-                                    )
+                        val activeLabObj = remember(activeLabFilter, labs) {
+                            labs.firstOrNull { it.code.equals(activeLabFilter, ignoreCase = true) }
+                        }
+                        val focusedExclusions = remember(mode, activeExclusions, dailySelectedIso, weekDays, monthlySelectedIso, activeLabFilter, activeLabObj) {
+                            activeExclusions.filter { ex ->
+                                val labMatches = activeLabFilter == "ALL" || activeLabFilter.isBlank() || ex.appliesToLab(
+                                    targetLabId = activeLabFilter,
+                                    targetMajorId = activeLabObj?.effectiveMajorId(),
+                                    targetMajorCode = activeLabObj?.effectiveMajorCode()
+                                )
+                                val dateMatches = when (mode) {
+                                    ScheduleViewMode.DAILY -> ex.coversDate(dailySelectedIso)
+                                    ScheduleViewMode.WEEKLY -> weekDays.any { ex.coversDate(it.isoDate) }
+                                    ScheduleViewMode.MONTHLY -> ex.coversDate(monthlySelectedIso)
                                 }
-                                val visibleSpecial = if (categoryFilter == ScheduleCategoryFilter.KBM_ONLY) emptyList() else monthlyResolution.specialActivities
-                                val visibleKbm = if (categoryFilter == ScheduleCategoryFilter.ACTIVITY_ONLY) {
-                                    emptyList()
-                                } else {
-                                    monthlyResolution.effectiveKbmEntries.filterNot { entry ->
-                                        val labMeta = labs.firstOrNull { it.code.equals(entry.masterBooking.labId, ignoreCase = true) }
-                                        ScheduleTimeUtils.findMatchingKbmExclusion(
-                                            isoDate = monthlySelectedIso,
-                                            labId = entry.masterBooking.labId,
-                                            exclusions = activeExclusions,
-                                            majorId = entry.masterBooking.majorId.ifBlank { labMeta?.effectiveMajorId() },
-                                            majorCode = entry.masterBooking.majorCode.ifBlank { labMeta?.effectiveMajorCode() }
-                                        ) != null
-                                    }
-                                }
-                                val activeCount = visibleSpecial.size + visibleKbm.count { !it.isCompletelyReplaced }
-                                item(key = "monthly_agenda_hdr") {
-                                    Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text("${localizeDayName(monthlySelectedDayName, lang)}, ${formatDateForLanguage(monthlySelectedIso, lang)}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                            Text(localizedText("$activeCount sesi", "$activeCount sessions"), fontSize = 11.sp, color = primary, fontWeight = FontWeight.SemiBold)
-                                        }
-                                        Text(
-                                            text = localizedText("Buka Harian →", "Open Daily →"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = primary,
-                                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(primary.copy(alpha = 0.12f)).clickable { customIsoDate = monthlySelectedIso; viewMode = ScheduleViewMode.DAILY }.padding(horizontal = 10.dp, vertical = 6.dp)
-                                        )
-                                    }
-                                }
-                                renderAdaptiveSpecialActivityRows("mo", visibleSpecial, columns, isCompact, monthlySelectedIso, operationalHours, labs, userProfile,
-                                    { selectedBookingForDetail = it }, { if (!isReadOnlyMaintenance) bookingToEdit = it }, { if (!isReadOnlyMaintenance) bookingToSwapClass = it }, { if (!isReadOnlyMaintenance) bookingToDelete = it })
-                                renderAdaptiveKbmRows("mo", visibleKbm, columns, isCompact, labs, userProfile,
-                                    { selectedBookingForDetail = it }, { if (!isReadOnlyMaintenance) bookingToEdit = it }, { if (!isReadOnlyMaintenance) bookingToSwapClass = it }, { if (!isReadOnlyMaintenance) bookingToDelete = it })
-                                if (visibleSpecial.isEmpty() && visibleKbm.isEmpty()) {
-                                    item(key = "monthly_empty") { EmptyScheduleBox(localizedText("Tidak ada jadwal pada tanggal ini.", "No schedule on this date.")) }
-                                }
+                                labMatches && dateMatches
                             }
                         }
-                        item(key = "schedule_bottom_spacer") { Spacer(modifier = Modifier.height(72.dp)) }
+                        if (focusedExclusions.isNotEmpty()) {
+                            ActiveKbmExclusionBanner(
+                                exclusions = focusedExclusions,
+                                onManageClick = if (canManageTanpaKbm) (onOpenOperationalPolicy ?: { showKbmExclusionDialog = true }) else null,
+                                modifier = Modifier.padding(bottom = 8.dp)
+                            )
+                        }
+
+                        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            val isCompact = maxWidth < 380.dp
+                            val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 310.dp, maxColumns = 2)
+
+                            LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                when (mode) {
+                                    ScheduleViewMode.DAILY -> {
+                                        val visibleSpecial = if (categoryFilter == ScheduleCategoryFilter.KBM_ONLY) emptyList() else dailyResolution.specialActivities
+                                        val visibleKbm = if (categoryFilter == ScheduleCategoryFilter.ACTIVITY_ONLY) {
+                                            emptyList()
+                                        } else {
+                                            dailyResolution.effectiveKbmEntries.filterNot { entry ->
+                                                val labMeta = labs.firstOrNull { it.code.equals(entry.masterBooking.labId, ignoreCase = true) }
+                                                ScheduleTimeUtils.findMatchingKbmExclusion(
+                                                    isoDate = dailySelectedIso,
+                                                    labId = entry.masterBooking.labId,
+                                                    exclusions = activeExclusions,
+                                                    majorId = entry.masterBooking.majorId.ifBlank { labMeta?.effectiveMajorId() },
+                                                    majorCode = entry.masterBooking.majorCode.ifBlank { labMeta?.effectiveMajorCode() }
+                                                ) != null
+                                            }
+                                        }
+                                        val activeCount = visibleSpecial.size + visibleKbm.count { !it.isCompletelyReplaced }
+
+                                        item(key = "daily_hdr") {
+                                            Text("${localizeDayName(dailySelectedDayName, lang)}, $dailySelectedDateDisplay • ${localizedText("$activeCount sesi", "$activeCount sessions")}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                        }
+                                        if (visibleSpecial.isNotEmpty()) {
+                                            item(key = "daily_sp_hdr") { Text("${localizedText("Kegiatan & Peminjaman Lab", "Activities & Lab Bookings")} (${visibleSpecial.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706)) }
+                                            renderAdaptiveSpecialActivityRows("daily", visibleSpecial, columns, isCompact, dailySelectedIso, operationalHours, labs, userProfile,
+                                                { selectedBookingForDetail = it }, { if (!isReadOnlyMaintenance) bookingToEdit = it }, { if (!isReadOnlyMaintenance) bookingToSwapClass = it }, { if (!isReadOnlyMaintenance) bookingToDelete = it })
+                                        }
+                                        if (visibleKbm.isNotEmpty()) {
+                                            item(key = "daily_kbm_hdr") { Text("${localizedText("KBM Mingguan", "Weekly Classes")} (${visibleKbm.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = primary) }
+                                            renderAdaptiveKbmRows("daily", visibleKbm, columns, isCompact, labs, userProfile,
+                                                { selectedBookingForDetail = it }, { if (!isReadOnlyMaintenance) bookingToEdit = it }, { if (!isReadOnlyMaintenance) bookingToSwapClass = it }, { if (!isReadOnlyMaintenance) bookingToDelete = it })
+                                        }
+                                        if (visibleSpecial.isEmpty() && visibleKbm.isEmpty()) {
+                                            item(key = "daily_empty") { EmptyScheduleBox(localizedText("Tidak ada jadwal pada $dailySelectedDateDisplay.", "No schedule on $dailySelectedDateDisplay.")) }
+                                        }
+                                    }
+
+                                    ScheduleViewMode.WEEKLY -> {
+                                        var anyWeekItem = false
+                                        displayedWeekDays.forEach { dayMeta ->
+                                            val res = weekResolutions[dayMeta.isoDate] ?: DayScheduleResolution(emptyList(), emptyList())
+                                            val visibleSpecial = if (categoryFilter == ScheduleCategoryFilter.KBM_ONLY) emptyList() else res.specialActivities
+                                            val visibleKbm = if (categoryFilter == ScheduleCategoryFilter.ACTIVITY_ONLY) {
+                                                emptyList()
+                                            } else {
+                                                res.effectiveKbmEntries.filterNot { entry ->
+                                                    val labMeta = labs.firstOrNull { it.code.equals(entry.masterBooking.labId, ignoreCase = true) }
+                                                    ScheduleTimeUtils.findMatchingKbmExclusion(
+                                                        isoDate = dayMeta.isoDate,
+                                                        labId = entry.masterBooking.labId,
+                                                        exclusions = activeExclusions,
+                                                        majorId = entry.masterBooking.majorId.ifBlank { labMeta?.effectiveMajorId() },
+                                                        majorCode = entry.masterBooking.majorCode.ifBlank { labMeta?.effectiveMajorCode() }
+                                                    ) != null
+                                                }
+                                            }
+                                            val hasDayContent = visibleSpecial.isNotEmpty() || visibleKbm.isNotEmpty()
+                                            if (hasDayContent || selectedWeekDayFilter != "ALL") {
+                                                anyWeekItem = anyWeekItem || hasDayContent
+                                                item(key = "wk_hdr_${dayMeta.isoDate}") {
+                                                    val dateFmt = formatShortDateForLanguage(dayMeta.isoDate, lang)
+                                                    val count = visibleSpecial.size + visibleKbm.count { !it.isCompletelyReplaced }
+                                                    Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                        Text("${localizeDayName(dayMeta.dayName, lang)}, $dateFmt", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (dayMeta.isoDate == todayIso) primary else MaterialTheme.colorScheme.onSurface)
+                                                        Text(localizedText("$count sesi", "$count sessions"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = primary)
+                                                    }
+                                                }
+                                                if (!hasDayContent) {
+                                                    item(key = "wk_empty_${dayMeta.isoDate}") { EmptyScheduleBox(localizedText("Tidak ada jadwal.", "No schedule.")) }
+                                                } else {
+                                                    renderAdaptiveSpecialActivityRows("wk_${dayMeta.isoDate}", visibleSpecial, columns, isCompact, dayMeta.isoDate, operationalHours, labs, userProfile,
+                                                        { selectedBookingForDetail = it }, { if (!isReadOnlyMaintenance) bookingToEdit = it }, { if (!isReadOnlyMaintenance) bookingToSwapClass = it }, { if (!isReadOnlyMaintenance) bookingToDelete = it })
+                                                    renderAdaptiveKbmRows("wk_${dayMeta.isoDate}", visibleKbm, columns, isCompact, labs, userProfile,
+                                                        { selectedBookingForDetail = it }, { if (!isReadOnlyMaintenance) bookingToEdit = it }, { if (!isReadOnlyMaintenance) bookingToSwapClass = it }, { if (!isReadOnlyMaintenance) bookingToDelete = it })
+                                                }
+                                            }
+                                        }
+                                        if (!anyWeekItem && selectedWeekDayFilter == "ALL") {
+                                            item(key = "wk_empty_all") { EmptyScheduleBox(localizedText("Tidak ada jadwal pada minggu ini.", "No schedule this week.")) }
+                                        }
+                                    }
+
+                                    ScheduleViewMode.MONTHLY -> {
+                                        item(key = "monthly_grid") {
+                                            ScheduleMonthlyCalendarCard(
+                                                year = currentMonthYear.first, monthZeroBased = currentMonthYear.second, selectedIsoDate = monthlySelectedIso,
+                                                todayIsoDate = todayIso, activeLabFilter = activeLabFilter, operationalHours = operationalHours, allBookings = allBookings,
+                                                kbmExclusions = activeExclusions,
+                                                labs = labs,
+                                                onPrevMonth = { currentMonthYear = ScheduleTimeUtils.shiftMonth(currentMonthYear.first, currentMonthYear.second, -1) },
+                                                onNextMonth = { currentMonthYear = ScheduleTimeUtils.shiftMonth(currentMonthYear.first, currentMonthYear.second, 1) },
+                                                onJumpToday = { currentMonthYear = todayYearMonth; monthlySelectedIso = todayIso },
+                                                onSelectDate = { monthlySelectedIso = it }
+                                            )
+                                        }
+                                        val visibleSpecial = if (categoryFilter == ScheduleCategoryFilter.KBM_ONLY) emptyList() else monthlyResolution.specialActivities
+                                        val visibleKbm = if (categoryFilter == ScheduleCategoryFilter.ACTIVITY_ONLY) {
+                                            emptyList()
+                                        } else {
+                                            monthlyResolution.effectiveKbmEntries.filterNot { entry ->
+                                                val labMeta = labs.firstOrNull { it.code.equals(entry.masterBooking.labId, ignoreCase = true) }
+                                                ScheduleTimeUtils.findMatchingKbmExclusion(
+                                                    isoDate = monthlySelectedIso,
+                                                    labId = entry.masterBooking.labId,
+                                                    exclusions = activeExclusions,
+                                                    majorId = entry.masterBooking.majorId.ifBlank { labMeta?.effectiveMajorId() },
+                                                    majorCode = entry.masterBooking.majorCode.ifBlank { labMeta?.effectiveMajorCode() }
+                                                ) != null
+                                            }
+                                        }
+                                        val activeCount = visibleSpecial.size + visibleKbm.count { !it.isCompletelyReplaced }
+                                        item(key = "monthly_agenda_hdr") {
+                                            Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text("${localizeDayName(monthlySelectedDayName, lang)}, ${formatDateForLanguage(monthlySelectedIso, lang)}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                                    Text(localizedText("$activeCount sesi", "$activeCount sessions"), fontSize = 11.sp, color = primary, fontWeight = FontWeight.SemiBold)
+                                                }
+                                                Text(
+                                                    text = localizedText("Buka Harian →", "Open Daily →"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = primary,
+                                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(primary.copy(alpha = 0.12f)).clickable { customIsoDate = monthlySelectedIso; viewMode = ScheduleViewMode.DAILY }.padding(horizontal = 10.dp, vertical = 6.dp)
+                                                )
+                                            }
+                                        }
+                                        renderAdaptiveSpecialActivityRows("mo", visibleSpecial, columns, isCompact, monthlySelectedIso, operationalHours, labs, userProfile,
+                                            { selectedBookingForDetail = it }, { if (!isReadOnlyMaintenance) bookingToEdit = it }, { if (!isReadOnlyMaintenance) bookingToSwapClass = it }, { if (!isReadOnlyMaintenance) bookingToDelete = it })
+                                        renderAdaptiveKbmRows("mo", visibleKbm, columns, isCompact, labs, userProfile,
+                                            { selectedBookingForDetail = it }, { if (!isReadOnlyMaintenance) bookingToEdit = it }, { if (!isReadOnlyMaintenance) bookingToSwapClass = it }, { if (!isReadOnlyMaintenance) bookingToDelete = it })
+                                        if (visibleSpecial.isEmpty() && visibleKbm.isEmpty()) {
+                                            item(key = "monthly_empty") { EmptyScheduleBox(localizedText("Tidak ada jadwal pada tanggal ini.", "No schedule on this date.")) }
+                                        }
+                                    }
+                                }
+                                item(key = "schedule_bottom_spacer") { Spacer(modifier = Modifier.height(104.dp)) }
+                            }
+                        }
                     }
                 }
+            }
+            if (speedDialActions.isNotEmpty()) {
+                SimlabSpeedDialScrim(
+                    visible = isQuickMenuOpen,
+                    onDismiss = { isQuickMenuOpen = false }
+                )
             }
         }
     }

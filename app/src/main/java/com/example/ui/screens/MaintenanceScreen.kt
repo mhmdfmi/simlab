@@ -82,6 +82,7 @@ import com.example.ui.components.SimlabFocusTableDialog
 import com.example.ui.components.SimlabMiniStatItem
 import com.example.ui.components.SimlabOperationalListScaffold
 import com.example.ui.components.SimlabSortMenuChip
+import com.example.ui.components.SimlabSpeedDialAction
 import com.example.ui.components.SimlabToolbarActionChip
 import com.example.ui.components.SimlabViewModeToggle
 import com.example.ui.components.computeAdaptiveColumns
@@ -183,6 +184,7 @@ fun MaintenanceScreen(
     var deletingTask by remember { mutableStateOf<MaintenanceTask?>(null) }
     var showMonthlyReportDialog by remember { mutableStateOf(false) }
     var isSubmitting by remember { mutableStateOf(false) }
+    var isQuickMenuOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(prefilledAsset, isReadOnlyMaintenance) {
         if (prefilledAsset != null) {
@@ -242,6 +244,24 @@ fun MaintenanceScreen(
         )
     }
 
+    val canOpenMonthlyReport = consumableRepository != null &&
+        workstationRepository != null &&
+        reportSignatureRepository != null &&
+        appPreferencesRepository != null
+    val speedDialActions = buildList {
+        if (canOpenMonthlyReport) {
+            add(
+                SimlabSpeedDialAction(
+                    label = localizedText("Laporan", "Report"),
+                    icon = Icons.Default.Description,
+                    accentColor = Color(0xFF1D4ED8),
+                    testTag = "btn_maintenance_monthly_report",
+                    onClick = { showMonthlyReportDialog = true }
+                )
+            )
+        }
+    }
+
     SimlabOperationalListScaffold(
         headerTitle = localizedText("Jadwal Perawatan", "Maintenance Schedule"),
         headerSubtitle = localizedText(
@@ -249,24 +269,6 @@ fun MaintenanceScreen(
             "Scheduled maintenance for PCs, assets, or Lab Rooms"
         ),
         headerIcon = Icons.Default.Build,
-        headerTrailing = if (
-            consumableRepository != null &&
-            workstationRepository != null &&
-            reportSignatureRepository != null &&
-            appPreferencesRepository != null
-        ) {
-            {
-                SimlabToolbarActionChip(
-                    label = localizedText("Laporan", "Report"),
-                    icon = Icons.Default.Description,
-                    accentColor = Color(0xFF1D4ED8),
-                    compact = false,
-                    contentDescription = localizedText("Cetak Laporan Bulanan Perawatan", "Print Monthly Maintenance Report"),
-                    onClick = { showMonthlyReportDialog = true },
-                    modifier = Modifier.testTag("btn_maintenance_monthly_report")
-                )
-            }
-        } else null,
         stats = statItems,
         searchQuery = searchQuery,
         onSearchQueryChange = { searchQuery = it },
@@ -349,10 +351,15 @@ fun MaintenanceScreen(
                 }
             }
         } else null,
+        speedDialActions = speedDialActions,
+        speedDialExpanded = isQuickMenuOpen,
+        onSpeedDialExpandedChange = { isQuickMenuOpen = it },
+        speedDialToggleTag = "fab_speed_dial_maintenance",
         mainFab = if (canOperate) {
             {
                 FloatingActionButton(
                     onClick = {
+                        isQuickMenuOpen = false
                         prefillTargetAsset = null
                         editingTask = null
                         showCreateDialog = true

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -716,13 +718,15 @@ private fun ConsumableItemCard(
         item.isLowStock -> localizedText("Stok Menipis", "Low Stock")
         else -> localizedText("Aman", "Sufficient")
     }
+    val itemKey = item.id.ifBlank { item.code }
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surface)
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
-            .padding(14.dp),
+            .padding(14.dp)
+            .testTag("card_consumable_$itemKey"),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
@@ -735,7 +739,10 @@ private fun ConsumableItemCard(
                 fontFamily = FontFamily.Monospace,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFF0284C7)
+                color = Color(0xFF0284C7),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(end = 8.dp)
             )
             SimlabStatusBadge(text = badgeText, variant = badgeVariant)
         }
@@ -749,7 +756,9 @@ private fun ConsumableItemCard(
             Text(item.notes, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
         }
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -757,30 +766,71 @@ private fun ConsumableItemCard(
                 text = "${item.currentStock} ${item.unit}",
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (item.isLowStock) Color(0xFFEF4444) else Color(0xFF059669)
+                color = if (item.isLowStock) Color(0xFFEF4444) else Color(0xFF059669),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(end = 8.dp)
             )
-            if (canOperate) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = localizedText("Stok saat ini", "Current stock"),
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (canOperate) {
+            HorizontalDivider(
+                thickness = 1.dp,
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FlowRow(
+                    modifier = Modifier.weight(1f).padding(end = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     OutlinedButton(
                         onClick = onUseStock,
                         enabled = item.currentStock > 0,
-                        modifier = Modifier.heightIn(min = 40.dp)
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .heightIn(min = 40.dp)
+                            .testTag("btn_use_consumable_$itemKey")
                     ) {
                         Text(localizedText("- Pakai", "- Use"), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                     Button(
                         onClick = onRestock,
                         colors = ButtonDefaults.buttonColors(containerColor = TealDark),
-                        modifier = Modifier.heightIn(min = 40.dp)
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .heightIn(min = 40.dp)
+                            .testTag("btn_restock_consumable_$itemKey")
                     ) {
                         Text(localizedText("+ Restock", "+ Restock"), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
-                    IconButton(onClick = onEdit) {
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onEdit,
+                        modifier = Modifier.testTag("btn_edit_consumable_$itemKey")
+                    ) {
                         Icon(Icons.Default.Edit, contentDescription = SimlabStrings.edit(lang), modifier = Modifier.size(18.dp))
                     }
                     if (canDelete) {
-                        IconButton(onClick = onDelete) {
-                            Icon(Icons.Default.DeleteOutline, contentDescription = SimlabStrings.delete(lang), tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
+                        IconButton(
+                            onClick = onDelete,
+                            modifier = Modifier.testTag("btn_delete_consumable_$itemKey")
+                        ) {
+                            Icon(
+                                Icons.Default.DeleteOutline,
+                                contentDescription = SimlabStrings.delete(lang),
+                                tint = Color(0xFFEF4444),
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
                 }
