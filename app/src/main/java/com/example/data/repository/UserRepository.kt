@@ -428,19 +428,14 @@ class UserRepository(
                 return Result.failure(IllegalStateException("Pengguna dengan email $trimmedEmail sudah aktif terdaftar."))
             }
 
-            // Cabut undangan aktif sebelumnya untuk email yang sama agar hanya ada 1 tiket aktif
+            // Hapus tiket undangan aktif sebelumnya untuk email yang sama agar hanya ada 1 tiket aktif
             val previousInvites = invitationsCollection
                 .whereEqualTo("email", trimmedEmail)
                 .whereEqualTo("status", UserInvitation.STATUS_INVITED)
                 .get()
                 .await()
             for (prevDoc in previousInvites.documents) {
-                prevDoc.reference.update(
-                    mapOf(
-                        "status" to UserInvitation.STATUS_REVOKED,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
+                prevDoc.reference.delete().await()
             }
 
             val inviteDocRef = invitationsCollection.document()

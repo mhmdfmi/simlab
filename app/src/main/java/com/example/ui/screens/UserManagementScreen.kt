@@ -114,13 +114,17 @@ fun UserManagementScreen(
     userRepository: UserRepository,
     auditRepository: AuditRepository,
     majors: List<SchoolMajor> = emptyList(),
-    systemConfigRepository: SystemConfigRepository? = null
+    systemConfigRepository: SystemConfigRepository? = null,
+    sharedInvitations: List<UserInvitation>? = null,
+    sharedVercelBaseUrl: String? = null
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
     val allUsersRaw by userRepository.observeAllUsers().collectAsStateWithLifecycle(initialValue = emptyList())
-    val invitations by userRepository.observeUserInvitations().collectAsStateWithLifecycle(initialValue = emptyList())
+    val invitations by remember(userRepository, sharedInvitations) {
+        if (sharedInvitations != null) flowOf(sharedInvitations) else userRepository.observeUserInvitations()
+    }.collectAsStateWithLifecycle(initialValue = sharedInvitations ?: emptyList())
     val accessRequests by userRepository.observeAccessRequests().collectAsStateWithLifecycle(initialValue = emptyList())
 
     val fallbackUrl = remember { PushDispatcherConfig.resolveWithBuildDefault("") }
@@ -131,8 +135,8 @@ fun UserManagementScreen(
         initialValue = systemConfigRepository?.getCachedPushDispatcherConfig(context)
             ?: PushDispatcherConfig(endpointUrl = fallbackUrl)
     )
-    val vercelBaseUrl = remember(pushConfig) {
-        pushConfig.normalizedBaseUrl.ifBlank { PushDispatcherConfig.resolveWithBuildDefault("") }
+    val vercelBaseUrl = remember(pushConfig, sharedVercelBaseUrl) {
+        sharedVercelBaseUrl ?: pushConfig.normalizedBaseUrl.ifBlank { PushDispatcherConfig.resolveWithBuildDefault("") }
     }
 
     val assignmentService = remember(userRepository, auditRepository) {
@@ -215,7 +219,8 @@ fun UserManagementScreen(
 
     val filteredInvitations = remember(invitations, searchQuery) {
         invitations.filter { inv ->
-            inv.status != UserInvitation.STATUS_COMPLETED && (
+            inv.status != UserInvitation.STATUS_COMPLETED &&
+                inv.status != UserInvitation.STATUS_REVOKED && (
                 searchQuery.isBlank() ||
                     inv.email.contains(searchQuery, ignoreCase = true) ||
                     inv.assignedMajorCode.contains(searchQuery, ignoreCase = true) ||
@@ -766,14 +771,31 @@ fun UserManagementScreen(
     }
 
     inviteForRevokeConfirm?.let { inv ->
+        val isExpiredTarget = inv.isExpired() || inv.status == UserInvitation.STATUS_EXPIRED
         SimlabConfirmDialog(
-            title = SimlabStrings.pick(lang, "Cabut Undangan?", "Revoke Invitation?"),
-            message = SimlabStrings.pick(
-                lang,
-                "Cabut tautan undangan untuk ${inv.email}? Penerima tidak akan bisa memakai tautan tersebut.",
-                "Revoke invitation link for ${inv.email}? The recipient will no longer be able to use it."
-            ),
-            confirmText = SimlabStrings.pick(lang, "Ya, Cabut", "Yes, Revoke"),
+            title = if (isExpiredTarget) {
+                SimlabStrings.pick(lang, "Hapus Bersih Undangan Kedaluwarsa?", "Clean Up Expired Invitation?")
+            } else {
+                SimlabStrings.pick(lang, "Cabut Undangan?", "Revoke Invitation?")
+            },
+            message = if (isExpiredTarget) {
+                SimlabStrings.pick(
+                    lang,
+                    "Hapus bersih undangan kedaluwarsa untuk ${inv.email} beserta akun Firebase Auth dan profil tertunda yang mungkin sudah dibuat?",
+                    "Clean up the expired invitation for ${inv.email} along with any Firebase Auth account and pending profile?"
+                )
+            } else {
+                SimlabStrings.pick(
+                    lang,
+                    "Cabut undangan untuk ${inv.email}? Dokumen undangan, akun Firebase Auth (jika sudah verifikasi email), dan profil tertunda akan dihapus permanen.",
+                    "Revoke invitation for ${inv.email}? The invitation, Firebase Auth account (if email was verified), and any pending profile will be permanently deleted."
+                )
+            },
+            confirmText = if (isExpiredTarget) {
+                SimlabStrings.pick(lang, "Ya, Hapus Bersih", "Yes, Clean Up")
+            } else {
+                SimlabStrings.pick(lang, "Ya, Cabut & Hapus", "Yes, Revoke & Delete")
+            },
             icon = Icons.Default.Block,
             accentColor = Color(0xFFDC2626),
             confirmButtonTag = "btn_confirm_revoke_invite",
@@ -781,21 +803,48 @@ fun UserManagementScreen(
                 val target = inv
                 inviteForRevokeConfirm = null
                 coroutineScope.launch {
+                    val hasBackendUrl = vercelBaseUrl.startsWith("https://", ignoreCase = true)
+                    if (!hasBackendUrl) {
+                        inviteActionErrorDetail = SimlabStrings.pick(
+                            lang,
+                            "Gagal Mencabut Undangan",
+                            "Failed to Revoke Invitation"
+                        ) to SimlabStrings.pick(
+                            lang,
+                            "URL server Vercel belum dikonfigurasi. Pencabutan dibatalkan agar tidak meninggalkan akun Firebase Auth yatim.",
+                            "Vercel backend URL is not configured. Revocation was cancelled to avoid leaving an orphaned Firebase Auth account."
+                        )
+                        return@launch
+                    }
                     isProcessingInviteAction = true
-                    val res = userRepository.revokeInvitation(currentUserProfile?.id ?: "", target.id)
+                    val res = AccessBackendClient.revokeInvitation(
+                        context = context,
+                        db = FirestoreProvider.getFirestore(context),
+                        inviteId = target.id,
+                        email = target.email
+                    )
                     isProcessingInviteAction = false
                     if (res.isSuccess) {
                         Toast.makeText(
                             context,
-                            SimlabStrings.pick(lang, "Undangan ${target.email} dicabut.", "Invitation for ${target.email} revoked."),
+                            SimlabStrings.pick(
+                                lang,
+                                "Undangan & akun terkait ${target.email} dihapus bersih.",
+                                "Invitation & related account for ${target.email} permanently removed."
+                            ),
                             Toast.LENGTH_SHORT
                         ).show()
                     } else {
-                        Toast.makeText(
-                            context,
-                            SimlabStrings.localizeMessage(res.exceptionOrNull()?.message, lang, "Gagal mencabut", "Failed to revoke"),
-                            Toast.LENGTH_LONG
-                        ).show()
+                        inviteActionErrorDetail = SimlabStrings.pick(
+                            lang,
+                            "Gagal Mencabut Undangan",
+                            "Failed to Revoke Invitation"
+                        ) to SimlabStrings.localizeMessage(
+                            res.exceptionOrNull()?.message,
+                            lang,
+                            "Server gagal menghapus akun Firebase Auth dan tiket undangan.",
+                            "Server failed to delete the Firebase Auth account and invitation."
+                        )
                     }
                 }
             },

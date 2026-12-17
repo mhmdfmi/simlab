@@ -688,6 +688,7 @@ fun UserInvitationCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .testTag("card_invitation_${invitation.id}")
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surface)
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
@@ -742,7 +743,9 @@ fun UserInvitationCard(
             overflow = TextOverflow.Ellipsis
         )
 
-        if (invitation.status == com.example.data.model.UserInvitation.STATUS_INVITED && !invitation.isExpired()) {
+        val isExpiredInvite = invitation.isExpired() ||
+            invitation.status == com.example.data.model.UserInvitation.STATUS_EXPIRED
+        if (invitation.status == com.example.data.model.UserInvitation.STATUS_INVITED && !isExpiredInvite) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -752,7 +755,9 @@ fun UserInvitationCard(
                     onClick = onResend,
                     enabled = !isProcessing,
                     shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.height(48.dp)
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("btn_resend_invite_${invitation.id}")
                 ) {
                     Text(
                         SimlabStrings.pick(lang, "Kirim Ulang Link", "Resend Link"),
@@ -764,7 +769,9 @@ fun UserInvitationCard(
                     onClick = onRevoke,
                     enabled = !isProcessing,
                     shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.height(48.dp)
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("btn_revoke_invite_${invitation.id}")
                 ) {
                     Text(
                         SimlabStrings.pick(lang, "Cabut Undangan", "Revoke Invite"),
@@ -773,6 +780,30 @@ fun UserInvitationCard(
                         fontWeight = FontWeight.SemiBold
                     )
                 }
+            }
+        } else if (isExpiredInvite) {
+            OutlinedButton(
+                onClick = onRevoke,
+                enabled = !isProcessing,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("btn_cleanup_invite_${invitation.id}")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Delete,
+                    contentDescription = null,
+                    tint = Color(0xFFEF4444),
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    SimlabStrings.pick(lang, "Hapus Bersih", "Clean Up"),
+                    color = Color(0xFFEF4444),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
     }

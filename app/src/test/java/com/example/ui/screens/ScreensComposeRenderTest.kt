@@ -116,6 +116,7 @@ import com.example.ui.components.QrScannerDialog
 import com.example.ui.components.UserCardItem
 import com.example.util.QrCodeUtils
 import com.example.worker.LabReminderNotificationDispatcher
+import com.example.data.model.UserInvitation
 import com.example.ui.theme.SimlabTheme
 import com.google.firebase.firestore.FirebaseFirestoreException
 import java.io.ByteArrayOutputStream
@@ -2044,6 +2045,99 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
         composeRule.onNodeWithTag("btn_assign_labs_usr-photo-1").assertIsDisplayed()
         composeRule.onNodeWithTag("btn_toggle_ban_usr-photo-1").assertIsDisplayed()
         composeRule.onNodeWithTag("btn_toggle_ban_usr-init-2").assertIsDisplayed()
+    }
+
+    @Test
+    fun userManagementScreen_invitationsTab_hidesRevoked_rendersExpiredCleanup_andFailsFastWithoutBackend() {
+        val permCreator = creatorProfile()
+        val userRepo = UserRepository(firestore)
+        val auditRepo = AuditRepository(firestore)
+        val nowMs = System.currentTimeMillis()
+        val sampleInvitations = listOf(
+            UserInvitation(
+                id = "inv-active-1",
+                email = "aktif.baru@smk.sch.id",
+                role = UserRole.STAF_LAB.code,
+                assignedMajorId = "MAJOR_TKJ",
+                assignedMajorCode = "TKJ",
+                assignedLabIds = listOf("TKJ1"),
+                status = UserInvitation.STATUS_INVITED,
+                invitedByName = "M. Fahmi",
+                expiresAtMs = nowMs + 86_400_000L
+            ),
+            UserInvitation(
+                id = "inv-expired-1",
+                email = "telat.setup@smk.sch.id",
+                role = UserRole.KEPALA_LAB_TIK.code,
+                assignedMajorId = "MAJOR_TKJ",
+                assignedMajorCode = "TKJ",
+                assignedLabIds = listOf("TKJ2"),
+                status = UserInvitation.STATUS_INVITED,
+                invitedByName = "M. Fahmi",
+                expiresAtMs = nowMs - 86_400_000L
+            ),
+            UserInvitation(
+                id = "inv-legacy-revoked",
+                email = "lama.dicabut@smk.sch.id",
+                role = UserRole.STAF_LAB.code,
+                assignedMajorId = "MAJOR_TKJ",
+                assignedMajorCode = "TKJ",
+                status = UserInvitation.STATUS_REVOKED,
+                expiresAtMs = nowMs + 86_400_000L
+            ),
+            UserInvitation(
+                id = "inv-completed-1",
+                email = "sudah.aktif@smk.sch.id",
+                role = UserRole.STAF_LAB.code,
+                assignedMajorId = "MAJOR_TKJ",
+                assignedMajorCode = "TKJ",
+                status = UserInvitation.STATUS_COMPLETED,
+                expiresAtMs = nowMs + 86_400_000L
+            )
+        )
+
+        composeRule.setContent {
+            SimlabTheme {
+                Box(modifier = Modifier.width(420.dp).height(860.dp)) {
+                    UserManagementScreen(
+                        currentUserProfile = permCreator,
+                        labs = defaultLabs,
+                        userRepository = userRepo,
+                        auditRepository = auditRepo,
+                        majors = listOf(SchoolMajor(id = "MAJOR_TKJ", code = "TKJ", name = "TKJ")),
+                        sharedInvitations = sampleInvitations,
+                        sharedVercelBaseUrl = ""
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tab_users_invitations").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        // Active and expired invitations render; legacy REVOKED and COMPLETED invitations are hidden
+        composeRule.onNodeWithTag("card_invitation_inv-active-1").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_resend_invite_inv-active-1").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_revoke_invite_inv-active-1").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("card_invitation_inv-expired-1").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_cleanup_invite_inv-expired-1").assertIsDisplayed()
+        composeRule.onNodeWithText("Hapus Bersih").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("card_invitation_inv-legacy-revoked").assertDoesNotExist()
+        composeRule.onNodeWithTag("card_invitation_inv-completed-1").assertDoesNotExist()
+
+        // Confirming revoke without backend URL must fail fast with error dialog and keep the card intact
+        composeRule.onNodeWithTag("btn_revoke_invite_inv-active-1").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_confirm_revoke_invite").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("dialog_invite_error_detail").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_close_invite_error_detail").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("card_invitation_inv-active-1").assertIsDisplayed()
     }
 
     private fun rememberTestPngBase64(): String {

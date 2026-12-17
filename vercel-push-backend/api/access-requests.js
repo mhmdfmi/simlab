@@ -40,11 +40,14 @@ function isValidCronAuth(req) {
   return crypto.timingSafeEqual(a, b);
 }
 
-async function deleteAuthUserIfPresent(auth, cleanUid, cleanEmail) {
+async function resolveAndDeleteAuthUsers(auth, candidateUids, cleanEmail) {
   let authDeleted = false;
   const uidsToDelete = new Set();
-  if (cleanUid) {
-    uidsToDelete.add(cleanUid);
+  for (const rawUid of candidateUids || []) {
+    const cleanUid = cleanText(rawUid, 128);
+    if (cleanUid) {
+      uidsToDelete.add(cleanUid);
+    }
   }
   if (cleanEmail && auth && typeof auth.getUserByEmail === "function") {
     try {
@@ -71,7 +74,15 @@ async function deleteAuthUserIfPresent(auth, cleanUid, cleanEmail) {
       }
     }
   }
-  return authDeleted;
+  return {
+    authDeleted,
+    resolvedUids: Array.from(uidsToDelete),
+  };
+}
+
+async function deleteAuthUserIfPresent(auth, cleanUid, cleanEmail) {
+  const result = await resolveAndDeleteAuthUsers(auth, cleanUid ? [cleanUid] : [], cleanEmail);
+  return result.authDeleted;
 }
 
 async function collectMatchingDocRefs(collectionRef, field, value, targetMap) {
@@ -493,6 +504,145 @@ async function handleRejectOrDelete({ action, decodedToken, creatorInfo, body, a
   });
 }
 
+async function handleRevokeInvite({ decodedToken, creatorInfo, body, admin, deps, res }) {
+  const inviteId = cleanText(body && body.inviteId, 128);
+  if (!inviteId || inviteId.includes("/")) {
+    return res.status(400).json({ ok: false, error: "inviteId tidak valid." });
+  }
+
+  const db = admin.db;
+  const fieldValue = getFieldValue(admin, deps);
+  const invitesCol = db.collection("user_invitations");
+  const requestsCol = db.collection("access_requests");
+  const usersCol = db.collection("users");
+
+  const invRef = invitesCol.doc(inviteId);
+  const invSnap = await invRef.get();
+  const invData = invSnap && invSnap.exists ? (invSnap.data() || {}) : null;
+  const invStatus = cleanText(invData && invData.status, 32).toUpperCase();
+
+  if (invData && invStatus === "COMPLETED") {
+    return res.status(409).json({
+      ok: false,
+      error: "Undangan ini sudah selesai diaktifkan. Gunakan Hapus Akun pada tab Pengguna.",
+    });
+  }
+
+  const cleanEmail = normalizeEmail((invData && invData.email) || (body && body.email));
+  const claimedUid = cleanText(invData && invData.claimedUid, 128);
+
+  if ((!invSnap || !invSnap.exists) && !cleanEmail) {
+    return res.status(404).json({ ok: false, error: "Tiket undangan tidak ditemukan." });
+  }
+  if (isPermanentCreatorEmail(cleanEmail)) {
+    return res.status(403).json({
+      ok: false,
+      error: "Akun Creator Web Permanen terlindungi dan tidak dapat dicabut.",
+    });
+  }
+
+  const authResult = await resolveAndDeleteAuthUsers(
+    admin.auth,
+    claimedUid ? [claimedUid] : [],
+    cleanEmail
+  );
+
+  const inviteRefs = new Map([[inviteId, invRef]]);
+  const matchedInvites = new Map();
+  if (cleanEmail) {
+    await collectMatchingDocRefs(invitesCol, "email", cleanEmail, matchedInvites);
+  }
+  if (claimedUid) {
+    await collectMatchingDocRefs(invitesCol, "claimedUid", claimedUid, matchedInvites);
+  }
+  for (const [docId, docRef] of matchedInvites.entries()) {
+    if (docId === inviteId) {
+      inviteRefs.set(docId, docRef);
+      continue;
+    }
+    const snap = await docRef.get().catch(() => null);
+    const st = cleanText(snap && snap.exists ? snap.get("status") : "", 32).toUpperCase();
+    if (st !== "COMPLETED") {
+      inviteRefs.set(docId, docRef);
+    }
+  }
+
+  const requestRefs = new Map();
+  for (const uid of authResult.resolvedUids) {
+    requestRefs.set(uid, requestsCol.doc(uid));
+  }
+  if (cleanEmail) {
+    await collectMatchingDocRefs(requestsCol, "email", cleanEmail, requestRefs);
+  }
+
+  const candidateUserRefs = new Map();
+  for (const uid of authResult.resolvedUids) {
+    candidateUserRefs.set(uid, usersCol.doc(uid));
+  }
+  if (cleanEmail) {
+    const preRegId = cleanEmail.replace(/\//g, "_");
+    candidateUserRefs.set(preRegId, usersCol.doc(preRegId));
+    await collectMatchingDocRefs(usersCol, "email", cleanEmail, candidateUserRefs);
+  }
+  await collectMatchingDocRefs(usersCol, "inviteId", inviteId, candidateUserRefs);
+
+  const userRefsToDelete = new Map();
+  for (const [docId, ref] of candidateUserRefs.entries()) {
+    const snap = await ref.get().catch(() => null);
+    if (!snap || !snap.exists) continue;
+    const uData = snap.data() || {};
+    const uEmail = normalizeEmail(uData.email);
+    const uStatus = cleanText(uData.status, 32).toUpperCase();
+    const uRole = cleanText(uData.role, 32).toLowerCase();
+    if (!isPermanentCreatorEmail(uEmail) && (uStatus !== "ACTIVE" || uRole === "pending")) {
+      userRefsToDelete.set(docId, ref);
+    }
+  }
+
+  const batch = db.batch();
+  for (const ref of inviteRefs.values()) {
+    batch.delete(ref);
+  }
+  for (const ref of requestRefs.values()) {
+    batch.delete(ref);
+  }
+  for (const ref of userRefsToDelete.values()) {
+    batch.delete(ref);
+  }
+
+  const auditId = crypto.randomUUID
+    ? crypto.randomUUID()
+    : `audit_revoke_${Date.now()}_${inviteId.slice(0, 6)}`;
+  batch.set(db.collection("audit_logs").doc(auditId), {
+    actorId: cleanText(decodedToken.uid, 128),
+    actorName: cleanText(decodedToken.name || creatorInfo.email, 120),
+    actorRole: "creator_web",
+    action: "REVOKE_INVITE",
+    entityType: "USER_INVITATION",
+    entityId: inviteId,
+    labId: "GLOBAL",
+    majorId: cleanText(invData && invData.assignedMajorId, 64) || "ALL",
+    majorCode: cleanText(invData && invData.assignedMajorCode, 32) || "ALL",
+    details: `Mencabut undangan & menghapus akun Auth/profil tertunda (${cleanEmail || inviteId})`,
+    createdAt: fieldValue.serverTimestamp(),
+    timestamp: fieldValue.serverTimestamp(),
+  });
+
+  await batch.commit();
+
+  return res.status(200).json({
+    ok: true,
+    action: "revoke_invite",
+    inviteId,
+    email: cleanEmail,
+    deleted: true,
+    authDeleted: authResult.authDeleted,
+    deletedInvitesCount: inviteRefs.size,
+    deletedRequestsCount: requestRefs.size,
+    deletedPendingUsersCount: userRefsToDelete.size,
+  });
+}
+
 async function handleExpireSelf({ decodedToken, admin, deps, nowMs = Date.now(), res }) {
   const uid = cleanText(decodedToken.uid, 128);
   const email = normalizeEmail(decodedToken.email);
@@ -750,6 +900,16 @@ function createHandler(deps = {}) {
           actorId: decodedToken.uid,
           actorName: cleanText(decodedToken.name || creatorCheck.email, 120),
           nowMs: getNowMs(),
+          res,
+        });
+      }
+      if (action === "revoke_invite") {
+        return await handleRevokeInvite({
+          decodedToken,
+          creatorInfo: creatorCheck,
+          body,
+          admin,
+          deps,
           res,
         });
       }

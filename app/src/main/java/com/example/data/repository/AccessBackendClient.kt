@@ -162,6 +162,24 @@ object AccessBackendClient {
         ).map { Unit }
     }
 
+    suspend fun revokeInvitation(
+        context: Context,
+        db: FirebaseFirestore = FirestoreProvider.getFirestore(context),
+        inviteId: String,
+        email: String = ""
+    ): Result<Unit> {
+        val body = JSONObject()
+            .put("action", "revoke_invite")
+            .put("inviteId", inviteId.trim())
+            .put("email", email.trim().lowercase())
+        return postAuthenticatedJson(
+            context = context,
+            db = db,
+            path = "/api/access-requests",
+            payload = body
+        ).map { Unit }
+    }
+
     private suspend fun postAuthenticatedJson(
         context: Context,
         db: FirebaseFirestore,

@@ -1021,6 +1021,256 @@ test("access-requests cron cleanup does not auto-pass APPROVED procurements when
   }
 });
 
+test("revoke_invite rejects non-Permanent Creator callers with 403", async () => {
+  const deletedAuthUids = [];
+  const db = createInMemoryFirestore({
+    users: {
+      uid_staff: {
+        email: "staff.caller@gmail.com",
+        role: "creator_web",
+        status: "ACTIVE",
+      },
+    },
+    user_invitations: {
+      inv_target: {
+        email: "invited.staff@gmail.com",
+        role: "staf_lab",
+        status: "INVITED",
+        claimedUid: "",
+      },
+    },
+  });
+
+  const handler = createAccessRequestsHandler({
+    FieldValue: fakeFieldValue,
+    ensureAdminInitialized: () => ({
+      db,
+      FieldValue: fakeFieldValue,
+      auth: {
+        verifyIdToken: async () => ({
+          uid: "uid_staff",
+          email: "staff.caller@gmail.com",
+          email_verified: true,
+        }),
+        getUserByEmail: async () => ({ uid: "uid_orphaned_auth" }),
+        deleteUser: async (uid) => deletedAuthUids.push(uid),
+      },
+    }),
+  });
+
+  const res = createMockRes();
+  await handler(
+    {
+      method: "POST",
+      headers: { authorization: "Bearer staff_tok" },
+      body: { action: "revoke_invite", inviteId: "inv_target" },
+    },
+    res
+  );
+
+  assert.equal(res.statusCode, 403);
+  assert.equal(deletedAuthUids.length, 0);
+  assert.ok(db._store.get("user_invitations").get("inv_target"));
+});
+
+test("revoke_invite deletes Firebase Auth account created during email-link verification, user_invitations, access_requests, and pending users while blocking subsequent complete-invite", async () => {
+  const deletedAuthUids = [];
+  const db = createInMemoryFirestore({
+    user_invitations: {
+      inv_mid_setup: {
+        email: "mid.setup@gmail.com",
+        role: "staf_lab",
+        assignedMajorId: "major_tkj",
+        assignedMajorCode: "TKJ",
+        assignedLabIds: ["TKJ1"],
+        status: "INVITED",
+        claimedUid: "",
+        expiresAtMs: Date.now() + 60000,
+      },
+      inv_mid_setup_old: {
+        email: "mid.setup@gmail.com",
+        role: "staf_lab",
+        status: "REVOKED",
+        claimedUid: "",
+      },
+    },
+    access_requests: {
+      uid_mid_auth: {
+        uid: "uid_mid_auth",
+        email: "mid.setup@gmail.com",
+        status: "PENDING",
+      },
+    },
+    users: {
+      uid_mid_auth: {
+        email: "mid.setup@gmail.com",
+        role: "pending",
+        status: "PENDING_APPROVAL",
+      },
+      uid_unrelated_active: {
+        email: "other.active@gmail.com",
+        role: "staf_lab",
+        status: "ACTIVE",
+      },
+    },
+  });
+
+  const sharedAdmin = () => ({
+    db,
+    FieldValue: fakeFieldValue,
+    auth: {
+      verifyIdToken: async (tok) => {
+        if (tok === "creator_tok") {
+          return {
+            uid: "uid_creator",
+            email: "muhamadfahmi3240@gmail.com",
+            email_verified: true,
+            name: "Creator Web",
+          };
+        }
+        return {
+          uid: "uid_mid_auth",
+          email: "mid.setup@gmail.com",
+          email_verified: true,
+        };
+      },
+      getUserByEmail: async (em) =>
+        em === "mid.setup@gmail.com" ? { uid: "uid_mid_auth" } : null,
+      deleteUser: async (uid) => deletedAuthUids.push(uid),
+    },
+  });
+
+  const accessHandler = createAccessRequestsHandler({
+    FieldValue: fakeFieldValue,
+    ensureAdminInitialized: sharedAdmin,
+  });
+
+  const revokeRes = createMockRes();
+  await accessHandler(
+    {
+      method: "POST",
+      headers: { authorization: "Bearer creator_tok" },
+      body: { action: "revoke_invite", inviteId: "inv_mid_setup" },
+    },
+    revokeRes
+  );
+
+  assert.equal(revokeRes.statusCode, 200);
+  assert.equal(revokeRes.body.ok, true);
+  assert.equal(revokeRes.body.deleted, true);
+  assert.equal(revokeRes.body.authDeleted, true);
+  assert.deepEqual(deletedAuthUids, ["uid_mid_auth"]);
+  assert.equal(db._store.get("user_invitations").get("inv_mid_setup"), undefined);
+  assert.equal(db._store.get("user_invitations").get("inv_mid_setup_old"), undefined);
+  assert.equal(db._store.get("access_requests").get("uid_mid_auth"), undefined);
+  assert.equal(db._store.get("users").get("uid_mid_auth"), undefined);
+  assert.ok(db._store.get("users").get("uid_unrelated_active"));
+
+  const auditEntries = Array.from((db._store.get("audit_logs") || new Map()).values());
+  assert.ok(
+    auditEntries.some((a) => a.action === "REVOKE_INVITE" && a.entityId === "inv_mid_setup"),
+    "Expected REVOKE_INVITE audit log"
+  );
+
+  const inviteHandler = createCompleteInviteHandler({
+    FieldValue: fakeFieldValue,
+    ensureAdminInitialized: sharedAdmin,
+  });
+  const postCompleteRes = createMockRes();
+  await inviteHandler(
+    {
+      method: "POST",
+      headers: { authorization: "Bearer mid_user_tok" },
+      body: { inviteId: "inv_mid_setup", name: "User Telat" },
+    },
+    postCompleteRes
+  );
+  assert.equal(postCompleteRes.statusCode, 404);
+});
+
+test("revoke_invite cleans up expired invite idempotently when Auth user is absent, and aborts Firestore delete when Auth delete fails", async () => {
+  const db = createInMemoryFirestore({
+    user_invitations: {
+      inv_expired_no_auth: {
+        email: "expired.none@gmail.com",
+        role: "staf_lab",
+        status: "INVITED",
+        claimedUid: "",
+        expiresAtMs: Date.now() - 10_000,
+      },
+      inv_auth_error: {
+        email: "fail.auth@gmail.com",
+        role: "staf_lab",
+        status: "INVITED",
+        claimedUid: "",
+        expiresAtMs: Date.now() + 60_000,
+      },
+    },
+  });
+
+  const handler = createAccessRequestsHandler({
+    FieldValue: fakeFieldValue,
+    ensureAdminInitialized: () => ({
+      db,
+      FieldValue: fakeFieldValue,
+      auth: {
+        verifyIdToken: async () => ({
+          uid: "uid_creator",
+          email: "muhamadfahmi3240@gmail.com",
+          email_verified: true,
+        }),
+        getUserByEmail: async (em) => {
+          if (em === "expired.none@gmail.com") {
+            const err = new Error("User not found");
+            err.code = "auth/user-not-found";
+            throw err;
+          }
+          if (em === "fail.auth@gmail.com") {
+            return { uid: "uid_fail_auth" };
+          }
+          return null;
+        },
+        deleteUser: async (uid) => {
+          if (uid === "uid_fail_auth") {
+            const err = new Error("Internal auth error");
+            err.code = "auth/internal-error";
+            throw err;
+          }
+        },
+      },
+    }),
+  });
+
+  const expiredRes = createMockRes();
+  await handler(
+    {
+      method: "POST",
+      headers: { authorization: "Bearer creator_tok" },
+      body: { action: "revoke_invite", inviteId: "inv_expired_no_auth" },
+    },
+    expiredRes
+  );
+  assert.equal(expiredRes.statusCode, 200);
+  assert.equal(expiredRes.body.authDeleted, false);
+  assert.equal(db._store.get("user_invitations").get("inv_expired_no_auth"), undefined);
+
+  const failRes = createMockRes();
+  await handler(
+    {
+      method: "POST",
+      headers: { authorization: "Bearer creator_tok" },
+      body: { action: "revoke_invite", inviteId: "inv_auth_error" },
+    },
+    failRes
+  );
+  assert.equal(failRes.statusCode, 500);
+  assert.ok(
+    db._store.get("user_invitations").get("inv_auth_error"),
+    "Invitation doc must NOT be deleted when Firebase Auth deletion fails"
+  );
+});
+
+
 
 
 
