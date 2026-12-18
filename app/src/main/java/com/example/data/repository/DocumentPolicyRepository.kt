@@ -6,6 +6,7 @@ import com.example.data.model.DocumentFolder
 import com.example.data.model.DocumentUploadPolicy
 import com.example.data.model.Lab
 import com.example.data.model.UserProfile
+import com.google.firebase.firestore.AggregateSource
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
@@ -186,7 +187,18 @@ class DocumentPolicyRepository(private val db: FirebaseFirestore) {
         actorProfile: UserProfile?
     ): Int {
         if (actorProfile == null || actorProfile.isPermanentCreatorWeb) {
-            return docsCollection.whereEqualTo("folderId", folderId).get().await().size()
+            return try {
+                docsCollection.whereEqualTo("folderId", folderId)
+                    .count()
+                    .get(AggregateSource.SERVER)
+                    .await()
+                    .count
+                    .toInt()
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.w("DocPolicyRepo", "Agregasi count folder '$folderId' gagal, fallback ke get(): ${e.message}")
+                docsCollection.whereEqualTo("folderId", folderId).get().await().size()
+            }
         }
         val extraLabs = if (folderLabId.isNotBlank() && folderLabId != "ALL") listOf(folderLabId) else emptyList()
         val queryKeys = DocumentFolder.buildUserAccessQueryKeys(actorProfile, extraLabs)

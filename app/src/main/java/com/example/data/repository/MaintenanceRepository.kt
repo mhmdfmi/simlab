@@ -207,9 +207,12 @@ class MaintenanceRepository(private val db: FirebaseFirestore) {
                 LoanStatus.PARTIALLY_RETURNED.code
             )
             val activeLoans = if (assetSync != null && preTask.assetId.isNotBlank()) {
-                loansCollection.whereEqualTo("labId", preTask.labId).get().await()
-                    .toObjects(EquipmentLoan::class.java)
-                    .filter { it.status in activeStatuses }
+                FirestoreQueryUtils.fetchActiveLoansForLab(
+                    db = db,
+                    labId = preTask.labId,
+                    activeStatusCodes = activeStatuses,
+                    logTag = "MaintenanceRepo"
+                )
             } else {
                 emptyList()
             }

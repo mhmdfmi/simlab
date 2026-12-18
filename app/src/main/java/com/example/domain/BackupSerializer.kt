@@ -138,7 +138,8 @@ data class BackupConsumableDto(
     val currentStock: Int = 0,
     val minStock: Int = 5,
     val notes: String = "",
-    val createdBy: String = ""
+    val createdBy: String = "",
+    val categoryId: String = ""
 )
 
 data class BackupConsumableLogDto(
@@ -414,7 +415,8 @@ object BackupSerializer {
             consumables = consumables.map {
                 BackupConsumableDto(
                     it.id, it.labId, it.majorId, it.majorCode, it.code, it.name,
-                    it.category, it.unit, it.currentStock, it.minStock, it.notes, it.createdBy
+                    it.category, it.unit, it.currentStock, it.minStock, it.notes, it.createdBy,
+                    it.categoryId
                 )
             },
             consumableLogs = consumableLogs.map {

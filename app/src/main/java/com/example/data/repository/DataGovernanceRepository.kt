@@ -92,6 +92,38 @@ class DataGovernanceRepository(private val db: FirebaseFirestore) {
                             )
                             applied++
                         }
+                        is DataHealthFixAction.NormalizeConsumable -> {
+                            val ref = db.collection("consumables").document(action.itemId)
+                            val updates = mutableMapOf<String, Any>(
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                            action.targetCurrentStock?.let { updates["currentStock"] = it.coerceAtLeast(0) }
+                            if (action.targetMajorId.isNotBlank()) updates["majorId"] = action.targetMajorId
+                            if (action.targetMajorCode.isNotBlank()) updates["majorCode"] = action.targetMajorCode
+                            if (action.targetCategoryId.isNotBlank()) updates["categoryId"] = action.targetCategoryId
+                            if (updates.size > 1) {
+                                batch.update(ref, updates)
+                                applied++
+                            }
+                        }
+                        is DataHealthFixAction.UpdateMajorMetadata -> {
+                            if (action.collectionName in ALLOWED_METADATA_BACKFILL_COLLECTIONS &&
+                                action.docId.isNotBlank() &&
+                                action.targetMajorId.isNotBlank() &&
+                                action.targetMajorCode.isNotBlank()
+                            ) {
+                                val ref = db.collection(action.collectionName).document(action.docId)
+                                val updates = mutableMapOf<String, Any>(
+                                    "majorId" to action.targetMajorId,
+                                    "majorCode" to action.targetMajorCode
+                                )
+                                if (action.collectionName != "consumable_logs") {
+                                    updates["updatedAt"] = FieldValue.serverTimestamp()
+                                }
+                                batch.update(ref, updates)
+                                applied++
+                            }
+                        }
                     }
                 }
                 batch.commit().await()
@@ -414,6 +446,7 @@ class DataGovernanceRepository(private val db: FirebaseFirestore) {
                         "majorCode" to c.majorCode,
                         "code" to c.code,
                         "name" to c.name,
+                        "categoryId" to c.categoryId.trim().take(128),
                         "category" to c.category.ifBlank { "Umum" },
                         "unit" to c.unit.ifBlank { "pcs" },
                         "currentStock" to c.currentStock.coerceAtLeast(0),
@@ -730,6 +763,7 @@ class DataGovernanceRepository(private val db: FirebaseFirestore) {
                         mapOf(
                             "name" to item.name.trim().take(120).ifBlank { "Item" },
                             "itemType" to (if (item.itemType in setOf("EQUIPMENT", "SUPPLY")) item.itemType else "EQUIPMENT"),
+                            "categoryId" to item.categoryId.trim().take(128),
                             "category" to item.category.trim().take(60),
                             "quantity" to item.quantity.coerceIn(ProcurementWorkflow.MIN_QTY, ProcurementWorkflow.MAX_QTY),
                             "unit" to item.unit.trim().take(30).ifBlank { "unit" },
@@ -823,5 +857,20 @@ class DataGovernanceRepository(private val db: FirebaseFirestore) {
             Log.e("DataGovRepo", "Failed restoring backup", e)
             Result.failure(e)
         }
+    }
+
+    companion object {
+        private val ALLOWED_METADATA_BACKFILL_COLLECTIONS = setOf(
+            "assets",
+            "asset_workstations",
+            "consumables",
+            "consumable_logs",
+            "equipment_loans",
+            "damage_reports",
+            "maintenance_tasks",
+            "lab_bookings",
+            "lab_shift_logs",
+            "procurement_requests"
+        )
     }
 }

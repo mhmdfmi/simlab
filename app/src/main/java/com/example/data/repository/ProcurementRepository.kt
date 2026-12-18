@@ -1190,6 +1190,7 @@ class ProcurementRepository @VisibleForTesting internal constructor(
             item.copy(
                 name = item.name.trim().take(120),
                 itemType = item.itemType.trim().uppercase(),
+                categoryId = item.categoryId.trim().take(128),
                 category = item.category.trim().take(60),
                 quantity = item.quantity.coerceIn(ProcurementWorkflow.MIN_QTY, ProcurementWorkflow.MAX_QTY),
                 unit = item.unit.trim().take(30).ifBlank { "unit" },
@@ -1204,6 +1205,7 @@ class ProcurementRepository @VisibleForTesting internal constructor(
     private fun itemToMap(item: ProcurementItem): Map<String, Any> = mapOf(
         "name" to item.name,
         "itemType" to item.itemType,
+        "categoryId" to item.categoryId,
         "category" to item.category,
         "quantity" to item.quantity,
         "unit" to item.unit,

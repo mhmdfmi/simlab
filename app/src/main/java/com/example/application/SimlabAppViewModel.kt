@@ -70,6 +70,7 @@ import com.example.domain.MultiMajorScopePolicy
 import com.example.domain.ReminderSummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -154,6 +155,19 @@ private data class SystemPoliciesBundle(
     val maintenanceMode: SystemMaintenanceMode = SystemMaintenanceMode(),
     val reportSignatory: SystemReportSignatory = SystemReportSignatory(),
     val cloudSyncStatus: CloudSyncStatus = CloudSyncStatus()
+)
+
+private data class AnalyticsInputSlice(
+    val assets: List<Asset> = emptyList(),
+    val bookings: List<LabBooking> = emptyList(),
+    val loans: List<EquipmentLoan> = emptyList()
+)
+
+private data class ReminderScopedSlice(
+    val loans: List<EquipmentLoan> = emptyList(),
+    val bookings: List<LabBooking> = emptyList(),
+    val maintenanceTasks: List<MaintenanceTask> = emptyList(),
+    val teamNotifications: List<LabNotification> = emptyList()
 )
 
 private data class MasterMetadataBundle(
@@ -530,12 +544,45 @@ class SimlabAppViewModel(
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), MasterMetadataBundle())
 
+    private val operationalHoursFlow: Flow<SchoolOperationalHours> =
+        appStateFlow
+            .map { (it ?: SystemAppState()).operationalHours }
+            .distinctUntilChanged()
+
+    private val analyticsInputFlow: Flow<AnalyticsInputSlice> =
+        scopedDataFlow
+            .map { bundle ->
+                AnalyticsInputSlice(
+                    assets = bundle.assets,
+                    bookings = bundle.bookings,
+                    loans = bundle.loans
+                )
+            }
+            .distinctUntilChanged()
+
+    private val reminderScopedSliceFlow: Flow<ReminderScopedSlice> =
+        scopedDataFlow
+            .map { bundle ->
+                ReminderScopedSlice(
+                    loans = bundle.loans,
+                    bookings = bundle.bookings,
+                    maintenanceTasks = bundle.maintenanceTasks,
+                    teamNotifications = bundle.teamNotifications
+                )
+            }
+            .distinctUntilChanged()
+
+    private val kbmExclusionsFlow: Flow<List<KbmExclusion>> =
+        labOpsExtraFlow
+            .map { it.kbmExclusions }
+            .distinctUntilChanged()
+
     private val analyticsSummaryFlow: StateFlow<AnalyticsSummary> = combine(
         userProfileFlow,
         labsFlow,
         majorsFlow,
-        appStateFlow,
-        scopedDataFlow,
+        operationalHoursFlow,
+        analyticsInputFlow,
         analyticsPeriodState,
         analyticsMajorFilterState
     ) { values ->
@@ -544,8 +591,8 @@ class SimlabAppViewModel(
         val labs = values[1] as List<Lab>
         @Suppress("UNCHECKED_CAST")
         val majors = values[2] as List<SchoolMajor>
-        val appState = (values[3] as SystemAppState?) ?: SystemAppState()
-        val bundle = values[4] as ScopedOperationalBundle
+        val schoolHours = values[3] as SchoolOperationalHours
+        val input = values[4] as AnalyticsInputSlice
         val period = values[5] as AnalyticsPeriod
         val majorFilter = values[6] as String
 
@@ -553,10 +600,10 @@ class SimlabAppViewModel(
             user = profile,
             labs = labs,
             majors = majors,
-            bookings = bundle.bookings,
-            assets = bundle.assets,
-            loans = bundle.loans,
-            schoolHours = appState.operationalHours,
+            bookings = input.bookings,
+            assets = input.assets,
+            loans = input.loans,
+            schoolHours = schoolHours,
             period = period,
             selectedMajorId = majorFilter
         )
@@ -567,37 +614,37 @@ class SimlabAppViewModel(
     private val reminderEvalFlow: StateFlow<ReminderEvalOutput> = combine(
         userProfileFlow,
         labsFlow,
-        appStateFlow,
+        operationalHoursFlow,
         reminderPrefsFlow,
-        scopedDataFlow,
-        labOpsExtraFlow
+        reminderScopedSliceFlow,
+        kbmExclusionsFlow
     ) { values ->
         val profile = values[0] as UserProfile?
         @Suppress("UNCHECKED_CAST")
         val labs = values[1] as List<Lab>
-        val rawAppState = values[2] as SystemAppState?
+        val hours = values[2] as SchoolOperationalHours
         val remPrefs = values[3] as ReminderPreferences
-        val bundle = values[4] as ScopedOperationalBundle
-        val extra = values[5] as LabOperationsExtraBundle
-        val hours = (rawAppState ?: SystemAppState()).operationalHours
+        val slice = values[4] as ReminderScopedSlice
+        @Suppress("UNCHECKED_CAST")
+        val kbmExclusions = values[5] as List<KbmExclusion>
         val nowMs = System.currentTimeMillis()
         val uid = profile?.id.orEmpty()
         val rawSummary = LabReminderEvaluator.evaluate(
             user = profile,
             labs = labs,
-            loans = bundle.loans,
-            bookings = bundle.bookings,
+            loans = slice.loans,
+            bookings = slice.bookings,
             schoolHours = hours,
             preferences = remPrefs,
-            maintenanceTasks = bundle.maintenanceTasks,
-            kbmExclusions = extra.kbmExclusions
+            maintenanceTasks = slice.maintenanceTasks,
+            kbmExclusions = kbmExclusions
         )
         val filteredSummary = rawSummary.copy(
             kbmAlerts = rawSummary.kbmAlerts.filterNot { remPrefs.isLocalAlertExpiredRead("rem_${it.dedupeKey}", nowMs) },
             loanAlerts = rawSummary.loanAlerts.filterNot { remPrefs.isLocalAlertExpiredRead("rem_${it.dedupeKey}", nowMs) },
             maintenanceAlerts = rawSummary.maintenanceAlerts.filterNot { remPrefs.isLocalAlertExpiredRead("rem_${it.dedupeKey}", nowMs) }
         )
-        val visibleTeam = bundle.teamNotifications.filterNot { notif ->
+        val visibleTeam = slice.teamNotifications.filterNot { notif ->
             notif.isExpiredAfterRead(
                 userId = uid,
                 localReadTimestamps = remPrefs.readNotificationTimestamps,
@@ -608,12 +655,12 @@ class SimlabAppViewModel(
         val nextDelayMs = LabReminderEvaluator.nextTriggerDelayMillis(
             user = profile,
             labs = labs,
-            loans = bundle.loans,
-            bookings = bundle.bookings,
+            loans = slice.loans,
+            bookings = slice.bookings,
             schoolHours = hours,
             preferences = remPrefs,
-            maintenanceTasks = bundle.maintenanceTasks,
-            kbmExclusions = extra.kbmExclusions
+            maintenanceTasks = slice.maintenanceTasks,
+            kbmExclusions = kbmExclusions
         )
         val unreadTeamCount = visibleTeam.count { notif ->
             !notif.isReadForUser(
@@ -703,7 +750,8 @@ class SimlabAppViewModel(
             analyticsPeriod = period,
             analyticsMajorFilterId = majorFilter
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), SimlabAppUiState())
+    }.distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), SimlabAppUiState())
 
     fun setAnalyticsPeriod(period: AnalyticsPeriod) {
         analyticsPeriodState.value = period

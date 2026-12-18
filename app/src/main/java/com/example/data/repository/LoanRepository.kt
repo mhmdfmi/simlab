@@ -346,17 +346,21 @@ class LoanRepository(private val db: FirebaseFirestore) {
                 LoanStatus.OVERDUE.code,
                 LoanStatus.PARTIALLY_RETURNED.code
             )
-            val otherActiveLoans = loansCollection.whereEqualTo("labId", preLoan.labId).get().await()
-                .toObjects(EquipmentLoan::class.java)
-                .filter { it.id != loanId && it.status in activeStatuses }
+            val otherActiveLoans = FirestoreQueryUtils.fetchActiveLoansForLab(
+                db = db,
+                labId = preLoan.labId,
+                activeStatusCodes = activeStatuses,
+                logTag = "LoanRepo"
+            ).filter { it.id != loanId }
             val preAssetIds = preLoan.items.map { it.assetId }.filter { it.isNotBlank() }.distinct()
             val preWorkstationsByAssetId = if (preAssetIds.isNotEmpty() && assessments.any { it.minorDamageQty + it.heavyDamageQty + it.lostQty > 0 }) {
-                workstationsCollection
-                    .whereEqualTo("labId", preLoan.labId)
-                    .get()
-                    .await()
-                    .toObjects(com.example.data.model.WorkstationUnit::class.java)
-                    .filter { it.assetId in preAssetIds && it.id.isNotBlank() }
+                preAssetIds.chunked(10).flatMap { chunk ->
+                    val fallbackQuery = workstationsCollection.whereEqualTo("labId", preLoan.labId)
+                    val primaryQuery = fallbackQuery.whereIn("assetId", chunk)
+                    FirestoreQueryUtils.getWithIndexFallback(primaryQuery, fallbackQuery, "LoanRepo")
+                        .toObjects(com.example.data.model.WorkstationUnit::class.java)
+                        .filter { it.assetId in chunk && it.id.isNotBlank() }
+                }.distinctBy { it.id }
                     .groupBy { it.assetId }
             } else {
                 emptyMap()

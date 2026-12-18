@@ -284,4 +284,67 @@ object FirestoreQueryUtils {
             isSharedRoom = lab.isSharedRoom || lab.majorId == Lab.SHARED_MAJOR_ID
         )
     }
+
+    fun isMissingIndexError(error: Throwable): Boolean {
+        val fsError = unwrapFirestoreException(error) ?: return false
+        return fsError.code == FirebaseFirestoreException.Code.FAILED_PRECONDITION &&
+            fsError.message.orEmpty().contains("index", ignoreCase = true)
+    }
+
+    suspend fun getWithIndexFallback(
+        primaryQuery: Query,
+        fallbackQuery: Query,
+        logTag: String
+    ): QuerySnapshot {
+        return try {
+            primaryQuery.get().await()
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            if (isMissingIndexError(e)) {
+                Log.w(logTag, "Composite index belum aktif, fallback sementara ke query tanpa indeks komposit.")
+                fallbackQuery.get().await()
+            } else {
+                throw e
+            }
+        }
+    }
+
+    suspend fun fetchActiveLoansForLab(
+        db: FirebaseFirestore,
+        labId: String,
+        activeStatusCodes: Set<String>,
+        logTag: String
+    ): List<com.example.data.model.EquipmentLoan> {
+        val loansCollection = db.collection("equipment_loans")
+        val statusList = activeStatusCodes.filter { it.isNotBlank() }.distinct()
+        val cleanLab = labId.trim()
+        val baseQuery = if (cleanLab.isNotBlank()) loansCollection.whereEqualTo("labId", cleanLab) else loansCollection
+        val primaryQuery = if (statusList.isNotEmpty()) baseQuery.whereIn("status", statusList) else baseQuery
+        val snap = getWithIndexFallback(primaryQuery, baseQuery, logTag)
+        return snap.toObjects(com.example.data.model.EquipmentLoan::class.java)
+            .filter { it.status in activeStatusCodes }
+    }
+
+    suspend fun fetchOpenDamageReportsForAsset(
+        db: FirebaseFirestore,
+        labId: String,
+        assetId: String,
+        openStatusCodes: Set<String>,
+        logTag: String
+    ): List<com.example.data.model.DamageReport> {
+        val reportsCollection = db.collection("damage_reports")
+        val cleanLab = labId.trim()
+        val cleanAsset = assetId.trim()
+        val statusList = openStatusCodes.filter { it.isNotBlank() }.distinct()
+        val fallbackByLab = if (cleanLab.isNotBlank()) reportsCollection.whereEqualTo("labId", cleanLab) else reportsCollection
+        val primary = fallbackByLab
+            .let { if (cleanAsset.isNotBlank()) it.whereEqualTo("assetId", cleanAsset) else it }
+            .let { if (statusList.isNotEmpty()) it.whereIn("status", statusList) else it }
+        val snap = getWithIndexFallback(primary, fallbackByLab, logTag)
+        return snap.toObjects(com.example.data.model.DamageReport::class.java)
+            .filter {
+                (cleanAsset.isBlank() || it.assetId == cleanAsset) &&
+                    it.status in openStatusCodes
+            }
+    }
 }

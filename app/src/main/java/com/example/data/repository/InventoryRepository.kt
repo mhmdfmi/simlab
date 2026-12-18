@@ -144,13 +144,12 @@ class InventoryRepository(private val db: FirebaseFirestore) {
             LoanStatus.OVERDUE.code,
             LoanStatus.PARTIALLY_RETURNED.code
         )
-        val loansQuery = if (assetLabId.isNotBlank()) {
-            loansCollection.whereEqualTo("labId", assetLabId)
-        } else {
-            loansCollection
-        }
-        val loans = loansQuery.get().await().toObjects(EquipmentLoan::class.java)
-            .filter { it.status in activeStatuses }
+        val loans = FirestoreQueryUtils.fetchActiveLoansForLab(
+            db = db,
+            labId = assetLabId,
+            activeStatusCodes = activeStatuses,
+            logTag = "InventoryRepo"
+        )
         return loans.filter { loan ->
             loan.items.any { item ->
                 if (item.assetId.isNotBlank()) {
@@ -277,9 +276,13 @@ class InventoryRepository(private val db: FirebaseFirestore) {
                 DamageReportStatus.IN_REPAIR.code
             )
             val unresolvedReportRefs = if (!asset.labId.equals(preAsset.labId, ignoreCase = true)) {
-                reportsCollection.whereEqualTo("labId", preAsset.labId).get().await()
-                    .toObjects(DamageReport::class.java)
-                    .filter { it.assetId == asset.id && it.status in openReportStatuses && it.id.isNotBlank() }
+                FirestoreQueryUtils.fetchOpenDamageReportsForAsset(
+                    db = db,
+                    labId = preAsset.labId,
+                    assetId = asset.id,
+                    openStatusCodes = openReportStatuses,
+                    logTag = "InventoryRepo"
+                ).filter { it.id.isNotBlank() }
                     .map { reportsCollection.document(it.id) }
             } else {
                 emptyList()
@@ -424,9 +427,13 @@ class InventoryRepository(private val db: FirebaseFirestore) {
                 DamageReportStatus.VERIFIED.code,
                 DamageReportStatus.IN_REPAIR.code
             )
-            val unresolvedReports = reportsCollection.whereEqualTo("labId", asset.labId).get().await()
-                .toObjects(DamageReport::class.java)
-                .filter { it.assetId == assetId && it.status in openReportStatuses }
+            val unresolvedReports = FirestoreQueryUtils.fetchOpenDamageReportsForAsset(
+                db = db,
+                labId = asset.labId,
+                assetId = assetId,
+                openStatusCodes = openReportStatuses,
+                logTag = "InventoryRepo"
+            )
             if (unresolvedReports.isNotEmpty()) {
                 return Result.failure(
                     IllegalStateException(

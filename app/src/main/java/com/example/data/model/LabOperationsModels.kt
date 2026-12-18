@@ -75,7 +75,8 @@ data class ConsumableItem(
     val notes: String = "",
     val createdBy: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+    val categoryId: String = ""
 ) {
     val isLowStock: Boolean
         get() = currentStock <= minStock
@@ -89,6 +90,7 @@ data class ConsumableItem(
         "majorCode" to majorCode,
         "code" to code,
         "name" to name,
+        "categoryId" to categoryId,
         "category" to category,
         "unit" to unit,
         "currentStock" to currentStock.coerceAtLeast(0),

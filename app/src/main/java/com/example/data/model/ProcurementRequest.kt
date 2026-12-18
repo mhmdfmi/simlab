@@ -87,7 +87,8 @@ data class ProcurementItem(
     val estUnitPrice: Long = 0L,
     val specification: String = "",
     val storeLocation: String = "",
-    val notes: String = ""
+    val notes: String = "",
+    val categoryId: String = ""
 ) {
     @get:Exclude
     val subtotalEstimate: Long

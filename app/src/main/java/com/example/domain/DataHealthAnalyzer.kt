@@ -1,9 +1,15 @@
 package com.example.domain
 
 import com.example.data.model.Asset
+import com.example.data.model.AssetCategory
 import com.example.data.model.AssetStatus
+import com.example.data.model.ConsumableItem
+import com.example.data.model.ConsumableTransaction
+import com.example.data.model.DamageReport
 import com.example.data.model.EquipmentLoan
 import com.example.data.model.Lab
+import com.example.data.model.LabBooking
+import com.example.data.model.LabShiftLog
 import com.example.data.model.MaintenanceStatus
 import com.example.data.model.MaintenanceTask
 import com.example.data.model.ProcurementRequest
@@ -19,7 +25,9 @@ enum class DataHealthIssueType {
     BROKEN_LAB_OR_MAJOR_REF,
     OVERDUE_MAINTENANCE_TASK,
     WORKSTATION_COUNT_MISMATCH,
-    PROCUREMENT_STATE_OR_REF_ISSUE
+    PROCUREMENT_STATE_OR_REF_ISSUE,
+    CONSUMABLE_STOCK_OR_CATEGORY_ISSUE,
+    ORPHANED_ENTITY_REF
 }
 
 enum class DataHealthSeverity {
@@ -57,6 +65,21 @@ sealed interface DataHealthFixAction {
         val targetAvailable: Int,
         val targetCondition: String,
         val targetStatus: String
+    ) : DataHealthFixAction
+
+    data class NormalizeConsumable(
+        val itemId: String,
+        val targetCurrentStock: Int? = null,
+        val targetMajorId: String = "",
+        val targetMajorCode: String = "",
+        val targetCategoryId: String = ""
+    ) : DataHealthFixAction
+
+    data class UpdateMajorMetadata(
+        val collectionName: String,
+        val docId: String,
+        val targetMajorId: String,
+        val targetMajorCode: String
     ) : DataHealthFixAction
 }
 
@@ -99,12 +122,20 @@ object DataHealthAnalyzer {
         majors: List<SchoolMajor>,
         workstations: List<WorkstationUnit>,
         nowMs: Long = System.currentTimeMillis(),
-        procurementRequests: List<ProcurementRequest> = emptyList()
+        procurementRequests: List<ProcurementRequest> = emptyList(),
+        consumables: List<ConsumableItem> = emptyList(),
+        consumableLogs: List<ConsumableTransaction> = emptyList(),
+        damageReports: List<DamageReport> = emptyList(),
+        bookings: List<LabBooking> = emptyList(),
+        shiftLogs: List<LabShiftLog> = emptyList(),
+        categories: List<AssetCategory> = emptyList()
     ): DataHealthReport {
         val issues = mutableListOf<DataHealthIssue>()
-        val labsByCode = labs.associateBy { it.code.trim().uppercase() }
-        val majorCodes = majors.map { it.code.trim().uppercase() }.toSet()
-        val majorIds = majors.map { it.id.trim() }.toSet()
+        val labIndex = HierarchyReferenceResolver.indexLabs(labs)
+        val majorIndex = HierarchyReferenceResolver.indexMajors(majors)
+        val categoryIndex = HierarchyReferenceResolver.indexCategories(categories)
+        val assetsById = assets.associateBy { it.id }
+        val consumablesById = consumables.associateBy { it.id }
         val wsByAsset = workstations.filter { it.assetId.isNotBlank() }.groupBy { it.assetId }
 
         assets.forEach { asset ->
@@ -124,7 +155,7 @@ object DataHealthAnalyzer {
                 loanedQuantity = loaned
             )
             val expectedCondition = AssetStockPolicy.resolveSummaryCondition(good, minor, heavy, lost, asset.condition)
-            val matchedLab = labsByCode[asset.labId.trim().uppercase()]
+            val matchedLab = labIndex.resolve(asset.labId)
             val targetMajorId = asset.majorId.ifBlank { matchedLab?.effectiveMajorId().orEmpty() }
             val targetMajorCode = asset.majorCode.ifBlank { matchedLab?.effectiveMajorCode().orEmpty() }
 
@@ -224,10 +255,7 @@ object DataHealthAnalyzer {
                         fixAction = null
                     )
                 )
-            } else if (asset.majorId.isBlank() || asset.majorCode.isBlank() ||
-                (asset.majorCode.uppercase() != "UMUM" && majorCodes.isNotEmpty() &&
-                    asset.majorCode.uppercase() !in majorCodes && asset.majorId !in majorIds)
-            ) {
+            } else if (!HierarchyReferenceResolver.isMajorMetadataValid(asset.majorId, asset.majorCode, majorIndex)) {
                 issues.add(
                     DataHealthIssue(
                         id = "majorref_${asset.id}",
@@ -326,11 +354,12 @@ object DataHealthAnalyzer {
                     )
                 )
             }
+            DataHealthOperationalAudits.auditMaintenanceMajorRef(task, labIndex, majorIndex, issues)
         }
 
         // Procurement request integrity checks (broken lab ref, empty items, or out-of-sync stage/status)
         procurementRequests.forEach { req ->
-            val matchedLab = labsByCode[req.labId.trim().uppercase()]
+            val matchedLab = labIndex.resolve(req.labId)
             if (matchedLab == null) {
                 issues.add(
                     DataHealthIssue(
@@ -349,6 +378,8 @@ object DataHealthAnalyzer {
                         fixAction = null
                     )
                 )
+            } else {
+                DataHealthOperationalAudits.auditProcurementMajorRef(req, matchedLab, majorIndex, issues)
             }
             if (req.items.isEmpty()) {
                 issues.add(
@@ -397,6 +428,14 @@ object DataHealthAnalyzer {
                 )
             }
         }
+
+        // Extended operational hierarchy & integrity audits
+        DataHealthOperationalAudits.auditConsumables(consumables, labIndex, majorIndex, categoryIndex, issues)
+        DataHealthOperationalAudits.auditConsumableLogs(consumableLogs, consumablesById, labIndex, majorIndex, issues)
+        DataHealthOperationalAudits.auditLoans(loans, assetsById, labIndex, majorIndex, issues)
+        DataHealthOperationalAudits.auditDamageReports(damageReports, assetsById, labIndex, majorIndex, issues)
+        DataHealthOperationalAudits.auditBookings(bookings, labIndex, majorIndex, issues)
+        DataHealthOperationalAudits.auditShiftLogs(shiftLogs, labIndex, majorIndex, issues)
 
         return DataHealthReport(
             scannedAtMs = nowMs,

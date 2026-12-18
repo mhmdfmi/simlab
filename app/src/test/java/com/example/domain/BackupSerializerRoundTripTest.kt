@@ -145,6 +145,7 @@ class BackupSerializerRoundTripTest {
                     majorCode = "TKJ",
                     code = "BHP-UTP-01",
                     name = "Konektor RJ45",
+                    categoryId = "cat_bhp_utp",
                     category = "Kabel & Konektor",
                     unit = "pcs",
                     currentStock = 80,
@@ -318,6 +319,7 @@ class BackupSerializerRoundTripTest {
                         ProcurementItem(
                             name = "Fusion Splicer",
                             itemType = ProcurementItemType.EQUIPMENT.code,
+                            categoryId = "cat_net",
                             category = "Alat Jaringan",
                             quantity = 2,
                             unit = "unit",
@@ -368,6 +370,7 @@ class BackupSerializerRoundTripTest {
         assertEquals(11, decoded.assets.single().goodCount)
         assertEquals("PC-01", decoded.workstations.single().unitLabel)
         assertEquals(80, decoded.consumables.single().currentStock)
+        assertEquals("cat_bhp_utp", decoded.consumables.single().categoryId)
         assertEquals(20, decoded.consumableLogs.single().quantity)
         assertEquals(1_760_000_000_000L, decoded.bookings.single().startTimeMs)
         assertEquals(2, decoded.loans.single().items.single().quantity)
@@ -377,6 +380,7 @@ class BackupSerializerRoundTripTest {
         assertEquals("Semua perangkat aman", decoded.shiftLogs.single().summaryNotes)
         assertEquals("Jadwal UKK", decoded.announcements.single().title)
         assertEquals("PGJ-20261209-K7Q2", decoded.procurementRequests.single().requestNo)
+        assertEquals("cat_net", decoded.procurementRequests.single().items.single().categoryId)
         assertEquals(8_500_000L, decoded.procurementRequests.single().items.single().estUnitPrice)
         assertEquals("https://marketplace.example/fusion-splicer", decoded.procurementRequests.single().items.single().storeLocation)
         assertEquals("Sertakan garansi resmi", decoded.procurementRequests.single().items.single().notes)
@@ -385,10 +389,12 @@ class BackupSerializerRoundTripTest {
 
     @Test
     fun fromJson_acceptsLegacyV1BackupWithoutProcurementRequestsField() {
-        val legacyJson = """{"schemaVersion":1,"appTag":"SIMLAB","exportedBy":"creator@smk.sch.id"}"""
+        val legacyJson = """{"schemaVersion":1,"appTag":"SIMLAB","exportedBy":"creator@smk.sch.id","consumables":[{"id":"c1","labId":"TKJ1","code":"BHP-1","name":"RJ45","category":"Kabel"}]}"""
         val decoded = BackupSerializer.fromJson(legacyJson).getOrThrow()
         assertEquals(0, decoded.procurementRequests.size)
-        assertEquals(0, decoded.totalRecordCount)
+        assertEquals(1, decoded.consumables.size)
+        assertEquals("", decoded.consumables.single().categoryId)
+        assertEquals(1, decoded.totalRecordCount)
     }
 
     @Test

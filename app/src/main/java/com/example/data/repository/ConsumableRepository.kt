@@ -224,6 +224,7 @@ class ConsumableRepository(private val db: FirebaseFirestore) {
             val normalized = item.copy(
                 code = resolvedCode,
                 name = normalizedName,
+                categoryId = item.categoryId.trim().take(128),
                 category = item.category.trim().ifBlank { "KABEL & KONEKTOR" },
                 unit = item.unit.trim().ifBlank { "pcs" },
                 majorId = item.majorId.ifBlank { scopeMeta.majorId },

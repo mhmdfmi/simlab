@@ -100,6 +100,12 @@ fun DataHealthScreen(
         uiState.majors,
         uiState.sharedWorkstations,
         uiState.sharedProcurementRequests,
+        uiState.sharedConsumables,
+        uiState.sharedConsumableLogs,
+        uiState.sharedReports,
+        uiState.sharedBookings,
+        uiState.sharedShiftLogs,
+        uiState.categories,
         scanVersion
     ) {
         DataHealthAnalyzer.analyze(
@@ -109,7 +115,13 @@ fun DataHealthScreen(
             labs = uiState.allLabs,
             majors = uiState.majors,
             workstations = uiState.sharedWorkstations,
-            procurementRequests = uiState.sharedProcurementRequests
+            procurementRequests = uiState.sharedProcurementRequests,
+            consumables = uiState.sharedConsumables,
+            consumableLogs = uiState.sharedConsumableLogs,
+            damageReports = uiState.sharedReports,
+            bookings = uiState.sharedBookings,
+            shiftLogs = uiState.sharedShiftLogs,
+            categories = uiState.categories
         )
     }
 
@@ -132,8 +144,8 @@ fun DataHealthScreen(
             SimlabPageHeader(
                 title = SimlabStrings.dataHealth(lang),
                 subtitle = localizedText(
-                    "Audit otomatis integritas stok, relasi Ruang Lab/Jurusan, unit PC, dan status perawatan.",
-                    "Automated integrity scan for asset stock, Lab Room/Major links, PC units, and maintenance states."
+                    "Audit otomatis integritas aset, BHP, peminjaman, jadwal, kerusakan, perawatan, pengajuan, dan relasi Ruang Lab/Jurusan.",
+                    "Automated integrity scan across assets, consumables, loans, bookings, damage reports, maintenance, procurement, and Lab/Major links."
                 ),
                 leadingIcon = Icons.Default.HealthAndSafety,
                 trailingContent = {

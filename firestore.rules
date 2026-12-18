@@ -2114,6 +2114,7 @@ service cloud.firestore {
         data.get('name', null) is string &&
         data.name.size() >= 1 &&
         data.name.size() <= 120 &&
+        (!('categoryId' in data) || (data.categoryId is string && data.categoryId.size() <= 128)) &&
         data.get('category', null) is string &&
         data.category.size() >= 1 &&
         data.category.size() <= 60 &&

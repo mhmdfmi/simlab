@@ -8,18 +8,22 @@ import com.example.data.model.LabDocument
 import com.example.data.model.SchoolMajor
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
+import com.example.domain.HierarchyReferenceResolver
 import com.example.domain.MultiMajorScopePolicy
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 
 /**
  * Application service untuk backfill satu kali (idempoten) metadata multi-jurusan
- * pada koleksi legacy di Firestore (`labs`, `assets`, `lab_bookings`, `equipment_loans`,
- * `damage_reports`, `document_folders`, `documents`, `users`).
+ * pada koleksi legacy di Firestore (`labs`, `assets`, `asset_workstations`, `consumables`,
+ * `consumable_logs`, `maintenance_tasks`, `stock_opname_sessions`, `lab_shift_logs`,
+ * `procurement_requests`, `lab_bookings`, `equipment_loans`, `damage_reports`,
+ * `document_folders`, `documents`, `users`).
  */
 class MultiMajorMigrationService(private val db: FirebaseFirestore) {
 
@@ -36,11 +40,19 @@ class MultiMajorMigrationService(private val db: FirebaseFirestore) {
 
             val labs = backfillLabs(majors, majorById)
             val labMap = labs.associateBy { it.code.trim().uppercase() }
+            val labIndex = HierarchyReferenceResolver.indexLabs(labs)
 
-            backfillCollectionByLab("assets", labMap)
+            backfillCollectionByLab("assets", labIndex)
+            backfillCollectionByLab("asset_workstations", labIndex)
+            backfillCollectionByLab("consumables", labIndex)
+            backfillCollectionByLab("consumable_logs", labIndex)
+            backfillCollectionByLab("maintenance_tasks", labIndex)
+            backfillCollectionByLab("stock_opname_sessions", labIndex)
+            backfillCollectionByLab("lab_shift_logs", labIndex)
+            backfillCollectionByLab("procurement_requests", labIndex)
             backfillBookingsOrDocs("lab_bookings", labMap, includeLabScopeKey = false)
-            backfillCollectionByLab("equipment_loans", labMap)
-            backfillCollectionByLab("damage_reports", labMap)
+            backfillCollectionByLab("equipment_loans", labIndex)
+            backfillCollectionByLab("damage_reports", labIndex)
             val folderMap = backfillFolders(labMap)
             backfillBookingsOrDocs("documents", labMap, includeLabScopeKey = true, folderMap = folderMap)
             backfillUsers(labs, labMap, majorById)
@@ -55,6 +67,8 @@ class MultiMajorMigrationService(private val db: FirebaseFirestore) {
                 SetOptions.merge()
             ).await()
             Log.d("MultiMajorMigration", "Migrasi multi-jurusan v$CURRENT_MIGRATION_VERSION selesai tanpa duplikasi.")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w("MultiMajorMigration", "Migrasi multi-jurusan ditunda: ${e.message}")
         }
@@ -89,18 +103,29 @@ class MultiMajorMigrationService(private val db: FirebaseFirestore) {
         return updatedLabs
     }
 
-    private suspend fun backfillCollectionByLab(collectionName: String, labMap: Map<String, Lab>) {
+    private suspend fun backfillCollectionByLab(
+        collectionName: String,
+        labIndex: HierarchyReferenceResolver.LabIndex
+    ) {
         val snap = db.collection(collectionName).get().await()
         val updates = mutableListOf<Pair<DocumentReference, Map<String, Any>>>()
         for (doc in snap.documents) {
             val existingMajorId = doc.getString("majorId").orEmpty()
             val existingMajorCode = doc.getString("majorCode").orEmpty()
             if (existingMajorId.isBlank() || existingMajorCode.isBlank()) {
-                val labCode = doc.getString("labId").orEmpty().trim().uppercase()
-                val lab = labMap[labCode]
-                val mId = lab?.effectiveMajorId() ?: Lab.SHARED_MAJOR_ID
-                val mCode = lab?.effectiveMajorCode() ?: Lab.SHARED_MAJOR_CODE
-                updates += doc.reference to mapOf("majorId" to mId, "majorCode" to mCode)
+                val labCode = doc.getString("labId").orEmpty()
+                val lab = labIndex.resolve(labCode)
+                val (resolvedId, resolvedCode) = if (lab != null) {
+                    HierarchyReferenceResolver.expectedMajorPair(lab)
+                } else {
+                    Lab.SHARED_MAJOR_ID to Lab.SHARED_MAJOR_CODE
+                }
+                val payload = mutableMapOf<String, Any>()
+                if (existingMajorId.isBlank()) payload["majorId"] = resolvedId
+                if (existingMajorCode.isBlank()) payload["majorCode"] = resolvedCode
+                if (payload.isNotEmpty()) {
+                    updates += doc.reference to payload
+                }
             }
         }
         commitBatchedUpdates(updates)
@@ -308,6 +333,6 @@ class MultiMajorMigrationService(private val db: FirebaseFirestore) {
     }
 
     companion object {
-        const val CURRENT_MIGRATION_VERSION = 4L
+        const val CURRENT_MIGRATION_VERSION = 5L
     }
 }
