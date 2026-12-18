@@ -183,17 +183,26 @@ fun <T> SimlabEqualHeightRow(
     horizontalSpacing: Dp = 10.dp,
     itemContent: @Composable (item: T, isCompact: Boolean) -> Unit
 ) {
+    val equalizeSiblingHeights = columns > 1 && rowItems.size > 1
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Min),
+        modifier = if (equalizeSiblingHeights) {
+            Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+        } else {
+            Modifier.fillMaxWidth()
+        },
         horizontalArrangement = Arrangement.spacedBy(horizontalSpacing)
     ) {
         rowItems.forEach { item ->
             Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
+                modifier = if (equalizeSiblingHeights) {
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                } else {
+                    Modifier.weight(1f)
+                }
             ) {
                 itemContent(item, isCompact)
             }

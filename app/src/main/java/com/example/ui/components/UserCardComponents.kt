@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -550,12 +551,12 @@ fun UserCardItem(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AccessRequestCard(
     request: AccessRequest,
     nowMs: Long,
     isProcessing: Boolean,
+    isCompact: Boolean = false,
     onApprove: () -> Unit,
     onReject: () -> Unit
 ) {
@@ -573,10 +574,12 @@ fun AccessRequestCard(
         }
     }
     val accentColor = if (isExpired) Color(0xFFEF4444) else Color(0xFFD97706)
+    val cardKey = request.uid.ifBlank { request.email }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .testTag("card_access_request_$cardKey")
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surface)
             .border(
@@ -625,31 +628,106 @@ fun AccessRequestCard(
             )
         }
 
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Button(
-                onClick = onApprove,
-                enabled = !isProcessing && !isExpired,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E), contentColor = Color.White),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.height(48.dp)
+        if (isCompact) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(SimlabStrings.pick(lang, "Setujui & Atur Ruang Lab", "Approve & Assign Lab Rooms"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Button(
+                    onClick = onApprove,
+                    enabled = !isProcessing && !isExpired,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E), contentColor = Color.White),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("btn_approve_request_$cardKey")
+                ) {
+                    Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = SimlabStrings.pick(lang, "Setujui & Atur Ruang Lab", "Approve & Assign Lab Rooms"),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        textAlign = TextAlign.Center,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                OutlinedButton(
+                    onClick = onReject,
+                    enabled = !isProcessing,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("btn_reject_request_$cardKey")
+                ) {
+                    Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = SimlabStrings.pick(lang, "Tolak & Hapus", "Reject & Delete"),
+                        color = Color(0xFFEF4444),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        textAlign = TextAlign.Center,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
-            OutlinedButton(
-                onClick = onReject,
-                enabled = !isProcessing,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.height(48.dp)
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(SimlabStrings.pick(lang, "Tolak & Hapus", "Reject & Delete"), color = Color(0xFFEF4444), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Button(
+                    onClick = onApprove,
+                    enabled = !isProcessing && !isExpired,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E), contentColor = Color.White),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .weight(1.25f)
+                        .heightIn(min = 48.dp)
+                        .testTag("btn_approve_request_$cardKey")
+                ) {
+                    Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = SimlabStrings.pick(lang, "Setujui & Atur Ruang Lab", "Approve & Assign Lab Rooms"),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        textAlign = TextAlign.Center,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                OutlinedButton(
+                    onClick = onReject,
+                    enabled = !isProcessing,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .weight(0.95f)
+                        .heightIn(min = 48.dp)
+                        .testTag("btn_reject_request_$cardKey")
+                ) {
+                    Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = SimlabStrings.pick(lang, "Tolak & Hapus", "Reject & Delete"),
+                        color = Color(0xFFEF4444),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        textAlign = TextAlign.Center,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }
@@ -746,38 +824,48 @@ fun UserInvitationCard(
         val isExpiredInvite = invitation.isExpired() ||
             invitation.status == com.example.data.model.UserInvitation.STATUS_EXPIRED
         if (invitation.status == com.example.data.model.UserInvitation.STATUS_INVITED && !isExpiredInvite) {
-            FlowRow(
+            Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 OutlinedButton(
                     onClick = onResend,
                     enabled = !isProcessing,
                     shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                     modifier = Modifier
-                        .height(48.dp)
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
                         .testTag("btn_resend_invite_${invitation.id}")
                 ) {
                     Text(
-                        SimlabStrings.pick(lang, "Kirim Ulang Link", "Resend Link"),
+                        text = SimlabStrings.pick(lang, "Kirim Ulang Link", "Resend Link"),
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        textAlign = TextAlign.Center,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 OutlinedButton(
                     onClick = onRevoke,
                     enabled = !isProcessing,
                     shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                     modifier = Modifier
-                        .height(48.dp)
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
                         .testTag("btn_revoke_invite_${invitation.id}")
                 ) {
                     Text(
-                        SimlabStrings.pick(lang, "Cabut Undangan", "Revoke Invite"),
+                        text = SimlabStrings.pick(lang, "Cabut Undangan", "Revoke Invite"),
                         color = Color(0xFFEF4444),
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        textAlign = TextAlign.Center,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

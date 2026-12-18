@@ -116,7 +116,11 @@ import com.example.ui.components.QrScannerDialog
 import com.example.ui.components.UserCardItem
 import com.example.util.QrCodeUtils
 import com.example.worker.LabReminderNotificationDispatcher
+import com.example.data.model.AccessRequest
 import com.example.data.model.UserInvitation
+import com.example.ui.components.AccessRequestCard
+import com.example.ui.components.computeAdaptiveColumns
+import com.example.ui.components.simlabAdaptiveGridRows
 import com.example.ui.theme.SimlabTheme
 import com.google.firebase.firestore.FirebaseFirestoreException
 import java.io.ByteArrayOutputStream
@@ -2138,6 +2142,93 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
         composeRule.onNodeWithTag("btn_close_invite_error_detail").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("card_invitation_inv-active-1").assertIsDisplayed()
+    }
+
+    @Test
+    fun accessRequestQueueCard_displaysBothApproveAndRejectButtonsWithoutClipping_onPhoneAndTablet() {
+        val nowMs = 1_800_000_000_000L
+        val requests = listOf(
+            AccessRequest(
+                uid = "req-1",
+                email = "pemohon.satu@gmail.com",
+                displayName = "Calon Guru Lab Pertama",
+                status = AccessRequest.STATUS_PENDING,
+                requestedAtMs = nowMs - 60_000L,
+                expiresAtMs = nowMs + 86_000_000L
+            ),
+            AccessRequest(
+                uid = "req-2",
+                email = "pemohon.dua@gmail.com",
+                displayName = "Calon Staf Lab Kedua",
+                status = AccessRequest.STATUS_PENDING,
+                requestedAtMs = nowMs - 120_000L,
+                expiresAtMs = nowMs + 86_000_000L
+            )
+        )
+        var rejectedUid: String? = null
+        var containerWidthDp by mutableStateOf(360)
+
+        composeRule.setContent {
+            SimlabTheme {
+                Box(modifier = Modifier.width(containerWidthDp.dp).height(760.dp)) {
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 2)
+                        val isCompact = (if (columns > 1) (maxWidth - 10.dp) / columns else maxWidth) < 340.dp
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            simlabAdaptiveGridRows(
+                                items = requests,
+                                columns = columns,
+                                isCompact = isCompact,
+                                keyPrefix = "queue_test",
+                                keySelector = { it.uid },
+                                contentType = "access_request_card"
+                            ) { req, cardCompact ->
+                                AccessRequestCard(
+                                    request = req,
+                                    nowMs = nowMs,
+                                    isProcessing = false,
+                                    isCompact = cardCompact,
+                                    onApprove = {},
+                                    onReject = { rejectedUid = req.uid }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Standard compact phone width (360dp): both Approve and Reject must be fully displayed inside card
+        composeRule.waitForIdle()
+        val cardBoundsPhone = composeRule.onNodeWithTag("card_access_request_req-1").assertIsDisplayed().getBoundsInRoot()
+        val approveBoundsPhone = composeRule.onNodeWithTag("btn_approve_request_req-1").assertIsDisplayed().getBoundsInRoot()
+        val rejectBoundsPhone = composeRule.onNodeWithTag("btn_reject_request_req-1").assertIsDisplayed().getBoundsInRoot()
+        assertTrue(rejectBoundsPhone.height >= 48.dp)
+        assertTrue(rejectBoundsPhone.bottom <= cardBoundsPhone.bottom + 1.dp)
+        assertTrue(approveBoundsPhone.bottom <= cardBoundsPhone.bottom + 1.dp)
+
+        composeRule.onNodeWithTag("btn_reject_request_req-1").performClick()
+        assertEquals("req-1", rejectedUid)
+
+        // Ultra-compact phone width (320dp -> stacked Column buttons)
+        containerWidthDp = 320
+        composeRule.waitForIdle()
+        val cardBoundsNarrow = composeRule.onNodeWithTag("card_access_request_req-1").assertIsDisplayed().getBoundsInRoot()
+        val rejectBoundsNarrow = composeRule.onNodeWithTag("btn_reject_request_req-1").assertIsDisplayed().getBoundsInRoot()
+        assertTrue(rejectBoundsNarrow.height >= 48.dp)
+        assertTrue(rejectBoundsNarrow.bottom <= cardBoundsNarrow.bottom + 1.dp)
+
+        // Tablet 2-column width (720dp -> IntrinsicSize.Min active)
+        containerWidthDp = 720
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_approve_request_req-1").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_reject_request_req-1").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_approve_request_req-2").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_reject_request_req-2").assertIsDisplayed().performClick()
+        assertEquals("req-2", rejectedUid)
     }
 
     private fun rememberTestPngBase64(): String {

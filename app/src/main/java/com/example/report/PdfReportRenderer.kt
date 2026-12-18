@@ -769,7 +769,7 @@ object PdfReportRenderer {
     }
 
     // --- SIGNATURE BLOCK ---
-    private fun measureSignatureBlockHeight(block: ReportBlock.SignatureBlock, contentWidth: Float): Float {
+    internal fun measureSignatureBlockHeight(block: ReportBlock.SignatureBlock, contentWidth: Float): Float {
         if (block.columns.isEmpty()) return 0f
         val hasDateLine = block.columns.any { it.dateLine.isNotBlank() }
         val dateH = if (hasDateLine) 15f else 0f
@@ -778,15 +778,44 @@ object PdfReportRenderer {
         } else {
             contentWidth / block.columns.size.toFloat()
         }
+        val textW = (colW - 8f).coerceAtLeast(40f)
         var maxHeaderH = 0f
+        var maxFooterH = 0f
         for (col in block.columns) {
-            val h = buildSingleParagraphLayout("${col.preText}\n${col.roleTitle}", colW - 8f, 9.5f, false, false, ReportPalette.TEXT_DARK, CellAlign.CENTER).height.toFloat()
+            val h = buildSingleParagraphLayout(
+                text = "${col.preText}\n${col.roleTitle}",
+                widthPt = textW,
+                fontSizePt = 9.5f,
+                bold = false,
+                italic = false,
+                colorHex = ReportPalette.TEXT_DARK,
+                align = CellAlign.CENTER
+            ).height.toFloat()
             maxHeaderH = max(maxHeaderH, h)
+
+            val nameH = buildSingleParagraphLayout(
+                text = col.nameText,
+                widthPt = textW,
+                fontSizePt = 9.5f,
+                bold = true,
+                italic = false,
+                colorHex = ReportPalette.TEXT_DARK,
+                align = CellAlign.CENTER,
+                underline = true
+            ).height.toFloat()
+            val nipH = buildSingleParagraphLayout(
+                text = col.nipText,
+                widthPt = textW,
+                fontSizePt = 9.0f,
+                bold = false,
+                italic = false,
+                colorHex = ReportPalette.TEXT_DARK,
+                align = CellAlign.CENTER
+            ).height.toFloat()
+            maxFooterH = max(maxFooterH, nameH + 3f + nipH)
         }
         val sigSpaceH = cm(2.6f)
-        val nameH = 14f
-        val nipH = 13f
-        return dateH + maxHeaderH + 4f + sigSpaceH + nameH + nipH + 4f
+        return dateH + maxHeaderH + 4f + sigSpaceH + maxFooterH + 4f
     }
 
     private fun drawSignatureBlock(
@@ -821,7 +850,6 @@ object PdfReportRenderer {
         val sigSpaceTop = startY + dateH + maxHeaderH + 4f
         val sigSpaceH = cm(2.6f)
         val nameTop = sigSpaceTop + sigSpaceH
-        val nipTop = nameTop + 14f
 
         block.columns.forEachIndexed { idx, col ->
             val colLeft = if (isSingleRight) {
@@ -895,6 +923,7 @@ object PdfReportRenderer {
             nameLay.draw(canvas)
             canvas.restore()
 
+            val colNipTop = nameTop + nameLay.height.toFloat() + 3f
             val nipLay = buildSingleParagraphLayout(
                 text = col.nipText,
                 widthPt = (colW - 8f).coerceAtLeast(40f),
@@ -905,7 +934,7 @@ object PdfReportRenderer {
                 align = CellAlign.CENTER
             )
             canvas.save()
-            canvas.translate(colLeft + 4f, nipTop)
+            canvas.translate(colLeft + 4f, colNipTop)
             nipLay.draw(canvas)
             canvas.restore()
         }

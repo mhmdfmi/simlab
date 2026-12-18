@@ -1,5 +1,6 @@
 package com.example.report
 
+import com.example.data.model.ProcurementApprovalMode
 import com.example.data.model.ProcurementDecision
 import com.example.data.model.ProcurementItem
 import com.example.data.model.ProcurementItemDecision
@@ -41,7 +42,7 @@ class ProcurementReportBuilderTest {
         cell.paragraphs.joinToString("\n") { p -> p.spans.joinToString("") { it.text } }
 
     @Test
-    fun `screened request shows 7 columns, approved totals, creator review row, and terbilang disetujui`() {
+    fun `screened request shows 7 columns, approved totals, both stage rows without creator review, and terbilang disetujui`() {
         val req = ProcurementRequest(
             id = "r1",
             requestNo = "PGJ-20261208-K7QM",
@@ -116,9 +117,11 @@ class ProcurementReportBuilderTest {
         assertEquals("Terbilang (disetujui): ", terbilangNote.boldPrefix)
         assertEquals("Delapan juta seratus empat puluh lima ribu rupiah", terbilangNote.text)
 
-        // History has 3 rows including Penyaringan Creator and keeps with signature block
-        assertEquals(3, historyTable.dataRows.size)
-        assertEquals("Penyaringan Creator", cellText(historyTable.dataRows[2].cells[0]))
+        // REQUIRED_BOTH shows Kepala Lab + Kaprog and NEVER includes Penyaringan Creator
+        assertEquals(2, historyTable.dataRows.size)
+        assertEquals("ACC Kepala Lab", cellText(historyTable.dataRows[0].cells[0]))
+        assertEquals("ACC Kaprog", cellText(historyTable.dataRows[1].cells[0]))
+        assertFalse(historyTable.dataRows.any { cellText(it.cells[0]).contains("Penyaringan Creator") })
         assertTrue(historyTable.keepWithNext)
     }
 
@@ -169,5 +172,120 @@ class ProcurementReportBuilderTest {
         assertEquals("-", cellText(historyTable.dataRows[0].cells[1]))
         assertEquals("Menunggu", cellText(historyTable.dataRows[0].cells[2]))
         assertEquals("-", cellText(historyTable.dataRows[0].cells[3]))
+    }
+
+    @Test
+    fun `no approval mode omits Riwayat Persetujuan section and table completely`() {
+        val req = ProcurementRequest(
+            id = "r-none",
+            requestNo = "PGJ-20261218-NONE",
+            labId = "TKJ1",
+            labName = "Lab TKJ 1",
+            majorId = "tkj",
+            majorCode = "TKJ",
+            title = "Pembelian Cepat",
+            status = ProcurementStatus.SCREENED.code,
+            approvalMode = ProcurementApprovalMode.NONE.code,
+            items = listOf(ProcurementItem("Switch", ProcurementItemType.EQUIPMENT.code, "Jaringan", 1, "unit", 500_000L, "8-port")),
+            approvals = mapOf(
+                ProcurementWorkflow.STAGE_KEPALA_LAB to ProcurementStage(
+                    state = ProcurementStageState.SKIPPED.code,
+                    byName = "Kebijakan Jurusan",
+                    byRole = "system"
+                ),
+                ProcurementWorkflow.STAGE_KAPROG to ProcurementStage(
+                    state = ProcurementStageState.SKIPPED.code,
+                    byName = "Kebijakan Jurusan",
+                    byRole = "system"
+                )
+            ),
+            creatorReview = ProcurementStage(
+                state = ProcurementStageState.APPROVED.code,
+                byUid = "u-creator",
+                byName = "Creator Web",
+                byRole = UserRole.CREATOR_WEB.code,
+                at = Timestamp(Date(1797051600000L))
+            ),
+            createdBy = "u-staf",
+            createdByName = "Staf Lab",
+            createdByRole = UserRole.STAF_LAB.code
+        )
+
+        val resolved = SignerResolver.resolveForProcurement(req, SystemReportSignatory(), defaultSignerOptions(), emptyMap())
+        val doc = ProcurementReportBuilder.build(
+            ProcurementReportInput(
+                generalInfo = generalInfo,
+                request = req,
+                majorName = "TKJ",
+                resolvedSigners = resolved,
+                printedAtMs = 1797055200000L,
+                printedByName = "Admin"
+            )
+        )
+
+        val sectionTitles = doc.blocks.filterIsInstance<ReportBlock.SectionTitleBlock>().map { it.text }
+        assertFalse(sectionTitles.any { it.contains("RIWAYAT PERSETUJUAN", ignoreCase = true) })
+
+        val tables = doc.blocks.filterIsInstance<ReportBlock.TableBlock>()
+        assertEquals(1, tables.size) // Items table only, no approval history table
+        assertTrue(doc.blocks.any { it is ReportBlock.SignatureBlock })
+    }
+
+    @Test
+    fun `either one mode shows only the approver who decided and hides unused stage and creator review`() {
+        val req = ProcurementRequest(
+            id = "r-either",
+            requestNo = "PGJ-20261218-EITHER",
+            labId = "TKJ2",
+            labName = "Lab TKJ 2",
+            majorId = "tkj",
+            majorCode = "TKJ",
+            title = "Perbaikan Alat",
+            status = ProcurementStatus.SCREENED.code,
+            approvalMode = ProcurementApprovalMode.EITHER_ONE.code,
+            items = listOf(ProcurementItem("Router", ProcurementItemType.EQUIPMENT.code, "Jaringan", 1, "unit", 750_000L, "MikroTik")),
+            approvals = mapOf(
+                ProcurementWorkflow.STAGE_KEPALA_LAB to ProcurementStage(state = ProcurementStageState.PENDING.code),
+                ProcurementWorkflow.STAGE_KAPROG to ProcurementStage(
+                    state = ProcurementStageState.APPROVED.code,
+                    byUid = "u-kaprog",
+                    byName = "Kaprog TKJ",
+                    byRole = UserRole.KAPROG.code,
+                    at = Timestamp(Date(1797048000000L))
+                )
+            ),
+            creatorReview = ProcurementStage(
+                state = ProcurementStageState.APPROVED.code,
+                byUid = "u-creator",
+                byName = "Creator Web",
+                byRole = UserRole.CREATOR_WEB.code,
+                at = Timestamp(Date(1797051600000L))
+            ),
+            createdBy = "u-staf",
+            createdByName = "Staf Lab",
+            createdByRole = UserRole.STAF_LAB.code
+        )
+
+        val resolved = SignerResolver.resolveForProcurement(req, SystemReportSignatory(), defaultSignerOptions(), emptyMap())
+        val doc = ProcurementReportBuilder.build(
+            ProcurementReportInput(
+                generalInfo = generalInfo,
+                request = req,
+                majorName = "TKJ",
+                resolvedSigners = resolved,
+                printedAtMs = 1797055200000L,
+                printedByName = "Admin"
+            )
+        )
+
+        val tables = doc.blocks.filterIsInstance<ReportBlock.TableBlock>()
+        assertEquals(2, tables.size)
+        val historyTable = tables[1]
+        assertEquals(1, historyTable.dataRows.size)
+        assertEquals("ACC Kaprog", cellText(historyTable.dataRows[0].cells[0]))
+        assertTrue(cellText(historyTable.dataRows[0].cells[1]).contains("Kaprog TKJ"))
+        assertEquals("Disetujui", cellText(historyTable.dataRows[0].cells[2]))
+        assertFalse(historyTable.dataRows.any { cellText(it.cells[0]).contains("Kepala Lab") })
+        assertFalse(historyTable.dataRows.any { cellText(it.cells[0]).contains("Penyaringan Creator") })
     }
 }

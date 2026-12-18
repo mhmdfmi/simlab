@@ -362,8 +362,6 @@ object ProcurementReportBuilder {
             fontSizePt = 9.5f
         )
 
-        blocks += ReportBlock.SpacerBlock(0.4f)
-
         // RIWAYAT PERSETUJUAN (kept together with SignatureBlock)
         val sigBlock = SignerResolver.buildSignatureBlock(
             resolvedSigners = input.resolvedSigners,
@@ -373,61 +371,135 @@ object ProcurementReportBuilder {
         )
         val hasSignatureBelow = sigBlock != null
 
-        blocks += ReportBlock.SectionTitleBlock(
-            text = "RIWAYAT PERSETUJUAN",
-            fontSizePt = 10f,
-            keepWithNext = true
+        val kepalaStage = req.approvals[ProcurementWorkflow.STAGE_KEPALA_LAB] ?: ProcurementStage()
+        val kaprogStage = req.approvals[ProcurementWorkflow.STAGE_KAPROG] ?: ProcurementStage()
+        val decidedStates = setOf(
+            ProcurementStageState.APPROVED,
+            ProcurementStageState.REJECTED,
+            ProcurementStageState.REVISION
         )
-        blocks += ReportBlock.SpacerBlock(0.12f)
 
-        val historyRows = mutableListOf<TableRow>()
-        historyRows += stageHistoryRow(
-            stageTitle = "ACC Kepala Lab",
-            stage = req.approvals[ProcurementWorkflow.STAGE_KEPALA_LAB] ?: ProcurementStage(),
-            defaultNote = "-",
-            timeZoneId = tz,
-            keepWithNext = hasSignatureBelow
-        )
-        historyRows += stageHistoryRow(
-            stageTitle = "ACC Kaprog",
-            stage = req.approvals[ProcurementWorkflow.STAGE_KAPROG] ?: ProcurementStage(),
-            defaultNote = "-",
-            timeZoneId = tz,
-            keepWithNext = hasSignatureBelow
-        )
-        if (isScreened) {
-            historyRows += stageHistoryRow(
-                stageTitle = "Penyaringan Creator",
-                stage = req.creatorReview,
-                defaultNote = "$acceptedCount item diterima, $rejectedCount ditolak",
-                timeZoneId = tz,
-                keepWithNext = hasSignatureBelow
+        val historyRows: List<TableRow> = when (req.approvalModeEnum) {
+            ProcurementApprovalMode.NONE -> emptyList()
+            ProcurementApprovalMode.EITHER_ONE -> {
+                val decidedRows = buildList {
+                    if (kepalaStage.stageState in decidedStates) {
+                        add(
+                            stageHistoryRow(
+                                stageTitle = "ACC Kepala Lab",
+                                stage = kepalaStage,
+                                defaultNote = "-",
+                                timeZoneId = tz,
+                                keepWithNext = hasSignatureBelow
+                            )
+                        )
+                    }
+                    if (kaprogStage.stageState in decidedStates) {
+                        add(
+                            stageHistoryRow(
+                                stageTitle = "ACC Kaprog",
+                                stage = kaprogStage,
+                                defaultNote = "-",
+                                timeZoneId = tz,
+                                keepWithNext = hasSignatureBelow
+                            )
+                        )
+                    }
+                }
+                if (decidedRows.isNotEmpty()) {
+                    decidedRows
+                } else {
+                    val autoPassedRows = buildList {
+                        if (kepalaStage.stageState == ProcurementStageState.AUTO_PASSED_24H) {
+                            add(
+                                stageHistoryRow(
+                                    stageTitle = "ACC Kepala Lab",
+                                    stage = kepalaStage,
+                                    defaultNote = "-",
+                                    timeZoneId = tz,
+                                    keepWithNext = hasSignatureBelow
+                                )
+                            )
+                        }
+                        if (kaprogStage.stageState == ProcurementStageState.AUTO_PASSED_24H) {
+                            add(
+                                stageHistoryRow(
+                                    stageTitle = "ACC Kaprog",
+                                    stage = kaprogStage,
+                                    defaultNote = "-",
+                                    timeZoneId = tz,
+                                    keepWithNext = hasSignatureBelow
+                                )
+                            )
+                        }
+                    }
+                    autoPassedRows.ifEmpty {
+                        listOf(
+                            stageHistoryRow(
+                                stageTitle = "ACC Salah Satu (Kepala Lab / Kaprog)",
+                                stage = ProcurementStage(state = ProcurementStageState.PENDING.code),
+                                defaultNote = "-",
+                                timeZoneId = tz,
+                                keepWithNext = hasSignatureBelow
+                            )
+                        )
+                    }
+                }
+            }
+            ProcurementApprovalMode.REQUIRED_BOTH -> listOf(
+                stageHistoryRow(
+                    stageTitle = "ACC Kepala Lab",
+                    stage = kepalaStage,
+                    defaultNote = "-",
+                    timeZoneId = tz,
+                    keepWithNext = hasSignatureBelow
+                ),
+                stageHistoryRow(
+                    stageTitle = "ACC Kaprog",
+                    stage = kaprogStage,
+                    defaultNote = "-",
+                    timeZoneId = tz,
+                    keepWithNext = hasSignatureBelow
+                )
             )
         }
 
-        blocks += ReportBlock.TableBlock(
-            colWidthsCm = listOf(3.6f, 4.4f, 2.4f, 3.6f, 3.0f),
-            headerRows = listOf(
-                TableRow(
-                    cells = listOf(
-                        ReportCell.text("Tahap", bold = true, align = CellAlign.CENTER, fillHex = ReportPalette.HEADER_FILL_HEX),
-                        ReportCell.text("Pejabat", bold = true, align = CellAlign.CENTER, fillHex = ReportPalette.HEADER_FILL_HEX),
-                        ReportCell.text("Keputusan", bold = true, align = CellAlign.CENTER, fillHex = ReportPalette.HEADER_FILL_HEX),
-                        ReportCell.text("Waktu", bold = true, align = CellAlign.CENTER, fillHex = ReportPalette.HEADER_FILL_HEX),
-                        ReportCell.text("Catatan", bold = true, align = CellAlign.CENTER, fillHex = ReportPalette.HEADER_FILL_HEX)
-                    ),
-                    cantSplit = true,
-                    keepWithNext = hasSignatureBelow
-                )
-            ),
-            dataRows = historyRows,
-            repeatHeader = true,
-            defaultFontSizePt = 9.5f,
-            keepWithNext = hasSignatureBelow
-        )
+        if (historyRows.isNotEmpty()) {
+            blocks += ReportBlock.SpacerBlock(0.4f)
+            blocks += ReportBlock.SectionTitleBlock(
+                text = "RIWAYAT PERSETUJUAN",
+                fontSizePt = 10f,
+                keepWithNext = true
+            )
+            blocks += ReportBlock.SpacerBlock(0.12f)
 
-        if (sigBlock != null) {
-            blocks += ReportBlock.SpacerBlock(0.55f)
+            blocks += ReportBlock.TableBlock(
+                colWidthsCm = listOf(3.6f, 4.4f, 2.4f, 3.6f, 3.0f),
+                headerRows = listOf(
+                    TableRow(
+                        cells = listOf(
+                            ReportCell.text("Tahap", bold = true, align = CellAlign.CENTER, fillHex = ReportPalette.HEADER_FILL_HEX),
+                            ReportCell.text("Pejabat", bold = true, align = CellAlign.CENTER, fillHex = ReportPalette.HEADER_FILL_HEX),
+                            ReportCell.text("Keputusan", bold = true, align = CellAlign.CENTER, fillHex = ReportPalette.HEADER_FILL_HEX),
+                            ReportCell.text("Waktu", bold = true, align = CellAlign.CENTER, fillHex = ReportPalette.HEADER_FILL_HEX),
+                            ReportCell.text("Catatan", bold = true, align = CellAlign.CENTER, fillHex = ReportPalette.HEADER_FILL_HEX)
+                        ),
+                        cantSplit = true,
+                        keepWithNext = hasSignatureBelow
+                    )
+                ),
+                dataRows = historyRows,
+                repeatHeader = true,
+                defaultFontSizePt = 9.5f,
+                keepWithNext = hasSignatureBelow
+            )
+
+            if (sigBlock != null) {
+                blocks += ReportBlock.SpacerBlock(0.55f)
+                blocks += sigBlock
+            }
+        } else if (sigBlock != null) {
+            blocks += ReportBlock.SpacerBlock(0.4f)
             blocks += sigBlock
         }
 

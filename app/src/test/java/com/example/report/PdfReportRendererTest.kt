@@ -85,4 +85,57 @@ class PdfReportRendererTest {
         assertTrue(invFile.exists() && invFile.length() > 500L)
         assertTrue(procFile.exists() && procFile.length() > 500L)
     }
+
+    @Test
+    fun `measureSignatureBlockHeight grows for multi-line signer names so NIP and NBM never overlap`() = runBlocking {
+        val shortBlock = ReportBlock.SignatureBlock(
+            columns = listOf(
+                SignatureColumn(
+                    key = SignerKey.PENGELOLA,
+                    dateLine = "",
+                    preText = "Pemohon,",
+                    roleTitle = "Pengelola Laboratorium",
+                    mode = SignerMode.MANUAL,
+                    signatureImageKey = null,
+                    captionText = "",
+                    nameText = "Budi Santoso",
+                    nipText = "NIP/NBM. 123456"
+                ),
+                SignatureColumn(
+                    key = SignerKey.KEPALA_LAB,
+                    dateLine = "",
+                    preText = "Menyetujui,",
+                    roleTitle = "Kepala Laboratorium",
+                    mode = SignerMode.MANUAL,
+                    signatureImageKey = null,
+                    captionText = "",
+                    nameText = "Siti Aminah",
+                    nipText = "NIP/NBM. 654321"
+                ),
+                SignatureColumn(
+                    key = SignerKey.KAPROG,
+                    dateLine = "Cileungsi, 18 Desember 2026",
+                    preText = "Mengetahui,",
+                    roleTitle = "Kaprog TKJ",
+                    mode = SignerMode.MANUAL,
+                    signatureImageKey = null,
+                    captionText = "",
+                    nameText = "Ahmad",
+                    nipText = "NIP/NBM. 111222"
+                )
+            )
+        )
+        val longNameBlock = shortBlock.copy(
+            columns = listOf(
+                shortBlock.columns[0].copy(nameText = "Muhammad Assad Al Ghanie\nTaqiyudin"),
+                shortBlock.columns[1],
+                shortBlock.columns[2]
+            )
+        )
+
+        val contentWidth = 481.89f // A4 portrait minus 2cm left/right margins
+        val shortH = PdfReportRenderer.measureSignatureBlockHeight(shortBlock, contentWidth)
+        val longH = PdfReportRenderer.measureSignatureBlockHeight(longNameBlock, contentWidth)
+        assertTrue("Expected long wrapped signer name height ($longH) > short name height ($shortH)", longH > shortH + 6f)
+    }
 }

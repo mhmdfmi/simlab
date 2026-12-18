@@ -452,11 +452,12 @@ fun UserManagementScreen(
                                         keyPrefix = "queue",
                                         keySelector = { it.uid },
                                         contentType = "access_request_card"
-                                    ) { req, _ ->
+                                    ) { req, cardCompact ->
                                         AccessRequestCard(
                                             request = req,
                                             nowMs = nowMs,
                                             isProcessing = isProcessingQueueAction,
+                                            isCompact = cardCompact,
                                             onApprove = { requestForApproval = req },
                                             onReject = { requestForRejectConfirm = req }
                                         )
