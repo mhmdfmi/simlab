@@ -5,20 +5,20 @@ import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.example.application.ReminderSyncCoordinator
-import com.example.data.model.EquipmentLoan
-import com.example.data.model.Lab
-import com.example.data.model.LabBooking
-import com.example.data.model.LabNotification
-import com.example.data.model.MaintenanceTask
-import com.example.data.model.UserProfile
-import com.example.data.repository.FirestoreProvider
-import com.example.data.repository.ReminderPreferencesRepository
-import com.example.data.repository.SystemConfigRepository
-import com.example.data.repository.SystemPoliciesRepository
-import com.example.domain.HistoryDeduplicator
-import com.example.domain.LabReminderEvaluator
-import com.example.domain.MultiMajorScopePolicy
-import com.example.domain.QuietHoursPolicy
+import com.example.data.model.inventory.EquipmentLoan
+import com.example.data.model.shared.Lab
+import com.example.data.model.booking.LabBooking
+import com.example.data.model.documents.LabNotification
+import com.example.data.model.inventory.MaintenanceTask
+import com.example.data.model.access.UserProfile
+import com.example.data.repository.shared.FirestoreProvider
+import com.example.data.repository.notification.ReminderPreferencesRepository
+import com.example.data.repository.governance.SystemConfigRepository
+import com.example.data.repository.governance.SystemPoliciesRepository
+import com.example.domain.shared.HistoryDeduplicator
+import com.example.domain.booking.LabReminderEvaluator
+import com.example.domain.shared.MultiMajorScopePolicy
+import com.example.domain.booking.QuietHoursPolicy
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -192,7 +192,7 @@ class LabReminderWorker(
 
             if (!prefs.remindersEnabled) {
                 ReminderSyncCoordinator.scheduleWindowWakeup(applicationContext, false, null)
-                com.example.data.repository.CloudSyncMonitor.reportBackgroundSyncSucceeded(applicationContext)
+                com.example.data.repository.shared.CloudSyncMonitor.reportBackgroundSyncSucceeded(applicationContext)
                 return Result.success()
             }
 
@@ -229,7 +229,7 @@ class LabReminderWorker(
                 )
                 prefsRepo.markRemindersSent(newlySent)
             }
-            com.example.data.repository.CloudSyncMonitor.reportBackgroundSyncSucceeded(applicationContext)
+            com.example.data.repository.shared.CloudSyncMonitor.reportBackgroundSyncSucceeded(applicationContext)
             Result.success()
         } catch (e: Exception) {
             Log.w(TAG, "Sinkronisasi/evaluasi pengingat gagal sementara (${e.message})")

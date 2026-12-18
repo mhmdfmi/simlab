@@ -4,7 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.example.application.ReminderSyncCoordinator
-import com.example.data.repository.ReminderPreferencesRepository
+import com.example.data.repository.notification.ReminderPreferencesRepository
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CoroutineScope

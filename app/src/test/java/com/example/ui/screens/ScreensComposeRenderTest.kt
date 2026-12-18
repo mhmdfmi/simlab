@@ -34,93 +34,93 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import com.example.base.FirestoreEmulatorTestBase
-import com.example.data.model.DocumentCategory
-import com.example.data.model.DocumentFolder
-import com.example.data.model.Lab
-import com.example.data.model.LabDocument
-import com.example.data.model.LabNotification
-import com.example.data.model.PersonnelType
-import com.example.data.model.SchoolMajor
-import com.example.data.model.SchoolPersonnel
-import com.example.data.model.SchoolSubject
-import com.example.data.model.SchoolSubjectCode
-import com.example.data.model.UserProfile
-import com.example.data.model.UserRole
-import com.example.data.repository.AuditRepository
-import com.example.data.repository.DocumentPolicyRepository
-import com.example.data.repository.DocumentRepository
-import com.example.data.repository.SchoolAcademicRepository
-import com.example.data.repository.SchoolPersonnelRepository
-import com.example.data.repository.UserRepository
-import com.example.domain.AnalyticsPeriod
-import com.example.domain.AnalyticsSummary
-import com.example.domain.AssetConditionSummary
-import com.example.domain.LabUtilizationStat
+import com.example.data.model.documents.DocumentCategory
+import com.example.data.model.documents.DocumentFolder
+import com.example.data.model.shared.Lab
+import com.example.data.model.documents.LabDocument
+import com.example.data.model.documents.LabNotification
+import com.example.data.model.shared.PersonnelType
+import com.example.data.model.shared.SchoolMajor
+import com.example.data.model.shared.SchoolPersonnel
+import com.example.data.model.shared.SchoolSubject
+import com.example.data.model.shared.SchoolSubjectCode
+import com.example.data.model.access.UserProfile
+import com.example.data.model.access.UserRole
+import com.example.data.repository.governance.AuditRepository
+import com.example.data.repository.documents.DocumentPolicyRepository
+import com.example.data.repository.documents.DocumentRepository
+import com.example.data.repository.academic.SchoolAcademicRepository
+import com.example.data.repository.academic.SchoolPersonnelRepository
+import com.example.data.repository.access.UserRepository
+import com.example.domain.analytics.AnalyticsPeriod
+import com.example.domain.analytics.AnalyticsSummary
+import com.example.domain.analytics.AssetConditionSummary
+import com.example.domain.analytics.LabUtilizationStat
 import com.example.ui.navigation.SimlabNavDestination
 import com.example.ui.navigation.SimlabTopBar
-import com.example.domain.MajorComparisonStat
-import com.example.domain.WeekdayActivityPoint
-import com.example.ui.components.AccessibleFolderCard
-import com.example.ui.components.DocumentItemCard
-import com.example.ui.components.SubjectCodeItemCard
-import com.example.ui.components.SubjectItemCard
+import com.example.domain.analytics.MajorComparisonStat
+import com.example.domain.analytics.WeekdayActivityPoint
+import com.example.ui.components.documents.AccessibleFolderCard
+import com.example.ui.components.documents.DocumentItemCard
+import com.example.ui.components.master.SubjectCodeItemCard
+import com.example.ui.components.master.SubjectItemCard
 import android.app.NotificationManager
 import android.content.Context
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
-import com.example.data.model.Asset
-import com.example.data.model.AssetCondition
-import com.example.data.model.AssetStatus
-import com.example.data.model.MaintenanceScope
-import com.example.data.model.MaintenanceStatus
-import com.example.data.model.MaintenanceTask
-import com.example.data.model.OpnameSessionStatus
-import com.example.data.model.ProcurementItem
-import com.example.data.model.ProcurementItemType
-import com.example.data.model.ProcurementPriority
-import com.example.data.model.ProcurementRequest
-import com.example.data.model.ProcurementStage
-import com.example.data.model.ProcurementStageState
-import com.example.data.model.ProcurementStatus
-import com.example.data.model.StockOpnameSession
-import com.example.data.repository.AppPreferences
-import com.example.data.repository.AuthRepository
-import com.example.data.repository.BookingRepository
-import com.example.data.repository.CategoryRepository
-import com.example.data.repository.CloudSyncStatus
-import com.example.data.repository.CloudSyncMonitor
-import com.example.data.repository.DamageReportRepository
-import com.example.data.repository.SyncErrorCategory
-import com.example.data.repository.InventoryRepository
-import com.example.data.repository.LoanRepository
-import com.example.data.repository.MaintenanceRepository
-import com.example.data.repository.ProcurementRepository
-import com.example.data.repository.PushDispatcherConfig
-import com.example.data.repository.ReminderPreferences
-import com.example.data.repository.SchoolOperationalHours
-import com.example.data.repository.StockOpnameRepository
-import com.example.data.repository.SystemConfigRepository
-import com.example.data.repository.SystemGeneralInfo
+import com.example.data.model.inventory.Asset
+import com.example.data.model.inventory.AssetCondition
+import com.example.data.model.inventory.AssetStatus
+import com.example.data.model.inventory.MaintenanceScope
+import com.example.data.model.inventory.MaintenanceStatus
+import com.example.data.model.inventory.MaintenanceTask
+import com.example.data.model.inventory.OpnameSessionStatus
+import com.example.data.model.procurement.ProcurementItem
+import com.example.data.model.procurement.ProcurementItemType
+import com.example.data.model.procurement.ProcurementPriority
+import com.example.data.model.procurement.ProcurementRequest
+import com.example.data.model.procurement.ProcurementStage
+import com.example.data.model.procurement.ProcurementStageState
+import com.example.data.model.procurement.ProcurementStatus
+import com.example.data.model.inventory.StockOpnameSession
+import com.example.data.repository.shared.AppPreferences
+import com.example.data.repository.access.AuthRepository
+import com.example.data.repository.booking.BookingRepository
+import com.example.data.repository.inventory.CategoryRepository
+import com.example.data.repository.shared.CloudSyncStatus
+import com.example.data.repository.shared.CloudSyncMonitor
+import com.example.data.repository.inventory.DamageReportRepository
+import com.example.data.repository.shared.SyncErrorCategory
+import com.example.data.repository.inventory.InventoryRepository
+import com.example.data.repository.inventory.LoanRepository
+import com.example.data.repository.inventory.MaintenanceRepository
+import com.example.data.repository.procurement.ProcurementRepository
+import com.example.data.repository.governance.PushDispatcherConfig
+import com.example.data.repository.notification.ReminderPreferences
+import com.example.data.repository.governance.SchoolOperationalHours
+import com.example.data.repository.inventory.StockOpnameRepository
+import com.example.data.repository.governance.SystemConfigRepository
+import com.example.data.repository.governance.SystemGeneralInfo
 import android.graphics.Bitmap
 import android.util.Base64
-import com.example.data.model.ConsumableItem
-import com.example.data.repository.AppPreferencesRepository
-import com.example.data.repository.ConsumableRepository
-import com.example.data.repository.DefaultListViewMode
-import com.example.data.repository.ReportSignatureRepository
-import com.example.data.repository.WorkstationRepository
-import com.example.ui.components.AssetQuickActionSheet
-import com.example.ui.components.QrScannerDialog
-import com.example.ui.components.UserCardItem
+import com.example.data.model.inventory.ConsumableItem
+import com.example.data.repository.shared.AppPreferencesRepository
+import com.example.data.repository.inventory.ConsumableRepository
+import com.example.data.repository.shared.DefaultListViewMode
+import com.example.data.repository.reporting.ReportSignatureRepository
+import com.example.data.repository.inventory.WorkstationRepository
+import com.example.ui.components.inventory.AssetQuickActionSheet
+import com.example.ui.components.inventory.QrScannerDialog
+import com.example.ui.components.access.UserCardItem
 import com.example.util.QrCodeUtils
 import com.example.worker.LabReminderNotificationDispatcher
-import com.example.data.model.AccessRequest
-import com.example.data.model.UserInvitation
-import com.example.ui.components.AccessRequestCard
-import com.example.ui.components.computeAdaptiveColumns
-import com.example.ui.components.simlabAdaptiveGridRows
+import com.example.data.model.access.AccessRequest
+import com.example.data.model.access.UserInvitation
+import com.example.ui.components.access.AccessRequestCard
+import com.example.ui.components.shared.computeAdaptiveColumns
+import com.example.ui.components.shared.simlabAdaptiveGridRows
 import com.example.ui.theme.SimlabTheme
 import com.google.firebase.firestore.FirebaseFirestoreException
 import java.io.ByteArrayOutputStream
@@ -136,6 +136,26 @@ import org.junit.Test
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
+import com.example.ui.screens.access.UserManagementScreen
+import com.example.ui.screens.booking.LabBookingScreen
+import com.example.ui.screens.booking.ScheduleScreen
+import com.example.ui.screens.dashboard.AnalyticsScreen
+import com.example.ui.screens.dashboard.DashboardScreen
+import com.example.ui.screens.documents.DocumentManagementScreen
+import com.example.ui.screens.documents.DocumentsScreen
+import com.example.ui.screens.inventory.ConsumablesScreen
+import com.example.ui.screens.inventory.InventoryScreen
+import com.example.ui.screens.inventory.MaintenanceScreen
+import com.example.ui.screens.inventory.StockOpnameScreen
+import com.example.ui.screens.master.SchoolPersonnelManagementScreen
+import com.example.ui.screens.master.SchoolSubjectsManagementScreen
+import com.example.ui.screens.notification.NotificationCenterScreen
+import com.example.ui.screens.notification.NotificationDiagnosticsSubScreen
+import com.example.ui.screens.notification.NotificationSettingsHubScreen
+import com.example.ui.screens.notification.NotificationSoundSubScreen
+import com.example.ui.screens.procurement.ProcurementScreen
+import com.example.ui.screens.settings.SettingsScreen
+import com.example.ui.screens.settings.StorageAndOfflineSyncScreen
 
 @Config(sdk = [34], qualifiers = "w800dp-h960dp")
 @LooperMode(LooperMode.Mode.PAUSED)
@@ -606,9 +626,9 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
         val docRepo = DocumentRepository(firestore)
         val policyRepo = DocumentPolicyRepository(firestore)
         val auditRepo = AuditRepository(firestore)
-        val authRepo = com.example.data.repository.AuthRepository(firestore)
+        val authRepo = com.example.data.repository.access.AuthRepository(firestore)
         val userRepo = UserRepository(firestore)
-        val labRepo = com.example.data.repository.LabRepository(firestore)
+        val labRepo = com.example.data.repository.academic.LabRepository(firestore)
 
         val folderName = "Arsip Masuk $suffix"
         val docTitle = "Berkas Dalam Folder $suffix"
@@ -852,7 +872,7 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
                     )
                     NotificationCenterScreen(
                         teamNotifications = sampleNotifs,
-                        reminderSummary = com.example.domain.ReminderSummary(),
+                        reminderSummary = com.example.domain.booking.ReminderSummary(),
                         preferences = customPrefs,
                         unreadCount = 1,
                         onMarkNotificationRead = {},
@@ -944,7 +964,7 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
                         NotificationDiagnosticsSubScreen(
                             userProfile = if (showAsCreator.value) creator else stafUser,
                             preferences = customPrefs,
-                            reminderSummary = com.example.domain.ReminderSummary(),
+                            reminderSummary = com.example.domain.booking.ReminderSummary(),
                             pushConfig = pushCfg,
                             onRunReminderCheckNow = { reminderCheckTriggered++ }
                         )

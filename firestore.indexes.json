@@ -141,14 +141,6 @@
       "queryScope": "COLLECTION",
       "fields": [
         { "fieldPath": "labId", "order": "ASCENDING" },
-        { "fieldPath": "assetId", "order": "ASCENDING" }
-      ]
-    },
-    {
-      "collectionGroup": "damage_reports",
-      "queryScope": "COLLECTION",
-      "fields": [
-        { "fieldPath": "labId", "order": "ASCENDING" },
         { "fieldPath": "assetId", "order": "ASCENDING" },
         { "fieldPath": "status", "order": "ASCENDING" }
       ]

@@ -1,6 +1,6 @@
 package com.example.domain
 
-import com.example.data.model.Lab
+import com.example.data.model.shared.Lab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -12,6 +12,8 @@ import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import com.example.domain.governance.BulkImportParser
+import com.example.domain.governance.BulkImportType
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])

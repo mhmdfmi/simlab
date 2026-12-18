@@ -1,24 +1,24 @@
 package com.example.domain
 
-import com.example.data.model.Asset
-import com.example.data.model.AssetCondition
-import com.example.data.model.AssetStatus
-import com.example.data.model.AuditLog
-import com.example.data.model.EquipmentLoan
-import com.example.data.model.Lab
-import com.example.data.model.LoanItem
-import com.example.data.model.LoanStatus
-import com.example.data.model.MaintenanceStatus
-import com.example.data.model.MaintenanceTask
-import com.example.data.model.ProcurementItem
-import com.example.data.model.ProcurementRequest
-import com.example.data.model.ProcurementStage
-import com.example.data.model.ProcurementStageState
-import com.example.data.model.ProcurementStatus
-import com.example.data.model.SchoolMajor
-import com.example.data.model.UserRole
-import com.example.data.model.WorkstationUnit
-import com.example.data.repository.AppLanguage
+import com.example.data.model.inventory.Asset
+import com.example.data.model.inventory.AssetCondition
+import com.example.data.model.inventory.AssetStatus
+import com.example.data.model.inventory.AuditLog
+import com.example.data.model.inventory.EquipmentLoan
+import com.example.data.model.shared.Lab
+import com.example.data.model.inventory.LoanItem
+import com.example.data.model.inventory.LoanStatus
+import com.example.data.model.inventory.MaintenanceStatus
+import com.example.data.model.inventory.MaintenanceTask
+import com.example.data.model.procurement.ProcurementItem
+import com.example.data.model.procurement.ProcurementRequest
+import com.example.data.model.procurement.ProcurementStage
+import com.example.data.model.procurement.ProcurementStageState
+import com.example.data.model.procurement.ProcurementStatus
+import com.example.data.model.shared.SchoolMajor
+import com.example.data.model.access.UserRole
+import com.example.data.model.inventory.WorkstationUnit
+import com.example.data.repository.shared.AppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.localizeConditionString
 import com.google.firebase.Timestamp
@@ -27,6 +27,13 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Date
+import com.example.domain.governance.BackupSerializer
+import com.example.domain.governance.BulkImportParser
+import com.example.domain.governance.DataHealthAnalyzer
+import com.example.domain.governance.DataHealthIssueType
+import com.example.domain.inventory.AssetStockPolicy
+import com.example.domain.inventory.AssetTimelineAggregator
+import com.example.domain.inventory.TimelineEventCategory
 
 class SimlabSuiteIntegrityAndLocalizationTest {
 

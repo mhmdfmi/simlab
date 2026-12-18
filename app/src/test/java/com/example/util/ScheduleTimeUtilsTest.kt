@@ -1,8 +1,8 @@
 package com.example.util
 
-import com.example.data.model.BookingStatus
-import com.example.data.model.LabBooking
-import com.example.data.repository.SchoolOperationalHours
+import com.example.data.model.booking.BookingStatus
+import com.example.data.model.booking.LabBooking
+import com.example.data.repository.governance.SchoolOperationalHours
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

@@ -1,12 +1,14 @@
 package com.example.domain
 
-import com.example.data.model.Lab
-import com.example.data.model.UserProfile
-import com.example.data.model.UserRole
+import com.example.data.model.shared.Lab
+import com.example.data.model.access.UserProfile
+import com.example.data.model.access.UserRole
 import com.example.ui.navigation.SimlabNavDestination
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.example.domain.shared.AccessAction
+import com.example.domain.shared.AccessPolicy
 
 class AccessPolicyTest {
 

@@ -2,38 +2,38 @@ package com.example.ui.theme
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
-import com.example.data.model.AnnouncementPriority
-import com.example.data.model.AnnouncementScope
-import com.example.data.model.AssetCondition
-import com.example.data.model.AssetStatus
-import com.example.data.model.BookingStatus
-import com.example.data.model.BorrowerType
-import com.example.data.model.ConsumableTxType
-import com.example.data.model.DamageReportStatus
-import com.example.data.model.DamageSeverity
-import com.example.data.model.DocumentCategory
-import com.example.data.model.DocumentFolder
-import com.example.data.model.LabNotification
-import com.example.data.model.LoanStatus
-import com.example.data.model.MaintenanceInterval
-import com.example.data.model.MaintenanceScope
-import com.example.data.model.MaintenanceStatus
-import com.example.data.model.MaintenanceTask
-import com.example.data.model.MaintenanceType
-import com.example.data.model.OpnameItemCheckStatus
-import com.example.data.model.OpnameSessionStatus
-import com.example.data.model.PersonnelType
-import com.example.data.model.ProcurementApprovalMode
-import com.example.data.model.ProcurementDecision
-import com.example.data.model.ProcurementItemType
-import com.example.data.model.ProcurementPriority
-import com.example.data.model.ProcurementStageState
-import com.example.data.model.ProcurementStatus
-import com.example.data.model.SchoolSubject
-import com.example.data.model.ShiftPeriod
-import com.example.data.model.UserProfile
-import com.example.data.model.UserRole
-import com.example.data.repository.AppLanguage
+import com.example.data.model.inventory.AnnouncementPriority
+import com.example.data.model.inventory.AnnouncementScope
+import com.example.data.model.inventory.AssetCondition
+import com.example.data.model.inventory.AssetStatus
+import com.example.data.model.booking.BookingStatus
+import com.example.data.model.booking.BorrowerType
+import com.example.data.model.inventory.ConsumableTxType
+import com.example.data.model.inventory.DamageReportStatus
+import com.example.data.model.inventory.DamageSeverity
+import com.example.data.model.documents.DocumentCategory
+import com.example.data.model.documents.DocumentFolder
+import com.example.data.model.documents.LabNotification
+import com.example.data.model.inventory.LoanStatus
+import com.example.data.model.inventory.MaintenanceInterval
+import com.example.data.model.inventory.MaintenanceScope
+import com.example.data.model.inventory.MaintenanceStatus
+import com.example.data.model.inventory.MaintenanceTask
+import com.example.data.model.inventory.MaintenanceType
+import com.example.data.model.inventory.OpnameItemCheckStatus
+import com.example.data.model.inventory.OpnameSessionStatus
+import com.example.data.model.shared.PersonnelType
+import com.example.data.model.procurement.ProcurementApprovalMode
+import com.example.data.model.procurement.ProcurementDecision
+import com.example.data.model.procurement.ProcurementItemType
+import com.example.data.model.procurement.ProcurementPriority
+import com.example.data.model.procurement.ProcurementStageState
+import com.example.data.model.procurement.ProcurementStatus
+import com.example.data.model.shared.SchoolSubject
+import com.example.data.model.inventory.ShiftPeriod
+import com.example.data.model.access.UserProfile
+import com.example.data.model.access.UserRole
+import com.example.data.repository.shared.AppLanguage
 import com.example.util.AssetSortOption
 import com.example.util.DocumentFileTypeFilter
 import com.example.util.DocumentSortOption
@@ -545,10 +545,10 @@ fun DocumentFileTypeFilter.labelFor(lang: AppLanguage): String = when (this) {
     DocumentFileTypeFilter.OTHER -> SimlabStrings.pick(lang, "Lainnya", "Other")
 }
 
-fun com.example.domain.AnalyticsPeriod.labelFor(lang: AppLanguage): String = when (this) {
-    com.example.domain.AnalyticsPeriod.WEEK_7D -> SimlabStrings.pick(lang, "7 Hari", "7 Days")
-    com.example.domain.AnalyticsPeriod.MONTH_30D -> SimlabStrings.pick(lang, "30 Hari", "30 Days")
-    com.example.domain.AnalyticsPeriod.ALL_TIME -> SimlabStrings.pick(lang, "Semua Waktu", "All Time")
+fun com.example.domain.analytics.AnalyticsPeriod.labelFor(lang: AppLanguage): String = when (this) {
+    com.example.domain.analytics.AnalyticsPeriod.WEEK_7D -> SimlabStrings.pick(lang, "7 Hari", "7 Days")
+    com.example.domain.analytics.AnalyticsPeriod.MONTH_30D -> SimlabStrings.pick(lang, "30 Hari", "30 Days")
+    com.example.domain.analytics.AnalyticsPeriod.ALL_TIME -> SimlabStrings.pick(lang, "Semua Waktu", "All Time")
 }
 
 fun localizeConditionString(raw: String, lang: AppLanguage): String {

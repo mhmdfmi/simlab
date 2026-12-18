@@ -4,10 +4,10 @@ import android.content.Context
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import com.example.data.model.Lab
-import com.example.data.model.UserProfile
-import com.example.data.repository.FirestoreProvider
-import com.example.data.repository.ReminderPreferencesRepository
+import com.example.data.model.shared.Lab
+import com.example.data.model.access.UserProfile
+import com.example.data.repository.shared.FirestoreProvider
+import com.example.data.repository.notification.ReminderPreferencesRepository
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.Source

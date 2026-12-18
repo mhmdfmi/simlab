@@ -1,13 +1,14 @@
 package com.example.domain
 
-import com.example.data.repository.LabHoliday
-import com.example.data.repository.ReminderPreferences
+import com.example.data.repository.governance.LabHoliday
+import com.example.data.repository.notification.ReminderPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Calendar
 import java.util.TimeZone
+import com.example.domain.booking.QuietHoursPolicy
 
 class QuietHoursPolicyTest {
 

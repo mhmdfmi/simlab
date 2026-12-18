@@ -1,17 +1,17 @@
 package com.example.domain
 
-import com.example.data.model.Asset
-import com.example.data.model.AssetCondition
-import com.example.data.model.AssetStatus
-import com.example.data.model.AuditLog
-import com.example.data.model.BookingStatus
-import com.example.data.model.DamageReport
-import com.example.data.model.DamageReportStatus
-import com.example.data.model.DamageSeverity
-import com.example.data.model.EquipmentLoan
-import com.example.data.model.LabBooking
-import com.example.data.model.LoanItem
-import com.example.data.model.LoanStatus
+import com.example.data.model.inventory.Asset
+import com.example.data.model.inventory.AssetCondition
+import com.example.data.model.inventory.AssetStatus
+import com.example.data.model.inventory.AuditLog
+import com.example.data.model.booking.BookingStatus
+import com.example.data.model.inventory.DamageReport
+import com.example.data.model.inventory.DamageReportStatus
+import com.example.data.model.inventory.DamageSeverity
+import com.example.data.model.inventory.EquipmentLoan
+import com.example.data.model.booking.LabBooking
+import com.example.data.model.inventory.LoanItem
+import com.example.data.model.inventory.LoanStatus
 import com.example.util.AssetSortOption
 import com.example.util.OperationalSortOption
 import com.example.util.RecordSortUtils
@@ -21,6 +21,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Date
+import com.example.domain.inventory.AssetStockPolicy
 
 class AssetStockPolicyAndSortTest {
 

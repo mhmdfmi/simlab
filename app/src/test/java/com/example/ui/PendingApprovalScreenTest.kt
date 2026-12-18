@@ -5,8 +5,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import com.example.ui.screens.PendingApprovalScreen
-import com.example.ui.screens.formatCountdownHms
+import com.example.ui.screens.access.PendingApprovalScreen
+import com.example.ui.screens.access.formatCountdownHms
 import com.example.ui.theme.SimlabTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

@@ -1,9 +1,9 @@
 package com.example.util
 
-import com.example.data.model.BookingStatus
-import com.example.data.model.KbmExclusion
-import com.example.data.model.LabBooking
-import com.example.data.repository.SchoolOperationalHours
+import com.example.data.model.booking.BookingStatus
+import com.example.data.model.booking.KbmExclusion
+import com.example.data.model.booking.LabBooking
+import com.example.data.repository.governance.SchoolOperationalHours
 import com.google.firebase.Timestamp
 import java.text.SimpleDateFormat
 import java.util.Calendar

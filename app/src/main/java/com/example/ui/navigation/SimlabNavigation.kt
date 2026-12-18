@@ -85,9 +85,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.model.UserProfile
-import com.example.data.repository.AppLanguage
-import com.example.domain.AccessPolicy
+import com.example.data.model.access.UserProfile
+import com.example.data.repository.shared.AppLanguage
+import com.example.domain.shared.AccessPolicy
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalReduceMotion
 

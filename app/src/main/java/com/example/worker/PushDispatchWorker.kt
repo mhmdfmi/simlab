@@ -4,9 +4,9 @@ import android.content.Context
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import com.example.data.repository.FirestoreProvider
-import com.example.data.repository.PushDispatchResult
-import com.example.data.repository.PushDispatcherClient
+import com.example.data.repository.shared.FirestoreProvider
+import com.example.data.repository.notification.PushDispatchResult
+import com.example.data.repository.notification.PushDispatcherClient
 
 class PushDispatchWorker(
     appContext: Context,

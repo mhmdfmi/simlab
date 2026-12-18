@@ -1,15 +1,16 @@
 package com.example.domain
 
-import com.example.data.model.Lab
-import com.example.data.model.SchoolMajor
-import com.example.data.model.UserProfile
-import com.example.data.model.UserRole
-import com.example.data.repository.ReportSignatoryPerson
-import com.example.data.repository.SystemReportSignatory
+import com.example.data.model.shared.Lab
+import com.example.data.model.shared.SchoolMajor
+import com.example.data.model.access.UserProfile
+import com.example.data.model.access.UserRole
+import com.example.data.repository.governance.ReportSignatoryPerson
+import com.example.data.repository.governance.SystemReportSignatory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.example.domain.reporting.ReportSignatoryLinker
 
 class ReportSignatoryLinkerTest {
 

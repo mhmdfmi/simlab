@@ -1,15 +1,15 @@
 package com.example.application
 
 import android.util.Log
-import com.example.data.model.DocumentFolder
-import com.example.data.model.Lab
-import com.example.data.model.LabBooking
-import com.example.data.model.LabDocument
-import com.example.data.model.SchoolMajor
-import com.example.data.model.UserProfile
-import com.example.data.model.UserRole
-import com.example.domain.HierarchyReferenceResolver
-import com.example.domain.MultiMajorScopePolicy
+import com.example.data.model.documents.DocumentFolder
+import com.example.data.model.shared.Lab
+import com.example.data.model.booking.LabBooking
+import com.example.data.model.documents.LabDocument
+import com.example.data.model.shared.SchoolMajor
+import com.example.data.model.access.UserProfile
+import com.example.data.model.access.UserRole
+import com.example.domain.shared.HierarchyReferenceResolver
+import com.example.domain.shared.MultiMajorScopePolicy
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore

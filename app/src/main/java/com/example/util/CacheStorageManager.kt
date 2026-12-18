@@ -3,8 +3,8 @@ package com.example.util
 import android.content.Context
 import android.os.Environment
 import com.example.BuildConfig
-import com.example.data.repository.AppLanguage
-import com.example.data.repository.CloudSyncStatus
+import com.example.data.repository.shared.AppLanguage
+import com.example.data.repository.shared.CloudSyncStatus
 import com.example.ui.theme.SimlabStrings
 import java.io.File
 

@@ -1,9 +1,9 @@
 package com.example.worker
 
-import com.example.data.model.Lab
-import com.example.data.model.LabNotification
-import com.example.data.model.UserProfile
-import com.example.data.model.UserRole
+import com.example.data.model.shared.Lab
+import com.example.data.model.documents.LabNotification
+import com.example.data.model.access.UserProfile
+import com.example.data.model.access.UserRole
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

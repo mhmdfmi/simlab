@@ -1,17 +1,18 @@
 package com.example.domain
 
-import com.example.data.model.ProcurementItem
-import com.example.data.model.ProcurementRequest
-import com.example.data.model.ProcurementStage
-import com.example.data.model.ProcurementStageState
-import com.example.data.model.ProcurementStatus
-import com.example.data.model.UserProfile
-import com.example.data.model.UserRole
+import com.example.data.model.procurement.ProcurementItem
+import com.example.data.model.procurement.ProcurementRequest
+import com.example.data.model.procurement.ProcurementStage
+import com.example.data.model.procurement.ProcurementStageState
+import com.example.data.model.procurement.ProcurementStatus
+import com.example.data.model.access.UserProfile
+import com.example.data.model.access.UserRole
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.example.domain.procurement.ProcurementWorkflow
 
 class ProcurementWorkflowTest {
 
@@ -212,11 +213,11 @@ class ProcurementWorkflowTest {
         )
         assertEquals(
             "APPROVED",
-            ProcurementWorkflow.expectedStatus(eitherApprovedByKep, com.example.data.model.ProcurementApprovalMode.EITHER_ONE)
+            ProcurementWorkflow.expectedStatus(eitherApprovedByKep, com.example.data.model.procurement.ProcurementApprovalMode.EITHER_ONE)
         )
         assertEquals(
             "SUBMITTED",
-            ProcurementWorkflow.expectedStatus(eitherApprovedByKep, com.example.data.model.ProcurementApprovalMode.REQUIRED_BOTH)
+            ProcurementWorkflow.expectedStatus(eitherApprovedByKep, com.example.data.model.procurement.ProcurementApprovalMode.REQUIRED_BOTH)
         )
 
         val eitherConflict = mapOf(
@@ -225,20 +226,20 @@ class ProcurementWorkflowTest {
         )
         assertEquals(
             "REJECTED",
-            ProcurementWorkflow.expectedStatus(eitherConflict, com.example.data.model.ProcurementApprovalMode.EITHER_ONE)
+            ProcurementWorkflow.expectedStatus(eitherConflict, com.example.data.model.procurement.ProcurementApprovalMode.EITHER_ONE)
         )
 
         val noneApprovals = ProcurementWorkflow.initialApprovalsForMode(
             creatorRole = UserRole.STAF_LAB.code,
             uid = "staf_1",
             name = "Staf",
-            approvalMode = com.example.data.model.ProcurementApprovalMode.NONE
+            approvalMode = com.example.data.model.procurement.ProcurementApprovalMode.NONE
         )
         assertEquals("SKIPPED", noneApprovals[ProcurementWorkflow.STAGE_KEPALA_LAB]?.state)
         assertEquals("SKIPPED", noneApprovals[ProcurementWorkflow.STAGE_KAPROG]?.state)
         assertEquals(
             "SCREENED",
-            ProcurementWorkflow.expectedStatus(noneApprovals, com.example.data.model.ProcurementApprovalMode.NONE)
+            ProcurementWorkflow.expectedStatus(noneApprovals, com.example.data.model.procurement.ProcurementApprovalMode.NONE)
         )
 
         val kaprog = activeUser("kap_1", UserRole.KAPROG)
@@ -246,11 +247,11 @@ class ProcurementWorkflowTest {
             status = "APPROVED",
             kepalaState = "APPROVED",
             kaprogState = "PENDING"
-        ).copy(approvalMode = com.example.data.model.ProcurementApprovalMode.EITHER_ONE.code)
+        ).copy(approvalMode = com.example.data.model.procurement.ProcurementApprovalMode.EITHER_ONE.code)
         assertTrue(ProcurementWorkflow.canRejectOnApprovedEitherOne(kaprog, approvedEitherReq, ProcurementWorkflow.STAGE_KAPROG))
         assertFalse(ProcurementWorkflow.canRejectOnApprovedEitherOne(activeUser("kep_1", UserRole.KEPALA_LAB_TIK), approvedEitherReq, ProcurementWorkflow.STAGE_KEPALA_LAB))
 
-        val noneReq = baseRequest(status = "SUBMITTED").copy(approvalMode = com.example.data.model.ProcurementApprovalMode.NONE.code)
+        val noneReq = baseRequest(status = "SUBMITTED").copy(approvalMode = com.example.data.model.procurement.ProcurementApprovalMode.NONE.code)
         assertFalse(ProcurementWorkflow.canApprove(kaprog, noneReq, ProcurementWorkflow.STAGE_KAPROG))
     }
 }

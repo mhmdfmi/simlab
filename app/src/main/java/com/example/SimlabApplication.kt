@@ -1,8 +1,8 @@
 package com.example
 
 import android.app.Application
-import com.example.data.repository.CloudSyncMonitor
-import com.example.data.repository.ReminderPreferencesRepository
+import com.example.data.repository.shared.CloudSyncMonitor
+import com.example.data.repository.notification.ReminderPreferencesRepository
 import com.example.util.LocalCrashRecorder
 import com.example.util.StartupBreadcrumbs
 import com.example.worker.LabReminderNotificationDispatcher

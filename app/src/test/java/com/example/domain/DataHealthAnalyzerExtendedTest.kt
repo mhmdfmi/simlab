@@ -1,22 +1,26 @@
 package com.example.domain
 
-import com.example.data.model.Asset
-import com.example.data.model.AssetCategory
-import com.example.data.model.CategoryScope
-import com.example.data.model.ConsumableItem
-import com.example.data.model.ConsumableTransaction
-import com.example.data.model.DamageReport
-import com.example.data.model.EquipmentLoan
-import com.example.data.model.Lab
-import com.example.data.model.LabBooking
-import com.example.data.model.LabShiftLog
-import com.example.data.model.LoanItem
-import com.example.data.model.SchoolMajor
+import com.example.data.model.inventory.Asset
+import com.example.data.model.inventory.AssetCategory
+import com.example.data.model.inventory.CategoryScope
+import com.example.data.model.inventory.ConsumableItem
+import com.example.data.model.inventory.ConsumableTransaction
+import com.example.data.model.inventory.DamageReport
+import com.example.data.model.inventory.EquipmentLoan
+import com.example.data.model.shared.Lab
+import com.example.data.model.booking.LabBooking
+import com.example.data.model.inventory.LabShiftLog
+import com.example.data.model.inventory.LoanItem
+import com.example.data.model.shared.SchoolMajor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.example.domain.governance.DataHealthAnalyzer
+import com.example.domain.governance.DataHealthFixAction
+import com.example.domain.governance.DataHealthIssueType
+import com.example.domain.governance.DataHealthSeverity
 
 class DataHealthAnalyzerExtendedTest {
 

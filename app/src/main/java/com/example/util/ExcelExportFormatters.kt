@@ -4,10 +4,10 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import androidx.core.content.FileProvider
-import com.example.data.model.BookingStatus
-import com.example.data.model.LabBooking
-import com.example.data.repository.AppLanguage
-import com.example.data.repository.SystemGeneralInfo
+import com.example.data.model.booking.BookingStatus
+import com.example.data.model.booking.LabBooking
+import com.example.data.repository.shared.AppLanguage
+import com.example.data.repository.governance.SystemGeneralInfo
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.labelFor
 import java.io.File

@@ -9,7 +9,7 @@ import android.provider.Settings
 import android.util.Log
 import androidx.core.content.FileProvider
 import com.example.BuildConfig
-import com.example.data.repository.AppLanguage
+import com.example.data.repository.shared.AppLanguage
 import com.example.ui.theme.SimlabStrings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers

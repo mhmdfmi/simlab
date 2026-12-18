@@ -1,12 +1,13 @@
 package com.example.domain
 
-import com.example.data.model.Asset
-import com.example.data.model.AssetCondition
-import com.example.data.model.AssetStatus
+import com.example.data.model.inventory.Asset
+import com.example.data.model.inventory.AssetCondition
+import com.example.data.model.inventory.AssetStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.example.domain.inventory.AssetDamageSyncPolicy
 
 class AssetDamageSyncPolicyTest {
 

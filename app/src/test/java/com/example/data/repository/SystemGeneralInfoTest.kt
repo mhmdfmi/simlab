@@ -3,6 +3,8 @@ package com.example.data.repository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.example.data.repository.governance.SystemConfigRepository
+import com.example.data.repository.governance.SystemGeneralInfo
 
 class SystemGeneralInfoTest {
 

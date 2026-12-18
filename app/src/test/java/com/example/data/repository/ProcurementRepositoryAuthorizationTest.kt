@@ -3,12 +3,12 @@ package com.example.data.repository
 import androidx.credentials.CredentialManager
 import androidx.test.core.app.ApplicationProvider
 import com.example.base.FirestoreEmulatorTestBase
-import com.example.data.model.ProcurementItem
-import com.example.data.model.ProcurementPriority
-import com.example.data.model.ProcurementRequest
-import com.example.data.model.ProcurementStatus
-import com.example.data.model.UserProfile
-import com.example.data.model.UserRole
+import com.example.data.model.procurement.ProcurementItem
+import com.example.data.model.procurement.ProcurementPriority
+import com.example.data.model.procurement.ProcurementRequest
+import com.example.data.model.procurement.ProcurementStatus
+import com.example.data.model.access.UserProfile
+import com.example.data.model.access.UserRole
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CompletableDeferred
@@ -26,6 +26,11 @@ import org.robolectric.annotation.Config
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Date
+import com.example.data.repository.access.AuthRepository
+import com.example.data.repository.access.ProfileSyncResult
+import com.example.data.repository.procurement.ProcurementRepository
+import com.example.data.repository.shared.CloudSyncMonitor
+import com.example.data.repository.shared.CloudSyncState
 
 @Config(sdk = [34])
 class ProcurementRepositoryAuthorizationTest : FirestoreEmulatorTestBase() {

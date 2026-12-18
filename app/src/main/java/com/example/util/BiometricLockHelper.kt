@@ -5,7 +5,7 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
-import com.example.data.repository.AppLanguage
+import com.example.data.repository.shared.AppLanguage
 import com.example.ui.theme.SimlabStrings
 
 enum class BiometricAvailability {

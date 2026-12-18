@@ -1,5 +1,19 @@
 # Catatan Rilis SIMLAB Android
 
+## v3.6.2
+- **Versi:** 3.6.2 (`versionCode = 23`)
+- **Tanggal:** 2026-12-18
+
+### Peningkatan Arsitektur, Optimasi & Pemeliharaan
+- **Restrukturisasi Sub-Paket Berbasis Fitur:** Seluruh lapisan kode (`domain`, `data/model`, `data/repository`, `report`, `ui/components`, `ui/screens`) kini dikelompokkan rapi ke dalam sub-paket modul fitur (dengan utilitas lintas modul terpusat di `shared/`) untuk mempermudah navigasi, pemeliharaan, dan skalabilitas proyek.
+- **Modularisasi File Besar & Pembersihan Peringatan:** Delapan file besar (>1.000 baris) pada pemindai QR, pratinjau dokumen laporan, pengaturan notifikasi, dialog manajemen pengguna, pengaturan keamanan PIN, ekspor Excel, repository pengajuan, dan renderer PDF telah dipecah menjadi modul-modul terfokus tanpa mengubah perilaku fitur. Peringatan kompilasi redundan juga telah dibersihkan.
+- **Optimasi Kueri Firestore, Memori ViewModel & Hierarki Data:** Menerapkan fallback aman indeks komposit, penghitungan kebijakan dokumen sisi server (`count()`), isolasi aliran state `Flow` di ViewModel, resolver hierarki lintas modul (`categoryId` opsional & kompatibel mundur), serta perluasan cakupan audit *Data Health* dan migrasi v5.
+
+### Catatan Rollout Rilis v3.6.2
+- **`firestore.rules` telah di-deploy** dan **4 indeks komposit baru** (`damage_reports`, `lab_bookings`, `equipment_loans`, `maintenance_tasks`) telah ditambahkan di Firebase Console. Tidak ada perubahan skema yang merusak data versi sebelumnya.
+
+---
+
 ## v3.6.0
 - **Versi:** 3.6.0 (`versionCode = 21`)
 - **Tanggal:** 2026-12-13

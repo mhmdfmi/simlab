@@ -1,11 +1,11 @@
 package com.example.application
 
-import com.example.data.model.Lab
-import com.example.data.model.SchoolMajor
-import com.example.data.model.UserProfile
-import com.example.data.repository.AuditRepository
-import com.example.data.repository.UserRepository
-import com.example.domain.MultiMajorScopePolicy
+import com.example.data.model.shared.Lab
+import com.example.data.model.shared.SchoolMajor
+import com.example.data.model.access.UserProfile
+import com.example.data.repository.governance.AuditRepository
+import com.example.data.repository.access.UserRepository
+import com.example.domain.shared.MultiMajorScopePolicy
 
 /**
  * Application service untuk penugasan 1 jurusan utama dan filter laboratorium yang kompatibel

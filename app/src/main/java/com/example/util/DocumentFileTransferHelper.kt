@@ -1,7 +1,7 @@
 package com.example.util
 
 import android.util.Base64
-import com.example.data.model.LabDocument
+import com.example.data.model.documents.LabDocument
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await

@@ -12,8 +12,8 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import androidx.core.content.FileProvider
-import com.example.data.model.Asset
-import com.example.data.model.Lab
+import com.example.data.model.inventory.Asset
+import com.example.data.model.shared.Lab
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter

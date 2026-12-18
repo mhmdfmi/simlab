@@ -3,9 +3,9 @@ package com.example.util
 import android.content.Context
 import android.os.Environment
 import androidx.test.core.app.ApplicationProvider
-import com.example.data.repository.AppLanguage
-import com.example.data.repository.CloudSyncStatus
-import com.example.data.repository.SyncErrorCategory
+import com.example.data.repository.shared.AppLanguage
+import com.example.data.repository.shared.CloudSyncStatus
+import com.example.data.repository.shared.SyncErrorCategory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

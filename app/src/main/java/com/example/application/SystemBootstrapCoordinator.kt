@@ -1,19 +1,19 @@
 package com.example.application
 
-import com.example.data.model.UserProfile
-import com.example.data.repository.AppPreferencesRepository
-import com.example.data.repository.AuditRepository
-import com.example.data.repository.BookingRepository
-import com.example.data.repository.CategoryRepository
-import com.example.data.repository.DamageReportRepository
-import com.example.data.repository.DocumentPolicyRepository
-import com.example.data.repository.DocumentRepository
-import com.example.data.repository.InventoryRepository
-import com.example.data.repository.LabRepository
-import com.example.data.repository.LoanRepository
-import com.example.data.repository.SchoolAcademicRepository
-import com.example.data.repository.SecuritySessionRepository
-import com.example.data.repository.SystemConfigRepository
+import com.example.data.model.access.UserProfile
+import com.example.data.repository.shared.AppPreferencesRepository
+import com.example.data.repository.governance.AuditRepository
+import com.example.data.repository.booking.BookingRepository
+import com.example.data.repository.inventory.CategoryRepository
+import com.example.data.repository.inventory.DamageReportRepository
+import com.example.data.repository.documents.DocumentPolicyRepository
+import com.example.data.repository.documents.DocumentRepository
+import com.example.data.repository.inventory.InventoryRepository
+import com.example.data.repository.academic.LabRepository
+import com.example.data.repository.inventory.LoanRepository
+import com.example.data.repository.academic.SchoolAcademicRepository
+import com.example.data.repository.access.SecuritySessionRepository
+import com.example.data.repository.governance.SystemConfigRepository
 import com.google.firebase.firestore.FirebaseFirestore
 
 /**

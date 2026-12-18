@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import com.example.data.repository.inventory.InventoryCodeHelper
 
 class InventoryCodeHelperTest {
 

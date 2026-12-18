@@ -1,15 +1,15 @@
 package com.example.domain
 
-import com.example.data.model.BookingStatus
-import com.example.data.model.EquipmentLoan
-import com.example.data.model.Lab
-import com.example.data.model.LabBooking
-import com.example.data.model.LoanItem
-import com.example.data.model.LoanStatus
-import com.example.data.model.UserProfile
-import com.example.data.model.UserRole
-import com.example.data.repository.ReminderPreferences
-import com.example.data.repository.SchoolOperationalHours
+import com.example.data.model.booking.BookingStatus
+import com.example.data.model.inventory.EquipmentLoan
+import com.example.data.model.shared.Lab
+import com.example.data.model.booking.LabBooking
+import com.example.data.model.inventory.LoanItem
+import com.example.data.model.inventory.LoanStatus
+import com.example.data.model.access.UserProfile
+import com.example.data.model.access.UserRole
+import com.example.data.repository.notification.ReminderPreferences
+import com.example.data.repository.governance.SchoolOperationalHours
 import com.example.util.ScheduleTimeUtils
 import com.google.firebase.Timestamp
 import org.junit.Assert.assertEquals
@@ -19,6 +19,7 @@ import org.junit.Test
 import java.util.Calendar
 import java.util.Date
 import java.util.concurrent.TimeUnit
+import com.example.domain.booking.LabReminderEvaluator
 
 class LabReminderEvaluatorTest {
 

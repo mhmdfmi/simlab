@@ -2,14 +2,14 @@ package com.example.worker
 
 import android.util.Log
 import com.example.application.ReminderSyncCoordinator
-import com.example.data.model.LabNotification
-import com.example.data.model.UserRole
-import com.example.data.repository.FirestoreProvider
-import com.example.data.repository.LabNotificationRepository
-import com.example.data.repository.ReminderPreferencesRepository
-import com.example.data.repository.SystemConfigRepository
-import com.example.data.repository.SystemPoliciesRepository
-import com.example.domain.QuietHoursPolicy
+import com.example.data.model.documents.LabNotification
+import com.example.data.model.access.UserRole
+import com.example.data.repository.shared.FirestoreProvider
+import com.example.data.repository.notification.LabNotificationRepository
+import com.example.data.repository.notification.ReminderPreferencesRepository
+import com.example.data.repository.governance.SystemConfigRepository
+import com.example.data.repository.governance.SystemPoliciesRepository
+import com.example.domain.booking.QuietHoursPolicy
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.Source

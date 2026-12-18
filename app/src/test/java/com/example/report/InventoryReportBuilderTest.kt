@@ -1,17 +1,25 @@
 package com.example.report
 
-import com.example.data.model.Asset
-import com.example.data.model.AssetCondition
-import com.example.data.model.AssetStatus
-import com.example.data.model.ConsumableItem
-import com.example.data.model.Lab
-import com.example.data.model.WorkstationUnit
-import com.example.data.repository.SystemGeneralInfo
-import com.example.data.repository.SystemReportSignatory
+import com.example.data.model.inventory.Asset
+import com.example.data.model.inventory.AssetCondition
+import com.example.data.model.inventory.AssetStatus
+import com.example.data.model.inventory.ConsumableItem
+import com.example.data.model.shared.Lab
+import com.example.data.model.inventory.WorkstationUnit
+import com.example.data.repository.governance.SystemGeneralInfo
+import com.example.data.repository.governance.SystemReportSignatory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.example.report.builders.InventoryReportBuilder
+import com.example.report.builders.InventoryReportInput
+import com.example.report.shared.Orientation
+import com.example.report.shared.ReportBlock
+import com.example.report.shared.RowStyle
+import com.example.report.shared.SignerResolver
+import com.example.report.shared.TableRow
+import com.example.report.shared.defaultSignerOptions
 
 class InventoryReportBuilderTest {
 

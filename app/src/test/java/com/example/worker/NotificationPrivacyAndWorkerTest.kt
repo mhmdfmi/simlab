@@ -3,7 +3,7 @@ package com.example.worker
 import android.app.Notification
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.example.data.repository.ReminderPreferences
+import com.example.data.repository.notification.ReminderPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull

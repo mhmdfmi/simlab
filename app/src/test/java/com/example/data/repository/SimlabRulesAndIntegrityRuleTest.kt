@@ -1,23 +1,23 @@
 package com.example.data.repository
 
 import com.example.base.FirestoreEmulatorTestBase
-import com.example.data.model.Asset
-import com.example.data.model.AssetCondition
-import com.example.data.model.AssetStatus
-import com.example.data.model.BookingStatus
-import com.example.data.model.BorrowerType
-import com.example.data.model.DocumentCategory
-import com.example.data.model.DocumentFolder
-import com.example.data.model.DocumentUploadPolicy
-import com.example.data.model.EquipmentLoan
-import com.example.data.model.Lab
-import com.example.data.model.LabBooking
-import com.example.data.model.LabDocument
-import com.example.data.model.LoanItem
-import com.example.data.model.PersonnelType
-import com.example.data.model.SchoolClass
-import com.example.data.model.UserProfile
-import com.example.data.model.UserRole
+import com.example.data.model.inventory.Asset
+import com.example.data.model.inventory.AssetCondition
+import com.example.data.model.inventory.AssetStatus
+import com.example.data.model.booking.BookingStatus
+import com.example.data.model.booking.BorrowerType
+import com.example.data.model.documents.DocumentCategory
+import com.example.data.model.documents.DocumentFolder
+import com.example.data.model.documents.DocumentUploadPolicy
+import com.example.data.model.inventory.EquipmentLoan
+import com.example.data.model.shared.Lab
+import com.example.data.model.booking.LabBooking
+import com.example.data.model.documents.LabDocument
+import com.example.data.model.inventory.LoanItem
+import com.example.data.model.shared.PersonnelType
+import com.example.data.model.shared.SchoolClass
+import com.example.data.model.access.UserProfile
+import com.example.data.model.access.UserRole
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.flow.first
@@ -33,6 +33,25 @@ import org.junit.Test
 import java.io.File
 import java.util.Date
 import java.util.UUID
+import com.example.data.repository.academic.LabRepository
+import com.example.data.repository.academic.SchoolAcademicRepository
+import com.example.data.repository.academic.SchoolPersonnelRepository
+import com.example.data.repository.access.AuthRepository
+import com.example.data.repository.access.UserRepository
+import com.example.data.repository.booking.BookingRepository
+import com.example.data.repository.documents.DocumentPolicyRepository
+import com.example.data.repository.documents.DocumentRepository
+import com.example.data.repository.governance.AuditRepository
+import com.example.data.repository.governance.SystemConfigRepository
+import com.example.data.repository.inventory.CategoryRepository
+import com.example.data.repository.inventory.ConsumableRepository
+import com.example.data.repository.inventory.DamageReportRepository
+import com.example.data.repository.inventory.InventoryRepository
+import com.example.data.repository.inventory.LoanRepository
+import com.example.data.repository.inventory.LoanReturnAssetAssessment
+import com.example.data.repository.inventory.MaintenanceRepository
+import com.example.data.repository.inventory.WorkstationRepository
+import com.example.data.repository.notification.LabNotificationRepository
 
 class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
 
@@ -2711,10 +2730,10 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
         val labs = withTimeout(DEFAULT_TIMEOUT_MS) { labRepo.getLabsOnce() }
 
         // Verifikasi deterministik penamaan topic FCM (USER_<UID> + LAB_<LAB>_<JURUSAN>)
-        assertEquals(setOf("USER_${userA.id}", "LAB_${labTik}_TKJ"), com.example.data.model.LabNotification.buildUserFcmTopics(userA, labs))
-        assertEquals(setOf("USER_${userB.id}", "LAB_${labTik}_TKJ"), com.example.data.model.LabNotification.buildUserFcmTopics(userB, labs))
-        assertEquals(setOf("USER_${userC.id}", "LAB_${labTkj1}_TKJ"), com.example.data.model.LabNotification.buildUserFcmTopics(userC, labs))
-        assertEquals(setOf("USER_${userD.id}", "LAB_${labTik}_TKR"), com.example.data.model.LabNotification.buildUserFcmTopics(userD, labs))
+        assertEquals(setOf("USER_${userA.id}", "LAB_${labTik}_TKJ"), com.example.data.model.documents.LabNotification.buildUserFcmTopics(userA, labs))
+        assertEquals(setOf("USER_${userB.id}", "LAB_${labTik}_TKJ"), com.example.data.model.documents.LabNotification.buildUserFcmTopics(userB, labs))
+        assertEquals(setOf("USER_${userC.id}", "LAB_${labTkj1}_TKJ"), com.example.data.model.documents.LabNotification.buildUserFcmTopics(userC, labs))
+        assertEquals(setOf("USER_${userD.id}", "LAB_${labTik}_TKR"), com.example.data.model.documents.LabNotification.buildUserFcmTopics(userD, labs))
 
         // User A melakukan CREATE pada Lab TIK (TKJ) -> otomatis menerbitkan LabNotification
         withTimeout(DEFAULT_TIMEOUT_MS) {
@@ -2869,7 +2888,7 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
         // #7: Duplicate consumable code or name in same lab must be rejected
         withTimeout(DEFAULT_TIMEOUT_MS) {
             consRepo.saveConsumable(
-                com.example.data.model.ConsumableItem(
+                com.example.data.model.inventory.ConsumableItem(
                     labId = labA,
                     code = "CBL-$suffix",
                     name = "Kabel UTP Cat6",
@@ -2883,7 +2902,7 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
         assertTrue(
             withTimeout(DEFAULT_TIMEOUT_MS) {
                 consRepo.saveConsumable(
-                    com.example.data.model.ConsumableItem(
+                    com.example.data.model.inventory.ConsumableItem(
                         labId = labA,
                         code = "cbl-$suffix",
                         name = "Kabel Lain",
@@ -2897,7 +2916,7 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
         assertTrue(
             withTimeout(DEFAULT_TIMEOUT_MS) {
                 consRepo.saveConsumable(
-                    com.example.data.model.ConsumableItem(
+                    com.example.data.model.inventory.ConsumableItem(
                         labId = labA,
                         code = "NEW-$suffix",
                         name = "  kabel   utp cat6 ",
@@ -2927,7 +2946,7 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
         }
         val pc1Id = withTimeout(DEFAULT_TIMEOUT_MS) {
             wsRepo.upsertWorkstation(
-                com.example.data.model.WorkstationUnit(
+                com.example.data.model.inventory.WorkstationUnit(
                     assetId = pcAssetId,
                     assetCode = "PC-$suffix-01",
                     assetName = "PC Praktikum Audit",
@@ -2940,7 +2959,7 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
         }
         val pc2Id = withTimeout(DEFAULT_TIMEOUT_MS) {
             wsRepo.upsertWorkstation(
-                com.example.data.model.WorkstationUnit(
+                com.example.data.model.inventory.WorkstationUnit(
                     assetId = pcAssetId,
                     assetCode = "PC-$suffix-01",
                     assetName = "PC Praktikum Audit",
@@ -2956,7 +2975,7 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
         assertTrue(
             withTimeout(DEFAULT_TIMEOUT_MS) {
                 damageRepo.createReport(
-                    com.example.data.model.DamageReport(
+                    com.example.data.model.inventory.DamageReport(
                         labId = labA,
                         labName = "Lab Audit A $suffix",
                         assetId = pcAssetId,
@@ -2974,14 +2993,14 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
         // Report PC-01 & PC-02 as HEAVY_DAMAGE -> asset becomes DISPOSED/available=0, workstations HEAVY_DAMAGE
         val pcReportId = withTimeout(DEFAULT_TIMEOUT_MS) {
             damageRepo.createReport(
-                com.example.data.model.DamageReport(
+                com.example.data.model.inventory.DamageReport(
                     labId = labA,
                     labName = "Lab Audit A $suffix",
                     assetId = pcAssetId,
                     assetName = "PC Praktikum Audit",
                     reporterName = permProfile.name,
                     description = "PSU mati total pada PC-01 dan PC-02",
-                    severity = com.example.data.model.DamageSeverity.HIGH.code,
+                    severity = com.example.data.model.inventory.DamageSeverity.HIGH.code,
                     reportedCondition = AssetCondition.HEAVY_DAMAGE.code,
                     affectedQuantity = 2,
                     targetUnitLabels = listOf("PC-01", "PC-02"),
@@ -3013,7 +3032,7 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
         // #8: Editing asset name propagates to damage_reports, maintenance_tasks, and asset_workstations
         val maintTaskId = withTimeout(DEFAULT_TIMEOUT_MS) {
             maintRepo.createTask(
-                com.example.data.model.MaintenanceTask(
+                com.example.data.model.inventory.MaintenanceTask(
                     labId = labA,
                     labName = "Lab Audit A $suffix",
                     assetId = pcAssetId,
@@ -3048,7 +3067,7 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
         withTimeout(DEFAULT_TIMEOUT_MS) {
             damageRepo.updateReportStatus(
                 reportId = pcReportId,
-                newStatus = com.example.data.model.DamageReportStatus.REJECTED,
+                newStatus = com.example.data.model.inventory.DamageReportStatus.REJECTED,
                 actionTaken = "Ternyata hanya kabel power lepas"
             ).getOrThrow()
         }
@@ -3061,7 +3080,7 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
         val rejectedReportSnap = withTimeout(DEFAULT_TIMEOUT_MS) {
             firestore.collection("damage_reports").document(pcReportId).get().await()
         }
-        assertEquals(com.example.data.model.DamageReport.SYNC_RESTORED, rejectedReportSnap.getString("stockSyncState"))
+        assertEquals(com.example.data.model.inventory.DamageReport.SYNC_RESTORED, rejectedReportSnap.getString("stockSyncState"))
 
         val wsAfterReject = withTimeout(FLOW_TIMEOUT_MS) {
             wsRepo.observeWorkstations(labA).first { list ->
@@ -3073,7 +3092,7 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
         // Test active report deletion auto-restores stock
         val activeRouterReportId = withTimeout(DEFAULT_TIMEOUT_MS) {
             damageRepo.createReport(
-                com.example.data.model.DamageReport(
+                com.example.data.model.inventory.DamageReport(
                     labId = labA,
                     labName = "Lab Audit A $suffix",
                     assetId = routerId,
@@ -3151,7 +3170,7 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
         assertEquals(8, routerAfterReturn.availableStock)
 
         val returnedLoanSnap = withTimeout(FLOW_TIMEOUT_MS) {
-            loanRepo.observeAllLoans(labA).first { list -> list.any { it.id == loanId && it.status == com.example.data.model.LoanStatus.RETURNED.code } }
+            loanRepo.observeAllLoans(labA).first { list -> list.any { it.id == loanId && it.status == com.example.data.model.inventory.LoanStatus.RETURNED.code } }
         }.first { it.id == loanId }
         assertEquals("MIXED (G:1, M:1, H:0, L:1)", returnedLoanSnap.items.first().conditionIn)
 
@@ -3161,7 +3180,7 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
         assertEquals(2, autoReports.size)
         assertTrue(autoReports.any { it.reportedCondition == AssetCondition.MINOR_DAMAGE.code && it.affectedQuantity == 1 })
         assertTrue(autoReports.any { it.reportedCondition == AssetCondition.LOST.code && it.affectedQuantity == 1 })
-        assertTrue(autoReports.all { it.stockSyncState == com.example.data.model.DamageReport.SYNC_APPLIED })
+        assertTrue(autoReports.all { it.stockSyncState == com.example.data.model.inventory.DamageReport.SYNC_APPLIED })
     }
 
     private companion object {

@@ -3,6 +3,13 @@ package com.example.data.repository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
+import com.example.data.repository.governance.QrLabelPreset
+import com.example.data.repository.governance.SystemOperationalPolicy
+import com.example.data.repository.governance.SystemPoliciesRepository
+import com.example.data.repository.shared.AppPreferences
+import com.example.data.repository.shared.CloudSyncState
+import com.example.data.repository.shared.CloudSyncStatus
+import com.example.data.repository.shared.DefaultListViewMode
 
 class SystemPoliciesModelTest {
 
@@ -79,22 +86,22 @@ class SystemPoliciesModelTest {
     fun `SystemOperationalPolicy resolves per-major procurement approval modes with legacy fallback`() {
         val policy = SystemOperationalPolicy(
             procurementApprovalModesByMajor = mapOf(
-                "MAJOR_TKJ" to com.example.data.model.ProcurementApprovalMode.EITHER_ONE,
-                "TKR" to com.example.data.model.ProcurementApprovalMode.NONE
+                "MAJOR_TKJ" to com.example.data.model.procurement.ProcurementApprovalMode.EITHER_ONE,
+                "TKR" to com.example.data.model.procurement.ProcurementApprovalMode.NONE
             ),
             requireProcurementKepalaLabApproval = true,
             requireProcurementKaprogApproval = false
         )
         assertEquals(
-            com.example.data.model.ProcurementApprovalMode.EITHER_ONE,
+            com.example.data.model.procurement.ProcurementApprovalMode.EITHER_ONE,
             policy.resolveProcurementApprovalMode(majorId = "major_tkj", majorCode = "TKJ")
         )
         assertEquals(
-            com.example.data.model.ProcurementApprovalMode.NONE,
+            com.example.data.model.procurement.ProcurementApprovalMode.NONE,
             policy.resolveProcurementApprovalMode(majorId = "MAJOR_TKR", majorCode = "tkr")
         )
         assertEquals(
-            com.example.data.model.ProcurementApprovalMode.EITHER_ONE,
+            com.example.data.model.procurement.ProcurementApprovalMode.EITHER_ONE,
             policy.resolveProcurementApprovalMode(majorId = "MAJOR_RPL", majorCode = "RPL")
         )
 
@@ -103,7 +110,7 @@ class SystemPoliciesModelTest {
             requireProcurementKaprogApproval = false
         )
         assertEquals(
-            com.example.data.model.ProcurementApprovalMode.NONE,
+            com.example.data.model.procurement.ProcurementApprovalMode.NONE,
             noneLegacy.resolveProcurementApprovalMode(majorId = "MAJOR_RPL", majorCode = "RPL")
         )
     }

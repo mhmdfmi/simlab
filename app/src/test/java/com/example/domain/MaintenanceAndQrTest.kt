@@ -1,14 +1,14 @@
 package com.example.domain
 
-import com.example.data.model.Asset
-import com.example.data.model.Lab
-import com.example.data.model.MaintenanceScope
-import com.example.data.model.MaintenanceStatus
-import com.example.data.model.MaintenanceTask
-import com.example.data.model.UserProfile
-import com.example.data.model.UserRole
-import com.example.data.repository.ReminderPreferences
-import com.example.data.repository.SchoolOperationalHours
+import com.example.data.model.inventory.Asset
+import com.example.data.model.shared.Lab
+import com.example.data.model.inventory.MaintenanceScope
+import com.example.data.model.inventory.MaintenanceStatus
+import com.example.data.model.inventory.MaintenanceTask
+import com.example.data.model.access.UserProfile
+import com.example.data.model.access.UserRole
+import com.example.data.repository.notification.ReminderPreferences
+import com.example.data.repository.governance.SchoolOperationalHours
 import com.example.util.QrCodeUtils
 import com.example.util.ScheduleTimeUtils
 import org.junit.Assert.assertEquals
@@ -17,6 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
+import com.example.domain.booking.LabReminderEvaluator
 
 class MaintenanceAndQrTest {
 

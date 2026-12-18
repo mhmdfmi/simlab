@@ -15,7 +15,7 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
-import com.example.data.repository.CloudSyncMonitor
+import com.example.data.repository.shared.CloudSyncMonitor
 import com.example.worker.CloudSyncWorker
 import com.example.worker.FcmSyncWorker
 import com.example.worker.LabReminderReceiver

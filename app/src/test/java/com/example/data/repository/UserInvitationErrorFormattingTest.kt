@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.example.data.repository.access.UserRepository
 
 class UserInvitationErrorFormattingTest {
 

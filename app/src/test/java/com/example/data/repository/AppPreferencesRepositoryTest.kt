@@ -11,6 +11,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.example.data.repository.shared.AppColorPalette
+import com.example.data.repository.shared.AppLanguage
+import com.example.data.repository.shared.AppPreferencesRepository
+import com.example.data.repository.shared.AppThemeMode
+import com.example.data.repository.shared.PinCryptoHelper
+import com.example.data.repository.shared.PinVerificationResult
+import com.example.data.repository.shared.UiDisplayStyle
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])

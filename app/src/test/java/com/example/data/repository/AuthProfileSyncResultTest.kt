@@ -1,7 +1,7 @@
 package com.example.data.repository
 
-import com.example.data.model.UserProfile
-import com.example.data.model.UserRole
+import com.example.data.model.access.UserProfile
+import com.example.data.model.access.UserRole
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
@@ -11,6 +11,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.example.data.repository.access.AuthRepository
+import com.example.data.repository.access.ProfileSyncResult
+import com.example.data.repository.shared.FirestoreProvider
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])

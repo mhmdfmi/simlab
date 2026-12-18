@@ -6,8 +6,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import com.example.data.repository.AppLanguage
-import com.example.data.repository.UiDisplayStyle
+import com.example.data.repository.shared.AppLanguage
+import com.example.data.repository.shared.UiDisplayStyle
 
 val LocalAppLanguage = staticCompositionLocalOf { AppLanguage.INDONESIAN }
 val LocalUiDisplayStyle = staticCompositionLocalOf { UiDisplayStyle.COMFORTABLE }

@@ -1,10 +1,14 @@
 package com.example.data.model
 
-import com.example.domain.MultiMajorScopePolicy
+import com.example.domain.shared.MultiMajorScopePolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.example.data.model.access.AccessRequest
+import com.example.data.model.access.UserProfile
+import com.example.data.model.access.UserRole
+import com.example.data.model.shared.Lab
 
 class UserAccessPolicyTest {
 

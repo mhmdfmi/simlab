@@ -12,9 +12,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
-import com.example.data.repository.PushDispatcherConfig
-import com.example.data.repository.ReminderPreferences
-import com.example.ui.components.NotificationSettingsCard
+import com.example.data.repository.governance.PushDispatcherConfig
+import com.example.data.repository.notification.ReminderPreferences
+import com.example.ui.components.notification.NotificationSettingsCard
 import com.example.ui.theme.SimlabTheme
 import org.junit.Rule
 import org.junit.Test

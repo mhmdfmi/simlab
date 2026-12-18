@@ -34,6 +34,15 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.math.abs
+import com.example.ui.components.shared.ConditionFilterChip
+import com.example.ui.components.shared.SimlabFocusTableButton
+import com.example.ui.components.shared.SimlabFocusTableDialog
+import com.example.ui.components.shared.SimlabSortMenuChip
+import com.example.ui.components.shared.SimlabSpeedDialAction
+import com.example.ui.components.shared.SimlabSpeedDialFabColumn
+import com.example.ui.components.shared.SimlabTableToolbarHeader
+import com.example.ui.components.shared.SimlabToolbarActionChip
+import com.example.ui.components.shared.SimlabViewModeToggle
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])

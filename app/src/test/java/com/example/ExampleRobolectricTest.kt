@@ -2,18 +2,18 @@ package com.example
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.example.data.model.Asset
-import com.example.data.model.AssetCondition
-import com.example.data.model.AssetStatus
-import com.example.data.model.BookingStatus
-import com.example.data.model.DamageReport
-import com.example.data.model.DamageReportStatus
-import com.example.data.model.DamageSeverity
-import com.example.data.model.EquipmentLoan
-import com.example.data.model.LoanStatus
-import com.example.data.model.LabBooking
-import com.example.data.model.UserProfile
-import com.example.data.model.UserRole
+import com.example.data.model.inventory.Asset
+import com.example.data.model.inventory.AssetCondition
+import com.example.data.model.inventory.AssetStatus
+import com.example.data.model.booking.BookingStatus
+import com.example.data.model.inventory.DamageReport
+import com.example.data.model.inventory.DamageReportStatus
+import com.example.data.model.inventory.DamageSeverity
+import com.example.data.model.inventory.EquipmentLoan
+import com.example.data.model.inventory.LoanStatus
+import com.example.data.model.booking.LabBooking
+import com.example.data.model.access.UserProfile
+import com.example.data.model.access.UserRole
 import com.example.util.ExcelExportHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -166,11 +166,11 @@ class ExampleRobolectricTest {
         assertTrue(nonPermCreator.hasLabScope("TKJ1"))
         assertFalse(nonPermCreator.hasLabScope("TKJ2"))
 
-        val folderSop = com.example.data.model.DocumentFolder(
+        val folderSop = com.example.data.model.documents.DocumentFolder(
             id = "f1",
             name = "SOP Lab",
             labId = "TKJ1",
-            category = com.example.data.model.DocumentCategory.SOP.code
+            category = com.example.data.model.documents.DocumentCategory.SOP.code
         )
         assertTrue(folderSop.matchesCategory("SOP"))
         assertFalse(folderSop.matchesCategory("PANDUAN"))
@@ -227,7 +227,7 @@ class ExampleRobolectricTest {
             id = "loan-1",
             labId = "TKJ1",
             status = LoanStatus.BORROWED.code,
-            items = listOf(com.example.data.model.LoanItem(assetId = "pc-mix-1", assetName = "PC Client Mix", quantity = 2))
+            items = listOf(com.example.data.model.inventory.LoanItem(assetId = "pc-mix-1", assetName = "PC Client Mix", quantity = 2))
         )
         assertEquals(2, partialAsset.borrowedCount(listOf(activeLoan)))
     }
@@ -292,14 +292,14 @@ class ExampleRobolectricTest {
         // 2. Stock Opname Excel
         val opnameFile = ExcelExportHelper.exportStockOpnameReport(
             context = context,
-            session = com.example.data.model.StockOpnameSession(
+            session = com.example.data.model.inventory.StockOpnameSession(
                 id = "op1",
                 labId = "TKJ1",
                 title = "Opname Akhir Semester",
                 periodLabel = "2026-Ganjil"
             ),
             items = listOf(
-                com.example.data.model.StockOpnameItem(
+                com.example.data.model.inventory.StockOpnameItem(
                     id = "oi1",
                     assetCode = "AST-01",
                     assetName = "Switch",
@@ -329,7 +329,7 @@ class ExampleRobolectricTest {
                     labId = "TKJ1",
                     borrowerName = "Budi",
                     status = LoanStatus.BORROWED.code,
-                    items = listOf(com.example.data.model.LoanItem(assetId = "a1", assetName = "Switch", quantity = 3))
+                    items = listOf(com.example.data.model.inventory.LoanItem(assetId = "a1", assetName = "Switch", quantity = 3))
                 )
             ),
             labFilter = "TKJ1",
@@ -341,19 +341,19 @@ class ExampleRobolectricTest {
         assertTrue(loanSheet.contains("<f>SUM(L"))
 
         // 4. Procurement Single Request Excel (with spec, storeLocation, notes, NONE approval mode)
-        val req = com.example.data.model.ProcurementRequest(
+        val req = com.example.data.model.procurement.ProcurementRequest(
             id = "pr1",
             requestNo = "PGJ-20261218-XLSX",
             labId = "TKJ1",
             labName = "Lab TKJ 1",
             majorCode = "TKJ",
             title = "Pengadaan Router Lab",
-            status = com.example.data.model.ProcurementStatus.SCREENED.code,
-            approvalMode = com.example.data.model.ProcurementApprovalMode.NONE.code,
+            status = com.example.data.model.procurement.ProcurementStatus.SCREENED.code,
+            approvalMode = com.example.data.model.procurement.ProcurementApprovalMode.NONE.code,
             items = listOf(
-                com.example.data.model.ProcurementItem(
+                com.example.data.model.procurement.ProcurementItem(
                     name = "RouterBoard",
-                    itemType = com.example.data.model.ProcurementItemType.EQUIPMENT.code,
+                    itemType = com.example.data.model.procurement.ProcurementItemType.EQUIPMENT.code,
                     category = "Jaringan",
                     quantity = 2,
                     unit = "unit",
@@ -364,8 +364,8 @@ class ExampleRobolectricTest {
                 )
             ),
             itemDecisions = mapOf(
-                "0" to com.example.data.model.ProcurementItemDecision(
-                    decision = com.example.data.model.ProcurementDecision.ACCEPTED.code,
+                "0" to com.example.data.model.procurement.ProcurementItemDecision(
+                    decision = com.example.data.model.procurement.ProcurementDecision.ACCEPTED.code,
                     note = "OK"
                 )
             )

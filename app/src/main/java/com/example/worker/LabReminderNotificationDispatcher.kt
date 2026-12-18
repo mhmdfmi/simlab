@@ -17,11 +17,11 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.example.MainActivity
 import com.example.R
-import com.example.data.model.LabNotification
-import com.example.data.repository.AppLanguage
-import com.example.data.repository.AppPreferencesRepository
-import com.example.data.repository.ReminderPreferences
-import com.example.domain.ReminderSummary
+import com.example.data.model.documents.LabNotification
+import com.example.data.repository.shared.AppLanguage
+import com.example.data.repository.shared.AppPreferencesRepository
+import com.example.data.repository.notification.ReminderPreferences
+import com.example.domain.booking.ReminderSummary
 import com.example.ui.theme.actionLabelFor
 import com.example.ui.theme.actorRoleLabelFor
 import com.example.ui.theme.entityLabelFor

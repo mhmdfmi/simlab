@@ -1,7 +1,7 @@
 package com.example.worker
 
-import com.example.data.repository.PushDispatcherClient
-import com.example.data.repository.PushDispatcherConfig
+import com.example.data.repository.notification.PushDispatcherClient
+import com.example.data.repository.governance.PushDispatcherConfig
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

@@ -3,6 +3,7 @@ package com.example.report
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.example.report.shared.IndonesianNumber
 
 class IndonesianNumberTest {
 

@@ -8,9 +8,9 @@ import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import android.widget.Toast
 import androidx.core.content.FileProvider
-import com.example.data.model.DocumentUploadPolicy
-import com.example.data.model.LabDocument
-import com.example.data.repository.DocumentRepository
+import com.example.data.model.documents.DocumentUploadPolicy
+import com.example.data.model.documents.LabDocument
+import com.example.data.repository.documents.DocumentRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File

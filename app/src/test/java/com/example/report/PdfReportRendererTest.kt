@@ -1,13 +1,13 @@
 package com.example.report
 
-import com.example.data.model.Asset
-import com.example.data.model.Lab
-import com.example.data.model.ProcurementItem
-import com.example.data.model.ProcurementRequest
-import com.example.data.model.ProcurementStatus
-import com.example.data.model.UserRole
-import com.example.data.repository.SystemGeneralInfo
-import com.example.data.repository.SystemReportSignatory
+import com.example.data.model.inventory.Asset
+import com.example.data.model.shared.Lab
+import com.example.data.model.procurement.ProcurementItem
+import com.example.data.model.procurement.ProcurementRequest
+import com.example.data.model.procurement.ProcurementStatus
+import com.example.data.model.access.UserRole
+import com.example.data.repository.governance.SystemGeneralInfo
+import com.example.data.repository.governance.SystemReportSignatory
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
 import org.junit.Assume
@@ -18,6 +18,17 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import com.example.report.builders.InventoryReportBuilder
+import com.example.report.builders.InventoryReportInput
+import com.example.report.builders.ProcurementReportBuilder
+import com.example.report.builders.ProcurementReportInput
+import com.example.report.renderers.PdfReportRenderer
+import com.example.report.shared.ReportBlock
+import com.example.report.shared.SignatureColumn
+import com.example.report.shared.SignerKey
+import com.example.report.shared.SignerMode
+import com.example.report.shared.SignerResolver
+import com.example.report.shared.defaultSignerOptions
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])

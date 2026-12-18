@@ -57,21 +57,21 @@ import com.example.NotificationTapRoute
 import com.example.application.ReminderSyncCoordinator
 import com.example.application.SimlabAppViewModel
 import com.example.application.SimlabAppViewModelFactory
-import com.example.data.model.Asset
-import com.example.data.model.Lab
-import com.example.data.model.UserProfile
-import com.example.ui.components.MaintenanceModeGlobalBanner
-import com.example.data.repository.AppPreferences
-import com.example.data.repository.SimlabRepositories
-import com.example.data.repository.SystemMaintenanceMode
-import com.example.domain.AccessAction
-import com.example.domain.AccessPolicy
-import com.example.domain.MultiMajorScopePolicy
-import com.example.ui.components.AssetQuickActionSheet
-import com.example.ui.components.AssetTimelineSheet
-import com.example.ui.components.DocumentVerificationDialog
-import com.example.ui.components.LabQuickActionSheet
-import com.example.ui.components.QrScannerDialog
+import com.example.data.model.inventory.Asset
+import com.example.data.model.shared.Lab
+import com.example.data.model.access.UserProfile
+import com.example.ui.components.shared.MaintenanceModeGlobalBanner
+import com.example.data.repository.shared.AppPreferences
+import com.example.data.repository.shared.SimlabRepositories
+import com.example.data.repository.governance.SystemMaintenanceMode
+import com.example.domain.shared.AccessAction
+import com.example.domain.shared.AccessPolicy
+import com.example.domain.shared.MultiMajorScopePolicy
+import com.example.ui.components.inventory.AssetQuickActionSheet
+import com.example.ui.components.inventory.AssetTimelineSheet
+import com.example.ui.components.documents.DocumentVerificationDialog
+import com.example.ui.components.inventory.LabQuickActionSheet
+import com.example.ui.components.inventory.QrScannerDialog
 import com.example.ui.theme.localizedText
 import com.example.worker.FcmTopicSyncManager
 import com.example.worker.LabReminderNotificationDispatcher
@@ -374,7 +374,7 @@ fun SimlabAppShell(
         val profile = repositories.authRepository.syncUserProfile()
         syncedProfile = profile
         if (profile != null && profile.isActiveApproved) {
-            com.example.data.repository.CloudSyncMonitor.onAuthenticatedSessionStarted(context, profile.id)
+            com.example.data.repository.shared.CloudSyncMonitor.onAuthenticatedSessionStarted(context, profile.id)
             ReminderSyncCoordinator.schedulePeriodicCloudSync(context, true)
             repositories.bootstrapCoordinator.onAuthenticatedSession(
                 profile = profile,

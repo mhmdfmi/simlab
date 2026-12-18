@@ -13,10 +13,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.example.data.repository.AppColorPalette
-import com.example.data.repository.AppLanguage
-import com.example.data.repository.AppThemeMode
-import com.example.data.repository.UiDisplayStyle
+import com.example.data.repository.shared.AppColorPalette
+import com.example.data.repository.shared.AppLanguage
+import com.example.data.repository.shared.AppThemeMode
+import com.example.data.repository.shared.UiDisplayStyle
 
 private fun buildDarkColorScheme(palette: AppColorPalette): ColorScheme {
     val primary = Color(palette.primaryLightHex)

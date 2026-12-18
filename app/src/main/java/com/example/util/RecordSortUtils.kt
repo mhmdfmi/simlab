@@ -1,25 +1,25 @@
 package com.example.util
 
-import com.example.data.model.Asset
-import com.example.data.model.AuditLog
-import com.example.data.model.BookingStatus
-import com.example.data.model.ConsumableItem
-import com.example.data.model.ConsumableTransaction
-import com.example.data.model.DamageReport
-import com.example.data.model.DamageReportStatus
-import com.example.data.model.DamageSeverity
-import com.example.data.model.EquipmentLoan
-import com.example.data.model.LabBooking
-import com.example.data.model.LabDocument
-import com.example.data.model.LabShiftLog
-import com.example.data.model.LoanStatus
-import com.example.data.model.MaintenanceStatus
-import com.example.data.model.MaintenanceTask
-import com.example.data.model.OpnameItemCheckStatus
-import com.example.data.model.OpnameSessionStatus
-import com.example.data.model.StockOpnameItem
-import com.example.data.model.StockOpnameSession
-import com.example.domain.AssetStockPolicy
+import com.example.data.model.inventory.Asset
+import com.example.data.model.inventory.AuditLog
+import com.example.data.model.booking.BookingStatus
+import com.example.data.model.inventory.ConsumableItem
+import com.example.data.model.inventory.ConsumableTransaction
+import com.example.data.model.inventory.DamageReport
+import com.example.data.model.inventory.DamageReportStatus
+import com.example.data.model.inventory.DamageSeverity
+import com.example.data.model.inventory.EquipmentLoan
+import com.example.data.model.booking.LabBooking
+import com.example.data.model.documents.LabDocument
+import com.example.data.model.inventory.LabShiftLog
+import com.example.data.model.inventory.LoanStatus
+import com.example.data.model.inventory.MaintenanceStatus
+import com.example.data.model.inventory.MaintenanceTask
+import com.example.data.model.inventory.OpnameItemCheckStatus
+import com.example.data.model.inventory.OpnameSessionStatus
+import com.example.data.model.inventory.StockOpnameItem
+import com.example.data.model.inventory.StockOpnameSession
+import com.example.domain.inventory.AssetStockPolicy
 import com.google.firebase.Timestamp
 
 enum class RecordSortOrder(val label: String) {

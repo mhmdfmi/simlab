@@ -1,14 +1,15 @@
 package com.example.domain
 
-import com.example.data.model.AssetCategory
-import com.example.data.model.CategoryScope
-import com.example.data.model.Lab
-import com.example.data.model.SchoolMajor
+import com.example.data.model.inventory.AssetCategory
+import com.example.data.model.inventory.CategoryScope
+import com.example.data.model.shared.Lab
+import com.example.data.model.shared.SchoolMajor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.example.domain.shared.HierarchyReferenceResolver
 
 class HierarchyReferenceResolverTest {
 

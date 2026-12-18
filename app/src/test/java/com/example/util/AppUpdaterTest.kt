@@ -10,8 +10,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
-import com.example.ui.components.AppUpdateAlertDialog
-import com.example.ui.components.AppUpdateUiState
+import com.example.ui.components.shared.AppUpdateAlertDialog
+import com.example.ui.components.shared.AppUpdateUiState
 import com.example.ui.theme.SimlabTheme
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.test.runTest

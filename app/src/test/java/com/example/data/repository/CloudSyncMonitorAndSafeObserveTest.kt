@@ -2,8 +2,8 @@ package com.example.data.repository
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.example.data.repository.FirestoreQueryUtils.safeFirestoreList
-import com.example.data.repository.FirestoreQueryUtils.safeObserve
+import com.example.data.repository.shared.FirestoreQueryUtils.safeFirestoreList
+import com.example.data.repository.shared.FirestoreQueryUtils.safeObserve
 import com.example.worker.CloudSyncWorker
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.flow.first
@@ -18,6 +18,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.example.data.repository.shared.CloudSyncMonitor
+import com.example.data.repository.shared.CloudSyncState
+import com.example.data.repository.shared.SyncErrorCategory
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])

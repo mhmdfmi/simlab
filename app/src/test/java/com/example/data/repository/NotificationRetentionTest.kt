@@ -1,12 +1,14 @@
 package com.example.data.repository
 
-import com.example.data.model.LabNotification
+import com.example.data.model.documents.LabNotification
 import com.google.firebase.Timestamp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Date
+import com.example.data.repository.notification.ReminderPreferences
+import com.example.data.repository.notification.ReminderPreferencesRepository
 
 class NotificationRetentionTest {
 

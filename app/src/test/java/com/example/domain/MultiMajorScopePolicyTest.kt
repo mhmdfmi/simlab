@@ -1,21 +1,22 @@
 package com.example.domain
 
-import com.example.data.model.Asset
-import com.example.data.model.DamageReport
-import com.example.data.model.DocumentFolder
-import com.example.data.model.EquipmentLoan
-import com.example.data.model.Lab
-import com.example.data.model.LabBooking
-import com.example.data.model.LabDocument
-import com.example.data.model.SchoolClass
-import com.example.data.model.SchoolMajor
-import com.example.data.model.UserProfile
-import com.example.data.model.UserRole
+import com.example.data.model.inventory.Asset
+import com.example.data.model.inventory.DamageReport
+import com.example.data.model.documents.DocumentFolder
+import com.example.data.model.inventory.EquipmentLoan
+import com.example.data.model.shared.Lab
+import com.example.data.model.booking.LabBooking
+import com.example.data.model.documents.LabDocument
+import com.example.data.model.shared.SchoolClass
+import com.example.data.model.shared.SchoolMajor
+import com.example.data.model.access.UserProfile
+import com.example.data.model.access.UserRole
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.example.domain.shared.MultiMajorScopePolicy
 
 class MultiMajorScopePolicyTest {
 
