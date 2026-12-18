@@ -485,6 +485,73 @@ fun ProcurementScreen(
                                     )
                                 }
                             }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                OutlinedButton(
+                                    enabled = displayedRequests.isNotEmpty() && !isMutating,
+                                    onClick = {
+                                        ExcelExportHelper.exportProcurementRequests(
+                                            context = context,
+                                            requests = displayedRequests,
+                                            labFilter = selectedLabId,
+                                            priorityFilter = priorityFilter?.code ?: "ALL",
+                                            actorName = userProfile?.name.orEmpty().ifBlank { userProfile?.email.orEmpty().ifBlank { "Lab Manager" } },
+                                            language = lang
+                                        ).onSuccess {
+                                            showFeedback("Ekspor XLSX berhasil.", "XLSX export succeeded.")
+                                        }.onFailure { err ->
+                                            Toast.makeText(
+                                                context,
+                                                SimlabStrings.localizeMessage(err.message, lang),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("btn_export_procurement_list_xlsx")
+                                ) {
+                                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(SimlabStrings.pick(lang, "Ekspor Excel (.xlsx)", "Export Excel (.xlsx)"), fontSize = 12.sp)
+                                }
+                            }
+                        } else if (activeTab == ProcurementTab.APPROVAL_QUEUE) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                OutlinedButton(
+                                    enabled = displayedRequests.isNotEmpty() && !isMutating,
+                                    onClick = {
+                                        ExcelExportHelper.exportProcurementRequests(
+                                            context = context,
+                                            requests = displayedRequests,
+                                            labFilter = selectedLabId,
+                                            priorityFilter = priorityFilter?.code ?: "ALL",
+                                            actorName = userProfile?.name.orEmpty().ifBlank { userProfile?.email.orEmpty().ifBlank { "Lab Manager" } },
+                                            language = lang
+                                        ).onSuccess {
+                                            showFeedback("Ekspor XLSX berhasil.", "XLSX export succeeded.")
+                                        }.onFailure { err ->
+                                            Toast.makeText(
+                                                context,
+                                                SimlabStrings.localizeMessage(err.message, lang),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("btn_export_procurement_list_xlsx")
+                                ) {
+                                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(SimlabStrings.pick(lang, "Ekspor Excel (.xlsx)", "Export Excel (.xlsx)"), fontSize = 12.sp)
+                                }
+                            }
                         } else if (activeTab == ProcurementTab.CREATOR_QUEUE) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 // Status & Date filters
@@ -937,6 +1004,22 @@ fun ProcurementScreen(
                     requestToPrint = liveDetailRequest
                 }
             } else null,
+            onExportExcel = {
+                ExcelExportHelper.exportProcurementRequest(
+                    context = context,
+                    request = liveDetailRequest,
+                    actorName = userProfile?.name.orEmpty().ifBlank { userProfile?.email.orEmpty().ifBlank { "Lab Manager" } },
+                    language = lang
+                ).onSuccess {
+                    showFeedback("Ekspor XLSX berhasil.", "XLSX export succeeded.")
+                }.onFailure { err ->
+                    Toast.makeText(
+                        context,
+                        SimlabStrings.localizeMessage(err.message, lang),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            },
             onDismiss = { selectedDetailRequest = null }
         )
     }

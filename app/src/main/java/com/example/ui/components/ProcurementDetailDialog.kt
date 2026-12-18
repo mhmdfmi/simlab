@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -18,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -41,8 +43,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
@@ -78,9 +82,11 @@ fun ProcurementDetailDialog(
     onOpenScreenDialog: () -> Unit,
     onBypassAndScreen: (() -> Unit)? = null,
     onPrintForm: (() -> Unit)? = null,
+    onExportExcel: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val lang = LocalAppLanguage.current
+    val uriHandler = LocalUriHandler.current
     val isCreator = userProfile?.isPermanentCreatorWeb == true
     val writeAllowed = !isReadOnlyMaintenance || isCreator
 
@@ -279,7 +285,42 @@ fun ProcurementDetailDialog(
                         )
                         if (item.specification.isNotBlank()) {
                             Text(
-                                text = "${SimlabStrings.pick(lang, "Spek", "Spec")}: ${item.specification}",
+                                text = "${SimlabStrings.pick(lang, "Spesifikasi", "Specification")}: ${item.specification}",
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (item.storeLocation.isNotBlank()) {
+                            val trimmedStore = item.storeLocation.trim()
+                            val isWebUrl = trimmedStore.startsWith("http://", ignoreCase = true) ||
+                                trimmedStore.startsWith("https://", ignoreCase = true) ||
+                                trimmedStore.startsWith("www.", ignoreCase = true)
+                            if (isWebUrl) {
+                                val normalizedUrl = if (trimmedStore.startsWith("www.", ignoreCase = true)) {
+                                    "https://$trimmedStore"
+                                } else trimmedStore
+                                Text(
+                                    text = "${SimlabStrings.pick(lang, "Link / Toko", "Store Link")}: $trimmedStore",
+                                    fontSize = 11.5.sp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    textDecoration = TextDecoration.Underline,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .clickable { runCatching { uriHandler.openUri(normalizedUrl) } }
+                                        .padding(vertical = 4.dp)
+                                )
+                            } else {
+                                Text(
+                                    text = "${SimlabStrings.pick(lang, "Toko / Alamat", "Store / Address")}: $trimmedStore",
+                                    fontSize = 11.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (item.notes.isNotBlank()) {
+                            Text(
+                                text = "${SimlabStrings.pick(lang, "Catatan", "Notes")}: ${item.notes}",
                                 fontSize = 11.5.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -445,6 +486,23 @@ fun ProcurementDetailDialog(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(SimlabStrings.pick(lang, "Cetak Formulir", "Print Form"), fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                if (onExportExcel != null) {
+                    OutlinedButton(
+                        enabled = !isProcessing,
+                        onClick = onExportExcel,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("btn_export_procurement_detail_xlsx")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Download,
+                            contentDescription = SimlabStrings.pick(lang, "Ekspor Excel", "Export Excel"),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(SimlabStrings.pick(lang, "Ekspor Excel", "Export Excel"), fontWeight = FontWeight.SemiBold)
                     }
                 }
                 if (canScreen) {
@@ -732,6 +790,27 @@ fun ProcurementScreenItemsDialog(
                                 fontSize = 11.5.sp,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Medium
+                            )
+                        }
+                        if (item.specification.isNotBlank()) {
+                            Text(
+                                text = "${SimlabStrings.pick(lang, "Spesifikasi", "Specification")}: ${item.specification}",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (item.storeLocation.isNotBlank()) {
+                            Text(
+                                text = "${SimlabStrings.pick(lang, "Toko / Link", "Store / Link")}: ${item.storeLocation}",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (item.notes.isNotBlank()) {
+                            Text(
+                                text = "${SimlabStrings.pick(lang, "Catatan", "Notes")}: ${item.notes}",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

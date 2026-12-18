@@ -15,9 +15,17 @@ object XlsxExportWriter {
 
     sealed interface CellValue {
         data class Text(val value: String) : CellValue
-        data class Number(val value: Double) : CellValue {
-            constructor(intVal: Int) : this(intVal.toDouble())
+        data class Number(
+            val value: Double,
+            val isCurrency: Boolean = false
+        ) : CellValue {
+            constructor(intVal: Int, isCurrency: Boolean = false) : this(intVal.toDouble(), isCurrency)
         }
+        data class Formula(
+            val formula: String,
+            val cachedNumericValue: Double? = null,
+            val isCurrency: Boolean = false
+        ) : CellValue
     }
 
     enum class RowStyle {
@@ -138,7 +146,7 @@ object XlsxExportWriter {
         return sb.reverse().toString()
     }
 
-    private fun sanitizeSheetName(name: String, usedLower: Set<String>): String {
+    internal fun sanitizeSheetName(name: String, usedLower: Set<String>): String {
         val cleaned = name.replace(Regex("[:\\\\/?*\\[\\]]"), " ").trim().ifBlank { "Report" }
         val base = if (cleaned.length > 31) cleaned.take(31) else cleaned
         if (base.lowercase() !in usedLower) return base
@@ -148,6 +156,15 @@ object XlsxExportWriter {
             val candidate = (base.take(31 - tag.length) + tag).trim()
             if (candidate.lowercase() !in usedLower) return candidate
             suffix++
+        }
+    }
+
+    private fun formatNumericValue(value: Double): String {
+        if (!value.isFinite()) return "0"
+        return if (value % 1.0 == 0.0) {
+            value.toLong().toString()
+        } else {
+            value.toString()
         }
     }
 
@@ -203,6 +220,7 @@ object XlsxExportWriter {
             append("""<sheet name="${escapeXml(name)}" sheetId="$id" r:id="rId$id"/>""")
         }
         append("</sheets>")
+        append("""<calcPr fullCalcOnLoad="1"/>""")
         append("</workbook>")
     }
 
@@ -245,7 +263,7 @@ object XlsxExportWriter {
 <cellStyleXfs count="1">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
 </cellStyleXfs>
-<cellXfs count="10">
+<cellXfs count="13">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
 <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
 <xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>
@@ -256,6 +274,9 @@ object XlsxExportWriter {
 <xf numFmtId="0" fontId="4" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
 <xf numFmtId="0" fontId="0" fillId="4" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf>
 <xf numFmtId="0" fontId="0" fillId="4" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+<xf numFmtId="3" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+<xf numFmtId="3" fontId="0" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+<xf numFmtId="3" fontId="4" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
 </cellXfs>
 </styleSheet>"""
 
@@ -291,24 +312,30 @@ object XlsxExportWriter {
             }
             row.cells.forEachIndexed { cIdx, cell ->
                 val ref = "${columnLetter(cIdx)}$rowNum"
-                val isNum = cell is CellValue.Number
+                val isNum = cell is CellValue.Number || cell is CellValue.Formula
+                val isCurr = (cell as? CellValue.Number)?.isCurrency == true ||
+                    (cell as? CellValue.Formula)?.isCurrency == true
                 val styleIdx = when (row.style) {
                     RowStyle.TITLE -> 1
                     RowStyle.META -> 2
                     RowStyle.BLANK -> 0
                     RowStyle.HEADER -> 3
-                    RowStyle.BODY -> if (isNum) 5 else 4
-                    RowStyle.BODY_ALT -> if (isNum) 9 else 8
-                    RowStyle.SUMMARY -> if (isNum) 7 else 6
+                    RowStyle.BODY -> if (isCurr) 10 else if (isNum) 5 else 4
+                    RowStyle.BODY_ALT -> if (isCurr) 11 else if (isNum) 9 else 8
+                    RowStyle.SUMMARY -> if (isCurr) 12 else if (isNum) 7 else 6
                 }
                 when (cell) {
                     is CellValue.Number -> {
-                        val numText = if (cell.value % 1.0 == 0.0) {
-                            cell.value.toLong().toString()
-                        } else {
-                            cell.value.toString()
-                        }
+                        val numText = formatNumericValue(cell.value)
                         append("""<c r="$ref" s="$styleIdx"><v>$numText</v></c>""")
+                    }
+                    is CellValue.Formula -> {
+                        val cleanFormula = cell.formula.trim().removePrefix("=")
+                        append("""<c r="$ref" s="$styleIdx"><f>${escapeXml(cleanFormula)}</f>""")
+                        if (cell.cachedNumericValue != null) {
+                            append("<v>${formatNumericValue(cell.cachedNumericValue)}</v>")
+                        }
+                        append("</c>")
                     }
                     is CellValue.Text -> {
                         append("""<c r="$ref" t="inlineStr" s="$styleIdx"><is><t xml:space="preserve">${escapeXml(cell.value)}</t></is></c>""")

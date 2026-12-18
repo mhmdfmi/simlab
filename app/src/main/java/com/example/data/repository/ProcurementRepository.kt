@@ -1194,7 +1194,9 @@ class ProcurementRepository @VisibleForTesting internal constructor(
                 quantity = item.quantity.coerceIn(ProcurementWorkflow.MIN_QTY, ProcurementWorkflow.MAX_QTY),
                 unit = item.unit.trim().take(30).ifBlank { "unit" },
                 estUnitPrice = item.estUnitPrice.coerceAtLeast(0L),
-                specification = item.specification.trim().take(300)
+                specification = item.specification.trim().take(300),
+                storeLocation = item.storeLocation.trim().take(500),
+                notes = item.notes.trim().take(300)
             )
         }
     }
@@ -1206,7 +1208,9 @@ class ProcurementRepository @VisibleForTesting internal constructor(
         "quantity" to item.quantity,
         "unit" to item.unit,
         "estUnitPrice" to item.estUnitPrice,
-        "specification" to item.specification
+        "specification" to item.specification,
+        "storeLocation" to item.storeLocation,
+        "notes" to item.notes
     )
 
     private fun stageToMap(stage: ProcurementStage): Map<String, Any?> = mapOf(

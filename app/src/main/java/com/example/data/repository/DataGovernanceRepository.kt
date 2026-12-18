@@ -734,7 +734,9 @@ class DataGovernanceRepository(private val db: FirebaseFirestore) {
                             "quantity" to item.quantity.coerceIn(ProcurementWorkflow.MIN_QTY, ProcurementWorkflow.MAX_QTY),
                             "unit" to item.unit.trim().take(30).ifBlank { "unit" },
                             "estUnitPrice" to item.estUnitPrice.coerceAtLeast(0L),
-                            "specification" to item.specification.trim().take(300)
+                            "specification" to item.specification.trim().take(300),
+                            "storeLocation" to item.storeLocation.trim().take(500),
+                            "notes" to item.notes.trim().take(300)
                         )
                     },
                     "status" to restoredStatus,

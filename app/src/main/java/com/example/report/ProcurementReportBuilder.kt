@@ -225,10 +225,58 @@ object ProcurementReportBuilder {
                 vAlign = VerticalAlign.CENTER
             )
 
+            val specParas = buildList {
+                val specText = item.specification.trim()
+                val storeText = item.storeLocation.trim()
+                val noteText = item.notes.trim()
+                if (specText.isNotBlank()) {
+                    add(
+                        CellParagraph(
+                            spans = listOf(
+                                TextSpanStyle("Spesifikasi: ", bold = true, colorHex = textColor, fontSizePt = 8.5f),
+                                TextSpanStyle(specText, colorHex = textColor, fontSizePt = 8.5f)
+                            ),
+                            align = CellAlign.LEFT
+                        )
+                    )
+                }
+                if (storeText.isNotBlank()) {
+                    add(
+                        CellParagraph(
+                            spans = listOf(
+                                TextSpanStyle("Toko/Link: ", bold = true, colorHex = textColor, fontSizePt = 8.5f),
+                                TextSpanStyle(storeText, colorHex = textColor, fontSizePt = 8.5f)
+                            ),
+                            align = CellAlign.LEFT
+                        )
+                    )
+                }
+                if (noteText.isNotBlank()) {
+                    add(
+                        CellParagraph(
+                            spans = listOf(
+                                TextSpanStyle("Catatan: ", bold = true, colorHex = textColor, fontSizePt = 8.5f),
+                                TextSpanStyle(noteText, colorHex = textColor, fontSizePt = 8.5f)
+                            ),
+                            align = CellAlign.LEFT
+                        )
+                    )
+                }
+                if (isEmpty()) {
+                    add(CellParagraph.plain("-", colorHex = textColor, align = CellAlign.LEFT))
+                }
+            }
+            val specCell = ReportCell(
+                paragraphs = specParas,
+                fillHex = fillHex,
+                align = CellAlign.LEFT,
+                vAlign = VerticalAlign.CENTER
+            )
+
             val cells = mutableListOf(
                 ReportCell.text("${idx + 1}.", colorHex = textColor, align = CellAlign.CENTER, fillHex = fillHex),
                 nameCell,
-                ReportCell.text(item.specification.trim().ifBlank { "-" }, colorHex = textColor, align = CellAlign.LEFT, fillHex = fillHex),
+                specCell,
                 ReportCell.text("${item.quantity.coerceAtLeast(0)} ${item.unit.trim().ifBlank { "unit" }}", colorHex = textColor, align = CellAlign.CENTER, fillHex = fillHex),
                 ReportCell.text(IndonesianNumber.formatRupiah(item.estUnitPrice.coerceAtLeast(0L)), colorHex = textColor, align = CellAlign.RIGHT, fillHex = fillHex),
                 ReportCell.text(IndonesianNumber.formatRupiah(subtotal), colorHex = textColor, align = CellAlign.RIGHT, fillHex = fillHex)
@@ -326,7 +374,7 @@ object ProcurementReportBuilder {
         val itemHeaders = mutableListOf(
             ReportCell.text("No", bold = true, align = CellAlign.CENTER, fillHex = ReportPalette.HEADER_FILL_HEX),
             ReportCell.text("Nama Barang", bold = true, align = CellAlign.CENTER, fillHex = ReportPalette.HEADER_FILL_HEX),
-            ReportCell.text("Spesifikasi", bold = true, align = CellAlign.CENTER, fillHex = ReportPalette.HEADER_FILL_HEX),
+            ReportCell.text("Spesifikasi, Toko & Catatan", bold = true, align = CellAlign.CENTER, fillHex = ReportPalette.HEADER_FILL_HEX),
             ReportCell.text("Jumlah", bold = true, align = CellAlign.CENTER, fillHex = ReportPalette.HEADER_FILL_HEX),
             ReportCell.text("Est. Harga\nSatuan (Rp)", bold = true, align = CellAlign.CENTER, fillHex = ReportPalette.HEADER_FILL_HEX),
             ReportCell.text("Subtotal (Rp)", bold = true, align = CellAlign.CENTER, fillHex = ReportPalette.HEADER_FILL_HEX)
@@ -336,9 +384,9 @@ object ProcurementReportBuilder {
         }
 
         val itemWidths = if (isScreened) {
-            listOf(0.8f, 4.0f, 3.2f, 1.7f, 2.2f, 2.4f, 2.7f)
+            listOf(0.8f, 3.6f, 4.0f, 1.6f, 2.1f, 2.3f, 2.6f)
         } else {
-            listOf(0.8f, 4.9f, 3.9f, 1.9f, 2.7f, 2.8f)
+            listOf(0.8f, 4.4f, 4.6f, 1.8f, 2.6f, 2.8f)
         }
 
         blocks += ReportBlock.TableBlock(

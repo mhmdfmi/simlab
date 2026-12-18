@@ -87,7 +87,9 @@ private data class EditableProcurementItemState(
     val quantityText: String = "1",
     val unit: String = "unit",
     val estPriceText: String = "",
-    val specification: String = ""
+    val specification: String = "",
+    val storeLocation: String = "",
+    val notes: String = ""
 )
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -149,7 +151,9 @@ fun ProcurementFormDialog(
                         quantityText = item.quantity.coerceAtLeast(1).toString(),
                         unit = item.unit.ifBlank { "unit" },
                         estPriceText = if (item.estUnitPrice > 0L) item.estUnitPrice.toString() else "",
-                        specification = item.specification
+                        specification = item.specification,
+                        storeLocation = item.storeLocation,
+                        notes = item.notes
                     )
                 )
             }
@@ -164,7 +168,9 @@ fun ProcurementFormDialog(
             quantity = row.quantityText.toIntOrNull() ?: 0,
             unit = row.unit.trim().ifBlank { "unit" },
             estUnitPrice = row.estPriceText.toLongOrNull() ?: 0L,
-            specification = row.specification.trim()
+            specification = row.specification.trim(),
+            storeLocation = row.storeLocation.trim(),
+            notes = row.notes.trim()
         )
     }
     val liveEstimate = ProcurementWorkflow.totalEstimatedCost(builtItems)
@@ -557,9 +563,71 @@ fun ProcurementFormDialog(
                         OutlinedTextField(
                             value = row.specification,
                             onValueChange = { if (it.length <= 300) itemRows[idx] = row.copy(specification = it) },
-                            label = { Text(SimlabStrings.pick(lang, "Spesifikasi / Catatan", "Specification / Notes")) },
+                            label = { Text(SimlabStrings.pick(lang, "Spesifikasi", "Specification")) },
+                            placeholder = {
+                                Text(
+                                    SimlabStrings.pick(lang, "Contoh: RAM 16GB DDR4, MikroTik RB750Gr3", "e.g., RAM 16GB DDR4, MikroTik RB750Gr3"),
+                                    fontSize = 11.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
                             maxLines = 2,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("input_procurement_item_spec_$idx")
+                        )
+
+                        OutlinedTextField(
+                            value = row.storeLocation,
+                            onValueChange = { if (it.length <= 500) itemRows[idx] = row.copy(storeLocation = it) },
+                            label = {
+                                Text(
+                                    SimlabStrings.pick(
+                                        lang,
+                                        "Link Toko Online / Alamat Toko Offline",
+                                        "Online Store Link / Offline Store Address"
+                                    )
+                                )
+                            },
+                            placeholder = {
+                                Text(
+                                    SimlabStrings.pick(
+                                        lang,
+                                        "https://tokopedia.com/... atau Nama & Alamat Toko",
+                                        "https://... or Store Name & Address"
+                                    ),
+                                    fontSize = 11.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            maxLines = 2,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("input_procurement_item_store_$idx")
+                        )
+
+                        OutlinedTextField(
+                            value = row.notes,
+                            onValueChange = { if (it.length <= 300) itemRows[idx] = row.copy(notes = it) },
+                            label = { Text(SimlabStrings.pick(lang, "Catatan", "Notes")) },
+                            placeholder = {
+                                Text(
+                                    SimlabStrings.pick(
+                                        lang,
+                                        "Opsional: garansi, warna, merek alternatif, dll.",
+                                        "Optional: warranty, color, alternative brand, etc."
+                                    ),
+                                    fontSize = 11.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            maxLines = 2,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("input_procurement_item_notes_$idx")
                         )
                     }
                 }

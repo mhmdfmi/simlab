@@ -252,4 +252,154 @@ class ExampleRobolectricTest {
         assertEquals(listOf("l2", "l1"), com.example.util.RecordSortUtils.sortLoans(listOf(oldLoan, newLoan), com.example.util.RecordSortOrder.NEWEST).map { it.id })
         assertEquals(listOf("l1", "l2"), com.example.util.RecordSortUtils.sortLoans(listOf(oldLoan, newLoan), com.example.util.RecordSortOrder.OLDEST).map { it.id })
     }
+
+    @Test
+    fun `excel exports enforce real OOXML formulas across inventory opname loans and procurement`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        fun readZipText(file: java.io.File, entryName: String): String =
+            java.util.zip.ZipFile(file).use { zip ->
+                val entry = zip.getEntry(entryName)
+                assertNotNull("$entryName must exist in ${file.name}", entry)
+                zip.getInputStream(entry).bufferedReader().use { it.readText() }
+            }
+
+        // 1. Inventory Excel
+        val invFile = ExcelExportHelper.exportInventory(
+            context = context,
+            assets = listOf(
+                Asset(
+                    id = "a1",
+                    labId = "TKJ1",
+                    code = "AST-01",
+                    name = "Switch",
+                    brand = "MikroTik",
+                    model = "CSS326",
+                    totalStock = 10,
+                    availableStock = 9,
+                    goodCount = 9,
+                    minorDamageCount = 1
+                )
+            ),
+            labFilter = "TKJ1",
+            actorName = "Tester",
+            shareAfterExport = false
+        ).getOrThrow()
+        val invSheet = readZipText(invFile, "xl/worksheets/sheet1.xml")
+        assertTrue(invSheet.contains("<f>SUM(J"))
+        assertTrue(invSheet.contains("<f>COUNTA(C"))
+
+        // 2. Stock Opname Excel
+        val opnameFile = ExcelExportHelper.exportStockOpnameReport(
+            context = context,
+            session = com.example.data.model.StockOpnameSession(
+                id = "op1",
+                labId = "TKJ1",
+                title = "Opname Akhir Semester",
+                periodLabel = "2026-Ganjil"
+            ),
+            items = listOf(
+                com.example.data.model.StockOpnameItem(
+                    id = "oi1",
+                    assetCode = "AST-01",
+                    assetName = "Switch",
+                    categoryName = "Jaringan",
+                    systemTotalStock = 10,
+                    systemGoodCount = 9,
+                    systemMinorCount = 1,
+                    physicalGoodCount = 8,
+                    physicalMinorCount = 1,
+                    checkStatus = "ADJUSTED"
+                )
+            ),
+            actorName = "Tester",
+            shareAfterExport = false
+        ).getOrThrow()
+        val opnameSheet = readZipText(opnameFile, "xl/worksheets/sheet1.xml")
+        assertTrue(opnameSheet.contains("<f>SUM(F"))
+        assertTrue(opnameSheet.contains("<f>SUM(K"))
+        assertTrue(opnameSheet.contains("<f>J"))
+
+        // 3. Equipment Loans Excel
+        val loanFile = ExcelExportHelper.exportEquipmentLoans(
+            context = context,
+            loans = listOf(
+                EquipmentLoan(
+                    id = "l1",
+                    labId = "TKJ1",
+                    borrowerName = "Budi",
+                    status = LoanStatus.BORROWED.code,
+                    items = listOf(com.example.data.model.LoanItem(assetId = "a1", assetName = "Switch", quantity = 3))
+                )
+            ),
+            labFilter = "TKJ1",
+            actorName = "Tester",
+            shareAfterExport = false
+        ).getOrThrow()
+        val loanSheet = readZipText(loanFile, "xl/worksheets/sheet1.xml")
+        assertTrue(loanSheet.contains("<f>COUNTA(B"))
+        assertTrue(loanSheet.contains("<f>SUM(L"))
+
+        // 4. Procurement Single Request Excel (with spec, storeLocation, notes, NONE approval mode)
+        val req = com.example.data.model.ProcurementRequest(
+            id = "pr1",
+            requestNo = "PGJ-20261218-XLSX",
+            labId = "TKJ1",
+            labName = "Lab TKJ 1",
+            majorCode = "TKJ",
+            title = "Pengadaan Router Lab",
+            status = com.example.data.model.ProcurementStatus.SCREENED.code,
+            approvalMode = com.example.data.model.ProcurementApprovalMode.NONE.code,
+            items = listOf(
+                com.example.data.model.ProcurementItem(
+                    name = "RouterBoard",
+                    itemType = com.example.data.model.ProcurementItemType.EQUIPMENT.code,
+                    category = "Jaringan",
+                    quantity = 2,
+                    unit = "unit",
+                    estUnitPrice = 950_000L,
+                    specification = "5x Gigabit",
+                    storeLocation = "https://toko.example/rb",
+                    notes = "Urgent UKK"
+                )
+            ),
+            itemDecisions = mapOf(
+                "0" to com.example.data.model.ProcurementItemDecision(
+                    decision = com.example.data.model.ProcurementDecision.ACCEPTED.code,
+                    note = "OK"
+                )
+            )
+        )
+        val singleReqFile = ExcelExportHelper.exportProcurementRequest(
+            context = context,
+            request = req,
+            actorName = "Tester",
+            shareAfterExport = false
+        ).getOrThrow()
+        val singleReqSheet = readZipText(singleReqFile, "xl/worksheets/sheet1.xml")
+        assertTrue(singleReqSheet.contains("5x Gigabit"))
+        assertTrue(singleReqSheet.contains("https://toko.example/rb"))
+        assertTrue(singleReqSheet.contains("Urgent UKK"))
+        assertTrue(singleReqSheet.contains("*G"))
+        assertTrue(singleReqSheet.contains("<f>SUM(H"))
+        assertTrue(singleReqSheet.contains("<f>SUMIF("))
+        assertTrue(singleReqSheet.contains("<f>COUNTIF("))
+        assertFalse(singleReqSheet.contains("Tahap Persetujuan"))
+
+        // 5. Procurement Requests Multi-Sheet Excel
+        val multiReqFile = ExcelExportHelper.exportProcurementRequests(
+            context = context,
+            requests = listOf(req),
+            labFilter = "TKJ1",
+            actorName = "Tester",
+            shareAfterExport = false
+        ).getOrThrow()
+        val multiSummarySheet = readZipText(multiReqFile, "xl/worksheets/sheet1.xml")
+        val multiDetailSheet = readZipText(multiReqFile, "xl/worksheets/sheet2.xml")
+        assertTrue(multiSummarySheet.contains("COUNTIF("))
+        assertTrue(multiSummarySheet.contains("SUMIF("))
+        assertTrue(multiDetailSheet.contains("*K"))
+        assertTrue(multiDetailSheet.contains("https://toko.example/rb"))
+        assertTrue(multiDetailSheet.contains("Urgent UKK"))
+    }
 }

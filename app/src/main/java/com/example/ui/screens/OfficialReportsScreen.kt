@@ -553,8 +553,8 @@ fun OfficialReportsScreen(
                                 Text(
                                     text = SimlabStrings.pick(
                                         lang,
-                                        "A4 Potret • Pilih pengajuan di bawah untuk mencetak PDF atau Word",
-                                        "A4 Portrait • Tap a request below to generate PDF or Word"
+                                        "A4 Potret • Pilih pengajuan di bawah untuk mencetak PDF, Word, atau Excel (.xlsx)",
+                                        "A4 Portrait • Tap a request below to generate PDF, Word, or Excel (.xlsx)"
                                     ),
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant

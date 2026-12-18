@@ -15,11 +15,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material3.AlertDialog
@@ -30,6 +32,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -89,6 +92,7 @@ import com.example.report.defaultSignerOptions
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.SimlabStrings
+import com.example.util.ExcelExportHelper
 import com.example.util.QrCodeUtils
 import com.example.util.ScheduleTimeUtils
 import kotlinx.coroutines.launch
@@ -702,6 +706,42 @@ fun PrintReportDialog(
                                     .heightIn(min = 48.dp)
                                     .testTag("chip_report_format_docx")
                             )
+                        }
+
+                        if (selectedType == ReportType.PROCUREMENT) {
+                            OutlinedButton(
+                                enabled = !isGenerating && activeRequest != null,
+                                onClick = {
+                                    val req = activeRequest ?: return@OutlinedButton
+                                    val actor = userProfile?.name.orEmpty().ifBlank { userProfile?.email.orEmpty().ifBlank { "Lab Manager" } }
+                                    ExcelExportHelper.exportProcurementRequest(
+                                        context = context,
+                                        request = req,
+                                        actorName = actor,
+                                        language = lang
+                                    ).onSuccess {
+                                        Toast.makeText(
+                                            context,
+                                            SimlabStrings.pick(lang, "Ekspor Excel (.xlsx) berhasil.", "Excel (.xlsx) export succeeded."),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }.onFailure { err ->
+                                        errorMessage = SimlabStrings.localizeMessage(err.message, lang)
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("btn_export_procurement_excel_from_print")
+                            ) {
+                                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = SimlabStrings.pick(lang, "Ekspor Excel (.xlsx)", "Export Excel (.xlsx)"),
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
 
                         HorizontalDivider()

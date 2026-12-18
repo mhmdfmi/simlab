@@ -102,7 +102,7 @@ object InventoryReportBuilder {
                         colorHex = ReportPalette.TEXT_WHITE,
                         fontSizePt = 9.5f,
                         align = CellAlign.CENTER,
-                        colSpan = 9,
+                        colSpan = 11,
                         fillHex = ReportPalette.BANNER_FILL_HEX
                     )
                 ),
@@ -111,20 +111,18 @@ object InventoryReportBuilder {
                 keepWithNext = true
             )
 
-            // Group by asset.name within category
-            val nameBuckets = linkedMapOf<String, MutableList<Asset>>()
-            val nameLabels = linkedMapOf<String, String>()
-            for (a in catAssets) {
-                val rawName = a.name.trim().ifBlank { "-" }
-                val nKey = rawName.lowercase(Locale.ROOT)
-                nameBuckets.getOrPut(nKey) { mutableListOf() }.add(a)
-                nameLabels.putIfAbsent(nKey, rawName)
-            }
-            val sortedNameKeys = nameBuckets.keys.sortedWith { k1, k2 ->
-                String.CASE_INSENSITIVE_ORDER.compare(nameLabels[k1].orEmpty(), nameLabels[k2].orEmpty())
-            }
+            // One flat row per asset, sorted by Name -> Brand -> Model -> Code
+            val sortedCatAssets = catAssets.sortedWith(
+                compareBy<Asset, String>(String.CASE_INSENSITIVE_ORDER) { it.name.trim() }
+                    .thenBy(String.CASE_INSENSITIVE_ORDER) { it.brand.trim() }
+                    .thenBy(String.CASE_INSENSITIVE_ORDER) { it.model.trim() }
+                    .thenBy(String.CASE_INSENSITIVE_ORDER) { it.code.trim() }
+            )
 
-            var catKinds = 0
+            val catKinds = catAssets
+                .map { it.name.trim().ifBlank { "-" }.lowercase(Locale.ROOT) }
+                .distinct()
+                .size
             var catUnits = 0
             var catGood = 0
             var catMinor = 0
@@ -132,99 +130,38 @@ object InventoryReportBuilder {
             var catLost = 0
             var catUsable = 0
 
-            sortedNameKeys.forEachIndexed { idx, nameKey ->
-                catKinds++
-                val itemNo = "${idx + 1}."
-                val groupDisplayName = nameLabels[nameKey].orEmpty()
-                val groupAssets = nameBuckets[nameKey].orEmpty().sortedWith(
-                    compareBy<Asset, String>(String.CASE_INSENSITIVE_ORDER) { it.brand.trim() }
-                        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.model.trim() }
-                        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.code.trim() }
+            sortedCatAssets.forEachIndexed { idx, asset ->
+                val units = asset.totalStock.coerceAtLeast(0)
+                val good = asset.effectiveGoodCount()
+                val minor = asset.effectiveMinorDamageCount()
+                val heavy = asset.effectiveHeavyDamageCount()
+                val lost = asset.effectiveLostCount()
+                val usable = asset.usableUnits()
+
+                catUnits += units
+                catGood += good
+                catMinor += minor
+                catHeavy += heavy
+                catLost += lost
+                catUsable += usable
+
+                assetRows += TableRow(
+                    cells = listOf(
+                        ReportCell.text("${idx + 1}.", align = CellAlign.CENTER),
+                        ReportCell.text(asset.code.trim(), align = CellAlign.CENTER),
+                        ReportCell.text(asset.name.trim().ifBlank { "-" }, align = CellAlign.LEFT),
+                        ReportCell.text(asset.brand.trim().ifBlank { "-" }, align = CellAlign.LEFT),
+                        ReportCell.text(asset.model.trim().ifBlank { "-" }, align = CellAlign.LEFT),
+                        ReportCell.text(countOrDash(units), align = CellAlign.CENTER),
+                        ReportCell.text(countOrDash(good), align = CellAlign.CENTER),
+                        ReportCell.text(countOrDash(minor), align = CellAlign.CENTER),
+                        ReportCell.text(countOrDash(heavy), align = CellAlign.CENTER),
+                        ReportCell.text(countOrDash(lost), align = CellAlign.CENTER),
+                        ReportCell.text(asset.notes.trim(), align = CellAlign.LEFT)
+                    ),
+                    style = RowStyle.NORMAL,
+                    cantSplit = true
                 )
-
-                val gUnits = groupAssets.sumOf { it.totalStock.coerceAtLeast(0) }
-                val gGood = groupAssets.sumOf { it.effectiveGoodCount() }
-                val gMinor = groupAssets.sumOf { it.effectiveMinorDamageCount() }
-                val gHeavy = groupAssets.sumOf { it.effectiveHeavyDamageCount() }
-                val gLost = groupAssets.sumOf { it.effectiveLostCount() }
-                val gUsable = groupAssets.sumOf { it.usableUnits() }
-
-                catUnits += gUnits
-                catGood += gGood
-                catMinor += gMinor
-                catHeavy += gHeavy
-                catLost += gLost
-                catUsable += gUsable
-
-                val hasAnyBrand = groupAssets.any { it.brand.trim().isNotBlank() }
-                val useParentDetail = groupAssets.size > 1 || hasAnyBrand
-
-                if (useParentDetail) {
-                    val distinctNotes = groupAssets.map { it.notes.trim() }.distinct()
-                    val sharedNote = if (distinctNotes.size == 1 && distinctNotes[0].isNotBlank()) distinctNotes[0] else ""
-
-                    assetRows += TableRow(
-                        cells = listOf(
-                            ReportCell.text(itemNo, align = CellAlign.CENTER, fillHex = ReportPalette.PARENT_FILL_HEX),
-                            ReportCell.text("", align = CellAlign.CENTER, fillHex = ReportPalette.PARENT_FILL_HEX),
-                            ReportCell.text(groupDisplayName, bold = true, align = CellAlign.LEFT, fillHex = ReportPalette.PARENT_FILL_HEX),
-                            ReportCell.text(countOrDash(gUnits), bold = true, align = CellAlign.CENTER, fillHex = ReportPalette.PARENT_FILL_HEX),
-                            ReportCell.text(countOrDash(gGood), bold = true, align = CellAlign.CENTER, fillHex = ReportPalette.PARENT_FILL_HEX),
-                            ReportCell.text(countOrDash(gMinor), bold = true, align = CellAlign.CENTER, fillHex = ReportPalette.PARENT_FILL_HEX),
-                            ReportCell.text(countOrDash(gHeavy), bold = true, align = CellAlign.CENTER, fillHex = ReportPalette.PARENT_FILL_HEX),
-                            ReportCell.text(countOrDash(gLost), bold = true, align = CellAlign.CENTER, fillHex = ReportPalette.PARENT_FILL_HEX),
-                            ReportCell.text(sharedNote, align = CellAlign.LEFT, fillHex = ReportPalette.PARENT_FILL_HEX)
-                        ),
-                        style = RowStyle.PARENT,
-                        cantSplit = true,
-                        keepWithNext = true
-                    )
-
-                    for (asset in groupAssets) {
-                        val brandModel = listOf(asset.brand.trim(), asset.model.trim())
-                            .filter { it.isNotBlank() }
-                            .joinToString(" ")
-                            .ifBlank { asset.name.trim() }
-                        val detailNote = if (sharedNote.isNotBlank()) "" else asset.notes.trim()
-                        assetRows += TableRow(
-                            cells = listOf(
-                                ReportCell.text("", align = CellAlign.CENTER),
-                                ReportCell.text(asset.code.trim(), align = CellAlign.CENTER),
-                                ReportCell.text(brandModel, align = CellAlign.LEFT, indentCm = 0.45f),
-                                ReportCell.text(countOrDash(asset.totalStock.coerceAtLeast(0)), align = CellAlign.CENTER),
-                                ReportCell.text(countOrDash(asset.effectiveGoodCount()), align = CellAlign.CENTER),
-                                ReportCell.text(countOrDash(asset.effectiveMinorDamageCount()), align = CellAlign.CENTER),
-                                ReportCell.text(countOrDash(asset.effectiveHeavyDamageCount()), align = CellAlign.CENTER),
-                                ReportCell.text(countOrDash(asset.effectiveLostCount()), align = CellAlign.CENTER),
-                                ReportCell.text(detailNote, align = CellAlign.LEFT)
-                            ),
-                            style = RowStyle.NORMAL,
-                            cantSplit = true
-                        )
-                    }
-                } else {
-                    val single = groupAssets.first()
-                    val displayName = if (single.model.trim().isNotBlank()) {
-                        "${groupDisplayName} (${single.model.trim()})"
-                    } else {
-                        groupDisplayName
-                    }
-                    assetRows += TableRow(
-                        cells = listOf(
-                            ReportCell.text(itemNo, align = CellAlign.CENTER),
-                            ReportCell.text(single.code.trim(), align = CellAlign.CENTER),
-                            ReportCell.text(displayName, align = CellAlign.LEFT),
-                            ReportCell.text(countOrDash(gUnits), align = CellAlign.CENTER),
-                            ReportCell.text(countOrDash(gGood), align = CellAlign.CENTER),
-                            ReportCell.text(countOrDash(gMinor), align = CellAlign.CENTER),
-                            ReportCell.text(countOrDash(gHeavy), align = CellAlign.CENTER),
-                            ReportCell.text(countOrDash(gLost), align = CellAlign.CENTER),
-                            ReportCell.text(single.notes.trim(), align = CellAlign.LEFT)
-                        ),
-                        style = RowStyle.NORMAL,
-                        cantSplit = true
-                    )
-                }
             }
 
             recaps += CategoryRecap(
@@ -247,7 +184,7 @@ object InventoryReportBuilder {
                         italic = true,
                         colorHex = ReportPalette.TEXT_MUTED,
                         align = CellAlign.CENTER,
-                        colSpan = 9
+                        colSpan = 11
                     )
                 ),
                 style = RowStyle.NORMAL,
@@ -401,13 +338,15 @@ object InventoryReportBuilder {
         blocks += ReportBlock.SectionTitleBlock("A. DAFTAR ASET LABORATORIUM", fontSizePt = 11f, keepWithNext = true)
         blocks += ReportBlock.SpacerBlock(0.12f)
         blocks += ReportBlock.TableBlock(
-            colWidthsCm = listOf(1.0f, 3.3f, 7.2f, 1.7f, 1.5f, 1.9f, 1.9f, 1.5f, 5.7f),
+            colWidthsCm = listOf(0.9f, 2.8f, 4.0f, 2.4f, 2.6f, 1.5f, 1.4f, 1.6f, 1.6f, 1.4f, 5.5f),
             headerRows = listOf(
                 TableRow(
                     cells = listOf(
                         ReportCell.text("No", bold = true, align = CellAlign.CENTER, rowSpan = 2, fillHex = ReportPalette.HEADER_FILL_HEX),
                         ReportCell.text("Kode Aset", bold = true, align = CellAlign.CENTER, rowSpan = 2, fillHex = ReportPalette.HEADER_FILL_HEX),
-                        ReportCell.text("Nama Barang / Merek-Model", bold = true, align = CellAlign.CENTER, rowSpan = 2, fillHex = ReportPalette.HEADER_FILL_HEX),
+                        ReportCell.text("Nama Barang", bold = true, align = CellAlign.CENTER, rowSpan = 2, fillHex = ReportPalette.HEADER_FILL_HEX),
+                        ReportCell.text("Merek", bold = true, align = CellAlign.CENTER, rowSpan = 2, fillHex = ReportPalette.HEADER_FILL_HEX),
+                        ReportCell.text("Model", bold = true, align = CellAlign.CENTER, rowSpan = 2, fillHex = ReportPalette.HEADER_FILL_HEX),
                         ReportCell.text("Jumlah", bold = true, align = CellAlign.CENTER, rowSpan = 2, fillHex = ReportPalette.HEADER_FILL_HEX),
                         ReportCell.text("Kondisi", bold = true, align = CellAlign.CENTER, colSpan = 4, fillHex = ReportPalette.HEADER_FILL_HEX),
                         ReportCell.text("Keterangan", bold = true, align = CellAlign.CENTER, rowSpan = 2, fillHex = ReportPalette.HEADER_FILL_HEX)
@@ -426,11 +365,11 @@ object InventoryReportBuilder {
             ),
             dataRows = assetRows,
             repeatHeader = true,
-            defaultFontSizePt = 9.5f
+            defaultFontSizePt = 9.0f
         )
         blocks += ReportBlock.SpacerBlock(0.12f)
         blocks += ReportBlock.NoteBlock(
-            text = "Catatan: jumlah dan kondisi pada baris induk dihitung otomatis dari rincian merek/model. Aset berstatus Dihapus/Afkir tidak ikut dihitung.",
+            text = "Catatan: setiap baris menampilkan satu data barang dengan kolom Nama Barang, Merek, dan Model terpisah. Aset berstatus Dihapus/Afkir tidak ikut dihitung.",
             italic = true,
             fontSizePt = 8.5f
         )

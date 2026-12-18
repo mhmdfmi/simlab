@@ -288,4 +288,52 @@ class ProcurementReportBuilderTest {
         assertFalse(historyTable.dataRows.any { cellText(it.cells[0]).contains("Kepala Lab") })
         assertFalse(historyTable.dataRows.any { cellText(it.cells[0]).contains("Penyaringan Creator") })
     }
+
+    @Test
+    fun `item table separates specification, storeLocation, and notes cleanly`() {
+        val req = ProcurementRequest(
+            id = "r-spec",
+            requestNo = "PGJ-20261218-SPEC",
+            labId = "TKJ1",
+            labName = "Lab TKJ 1",
+            majorId = "tkj",
+            majorCode = "TKJ",
+            title = "Pengadaan Router & Kabel",
+            status = ProcurementStatus.SUBMITTED.code,
+            items = listOf(
+                ProcurementItem(
+                    name = "RouterBoard",
+                    itemType = ProcurementItemType.EQUIPMENT.code,
+                    category = "Jaringan",
+                    quantity = 2,
+                    unit = "unit",
+                    estUnitPrice = 950_000L,
+                    specification = "5x Gigabit, RouterOS L4",
+                    storeLocation = "https://tokopedia.com/mikrotik-official/rb",
+                    notes = "Prioritas sebelum UKK"
+                )
+            ),
+            createdBy = "u-staf",
+            createdByName = "Staf Lab",
+            createdByRole = UserRole.STAF_LAB.code
+        )
+
+        val resolved = SignerResolver.resolveForProcurement(req, SystemReportSignatory(), defaultSignerOptions(), emptyMap())
+        val doc = ProcurementReportBuilder.build(
+            ProcurementReportInput(
+                generalInfo = generalInfo,
+                request = req,
+                majorName = "TKJ",
+                resolvedSigners = resolved,
+                printedAtMs = 1797055200000L,
+                printedByName = "Admin"
+            )
+        )
+
+        val itemsTable = doc.blocks.filterIsInstance<ReportBlock.TableBlock>().first()
+        val detailColText = cellText(itemsTable.dataRows[0].cells[2])
+        assertTrue(detailColText.contains("Spesifikasi: 5x Gigabit, RouterOS L4"))
+        assertTrue(detailColText.contains("Toko/Link: https://tokopedia.com/mikrotik-official/rb"))
+        assertTrue(detailColText.contains("Catatan: Prioritas sebelum UKK"))
+    }
 }

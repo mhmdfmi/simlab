@@ -148,4 +148,56 @@ class XlsxExportWriterTest {
         assertTrue(drawingXml.contains("""r:embed="rId1""""))
         assertTrue(drawingXml.contains("""r:embed="rId2""""))
     }
+
+    @Test
+    fun writeXlsx_withFormulasAndCurrency_writesOoxmlFormulaElementsAndCalcPr() {
+        val rows = listOf(
+            XlsxExportWriter.SheetRow(
+                cells = listOf(
+                    XlsxExportWriter.CellValue.Text("Qty"),
+                    XlsxExportWriter.CellValue.Text("Harga"),
+                    XlsxExportWriter.CellValue.Text("Subtotal")
+                ),
+                style = XlsxExportWriter.RowStyle.HEADER
+            ),
+            XlsxExportWriter.SheetRow(
+                cells = listOf(
+                    XlsxExportWriter.CellValue.Number(4),
+                    XlsxExportWriter.CellValue.Number(25000.0, isCurrency = true),
+                    XlsxExportWriter.CellValue.Formula("=A2*B2", cachedNumericValue = 100000.0, isCurrency = true)
+                ),
+                style = XlsxExportWriter.RowStyle.BODY
+            ),
+            XlsxExportWriter.SheetRow(
+                cells = listOf(
+                    XlsxExportWriter.CellValue.Formula("SUM(A2:A2)", cachedNumericValue = 4.0),
+                    XlsxExportWriter.CellValue.Text(""),
+                    XlsxExportWriter.CellValue.Formula("SUM(C2:C2)", cachedNumericValue = 100000.0, isCurrency = true)
+                ),
+                style = XlsxExportWriter.RowStyle.SUMMARY
+            )
+        )
+
+        val baos = ByteArrayOutputStream()
+        XlsxExportWriter.writeXlsx(
+            outputStream = baos,
+            sheetName = "Pengajuan",
+            columnWidths = listOf(10.0, 18.0, 18.0),
+            rows = rows
+        )
+
+        val entries = readZipEntries(baos.toByteArray())
+        val workbookXml = String(entries.getValue("xl/workbook.xml"), StandardCharsets.UTF_8)
+        assertTrue(workbookXml.contains("""<calcPr fullCalcOnLoad="1"/>"""))
+
+        val stylesXml = String(entries.getValue("xl/styles.xml"), StandardCharsets.UTF_8)
+        assertTrue(stylesXml.contains("""numFmtId="3""""))
+
+        val sheetXml = String(entries.getValue("xl/worksheets/sheet1.xml"), StandardCharsets.UTF_8)
+        assertTrue(sheetXml.contains("""<c r="B2" s="10"><v>25000</v></c>"""))
+        assertTrue(sheetXml.contains("""<c r="C2" s="10"><f>A2*B2</f><v>100000</v></c>"""))
+        assertTrue(sheetXml.contains("""<c r="A3" s="7"><f>SUM(A2:A2)</f><v>4</v></c>"""))
+        assertTrue(sheetXml.contains("""<c r="C3" s="12"><f>SUM(C2:C2)</f><v>100000</v></c>"""))
+        assertFalse(sheetXml.contains("<f>=A2*B2</f>"))
+    }
 }

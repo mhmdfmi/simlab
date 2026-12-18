@@ -322,7 +322,9 @@ class BackupSerializerRoundTripTest {
                             quantity = 2,
                             unit = "unit",
                             estUnitPrice = 8_500_000L,
-                            specification = "Auto core alignment"
+                            specification = "Auto core alignment",
+                            storeLocation = "https://marketplace.example/fusion-splicer",
+                            notes = "Sertakan garansi resmi"
                         )
                     ),
                     status = ProcurementStatus.SCREENED.code,
@@ -376,6 +378,8 @@ class BackupSerializerRoundTripTest {
         assertEquals("Jadwal UKK", decoded.announcements.single().title)
         assertEquals("PGJ-20261209-K7Q2", decoded.procurementRequests.single().requestNo)
         assertEquals(8_500_000L, decoded.procurementRequests.single().items.single().estUnitPrice)
+        assertEquals("https://marketplace.example/fusion-splicer", decoded.procurementRequests.single().items.single().storeLocation)
+        assertEquals("Sertakan garansi resmi", decoded.procurementRequests.single().items.single().notes)
         assertEquals("ACCEPTED", decoded.procurementRequests.single().itemDecisions["0"]?.decision)
     }
 
