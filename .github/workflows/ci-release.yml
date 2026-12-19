@@ -279,7 +279,7 @@ jobs:
             local filename="$2"
             local dest="$3"
             for base in "${MIRRORS[@]}"; do
-              if curl -fsSL --connect-timeout 20 --max-time 300 --retry 5 --retry-delay 4 --retry-all-errors -A "SIMLAB-CI/3.6.0" "${base}/${ver}/${filename}" -o "$dest"; then
+              if curl -fsSL --connect-timeout 20 --max-time 300 --retry 5 --retry-delay 4 --retry-all-errors -A "SIMLAB-CI/3.6.3" "${base}/${ver}/${filename}" -o "$dest"; then
                 return 0
               fi
             done
@@ -341,12 +341,20 @@ jobs:
             --tests "com.example.ui.DocumentsScreenAndFilterTest" \
             --tests "com.example.worker.*"
 
+      - name: Cache Firebase Emulator Binaries
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/runner/.cache/firebase/emulators
+          key: ${{ runner.os }}-firebase-emulators-15.40.0-${{ hashFiles('firebase.json') }}
+          restore-keys: |
+            ${{ runner.os }}-firebase-emulators-
+
       - name: Run Firestore Rules & Emulator Integration Tests
         env:
           RELEASE_CERT_SHA256: ${{ env.RELEASE_CERT_SHA256 }}
         run: |
           RULES_TOOLS_DIR="$RUNNER_TEMP/firebase-rules-tools"
-          npm install --prefix "$RULES_TOOLS_DIR" --no-save --no-audit --no-fund firebase-tools@15 @firebase/rules-unit-testing
+          npm install --prefix "$RULES_TOOLS_DIR" --no-save --no-audit --no-fund firebase-tools@15.40.0 @firebase/rules-unit-testing
           export NODE_PATH="$RULES_TOOLS_DIR/node_modules"
           rm -f firestore-debug.log auth-debug.log ui-debug.log firebase-debug.log
           "$RULES_TOOLS_DIR/node_modules/.bin/firebase" emulators:exec \

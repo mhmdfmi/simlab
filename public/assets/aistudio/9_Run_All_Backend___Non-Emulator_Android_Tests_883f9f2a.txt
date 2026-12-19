@@ -1,0 +1,156 @@
+﻿2026-12-19T11:22:12.9380630Z ##[group***Run npm ci --prefix vercel-push-backend
+2026-12-19T11:22:12.9381215Z [36;1mnpm ci --prefix vercel-push-backend[0m
+2026-12-19T11:22:12.9381811Z [36;1mnode -c vercel-push-backend/api/*.js vercel-push-backend/lib/*.js firebase-functions/index.js[0m
+2026-12-19T11:22:12.9382417Z [36;1mnpm test --prefix vercel-push-backend[0m
+2026-12-19T11:22:12.9382897Z [36;1mgradle :app:testDebugUnitTest --no-daemon \[0m
+2026-12-19T11:22:12.9383476Z [36;1m  --tests "com.example.ExampleUnitTest" \[0m
+2026-12-19T11:22:12.9383978Z [36;1m  --tests "com.example.ExampleRobolectricTest" \[0m
+2026-12-19T11:22:12.9384467Z [36;1m  --tests "com.example.domain.*" \[0m
+2026-12-19T11:22:12.9384913Z [36;1m  --tests "com.example.util.*" \[0m
+2026-12-19T11:22:12.9385359Z [36;1m  --tests "com.example.data.model.*" \[0m
+2026-12-19T11:22:12.9385885Z [36;1m  --tests "com.example.data.repository.AppPreferencesRepositoryTest" \[0m
+2026-12-19T11:22:12.9386493Z [36;1m  --tests "com.example.data.repository.InventoryCodeHelperTest" \[0m
+2026-12-19T11:22:12.9387112Z [36;1m  --tests "com.example.data.repository.SystemGeneralInfoTest" \[0m
+2026-12-19T11:22:12.9387696Z [36;1m  --tests "com.example.data.repository.SystemPoliciesModelTest" \[0m
+2026-12-19T11:22:12.9388574Z [36;1m  --tests "com.example.data.repository.UserInvitationErrorFormattingTest" \[0m
+2026-12-19T11:22:12.9389232Z [36;1m  --tests "com.example.data.repository.AuthProfileSyncResultTest" \[0m
+2026-12-19T11:22:12.9389839Z [36;1m  --tests "com.example.data.repository.ClientVersionPolicyTest" \[0m
+2026-12-19T11:22:12.9390458Z [36;1m  --tests "com.example.data.repository.CloudSyncMonitorAndSafeObserveTest" \[0m
+2026-12-19T11:22:12.9391076Z [36;1m  --tests "com.example.ui.NotificationSettingsCardTest" \[0m
+2026-12-19T11:22:12.9391624Z [36;1m  --tests "com.example.ui.PendingApprovalScreenTest" \[0m
+2026-12-19T11:22:12.9392170Z [36;1m  --tests "com.example.ui.DiagnosticGateScreensTest" \[0m
+2026-12-19T11:22:12.9392700Z [36;1m  --tests "com.example.ui.DocumentsScreenAndFilterTest" \[0m
+2026-12-19T11:22:12.9393190Z [36;1m  --tests "com.example.worker.*"[0m
+2026-12-19T11:22:12.9422239Z shell: /usr/bin/bash -e ***0***
+2026-12-19T11:22:12.9422661Z env:
+2026-12-19T11:22:12.9423137Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-19T11:22:12.9423833Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-19T11:22:12.9424376Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-12-19T11:22:12.9424818Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-12-19T11:22:12.9425231Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-12-19T11:22:12.9425657Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-12-19T11:22:12.9426194Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-12-19T11:22:12.9426756Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-12-19T11:22:12.9427202Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-12-19T11:22:12.9427680Z   KEYSTORE_PATH: /home/runner/work/_temp/simlab-release-upload.jks
+2026-12-19T11:22:12.9428209Z   ACTIVE_STORE_PASS: ***
+2026-12-19T11:22:12.9428763Z   ACTIVE_KEY_PASS: ***
+2026-12-19T11:22:12.9429220Z   CERT_SHA1_COLON: 52:72:DF:89:95:C9:9C:F6:54:0A:98:0F:42:C8:2D:57:A2:4A:EA:35
+2026-12-19T11:22:12.9429814Z   CERT_SHA256_COLON: C6:59:E4:49:8D:A9:BF:63:AC:76:D0:7F:48:EB:0C:98:B4:57:7B:4A:16:96:64:B7:46:A6:25:F0:EA:60:D4:FC
+2026-12-19T11:22:12.9430445Z   RELEASE_CERT_SHA256: c659e4498da9bf63ac76d07f48eb0c98b4577b4a169664b746a625f0ea60d4fc
+2026-12-19T11:22:12.9431078Z   VERCEL_BACKEND_URL: ***
+2026-12-19T11:22:12.9431458Z ##[endgroup***
+2026-12-19T11:22:14.8699617Z npm warn deprecated node-domexception@1.0.0: Use your platform's native DOMException instead
+2026-12-19T11:22:15.3690420Z 
+2026-12-19T11:22:15.3691301Z added 134 packages, and audited 135 packages in 2s
+2026-12-19T11:22:15.3691719Z 
+2026-12-19T11:22:15.3691994Z 20 packages are looking for funding
+2026-12-19T11:22:15.3692519Z   run `npm fund` for details
+2026-12-19T11:22:15.3697921Z 
+2026-12-19T11:22:15.3698487Z found 0 vulnerabilities
+2026-12-19T11:22:15.3704423Z npm warn install-scripts 2 packages have install scripts not yet covered by allowScripts:
+2026-12-19T11:22:15.3705178Z npm warn install-scripts   @firebase/util@1.15.3 (postinstall: node ./postinstall.js)
+2026-12-19T11:22:15.3705882Z npm warn install-scripts   protobufjs@7.6.6 (postinstall: node scripts/postinstall)
+2026-12-19T11:22:15.3706411Z npm warn install-scripts
+2026-12-19T11:22:15.4750940Z npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+2026-12-19T11:22:15.4751720Z 
+2026-12-19T11:22:15.4752079Z > simlab-vercel-push-backend@1.1.0 test
+2026-12-19T11:22:15.4752738Z > node --test tests/*.test.js
+2026-12-19T11:22:15.4753077Z 
+2026-12-19T11:22:15.6155524Z ✔ complete-invite rejects email mismatch with 403 (1.529575ms)
+2026-12-19T11:22:15.6156960Z ✔ complete-invite activates user profile with Creator-locked scope and blocks client role spoofing (3.655914ms)
+2026-12-19T11:22:15.6158690Z ✔ access-requests blocks non-Creator from approving or rejecting (0.588183ms)
+2026-12-19T11:22:15.6161688Z ✔ access-requests Creator approve sets user ACTIVE and marks request APPROVED (0.751555ms)
+2026-12-19T11:22:15.6163335Z ✔ access-requests expire_self enforces 24h boundary and deletes Auth + Firestore when expired (0.987582ms)
+2026-12-19T11:22:15.6164715Z ✔ access-requests cron cleanup purges only requests past 24h and keeps valid pending requests (1.345626ms)
+2026-12-19T11:22:15.6166025Z ✔ access-requests send_invite_email blocks non-Creator caller with 403 (0.211188ms)
+2026-12-19T11:22:15.6167930Z ✔ access-requests send_invite_email invokes accounts:sendOobCode and maps OPERATION_NOT_ALLOWED cleanly (0.902322ms)
+2026-12-19T11:22:15.6171380Z ✔ delete_user permanently removes Auth, users, access_requests, and completed/active user_invitations so deleted user cannot reclaim access (1.01079ms)
+2026-12-19T11:22:15.6182834Z ✔ access-requests expire_self rejects banned user and missing expiresAtMs (S-07) (3.605437ms)
+2026-12-19T11:22:15.6184577Z ✔ complete-invite rejects unverified email tokens and downgrades creator_web invite role (S-09) (0.643944ms)
+2026-12-19T11:22:15.6186131Z ✔ access-requests cron cleanup auto-passes APPROVED procurements >=24h to SCREENED and records audit_logs when enabled (0.599126ms)
+2026-12-19T11:22:15.6187894Z ✔ access-requests cron cleanup does not auto-pass APPROVED procurements when autoPassProcurementAfter24h is false (0.342202ms)
+2026-12-19T11:22:15.6189567Z ✔ revoke_invite rejects non-Permanent Creator callers with 403 (0.202274ms)
+2026-12-19T11:22:15.6191268Z ✔ revoke_invite deletes Firebase Auth account created during email-link verification, user_invitations, access_requests, and pending users while blocking subsequent complete-invite (0.823616ms)
+2026-12-19T11:22:15.6193682Z ✔ revoke_invite cleans up expired invite idempotently when Auth user is absent, and aborts Firestore delete when Auth delete fails (0.361602ms)
+2026-12-19T11:22:15.6215908Z ✔ dispatch handler rejects non-POST with 405 (0.782072ms)
+2026-12-19T11:22:15.6217272Z ✔ dispatch handler returns 401 when Firebase ID token header is missing (0.163875ms)
+2026-12-19T11:22:15.6218924Z ✔ dispatch handler test_self sends FCM data payload to caller token and USER_<uid> topic (1.120776ms)
+2026-12-19T11:22:15.6242015Z ✔ dispatch handler ignores forged client targetKeys/targetUserIds/actorRole and recomputes server targets (T-02) (1.428668ms)
+2026-12-19T11:22:15.6243612Z ✔ dispatch handler rejects out-of-scope labId with 403 and releases claim lock (T-02) (0.261974ms)
+2026-12-19T11:22:15.6244905Z ✔ dispatch handler enforces rate limit on repeated test_self calls (T-02) (0.357646ms)
+2026-12-19T11:22:15.6246061Z ✔ DATABASE_ID matches Android firestore_database_id (0.744237ms)
+2026-12-19T11:22:15.6247207Z ✔ parseServiceAccountFromEnv fails clearly when unset (0.306463ms)
+2026-12-19T11:22:15.6248661Z ✔ parseServiceAccountFromEnv parses plain JSON and normalizes private_key newlines (0.218795ms)
+2026-12-19T11:22:15.6250424Z ✔ parseServiceAccountFromEnv repairs unescaped raw newlines from mobile clipboard (0.217641ms)
+2026-12-19T11:22:15.6251719Z ✔ parseServiceAccountFromEnv supports Base64 JSON and split env vars (0.33523ms)
+2026-12-19T11:22:15.6253075Z ✔ parseWebClientConfigFromEnv supports FIREBASE_WEB_CONFIG JSON and FIREBASE_WEB_API_KEY (0.25569ms)
+2026-12-19T11:22:15.6278841Z [SIMLAB /*** Pemeriksaan koneksi layanan database gagal: PERMISSION_DENIED: sensitive internal stack detail
+2026-12-19T11:22:15.6280373Z [SIMLAB /*** Pemeriksaan koneksi layanan database gagal: PERMISSION_DENIED: sensitive internal stack detail
+2026-12-19T11:22:15.6321615Z ✔ root handler shows clean normal status HTML without sensitive Firebase info (0.813053ms)
+2026-12-19T11:22:15.6322956Z ✔ root handler shows brief non-sensitive problem summary without leaking raw error details (0.750475ms)
+2026-12-19T11:22:15.6521428Z ✔ staff submit sends APPROVAL to Kepala Lab & Kaprog, and FILTER to Creator Web (3.140293ms)
+2026-12-19T11:22:15.6522894Z ✔ kepala lab submit sends APPROVAL_OPTIONAL to Kaprog, INFO to Staff, and FILTER to Creator Web (0.393133ms)
+2026-12-19T11:22:15.6524232Z ✔ kaprog revise sends APPROVAL_OPTIONAL to Kepala Lab, INFO to Staff, and FILTER to Creator Web (0.319613ms)
+2026-12-19T11:22:15.6525779Z ✔ full approval sends INFO to team & requester plus FILTER ready-to-screen to Creator Web (0.351823ms)
+2026-12-19T11:22:15.6527070Z ✔ bypass screen sends INFO with accepted/total summary to lab users and requester (0.367106ms)
+2026-12-19T11:22:15.6528454Z ✔ shared lab only targets users explicitly assigned to that lab (0.216854ms)
+2026-12-19T11:22:15.6529811Z ✔ large recipient lists chunk targetKeys to stay within Firestore 16-key limit (0.294777ms)
+2026-12-19T11:22:15.6531143Z ✔ dispatch-notification procurement_event writes bucket docs and sends tailored FCM topics (2.117607ms)
+2026-12-19T11:22:15.6548187Z ✔ dispatch-notification procurement_event rejects non-approver calling APPROVE (0.475412ms)
+2026-12-19T11:22:15.6653609Z ✔ generateAutoUsernameCandidate emits valid SLB-XXXXXX safe code (0.751822ms)
+2026-12-19T11:22:15.6658148Z ✔ generateUniqueUsername retries when Firestore reports collision (0.236917ms)
+2026-12-19T11:22:15.6659853Z ✔ validateAndSanitizeProfileInput validates required fields and allows optional blanks (1.118641ms)
+2026-12-19T11:22:15.6715409Z ✔ cron cleanup removes read notifications >24h, archives logs >30d, and purges logs >90d (2.160589ms)
+2026-12-19T11:22:15.6750598Z ℹ tests 43
+2026-12-19T11:22:15.6751089Z ℹ suites 0
+2026-12-19T11:22:15.6751514Z ℹ pass 43
+2026-12-19T11:22:15.6751927Z ℹ fail 0
+2026-12-19T11:22:15.6752279Z ℹ cancelled 0
+2026-12-19T11:22:15.6752644Z ℹ skipped 0
+2026-12-19T11:22:15.6752975Z ℹ todo 0
+2026-12-19T11:22:15.6753355Z ℹ duration_ms 170.606374
+2026-12-19T11:22:16.2077834Z To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.3.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+2026-12-19T11:22:17.3073161Z Daemon will be stopped at the end of the build 
+2026-12-19T11:22:18.6078668Z Calculating task graph as no cached configuration is available for tasks: :app:testDebugUnitTest --tests com.example.ExampleUnitTest --tests com.example.ExampleRobolectricTest --tests com.example.domain.* --tests com.example.util.* --tests com.example.data.model.* --tests com.example.data.repository.AppPreferencesRepositoryTest --tests com.example.data.repository.InventoryCodeHelperTest --tests com.example.data.repository.SystemGeneralInfoTest --tests com.example.data.repository.SystemPoliciesModelTest --tests com.example.data.repository.UserInvitationErrorFormattingTest --tests com.example.data.repository.AuthProfileSyncResultTest --tests com.example.data.repository.ClientVersionPolicyTest --tests com.example.data.repository.CloudSyncMonitorAndSafeObserveTest --tests com.example.ui.NotificationSettingsCardTest --tests com.example.ui.PendingApprovalScreenTest --tests com.example.ui.DiagnosticGateScreensTest --tests com.example.ui.DocumentsScreenAndFilterTest --tests com.example.worker.*
+2026-12-19T11:22:26.0089666Z > Task :app:preBuild UP-TO-DATE
+2026-12-19T11:22:26.0134063Z > Task :app:generateDebugAssets UP-TO-DATE
+2026-12-19T11:22:26.0160090Z > Task :app:preDebugBuild UP-TO-DATE
+2026-12-19T11:22:26.1079906Z > Task :app:processDebugGoogleServices FROM-CACHE
+2026-12-19T11:22:26.1120083Z > Task :app:generateDebugBuildConfig FROM-CACHE
+2026-12-19T11:22:26.1131143Z > Task :app:generateDebugResources FROM-CACHE
+2026-12-19T11:22:26.1132853Z > Task :app:javaPreCompileDebug FROM-CACHE
+2026-12-19T11:22:26.1147020Z > Task :app:packageDebugResources FROM-CACHE
+2026-12-19T11:22:26.2077424Z > Task :app:mapDebugSourceSetPaths
+2026-12-19T11:22:26.2078850Z > Task :app:createDebugCompatibleScreenManifests
+2026-12-19T11:22:26.2079861Z > Task :app:extractDeepLinksDebug FROM-CACHE
+2026-12-19T11:22:26.5087348Z > Task :app:processDebugNavigationResources FROM-CACHE
+2026-12-19T11:22:26.6071126Z > Task :app:mergeDebugResources FROM-CACHE
+2026-12-19T11:22:26.6088886Z > Task :app:compileDebugNavigationResources FROM-CACHE
+2026-12-19T11:22:26.6090881Z > Task :app:preDebugUnitTestBuild UP-TO-DATE
+2026-12-19T11:22:26.7070755Z > Task :app:javaPreCompileDebugUnitTest FROM-CACHE
+2026-12-19T11:22:27.5089219Z > Task :app:parseDebugLocalResources FROM-CACHE
+2026-12-19T11:22:27.5120393Z > Task :app:generateDebugRFile FROM-CACHE
+2026-12-19T11:22:27.6086319Z > Task :app:checkDebugAarMetadata
+2026-12-19T11:22:27.7102389Z > Task :app:processDebugMainManifest FROM-CACHE
+2026-12-19T11:22:27.7119379Z > Task :app:processDebugManifest FROM-CACHE
+2026-12-19T11:22:27.7129928Z > Task :app:processDebugManifestForPackage FROM-CACHE
+2026-12-19T11:22:27.7130615Z > Task :app:mergeDebugAssets
+2026-12-19T11:22:27.9089412Z > Task :app:processDebugResources FROM-CACHE
+2026-12-19T11:22:28.1077186Z > Task :app:packageDebugUnitTestForUnitTest
+2026-12-19T11:22:28.2109327Z > Task :app:processDebugUnitTestManifest
+2026-12-19T11:22:28.2137320Z > Task :app:generateDebugUnitTestConfig
+2026-12-19T11:22:28.4079371Z > Task :app:compileDebugKotlin FROM-CACHE
+2026-12-19T11:22:28.5072694Z > Task :app:processDebugJavaRes
+2026-12-19T11:22:29.3090147Z > Task :app:compileDebugJavaWithJavac FROM-CACHE
+2026-12-19T11:22:29.5074250Z > Task :app:bundleDebugClassesToCompileJar
+2026-12-19T11:22:29.5075513Z > Task :app:bundleDebugClassesToRuntimeJar
+2026-12-19T11:22:29.7092003Z > Task :app:compileDebugUnitTestKotlin FROM-CACHE
+2026-12-19T11:22:29.7095749Z > Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+2026-12-19T11:22:29.7122297Z > Task :app:processDebugUnitTestJavaRes
+2026-12-19T11:22:29.9071443Z > Task :app:testDebugUnitTest FROM-CACHE
+2026-12-19T11:22:29.9072690Z gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1797679339288.json
+2026-12-19T11:22:29.9598594Z 
+2026-12-19T11:22:29.9626368Z BUILD SUCCESSFUL in 14s
+2026-12-19T11:22:29.9648624Z 31 actionable tasks: 11 executed, 20 from cache
+2026-12-19T11:22:29.9651942Z Configuration cache entry stored.

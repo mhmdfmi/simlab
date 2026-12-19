@@ -1,0 +1,84 @@
+﻿2026-12-19T11:22:09.8822472Z ##[group***Run M2_BASE="$HOME/.m2/repository/org/robolectric/android-all-instrumented"
+2026-12-19T11:22:09.8823323Z [36;1mM2_BASE="$HOME/.m2/repository/org/robolectric/android-all-instrumented"[0m
+2026-12-19T11:22:09.8823855Z [36;1mSDKS=([0m
+2026-12-19T11:22:09.8824242Z [36;1m  "14-robolectric-10818077-i7"[0m
+2026-12-19T11:22:09.8824665Z [36;1m  "16-robolectric-13921718-i7"[0m
+2026-12-19T11:22:09.8825055Z [36;1m)[0m
+2026-12-19T11:22:09.8825400Z [36;1mMIRRORS=([0m
+2026-12-19T11:22:09.8826051Z [36;1m  "https://maven-central.storage-download.googleapis.com/maven2/org/robolectric/android-all-instrumented"[0m
+2026-12-19T11:22:09.8826947Z [36;1m  "https://repo.maven.apache.org/maven2/org/robolectric/android-all-instrumented"[0m
+2026-12-19T11:22:09.8827613Z [36;1m  "https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented"[0m
+2026-12-19T11:22:09.8828119Z [36;1m)[0m
+2026-12-19T11:22:09.8828656Z [36;1mTMP_ROOT="$(mktemp -d)"[0m
+2026-12-19T11:22:09.8829088Z [36;1mtrap 'rm -rf "$TMP_ROOT"' EXIT[0m
+2026-12-19T11:22:09.8829547Z [36;1m[0m
+2026-12-19T11:22:09.8829929Z [36;1mverify_sha512() ***[0m
+2026-12-19T11:22:09.8830330Z [36;1m  local file="$1"[0m
+2026-12-19T11:22:09.8830720Z [36;1m  local sha_file="$2"[0m
+2026-12-19T11:22:09.8831123Z [36;1m  local expected[0m
+2026-12-19T11:22:09.8831596Z [36;1m  expected="$(tr -d '[:space:***' < "$sha_file" | tr '[:upper:***' '[:lower:***')"[0m
+2026-12-19T11:22:09.8832101Z [36;1m  local actual[0m
+2026-12-19T11:22:09.8832566Z [36;1m  actual="$(sha512sum "$file" | awk '***print tolower($1)***')"[0m
+2026-12-19T11:22:09.8833111Z [36;1m  [ -n "$expected" *** && [ "$expected" = "$actual" ***[0m
+2026-12-19T11:22:09.8833551Z [36;1m***[0m
+2026-12-19T11:22:09.8833888Z [36;1m[0m
+2026-12-19T11:22:09.8834248Z [36;1mfetch_from_mirrors() ***[0m
+2026-12-19T11:22:09.8834648Z [36;1m  local ver="$1"[0m
+2026-12-19T11:22:09.8835026Z [36;1m  local filename="$2"[0m
+2026-12-19T11:22:09.8835428Z [36;1m  local dest="$3"[0m
+2026-12-19T11:22:09.8835847Z [36;1m  for base in "$***MIRRORS[@***"; do[0m
+2026-12-19T11:22:09.8836609Z [36;1m    if curl -fsSL --connect-timeout 20 --max-time 300 --retry 5 --retry-delay 4 --retry-all-errors -A "SIMLAB-CI/3.6.0" "$***base***/$***ver***/$***filename***" -o "$dest"; then[0m
+2026-12-19T11:22:09.8837340Z [36;1m      return 0[0m
+2026-12-19T11:22:09.8837709Z [36;1m    fi[0m
+2026-12-19T11:22:09.8838065Z [36;1m  done[0m
+2026-12-19T11:22:09.8838786Z [36;1m  return 1[0m
+2026-12-19T11:22:09.8839234Z [36;1m***[0m
+2026-12-19T11:22:09.8839580Z [36;1m[0m
+2026-12-19T11:22:09.8839949Z [36;1mfor VER in "$***SDKS[@***"; do[0m
+2026-12-19T11:22:09.8840378Z [36;1m  TARGET_DIR="$***M2_BASE***/$***VER***"[0m
+2026-12-19T11:22:09.8840848Z [36;1m  JAR_NAME="android-all-instrumented-$***VER***.jar"[0m
+2026-12-19T11:22:09.8841358Z [36;1m  POM_NAME="android-all-instrumented-$***VER***.pom"[0m
+2026-12-19T11:22:09.8842104Z [36;1m  if [ -f "$***TARGET_DIR***/$***JAR_NAME***" *** && [ -f "$***TARGET_DIR***/$***JAR_NAME***.sha512" *** && verify_sha512 "$***TARGET_DIR***/$***JAR_NAME***" "$***TARGET_DIR***/$***JAR_NAME***.sha512"; then[0m
+2026-12-19T11:22:09.8842934Z [36;1m    echo "Robolectric SDK $***VER*** already cached and verified in $***TARGET_DIR***."[0m
+2026-12-19T11:22:09.8843461Z [36;1m    continue[0m
+2026-12-19T11:22:09.8843839Z [36;1m  fi[0m
+2026-12-19T11:22:09.8844182Z [36;1m[0m
+2026-12-19T11:22:09.8844544Z [36;1m  STAGE_DIR="$***TMP_ROOT***/$***VER***"[0m
+2026-12-19T11:22:09.8845004Z [36;1m  mkdir -p "$STAGE_DIR" "$TARGET_DIR"[0m
+2026-12-19T11:22:09.8845507Z [36;1m  echo "Fetching Robolectric SDK $***VER*** into $***TARGET_DIR***..."[0m
+2026-12-19T11:22:09.8846095Z [36;1m  fetch_from_mirrors "$VER" "$***POM_NAME***" "$***STAGE_DIR***/$***POM_NAME***"[0m
+2026-12-19T11:22:09.8846712Z [36;1m  fetch_from_mirrors "$VER" "$***POM_NAME***.sha512" "$***STAGE_DIR***/$***POM_NAME***.sha512"[0m
+2026-12-19T11:22:09.8847338Z [36;1m  verify_sha512 "$***STAGE_DIR***/$***POM_NAME***" "$***STAGE_DIR***/$***POM_NAME***.sha512"[0m
+2026-12-19T11:22:09.8848087Z [36;1m[0m
+2026-12-19T11:22:09.8848704Z [36;1m  fetch_from_mirrors "$VER" "$***JAR_NAME***" "$***STAGE_DIR***/$***JAR_NAME***"[0m
+2026-12-19T11:22:09.8849320Z [36;1m  fetch_from_mirrors "$VER" "$***JAR_NAME***.sha512" "$***STAGE_DIR***/$***JAR_NAME***.sha512"[0m
+2026-12-19T11:22:09.8849941Z [36;1m  verify_sha512 "$***STAGE_DIR***/$***JAR_NAME***" "$***STAGE_DIR***/$***JAR_NAME***.sha512"[0m
+2026-12-19T11:22:09.8850424Z [36;1m[0m
+2026-12-19T11:22:09.8850928Z [36;1m  mv -f "$***STAGE_DIR***/$***POM_NAME***" "$***TARGET_DIR***/$***POM_NAME***"[0m
+2026-12-19T11:22:09.8851528Z [36;1m  mv -f "$***STAGE_DIR***/$***POM_NAME***.sha512" "$***TARGET_DIR***/$***POM_NAME***.sha512"[0m
+2026-12-19T11:22:09.8852096Z [36;1m  mv -f "$***STAGE_DIR***/$***JAR_NAME***" "$***TARGET_DIR***/$***JAR_NAME***"[0m
+2026-12-19T11:22:09.8852663Z [36;1m  mv -f "$***STAGE_DIR***/$***JAR_NAME***.sha512" "$***TARGET_DIR***/$***JAR_NAME***.sha512"[0m
+2026-12-19T11:22:09.8853266Z [36;1m  echo "Verified and installed Robolectric SDK $***VER*** ($***JAR_NAME***)."[0m
+2026-12-19T11:22:09.8853761Z [36;1mdone[0m
+2026-12-19T11:22:09.8881479Z shell: /usr/bin/bash -e ***0***
+2026-12-19T11:22:09.8881891Z env:
+2026-12-19T11:22:09.8882343Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-19T11:22:09.8882919Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-19T11:22:09.8883448Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-12-19T11:22:09.8883903Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-12-19T11:22:09.8884330Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-12-19T11:22:09.8884754Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-12-19T11:22:09.8885289Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-12-19T11:22:09.8885844Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-12-19T11:22:09.8886291Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-12-19T11:22:09.8886788Z   KEYSTORE_PATH: /home/runner/work/_temp/simlab-release-upload.jks
+2026-12-19T11:22:09.8887314Z   ACTIVE_STORE_PASS: ***
+2026-12-19T11:22:09.8887734Z   ACTIVE_KEY_PASS: ***
+2026-12-19T11:22:09.8888180Z   CERT_SHA1_COLON: 52:72:DF:89:95:C9:9C:F6:54:0A:98:0F:42:C8:2D:57:A2:4A:EA:35
+2026-12-19T11:22:09.8889135Z   CERT_SHA256_COLON: C6:59:E4:49:8D:A9:BF:63:AC:76:D0:7F:48:EB:0C:98:B4:57:7B:4A:16:96:64:B7:46:A6:25:F0:EA:60:D4:FC
+2026-12-19T11:22:09.8889789Z   RELEASE_CERT_SHA256: c659e4498da9bf63ac76d07f48eb0c98b4577b4a169664b746a625f0ea60d4fc
+2026-12-19T11:22:09.8890319Z ##[endgroup***
+2026-12-19T11:22:09.8973363Z Fetching Robolectric SDK 14-robolectric-10818077-i7 into /home/runner/.m2/repository/org/robolectric/android-all-instrumented/14-robolectric-10818077-i7...
+2026-12-19T11:22:11.2428581Z Verified and installed Robolectric SDK 14-robolectric-10818077-i7 (android-all-instrumented-14-robolectric-10818077-i7.jar).
+2026-12-19T11:22:11.2444967Z Fetching Robolectric SDK 16-robolectric-13921718-i7 into /home/runner/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7...
+2026-12-19T11:22:12.9325403Z Verified and installed Robolectric SDK 16-robolectric-13921718-i7 (android-all-instrumented-16-robolectric-13921718-i7.jar).

@@ -29,7 +29,7 @@
 ---
 
 > [!IMPORTANT]
-> **Rilis Terbaru `v3.6.3` (`versionCode = 24`)** melanjutkan penguatan arsitektur `v3.6.2` dengan pembersihan dependensi tidak terpakai (`retrofit`, `converter-moshi`, `logging-interceptor`, `navigation-compose`), *error handling* Firestore yang aman terhadap pembatalan coroutine, *typed Flow combiners* (menghapus `@Suppress("UNCHECKED_CAST")` di `SimlabAppViewModel` dan `LabReminderWorker`), modularisasi 3 layar besar tersisa (`SystemReportSignatory`, `Procurement`, `UserManagement`), pengerasan keamanan (**HTTPS ketat**, **R8 bertahap** tanpa keep global `com.example.**`, **`FLAG_SECURE`** termasuk `SYSTEM_REPORT_SIGNATORY`, redaksi prefiks log sertifikat, target sentuh `48.dp`, & haptik QR/pengaturan), serta sinkronisasi **20 indeks komposit produksi**. Lihat [Catatan Rilis](RELEASE_NOTES.md) dan [Aturan Rollout](docs/ROLLOUT_RULES.md).
+> **Rilis Terbaru `v3.6.3` (`versionCode = 24`)** melanjutkan penguatan arsitektur `v3.6.2` dengan pembersihan dependensi tidak terpakai (`retrofit`, `converter-moshi`, `logging-interceptor`, `navigation-compose`), *error handling* Firestore yang aman terhadap pembatalan coroutine, *typed Flow combiners* (menghapus `@Suppress("UNCHECKED_CAST")` di `SimlabAppViewModel` dan `LabReminderWorker`), modularisasi 3 layar besar tersisa (`SystemReportSignatory`, `Procurement`, `UserManagement`), **Speed Dial ekspor Excel Pengajuan**, **DatePicker Shift Logbook**, periode fleksibel **Stock Opname** & sinkronisasi otomatis semester **SMK Muhammadiyah 2 Cileungsi** (`AUTO`/`MANUAL`), auto-generate User ID **`SLB-XXXXXX`** dengan validasi/sanitasi profil ketat, notifikasi pengajuan berbasis peran (`procurement_event`), pengerasan keamanan (**HTTPS ketat**, **R8 bertahap** tanpa keep global `com.example.**`, **`FLAG_SECURE`** termasuk `SYSTEM_REPORT_SIGNATORY`, redaksi prefiks log sertifikat, target sentuh `48.dp`, & haptik QR/pengaturan), pembaruan backend **Node.js 24 / `firebase-admin 14.7.0` / `firebase-functions 7.4.0`**, penguncian CI **`firebase-tools@15.40.0` (JDK 21 LTS)** dengan **cache emulator Firestore**, serta sinkronisasi **20 indeks komposit produksi**. Lihat [Catatan Rilis](RELEASE_NOTES.md) dan [Aturan Rollout](docs/ROLLOUT_RULES.md).
 
 ---
 
@@ -63,6 +63,7 @@
 | **Arsitektur Modular Berbasis Fitur** | Seluruh lapisan kode (`domain`, `data/model`, `data/repository`, `report`, `ui/components`, `ui/screens`) dipisahkan rapi per modul fitur (dengan utilitas lintas modul di `shared/`), termasuk pemecahan 11 layar/modul besar (>1.000 baris) agar mudah dirawat tanpa mengubah tampilan UI. |
 | **Performa, Dependensi & Type-Safety** | Dependensi aktif tak terpakai (`retrofit`, `converter-moshi`, `logging-interceptor`, `navigation-compose`) dinonaktifkan agar APK lebih ringan (`okhttp` & `moshi-kotlin` tetap aktif). Fallback kueri Firestore aman `CancellationException`, *typed Flow combiners* (`combine6/7/9/10`) tanpa `UNCHECKED_CAST`, isolasi `StateFlow`, serta **20 indeks komposit produksi**. |
 | **Keamanan & Privasi Berlapis** | `network_security_config.xml` memblokir trafik HTTP cleartext (CA sistem saja), aturan R8 bertahap tanpa `-keep class com.example.**` serta stripping `Log.v/d` rilis, redaksi log hash sertifikat SHA-256 (12 karakter prefiks), dan proteksi tangkapan layar `FLAG_SECURE` opsional mencakup layar `SYSTEM_REPORT_SIGNATORY`. |
+| **Operasional & Validasi Akun** | **Speed Dial ke atas** untuk ekspor Excel pada **Pengajuan**, **DatePicker** native pada **Shift Logbook**, periode fleksibel **Stock Opname** (rentang tanggal atau ikut semester sistem), sinkronisasi otomatis semester **SMK Muhammadiyah 2 Cileungsi** (*Ganjil 15 Jul–31 Des*, *Genap 1 Jan–30 Jun*, mode `AUTO`/`MANUAL`), **User ID otomatis `SLB-XXXXXX`** read-only saat registrasi, validasi & sanitasi ketat profil (Nama Lengkap, WhatsApp, & NIP/NBM wajib; Jabatan & Alamat opsional), serta **notifikasi pengajuan berbasis peran** (`procurement_event`). |
 | **UX Ergonomis & Aksesibilitas** | Target sentuh minimum `48.dp` pada tabel/kartu jadwal, pemesanan lab, & manajemen dokumen, umpan balik haptik sadar-preferensi pada pemindai QR & sakelar keamanan, serta **Mode Fokus Tabel Penuh** (`Search`, `Filter`, `Sort`, `Tabel/Kartu`) pada 7 tabel utama. |
 | **Pelaporan Resmi & Retensi Hybrid** | Generator **PDF** 2-pass & **Word `.docx`** (OpenXML murni) lengkap dengan logo sekolah + jurusan, TTD digital *opt-in*, QR verifikasi (`report_verifications`), serta **Vercel Cron + WorkManager** untuk retensi otomatis (24 jam / 30 hari / 90 hari). |
 
@@ -235,10 +236,11 @@ simlab/
 ├── scripts/
 │   ├── ci-smoke-release.sh            # Skrip smoke test 25 detik APK rilis via adb
 │   └── set-sysadmin-claim.js          # Utilitas CLI pengelolaan klaim admin
+├── firebase-functions/                # Cloud Functions 2nd-gen opsional (Node.js 24, firebase-admin 14.7.0, firebase-functions 7.4.0)
 ├── vercel-push-backend/
 │   ├── api/                           # 6 Serverless endpoint (index, health, dispatch-notification, access-requests, invite-page, complete-invite)
-│   ├── lib/                           # firebase-admin.js & retention-cleanup.js
-│   ├── tests/                         # Suite node --test (26 test)
+│   ├── lib/                           # firebase-admin.js, retention-cleanup.js, procurement-notifications.js & profile-validation.js
+│   ├── tests/                         # Suite node --test (43 test)
 │   └── vercel.json                    # Konfigurasi rewrite & daily cron /api/access-requests (0 17 * * *)
 ├── firebase.json                      # Konfigurasi named database & port emulator (Firestore 8085, Auth 9099)
 ├── firestore.rules                    # Aturan keamanan Firestore aktif (Zero-Trust)
@@ -278,15 +280,15 @@ SIMLAB menggunakan **Named Firestore Database**:
 
 ### Backend Serverless Vercel (`vercel-push-backend`)
 
-Berjalan di **Node.js `24.x`** tanpa memerlukan upgrade Firebase Blaze Plan untuk Cloud Functions.
+Berjalan di **Node.js `24.x`** dengan **`firebase-admin 14.7.0`** tanpa memerlukan upgrade Firebase Blaze Plan untuk Cloud Functions. (Direktori opsional `firebase-functions/` juga telah selaras ke **Node.js `24`**, **`firebase-admin 14.7.0`**, dan **`firebase-functions 7.4.0`**.)
 
 | Endpoint | Metode | Autentikasi | Fungsi |
 | :--- | :--- | :--- | :--- |
 | `/` (rewrite → `/api/index`) | `GET` | Publik | Halaman status informasi layanan backend SIMLAB. |
 | `/api/health` | `GET` | Publik | Cek kesiapan Firebase Admin SDK, koneksi Firestore, dan status `ok` + `firestoreOk`. |
-| `/api/dispatch-notification` | `POST` | Firebase ID Token (`Bearer`) | Memvalidasi pengirim di Firestore, menghitung target topik/token aman di server (anti-spoofing), serta mengirim push FCM HTTP v1 dengan *rate limiting*. |
-| `/invite` (rewrite → `/api/invite-page`) | `GET` | Publik (Token Undangan) | Halaman web onboarding penerima undangan Creator Web (validasi Firebase Email Link + set password/klaim akun). |
-| `/api/complete-invite` | `POST` | Firebase ID Token (`email_verified`) | Mengklaim undangan `INVITED` secara transaksional & mengaktifkan profil (menolak klaim `creator_web` mandiri). |
+| `/api/dispatch-notification` | `POST` | Firebase ID Token (`Bearer`) | Memvalidasi pengirim di Firestore, menghitung target topik/token aman di server (anti-spoofing, termasuk notifikasi pengajuan berbasis peran via `lib/procurement-notifications.js`), serta mengirim push FCM HTTP v1 dengan *rate limiting*. |
+| `/invite` (rewrite → `/api/invite-page`) | `GET` | Publik (Token Undangan) | Halaman web onboarding penerima undangan Creator Web (validasi Firebase Email Link + set password/klaim akun, menampilkan auto-generated User ID `SLB-XXXXXX` & validasi profil ketat via `lib/profile-validation.js`). |
+| `/api/complete-invite` | `POST` | Firebase ID Token (`email_verified`) | Mengklaim undangan `INVITED` secara transaksional, men-generate username unik **`SLB-XXXXXX`**, memvalidasi/mensanitasi input wajib (Nama Lengkap, WhatsApp, NIP/NBM) via `lib/profile-validation.js`, & mengaktifkan profil (menolak klaim `creator_web` mandiri). |
 | `/api/access-requests` | `GET` / `POST` | `Authorization: Bearer <CRON_SECRET>` atau Permanent Creator ID Token | **Cron Harian (`0 17 * * *` UTC)** untuk membersihkan `access_requests` kedaluwarsa **serta** menjalankan `runRetentionCleanup()` (notifikasi terbaca > 24 jam, arsip log > 30 hari, hapus permanen > 90 hari). |
 
 ---
@@ -416,7 +418,7 @@ Repositori ini memiliki dua workflow otomatis di `.github/workflows/`:
 
 1. **`ci-release.yml` (*Android CI & Signed Release*)**
    - Berjalan pada push ke `main`/`master` (mengabaikan perubahan khusus `vercel-push-backend/**` dan `**.md`), tag `v*`, atau manual `workflow_dispatch`.
-   - Menguji backend Node.js, unit/Robolectric tests Android, `firestore.test.js` di Firebase Emulator (serta memverifikasi batas maksimal 1000 ekspresi rules), membangun Release APK & AAB bertanda tangan dengan R8 (`isMinifyEnabled = true`), memverifikasi `versionCode` monoton lebih tinggi dari rilis sebelumnya, menjalankan smoke test emulator jika `/dev/kvm` tersedia, mengunggah R8 `mapping.txt` sebagai artefak privat, dan menerbitkan **GitHub Release** berisi `simlab-<tag>-release.apk`, `simlab-<tag>-release.aab`, dan `SHA256SUMS.txt`.
+   - Menguji backend Node.js (**43 unit tests**), unit/Robolectric tests Android, `firestore.test.js` di Firebase Emulator (**JDK 21 LTS**, **`firebase-tools@15.40.0`**, cache `/home/runner/.cache/firebase/emulators` via `actions/cache@v6.1.0`, serta memverifikasi batas maksimal 1000 ekspresi rules), membangun Release APK & AAB bertanda tangan dengan R8 (`isMinifyEnabled = true`), memverifikasi `versionCode` monoton lebih tinggi dari rilis sebelumnya, menjalankan smoke test emulator jika `/dev/kvm` tersedia, mengunggah R8 `mapping.txt` sebagai artefak privat, dan menerbitkan **GitHub Release** berisi `simlab-<tag>-release.apk`, `simlab-<tag>-release.aab`, dan `SHA256SUMS.txt`.
 
 2. **`deploy-vercel-push.yml` (*Deploy Vercel Push Backend*)**
    - Berjalan otomatis pada perubahan di `vercel-push-backend/**` atau manual `workflow_dispatch`.
