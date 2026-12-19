@@ -2,8 +2,16 @@ const {
   FCM_TOPIC_REGEX,
   STALE_TOKEN_ERROR_CODES,
   ensureAdminInitialized,
+  hasActorLabScope,
+  isPermanentCreatorEmail,
   resolveServerNotificationTargets,
+  sanitizeTopicSegment,
 } = require("../lib/firebase-admin");
+const {
+  PROCUREMENT_EVENTS,
+  buildRoleBuckets,
+  sanitizeDocIdSegment,
+} = require("../lib/procurement-notifications");
 
 const CLAIM_LOCK_MS = 15000;
 const TEST_SELF_LIMIT_PER_MIN = 6;
@@ -56,6 +64,9 @@ function buildFcmDataPayload(notifId, payload, serverMeta = {}) {
     labName: String(serverMeta.authoritativeLabName || payload.labName || payload.labId || "Lab").slice(0, 100),
     majorCode: String(serverMeta.authoritativeMajorCode || payload.majorCode || "").slice(0, 20),
     topicKey: String(serverMeta.primaryTopic || "").slice(0, 128),
+    audienceRole: String(payload.audienceRole || serverMeta.audienceRole || "").slice(0, 32),
+    procurementEvent: String(payload.procurementEvent || serverMeta.procurementEvent || "").slice(0, 32),
+    procurementEventKey: String(payload.procurementEventKey || serverMeta.procurementEventKey || "").slice(0, 96),
     targetUserIds: targetUserIds.map((id) => String(id || "").trim()).filter(Boolean).join(","),
     timestampMs: String(Date.now()),
   };
@@ -229,6 +240,16 @@ function createHandler(deps = {}) {
 
     if (!checkRateLimitInMemory(`dispatch:${decodedToken.uid}`, DISPATCH_LIMIT_PER_MIN)) {
       return res.status(429).json({ ok: false, error: "Rate limit exceeded" });
+    }
+
+    if (String(body.mode || "").trim() === "procurement_event") {
+      return handleProcurementEventDispatch({
+        decodedToken,
+        body,
+        admin,
+        deps,
+        res,
+      });
     }
 
     const notifId = String(body.notifId || "").trim();
@@ -453,6 +474,294 @@ function createHandler(deps = {}) {
       topicCount: topics.length,
     });
   };
+}
+
+async function handleProcurementEventDispatch({ decodedToken, body, admin, deps, res }) {
+  const db = admin.db;
+  const messaging = admin.messaging;
+  const fieldValue =
+    admin.FieldValue ||
+    deps.FieldValue ||
+    require("firebase-admin/firestore").FieldValue;
+
+  const actorUid = String(decodedToken.uid || "").trim();
+  const actorEmail = String(decodedToken.email || "").trim();
+  const requestId = String(body.requestId || "").trim();
+  const event = String(body.event || "").trim().toUpperCase();
+  const rawEventKey = String(body.eventKey || "").trim();
+  const note = String(body.note || "").trim().slice(0, 300);
+
+  if (!requestId || requestId.includes("/") || requestId.length > 128) {
+    return res.status(400).json({ ok: false, error: "Invalid requestId" });
+  }
+  if (!PROCUREMENT_EVENTS.has(event)) {
+    return res.status(400).json({ ok: false, error: "Invalid procurement event" });
+  }
+
+  const reqSnap = await db.collection("procurement_requests").doc(requestId).get().catch(() => null);
+  if (!reqSnap || !reqSnap.exists) {
+    return res.status(404).json({ ok: false, error: "Procurement request not found" });
+  }
+  const requestData = reqSnap.data() || {};
+
+  const isCreatorCaller = isPermanentCreatorEmail(actorEmail);
+  const actorSnap = await db.collection("users").doc(actorUid).get().catch(() => null);
+  const actorData = actorSnap && actorSnap.exists ? actorSnap.data() || {} : null;
+
+  if (!isCreatorCaller && (!actorData || actorData.banned === true || actorData.status !== "ACTIVE")) {
+    return res.status(403).json({ ok: false, error: "Akun pengirim tidak aktif atau dinonaktifkan." });
+  }
+
+  const authoritativeRole = isCreatorCaller
+    ? "creator_web"
+    : String((actorData && actorData.role) || "").trim().toLowerCase();
+  const authoritativeActorName = String(
+    (actorData && actorData.name) || decodedToken.name || actorEmail || "Pengelola Lab"
+  )
+    .trim()
+    .slice(0, 100);
+
+  const cleanLabId = sanitizeTopicSegment(requestData.labId || "");
+  if (!cleanLabId || cleanLabId === "ALL" || cleanLabId === "GLOBAL") {
+    return res.status(400).json({ ok: false, error: "Invalid procurement labId" });
+  }
+
+  const labSnap = await db.collection("labs").doc(cleanLabId).get().catch(() => null);
+  const labData = labSnap && labSnap.exists ? labSnap.data() || {} : null;
+
+  if (!isCreatorCaller && !hasActorLabScope(actorData, actorEmail, cleanLabId, labData)) {
+    return res.status(403).json({ ok: false, error: "Pengirim tidak memiliki akses pada laboratorium ini." });
+  }
+
+  if (event === "SUBMIT" || event === "REVISE") {
+    if (!isCreatorCaller && String(requestData.createdBy || "").trim() !== actorUid) {
+      return res.status(403).json({ ok: false, error: "Hanya pengaju yang dapat mengirim notifikasi submit/revisi." });
+    }
+  } else if (event === "APPROVE" || event === "REQUEST_REVISION" || event === "REJECT") {
+    if (authoritativeRole !== "kepala_lab" && authoritativeRole !== "kaprog") {
+      return res.status(403).json({ ok: false, error: "Hanya Kepala Lab atau Kaprog yang dapat mengirim hasil approval." });
+    }
+  } else if (event === "SCREEN_DONE" || event === "BYPASS_SCREEN") {
+    if (!isCreatorCaller) {
+      return res.status(403).json({ ok: false, error: "Hanya Creator Web Permanen yang dapat mengirim hasil penyaringan." });
+    }
+  }
+
+  const usersSnap = await db.collection("users").where("status", "==", "ACTIVE").get().catch(() => null);
+  const activeUsers = usersSnap && !usersSnap.empty
+    ? usersSnap.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) }))
+    : [];
+
+  const eventKey = sanitizeDocIdSegment(
+    rawEventKey || `${requestId}_${event}_${requestData.revisionCount || 0}_${requestData.status || ""}`,
+    48
+  );
+
+  const buckets = buildRoleBuckets({
+    event,
+    requestId,
+    eventKey,
+    requestData,
+    labData,
+    actorUid,
+    actorName: authoritativeActorName,
+    actorRole: authoritativeRole,
+    note,
+    activeUsers,
+  });
+
+  if (buckets.length === 0) {
+    return res.status(200).json({
+      ok: true,
+      status: "no_targets",
+      requestId,
+      event,
+      eventKey,
+      dispatchedBuckets: 0,
+      sentCount: 0,
+    });
+  }
+
+  const labName = String((labData && labData.name) || requestData.labName || cleanLabId).trim().slice(0, 100);
+  const majorId = String((labData && labData.majorId) || requestData.majorId || "").trim().slice(0, 64);
+  const majorCode = String((labData && labData.majorCode) || requestData.majorCode || "").trim().slice(0, 20);
+  const androidConfig = {
+    priority: "high",
+    ttl: 86400 * 1000,
+  };
+
+  let sentCount = 0;
+  let dispatchedBuckets = 0;
+  let transientFailure = false;
+  const errorCodes = [];
+
+  for (const bucket of buckets) {
+    const notifRef = db.collection("lab_notifications").doc(bucket.docId);
+    const notifDoc = {
+      actorId: actorUid,
+      actorName: authoritativeActorName,
+      actorRole: authoritativeRole,
+      action: bucket.action,
+      entityType: "PROCUREMENT_REQUEST",
+      entityId: requestId,
+      entityTitle: bucket.entityTitle,
+      summary: bucket.summary,
+      labId: cleanLabId,
+      labName,
+      majorId,
+      majorCode,
+      topicKey: bucket.primaryTopic,
+      targetKeys: bucket.targetKeys,
+      targetUserIds: bucket.targetUserIds,
+      audienceRole: bucket.audienceRole,
+      procurementEvent: event,
+      procurementEventKey: eventKey,
+    };
+
+    let shouldDispatch = false;
+    try {
+      await db.runTransaction(async (tx) => {
+        const snap = await tx.get(notifRef);
+        if (!snap.exists) {
+          tx.set(notifRef, {
+            ...notifDoc,
+            createdAt: fieldValue.serverTimestamp(),
+            fcmDispatchClaimedMs: Date.now(),
+          });
+          shouldDispatch = true;
+          return;
+        }
+        const existing = snap.data() || {};
+        if (existing.fcmDispatchedAt) {
+          return;
+        }
+        const claimedMs = Number(existing.fcmDispatchClaimedMs || 0);
+        if (claimedMs > 0 && Date.now() - claimedMs < CLAIM_LOCK_MS) {
+          return;
+        }
+        tx.update(notifRef, { fcmDispatchClaimedMs: Date.now() });
+        shouldDispatch = true;
+      });
+    } catch {
+      transientFailure = true;
+      errorCodes.push("firestore_claim_failed");
+      continue;
+    }
+
+    if (!shouldDispatch) {
+      continue;
+    }
+
+    const fcmData = buildFcmDataPayload(bucket.docId, notifDoc, {
+      authoritativeActorName,
+      authoritativeRole,
+      authoritativeLabId: cleanLabId,
+      authoritativeLabName: labName,
+      authoritativeMajorCode: majorCode,
+      primaryTopic: bucket.primaryTopic,
+      targetUserIds: bucket.targetUserIds,
+      audienceRole: bucket.audienceRole,
+      procurementEvent: event,
+      procurementEventKey: eventKey,
+    });
+
+    let bucketSent = 0;
+    let bucketFailed = false;
+
+    const topicResults = await Promise.allSettled(
+      bucket.topics.map((topic) =>
+        messaging.send({
+          topic,
+          data: fcmData,
+          android: androidConfig,
+        })
+      )
+    );
+    topicResults.forEach((result) => {
+      if (result.status === "fulfilled") {
+        bucketSent += 1;
+      } else {
+        errorCodes.push(result.reason?.code || "unknown");
+        bucketFailed = true;
+      }
+    });
+
+    if (bucket.targetUserIds.length > 0) {
+      const tokenSnaps = await Promise.all(
+        bucket.targetUserIds.map((uid) =>
+          db.collection("users").doc(uid).collection("fcmTokens").get().catch(() => null)
+        )
+      );
+      const docsWithTokens = [];
+      tokenSnaps.forEach((snap) => {
+        if (!snap || snap.empty) return;
+        snap.docs.forEach((d) => {
+          const token = String(d.get("token") || "").trim();
+          if (token.length >= 20) {
+            docsWithTokens.push({ ref: d.ref, token });
+          }
+        });
+      });
+
+      for (let i = 0; i < docsWithTokens.length; i += 500) {
+        const batch = docsWithTokens.slice(i, i + 500);
+        const batchResponse = await messaging.sendEachForMulticast({
+          tokens: batch.map((item) => item.token),
+          data: fcmData,
+          android: androidConfig,
+        });
+        const deletePromises = [];
+        batchResponse.responses.forEach((resp, idx) => {
+          if (resp.success) {
+            bucketSent += 1;
+          } else {
+            const errCode = resp.error?.code || "unknown";
+            if (STALE_TOKEN_ERROR_CODES.has(errCode)) {
+              deletePromises.push(batch[idx].ref.delete().catch(() => {}));
+            } else {
+              errorCodes.push(errCode);
+              bucketFailed = true;
+            }
+          }
+        });
+        if (deletePromises.length > 0) {
+          await Promise.all(deletePromises);
+        }
+      }
+    }
+
+    if (bucketSent > 0 || !bucketFailed) {
+      await notifRef
+        .update({
+          fcmDispatchedAt: fieldValue.serverTimestamp(),
+          fcmDispatchCount: fieldValue.increment(1),
+        })
+        .catch(() => {});
+      dispatchedBuckets += 1;
+      sentCount += bucketSent;
+    } else {
+      transientFailure = true;
+      await notifRef.update({ fcmDispatchClaimedMs: 0 }).catch(() => {});
+    }
+  }
+
+  if (transientFailure && dispatchedBuckets === 0) {
+    const uniqueCodes = Array.from(new Set(errorCodes)).join(", ");
+    return res.status(502).json({
+      ok: false,
+      error: `Procurement FCM delivery failed (${uniqueCodes || "unknown"})`,
+    });
+  }
+
+  return res.status(200).json({
+    ok: true,
+    status: transientFailure ? "partial_dispatched" : "dispatched",
+    requestId,
+    event,
+    eventKey,
+    dispatchedBuckets,
+    sentCount,
+  });
 }
 
 const defaultHandler = createHandler();

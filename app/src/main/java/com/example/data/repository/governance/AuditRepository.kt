@@ -102,7 +102,8 @@ class AuditRepository(
         labId: String,
         details: String,
         majorId: String = "",
-        majorCode: String = ""
+        majorCode: String = "",
+        skipNotification: Boolean = false
     ) {
         try {
             val docRef = auditCollection.document()
@@ -120,19 +121,21 @@ class AuditRepository(
                 "createdAt" to FieldValue.serverTimestamp()
             )
             docRef.set(payload).await()
-            backgroundScope.launch {
-                labNotificationRepository.publishFromAudit(
-                    actorId = actorId,
-                    actorName = actorName,
-                    actorRole = actorRole,
-                    rawAction = action,
-                    entityType = entityType,
-                    entityId = entityId,
-                    labId = labId,
-                    details = details,
-                    majorId = majorId,
-                    majorCode = majorCode
-                )
+            if (!skipNotification) {
+                backgroundScope.launch {
+                    labNotificationRepository.publishFromAudit(
+                        actorId = actorId,
+                        actorName = actorName,
+                        actorRole = actorRole,
+                        rawAction = action,
+                        entityType = entityType,
+                        entityId = entityId,
+                        labId = labId,
+                        details = details,
+                        majorId = majorId,
+                        majorCode = majorCode
+                    )
+                }
             }
         } catch (e: Exception) {
             Log.e("AuditRepo", "Gagal menyimpan log audit", e)

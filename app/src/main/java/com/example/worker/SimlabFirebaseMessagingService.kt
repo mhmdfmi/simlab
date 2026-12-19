@@ -9,7 +9,9 @@ import com.example.data.repository.notification.LabNotificationRepository
 import com.example.data.repository.notification.ReminderPreferencesRepository
 import com.example.data.repository.governance.SystemConfigRepository
 import com.example.data.repository.governance.SystemPoliciesRepository
+import com.example.data.repository.shared.AppPreferencesRepository
 import com.example.domain.booking.QuietHoursPolicy
+import com.example.ui.theme.audienceBadgeLabelFromCode
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.Source
@@ -113,14 +115,18 @@ class SimlabFirebaseMessagingService : FirebaseMessagingService() {
                     }
 
                     val effectiveAction = fetchedDoc?.action?.ifBlank { rawAction } ?: rawAction
-                    val actionLabel = data["actionLabel"].orEmpty().ifBlank {
-                        when (effectiveAction.uppercase()) {
-                            "TEST_PUSH" -> "Uji FCM"
-                            LabNotification.ACTION_CREATE -> "Tambah"
-                            LabNotification.ACTION_DELETE -> "Hapus"
-                            else -> "Ubah"
+                    val audienceRole = fetchedDoc?.audienceRole?.ifBlank { null }
+                        ?: data["audienceRole"].orEmpty().trim()
+                    val lang = AppPreferencesRepository.getCachedLanguageStatic(applicationContext)
+                    val actionLabel = audienceBadgeLabelFromCode(audienceRole, lang)
+                        ?: data["actionLabel"].orEmpty().ifBlank {
+                            when (effectiveAction.uppercase()) {
+                                "TEST_PUSH" -> "Uji FCM"
+                                LabNotification.ACTION_CREATE -> "Tambah"
+                                LabNotification.ACTION_DELETE -> "Hapus"
+                                else -> "Ubah"
+                            }
                         }
-                    }
                     val entityType = fetchedDoc?.entityType?.ifBlank { null } ?: data["entityType"].orEmpty()
                     val entityLabel = data["entityLabel"].orEmpty().ifBlank {
                         when {

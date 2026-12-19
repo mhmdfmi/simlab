@@ -61,6 +61,7 @@ import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.actionLabelFor
 import com.example.ui.theme.actorRoleLabelFor
+import com.example.ui.theme.audienceBadgeLabelFor
 import com.example.ui.theme.entityLabelFor
 import com.example.ui.theme.scopeSummaryFor
 import java.text.SimpleDateFormat
@@ -336,6 +337,15 @@ private fun TeamNotificationCard(
         formatNotificationTime(notification.createdAt?.toDate()?.time, lang)
     }
     val actionLbl = notification.actionLabelFor(lang)
+    val audienceLbl = notification.audienceBadgeLabelFor(lang)
+    val primaryBadgeLbl = audienceLbl ?: actionLbl
+    val primaryBadgeVariant = when (notification.audienceRole.trim().uppercase()) {
+        LabNotification.AUDIENCE_APPROVAL -> BadgeVariant.WARNING
+        LabNotification.AUDIENCE_APPROVAL_OPTIONAL -> BadgeVariant.INFO
+        LabNotification.AUDIENCE_FILTER -> BadgeVariant.PURPLE
+        LabNotification.AUDIENCE_INFO -> BadgeVariant.INFO
+        else -> actionVariant
+    }
     val entityLbl = notification.entityLabelFor(lang)
     val roleLbl = notification.actorRoleLabelFor(lang)
     val accentColor = MaterialTheme.colorScheme.primary
@@ -374,7 +384,7 @@ private fun TeamNotificationCard(
                                 .background(accentColor)
                         )
                     }
-                    SimlabStatusBadge(text = actionLbl, variant = actionVariant)
+                    SimlabStatusBadge(text = primaryBadgeLbl, variant = primaryBadgeVariant)
                     SimlabStatusBadge(text = entityLbl, variant = BadgeVariant.INFO)
                     SimlabStatusBadge(text = labLabel, variant = BadgeVariant.PURPLE)
                 }

@@ -26,6 +26,9 @@ data class LabNotification(
     val topicKey: String = "",
     val targetKeys: List<String> = emptyList(),
     val targetUserIds: List<String> = emptyList(),
+    val audienceRole: String = "",
+    val procurementEvent: String = "",
+    val procurementEventKey: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     val readBy: Map<String, Long> = emptyMap(),
     val firstReadAtMs: Long = 0L
@@ -99,6 +102,10 @@ data class LabNotification(
         const val ACTION_CREATE = "CREATE"
         const val ACTION_UPDATE = "UPDATE"
         const val ACTION_DELETE = "DELETE"
+        const val AUDIENCE_APPROVAL = "APPROVAL"
+        const val AUDIENCE_APPROVAL_OPTIONAL = "APPROVAL_OPTIONAL"
+        const val AUDIENCE_INFO = "INFO"
+        const val AUDIENCE_FILTER = "FILTER"
         const val CREATOR_GLOBAL_TOPIC = "SIMLAB_ALL_CREATOR"
         const val READ_RETENTION_MS = 24L * 60L * 60L * 1000L
 

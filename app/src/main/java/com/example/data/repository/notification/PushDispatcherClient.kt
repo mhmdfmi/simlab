@@ -247,6 +247,77 @@ object PushDispatcherClient {
         finalResult
     }
 
+    suspend fun dispatchProcurementEvent(
+        context: Context,
+        requestId: String,
+        event: String,
+        eventKey: String,
+        note: String = "",
+        db: FirebaseFirestore = FirestoreProvider.getFirestore(context)
+    ): PushDispatchResult = withContext(Dispatchers.IO) {
+        val appContext = context.applicationContext
+        val prefsRepo = ReminderPreferencesRepository(appContext)
+        val cleanRequestId = requestId.trim()
+        val cleanEvent = event.trim().uppercase()
+        if (cleanRequestId.isBlank() || cleanEvent.isBlank()) {
+            return@withContext PushDispatchResult.NonRetryableFailure("Parameter pengajuan kosong")
+        }
+
+        val config = SystemConfigRepository(db).getPushDispatcherConfigFast(appContext)
+        if (!config.isConfigured) {
+            prefsRepo.recordPushDispatchOutcome(
+                ok = false,
+                detail = "Server Push Vercel belum diatur/aktif di Pengaturan Sistem."
+            )
+            return@withContext PushDispatchResult.NotConfigured
+        }
+
+        val currentUser = Firebase.auth.currentUser
+            ?: return@withContext PushDispatchResult.RetryableFailure("Pengguna belum terautentikasi")
+
+        val token = runCatching { currentUser.getIdToken(false).await().token }.getOrNull().orEmpty()
+        if (token.isBlank()) {
+            return@withContext PushDispatchResult.RetryableFailure("Token sesi Firebase belum tersedia")
+        }
+
+        val payloadJson = JSONObject()
+            .put("mode", "procurement_event")
+            .put("requestId", cleanRequestId)
+            .put("event", cleanEvent)
+            .put("eventKey", eventKey.trim().take(64))
+            .put("note", note.trim().take(300))
+            .toString()
+
+        val firstAttempt = executeJsonDispatch(config.normalizedBaseUrl, payloadJson, token)
+        val finalResult = if (firstAttempt is PushDispatchResult.RetryableFailure && firstAttempt.reason.contains("HTTP 401")) {
+            val refreshed = runCatching { currentUser.getIdToken(true).await().token }.getOrNull().orEmpty()
+            if (refreshed.isNotBlank() && refreshed != token) {
+                executeJsonDispatch(config.normalizedBaseUrl, payloadJson, refreshed)
+            } else {
+                firstAttempt
+            }
+        } else {
+            firstAttempt
+        }
+
+        when (finalResult) {
+            is PushDispatchResult.Success -> {
+                prefsRepo.recordPushDispatchOutcome(
+                    ok = true,
+                    detail = "Notifikasi pengajuan terkirim (${finalResult.status}, ${finalResult.sentCount} target)"
+                )
+            }
+            is PushDispatchResult.NonRetryableFailure -> {
+                prefsRepo.recordPushDispatchOutcome(ok = false, detail = finalResult.reason)
+            }
+            is PushDispatchResult.RetryableFailure -> {
+                prefsRepo.recordPushDispatchOutcome(ok = false, detail = finalResult.reason)
+            }
+            PushDispatchResult.NotConfigured -> Unit
+        }
+        finalResult
+    }
+
     private data class RawPostOutcome(
         val code: Int,
         val isSuccessful: Boolean,
@@ -292,6 +363,14 @@ object PushDispatcherClient {
         idToken: String
     ): PushDispatchResult {
         val payloadJson = JSONObject().put("notifId", notifId).toString()
+        return executeJsonDispatch(baseUrl, payloadJson, idToken)
+    }
+
+    private fun executeJsonDispatch(
+        baseUrl: String,
+        payloadJson: String,
+        idToken: String
+    ): PushDispatchResult {
         return try {
             val outcome = executeRawPost(baseUrl, payloadJson, idToken)
             when {

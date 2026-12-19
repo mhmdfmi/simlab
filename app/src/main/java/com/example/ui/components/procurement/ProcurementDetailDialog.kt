@@ -471,129 +471,174 @@ fun ProcurementDetailDialog(
             }
         },
         confirmButton = {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+            val hasPrimaryActions = canScreen ||
+                (canBypassAndScreen && onBypassAndScreen != null) ||
+                canEdit
+            val hasDocumentActions = onPrintForm != null || onExportExcel != null
+            val hasDestructiveActions = canCancel || canDelete
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (onPrintForm != null) {
-                    OutlinedButton(
-                        enabled = !isProcessing,
-                        onClick = onPrintForm,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("btn_print_procurement_form")
+                if (hasPrimaryActions) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Print,
-                            contentDescription = SimlabStrings.pick(lang, "Cetak Formulir", "Print Form"),
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(SimlabStrings.pick(lang, "Cetak Formulir", "Print Form"), fontWeight = FontWeight.SemiBold)
-                    }
-                }
-                if (onExportExcel != null) {
-                    OutlinedButton(
-                        enabled = !isProcessing,
-                        onClick = onExportExcel,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("btn_export_procurement_detail_xlsx")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Download,
-                            contentDescription = SimlabStrings.pick(lang, "Ekspor Excel", "Export Excel"),
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(SimlabStrings.pick(lang, "Ekspor Excel", "Export Excel"), fontWeight = FontWeight.SemiBold)
-                    }
-                }
-                if (canScreen) {
-                    Button(
-                        enabled = !isProcessing,
-                        onClick = onOpenScreenDialog,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("btn_open_creator_screening")
-                    ) {
-                        Text(SimlabStrings.pick(lang, "Saring Item", "Screen Items"), fontWeight = FontWeight.Bold)
-                    }
-                }
-                if (canBypassAndScreen && onBypassAndScreen != null) {
-                    Button(
-                        enabled = !isProcessing,
-                        onClick = onBypassAndScreen,
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("btn_creator_bypass_screen")
-                    ) {
-                        Text(
-                            SimlabStrings.pick(lang, "Saring Langsung (Bypass)", "Direct Screen (Bypass)"),
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-                if (canEdit) {
-                    OutlinedButton(
-                        enabled = !isProcessing,
-                        onClick = onEdit,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("btn_edit_procurement")
-                    ) {
-                        Text(
-                            if (request.statusEnum == ProcurementStatus.REVISION_REQUESTED) {
-                                SimlabStrings.pick(lang, "Revisi & Ajukan", "Revise & Submit")
-                            } else {
-                                SimlabStrings.edit(lang)
+                        if (canScreen) {
+                            Button(
+                                enabled = !isProcessing,
+                                onClick = onOpenScreenDialog,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("btn_open_creator_screening")
+                            ) {
+                                Text(SimlabStrings.pick(lang, "Saring Item", "Screen Items"), fontWeight = FontWeight.Bold)
                             }
-                        )
+                        }
+                        if (canBypassAndScreen && onBypassAndScreen != null) {
+                            Button(
+                                enabled = !isProcessing,
+                                onClick = onBypassAndScreen,
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("btn_creator_bypass_screen")
+                            ) {
+                                Text(
+                                    SimlabStrings.pick(lang, "Saring Langsung (Bypass)", "Direct Screen (Bypass)"),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        if (canEdit && request.statusEnum == ProcurementStatus.DRAFT) {
+                            Button(
+                                enabled = !isProcessing,
+                                onClick = onSubmitDraft,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("btn_submit_draft_now")
+                            ) {
+                                Text(SimlabStrings.pick(lang, "Ajukan Sekarang", "Submit Now"), fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        if (canEdit) {
+                            OutlinedButton(
+                                enabled = !isProcessing,
+                                onClick = onEdit,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("btn_edit_procurement")
+                            ) {
+                                Text(
+                                    if (request.statusEnum == ProcurementStatus.REVISION_REQUESTED) {
+                                        SimlabStrings.pick(lang, "Revisi & Ajukan", "Revise & Submit")
+                                    } else {
+                                        SimlabStrings.edit(lang)
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
-                if (canEdit && request.statusEnum == ProcurementStatus.DRAFT) {
-                    Button(
-                        enabled = !isProcessing,
-                        onClick = onSubmitDraft,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("btn_submit_draft_now")
+
+                if (hasDocumentActions) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(SimlabStrings.pick(lang, "Ajukan Sekarang", "Submit Now"), fontWeight = FontWeight.Bold)
+                        if (onPrintForm != null) {
+                            OutlinedButton(
+                                enabled = !isProcessing,
+                                onClick = onPrintForm,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("btn_print_procurement_form")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Print,
+                                    contentDescription = SimlabStrings.pick(lang, "Cetak Formulir", "Print Form"),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(SimlabStrings.pick(lang, "Cetak Formulir", "Print Form"), fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        if (onExportExcel != null) {
+                            OutlinedButton(
+                                enabled = !isProcessing,
+                                onClick = onExportExcel,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("btn_export_procurement_detail_xlsx")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Download,
+                                    contentDescription = SimlabStrings.pick(lang, "Ekspor Excel", "Export Excel"),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(SimlabStrings.pick(lang, "Ekspor Excel", "Export Excel"), fontWeight = FontWeight.SemiBold)
+                            }
+                        }
                     }
                 }
-                if (canCancel) {
+
+                if (hasDestructiveActions) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (canCancel) {
+                            TextButton(
+                                enabled = !isProcessing,
+                                onClick = { onCancelRequest("") },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("btn_cancel_procurement")
+                            ) {
+                                Text(SimlabStrings.pick(lang, "Batalkan", "Cancel Request"), color = StatusAmberText)
+                            }
+                        }
+                        if (canDelete) {
+                            TextButton(
+                                enabled = !isProcessing,
+                                onClick = onDeleteRequest,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("btn_delete_procurement")
+                            ) {
+                                Text(SimlabStrings.delete(lang), color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                }
+
+                if (hasPrimaryActions || hasDocumentActions || hasDestructiveActions) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     TextButton(
                         enabled = !isProcessing,
-                        onClick = { onCancelRequest("") },
+                        onClick = onDismiss,
                         modifier = Modifier
                             .heightIn(min = 48.dp)
-                            .testTag("btn_cancel_procurement")
+                            .testTag("btn_close_procurement_detail")
                     ) {
-                        Text(SimlabStrings.pick(lang, "Batalkan", "Cancel Request"), color = StatusAmberText)
+                        Text(SimlabStrings.close(lang), fontWeight = FontWeight.SemiBold)
                     }
                 }
-                if (canDelete) {
-                    TextButton(
-                        enabled = !isProcessing,
-                        onClick = onDeleteRequest,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("btn_delete_procurement")
-                    ) {
-                        Text(SimlabStrings.delete(lang), color = MaterialTheme.colorScheme.error)
-                    }
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(
-                enabled = !isProcessing,
-                onClick = onDismiss,
-                modifier = Modifier.heightIn(min = 48.dp)
-            ) {
-                Text(SimlabStrings.close(lang))
             }
         }
     )

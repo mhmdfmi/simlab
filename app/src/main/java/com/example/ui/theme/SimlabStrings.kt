@@ -662,6 +662,18 @@ fun LabNotification.actionLabelFor(lang: AppLanguage): String = when (action.upp
     else -> SimlabStrings.pick(lang, "Ubah", "Updated")
 }
 
+fun audienceBadgeLabelFromCode(code: String, lang: AppLanguage): String? =
+    when (code.trim().uppercase()) {
+        LabNotification.AUDIENCE_APPROVAL -> SimlabStrings.pick(lang, "Approval", "Approval")
+        LabNotification.AUDIENCE_APPROVAL_OPTIONAL -> SimlabStrings.pick(lang, "Approval (Opsional)", "Approval (Optional)")
+        LabNotification.AUDIENCE_FILTER -> SimlabStrings.pick(lang, "Filter", "Filter")
+        LabNotification.AUDIENCE_INFO -> SimlabStrings.pick(lang, "Info", "Info")
+        else -> null
+    }
+
+fun LabNotification.audienceBadgeLabelFor(lang: AppLanguage): String? =
+    audienceBadgeLabelFromCode(audienceRole, lang)
+
 fun LabNotification.entityLabelFor(lang: AppLanguage): String = when (entityType.uppercase()) {
     "ASSET" -> SimlabStrings.assets(lang)
     "LAB_BOOKING" -> SimlabStrings.labBookings(lang)

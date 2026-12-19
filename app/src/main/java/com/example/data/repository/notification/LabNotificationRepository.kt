@@ -56,7 +56,13 @@ class LabNotificationRepository(
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(LabNotification::class.java)
-                        .filter { it.actorId != userProfile.id }
+                        .filter { notif ->
+                            notif.actorId != userProfile.id && (
+                                notif.audienceRole.isBlank() ||
+                                    notif.audienceRole.equals(LabNotification.AUDIENCE_FILTER, ignoreCase = true) ||
+                                    LabNotification.CREATOR_GLOBAL_TOPIC in notif.targetKeys
+                                )
+                        }
                         .distinctBy { it.id }
                 }
                 .catch { error ->

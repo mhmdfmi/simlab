@@ -26,6 +26,9 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,9 +38,13 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import com.example.application.ReminderSyncCoordinator
 import com.example.data.repository.governance.AuditRepository
 import com.example.data.repository.governance.SystemOperationalPolicy
+import com.example.data.repository.notification.PushDispatchResult
+import com.example.data.repository.notification.PushDispatcherClient
 import com.example.data.repository.shared.CloudSyncMonitor
 import com.example.data.repository.shared.FirestoreProvider
 import com.example.data.repository.shared.FirestoreQueryUtils
@@ -47,8 +54,23 @@ class ProcurementRepository @VisibleForTesting internal constructor(
     private val db: FirebaseFirestore,
     private val auditRepository: AuditRepository? = null,
     private val authVerifier: () -> VerifiedCallerAuth? = { defaultVerifiedCallerAuth() },
-    private val firebaseAuthInitializedCheck: () -> Boolean = { isDefaultFirebaseAppInitialized() }
+    private val firebaseAuthInitializedCheck: () -> Boolean = { isDefaultFirebaseAppInitialized() },
+    context: Context? = null
 ) {
+    private val appContext: Context? = context?.applicationContext
+    private val notificationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    constructor(
+        db: FirebaseFirestore,
+        auditRepository: AuditRepository? = null,
+        appContext: Context? = null
+    ) : this(
+        db = db,
+        auditRepository = auditRepository,
+        authVerifier = { defaultVerifiedCallerAuth() },
+        firebaseAuthInitializedCheck = { isDefaultFirebaseAppInitialized() },
+        context = appContext
+    )
     sealed interface ProcurementAccessState {
         data object Ok : ProcurementAccessState
         data class Denied(
@@ -553,7 +575,14 @@ class ProcurementRepository @VisibleForTesting internal constructor(
                         action = "CREATE_PROCUREMENT_REQUEST",
                         entityId = ref.id,
                         labId = cleanLabId,
-                        details = "Mengajukan pengajuan $reqNo ($cleanTitle, ${sanitizedItems.size} item, mode=${resolvedMode.code})"
+                        details = "Mengajukan pengajuan $reqNo ($cleanTitle, ${sanitizedItems.size} item, mode=${resolvedMode.code})",
+                        skipNotification = true
+                    )
+                    dispatchProcurementNotification(
+                        requestId = ref.id,
+                        event = "SUBMIT",
+                        eventKey = "${ref.id}_sub_0",
+                        note = cleanReason
                     )
                 }
                 Result.success(ref.id)
@@ -677,7 +706,15 @@ class ProcurementRepository @VisibleForTesting internal constructor(
                         action = auditAction,
                         entityId = existing.id,
                         labId = existing.labId,
-                        details = "${if (isResubmit) "Mengajukan ulang" else "Mengajukan"} ${existing.requestNo} ($cleanTitle, ${sanitizedItems.size} item, mode=${effectiveMode.code})"
+                        details = "${if (isResubmit) "Mengajukan ulang" else "Mengajukan"} ${existing.requestNo} ($cleanTitle, ${sanitizedItems.size} item, mode=${effectiveMode.code})",
+                        skipNotification = true
+                    )
+                    val procEvent = if (isResubmit) "REVISE" else "SUBMIT"
+                    dispatchProcurementNotification(
+                        requestId = existing.id,
+                        event = procEvent,
+                        eventKey = "${existing.id}_${if (isResubmit) "rev" else "sub"}_$nextRevCount",
+                        note = cleanReason
                     )
                 }
                 Result.success(existing.id)
@@ -808,8 +845,23 @@ class ProcurementRepository @VisibleForTesting internal constructor(
                 action = auditAction,
                 entityId = requestId,
                 labId = labIdForAudit,
-                details = "Tahap $stageLabel -> ${decisionState.code} untuk $requestNoForAudit ($titleForAudit)$notePart"
+                details = "Tahap $stageLabel -> ${decisionState.code} untuk $requestNoForAudit ($titleForAudit)$notePart",
+                skipNotification = true
             )
+            val procEvent = when (decisionState) {
+                ProcurementStageState.APPROVED -> "APPROVE"
+                ProcurementStageState.REJECTED -> "REJECT"
+                ProcurementStageState.REVISION -> "REQUEST_REVISION"
+                else -> null
+            }
+            if (procEvent != null) {
+                dispatchProcurementNotification(
+                    requestId = requestId,
+                    event = procEvent,
+                    eventKey = "${requestId}_${stage}_${decisionState.code}_${System.currentTimeMillis() / 1000L}",
+                    note = cleanNote
+                )
+            }
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("ProcurementRepo", "Gagal memproses keputusan tahap pengajuan", e)
@@ -910,7 +962,14 @@ class ProcurementRepository @VisibleForTesting internal constructor(
                 action = "APPROVE_PROCUREMENT_SCREENING",
                 entityId = requestId,
                 labId = labIdForAudit,
-                details = "Menyaring pengajuan $requestNoForAudit ($acceptedCount/$totalItemCount item diterima)"
+                details = "Menyaring pengajuan $requestNoForAudit ($acceptedCount/$totalItemCount item diterima)",
+                skipNotification = true
+            )
+            dispatchProcurementNotification(
+                requestId = requestId,
+                event = "SCREEN_DONE",
+                eventKey = "${requestId}_scr_${System.currentTimeMillis() / 1000L}",
+                note = cleanOverallNote
             )
             Result.success(Unit)
         } catch (e: Exception) {
@@ -1032,7 +1091,14 @@ class ProcurementRepository @VisibleForTesting internal constructor(
                 action = "CREATOR_BYPASS_PROCUREMENT_SCREENING",
                 entityId = requestId,
                 labId = labIdForAudit,
-                details = "Bypass persetujuan & menyaring pengajuan $requestNoForAudit ($acceptedCount/$totalItemCount item diterima)"
+                details = "Bypass persetujuan & menyaring pengajuan $requestNoForAudit ($acceptedCount/$totalItemCount item diterima)",
+                skipNotification = true
+            )
+            dispatchProcurementNotification(
+                requestId = requestId,
+                event = "BYPASS_SCREEN",
+                eventKey = "${requestId}_byp_${System.currentTimeMillis() / 1000L}",
+                note = cleanOverallNote
             )
             Result.success(Unit)
         } catch (e: Exception) {
@@ -1141,7 +1207,8 @@ class ProcurementRepository @VisibleForTesting internal constructor(
         action: String,
         entityId: String,
         labId: String,
-        details: String
+        details: String,
+        skipNotification: Boolean = false
     ) {
         val repo = auditRepository ?: return
         val actorUid = actor.id.trim()
@@ -1155,8 +1222,39 @@ class ProcurementRepository @VisibleForTesting internal constructor(
             entityType = "PROCUREMENT_REQUEST",
             entityId = entityId,
             labId = labId.trim().ifBlank { "ALL" },
-            details = details
+            details = details,
+            skipNotification = skipNotification
         )
+    }
+
+    private fun dispatchProcurementNotification(
+        requestId: String,
+        event: String,
+        eventKey: String,
+        note: String = ""
+    ) {
+        val ctx = appContext ?: return
+        val cleanReqId = requestId.trim()
+        if (cleanReqId.isBlank()) return
+        notificationScope.launch {
+            val outcome = PushDispatcherClient.dispatchProcurementEvent(
+                context = ctx,
+                requestId = cleanReqId,
+                event = event,
+                eventKey = eventKey,
+                note = note,
+                db = db
+            )
+            if (outcome is PushDispatchResult.RetryableFailure) {
+                ReminderSyncCoordinator.enqueueProcurementEventDispatch(
+                    context = ctx,
+                    requestId = cleanReqId,
+                    event = event,
+                    eventKey = eventKey,
+                    note = note
+                )
+            }
+        }
     }
 
     private fun buildInitialApprovalsWithTimestamp(

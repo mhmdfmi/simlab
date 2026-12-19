@@ -141,6 +141,41 @@ object ReminderSyncCoordinator {
         )
     }
 
+    fun enqueueProcurementEventDispatch(
+        context: Context,
+        requestId: String,
+        event: String,
+        eventKey: String,
+        note: String = ""
+    ) {
+        val cleanReqId = requestId.trim()
+        val cleanEvent = event.trim().uppercase()
+        val cleanKey = eventKey.trim().ifBlank { "${cleanReqId}_$cleanEvent" }
+        if (cleanReqId.isBlank() || cleanEvent.isBlank()) return
+        val appContext = context.applicationContext
+        val workManager = WorkManager.getInstance(appContext)
+        val request = OneTimeWorkRequestBuilder<PushDispatchWorker>()
+            .setConstraints(connectedConstraints())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            .setInputData(
+                workDataOf(
+                    PushDispatchWorker.KEY_MODE to PushDispatchWorker.MODE_PROCUREMENT_EVENT,
+                    PushDispatchWorker.KEY_REQUEST_ID to cleanReqId,
+                    PushDispatchWorker.KEY_EVENT to cleanEvent,
+                    PushDispatchWorker.KEY_EVENT_KEY to cleanKey,
+                    PushDispatchWorker.KEY_NOTE to note.trim().take(300)
+                )
+            )
+            .build()
+
+        workManager.enqueueUniqueWork(
+            "simlab_proc_push_$cleanKey",
+            ExistingWorkPolicy.KEEP,
+            request
+        )
+    }
+
     fun scheduleFcmTopicSync(context: Context, expedited: Boolean = false) {
         val appContext = context.applicationContext
         val workManager = WorkManager.getInstance(appContext)
