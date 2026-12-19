@@ -85,11 +85,13 @@ import com.example.data.model.inventory.Asset
 import com.example.data.model.inventory.EquipmentLoan
 import com.example.data.model.shared.Lab
 import com.example.domain.inventory.AssetStockPolicy
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.labelFor
 import com.example.ui.theme.localizedText
+import com.example.ui.theme.rememberAppHaptic
 import com.example.util.QrCodeUtils
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
@@ -108,6 +110,7 @@ fun LabRoomQrScannerDialog(
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
+    val performHaptic = rememberAppHaptic()
     val resolvedTitle = title ?: SimlabStrings.pick(lang, "Pindai QR Peminjaman Lab", "Scan Lab Booking QR")
     val resolvedSubtitle = subtitle ?: SimlabStrings.pick(
         lang,
@@ -157,6 +160,7 @@ fun LabRoomQrScannerDialog(
     fun tryResolveRaw(raw: String, viaQr: Boolean) {
         val matchedLab = QrCodeUtils.findMatchingLab(raw, labs, assets)
         if (matchedLab != null) {
+            if (viaQr) performHaptic(HapticFeedbackType.LongPress)
             val matchedAsset = QrCodeUtils.findMatchingAsset(raw, assets)
                 ?.takeIf { it.labId.equals(matchedLab.code, ignoreCase = true) }
             onLabFound(matchedLab, matchedAsset, viaQr)

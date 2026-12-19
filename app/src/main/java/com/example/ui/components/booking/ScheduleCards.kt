@@ -140,12 +140,12 @@ fun EffectiveKbmCardItem(
                             else -> SimlabStatusBadge(text = localizedText("KBM Tetap", "Regular Class"), variant = BadgeVariant.PURPLE)
                         }
                         if (canEdit) {
-                            IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
+                            IconButton(onClick = onEdit) {
                                 Icon(Icons.Default.Edit, contentDescription = localizedText("Edit Jadwal KBM", "Edit Class Schedule"), tint = TealDark, modifier = Modifier.size(17.dp))
                             }
                         }
                         if (canDelete) {
-                            IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
+                            IconButton(onClick = onDelete) {
                                 Icon(Icons.Default.Delete, contentDescription = localizedText("Hapus Jadwal KBM", "Delete Class Schedule"), tint = Color(0xFFEF4444), modifier = Modifier.size(17.dp))
                             }
                         }
@@ -277,12 +277,12 @@ fun SpecialActivityCardItem(
                             else -> SimlabStatusBadge(text = booking.bookingStatus.labelFor(lang), variant = BadgeVariant.SUCCESS)
                         }
                         if (canEdit) {
-                            IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
+                            IconButton(onClick = onEdit) {
                                 Icon(Icons.Default.Edit, contentDescription = localizedText("Edit Kegiatan", "Edit Activity"), tint = TealDark, modifier = Modifier.size(17.dp))
                             }
                         }
                         if (canDelete) {
-                            IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
+                            IconButton(onClick = onDelete) {
                                 Icon(Icons.Default.Delete, contentDescription = localizedText("Hapus Kegiatan", "Delete Activity"), tint = Color(0xFFEF4444), modifier = Modifier.size(17.dp))
                             }
                         }

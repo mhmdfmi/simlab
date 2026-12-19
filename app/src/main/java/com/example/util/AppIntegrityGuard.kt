@@ -83,7 +83,7 @@ object AppIntegrityGuard {
                 installedSha256Prefix = expectedPrefix
             )
         } else {
-            Log.e(TAG, "APK signing certificate mismatch! Expected=$expectedSha256, Actual=$normalizedInstalled")
+            Log.e(TAG, "APK signing certificate mismatch! ExpectedPrefix=$expectedPrefix, ActualPrefix=$installedPrefix")
             AppIntegrityStatus(
                 isTrusted = false,
                 reason = "Tanda tangan tidak cocok. Aplikasi ini bukan rilis resmi SIMLAB atau ditandatangani dengan kunci berbeda.",

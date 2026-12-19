@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -460,14 +461,14 @@ private fun AdminFileCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (canModifyDoc) {
-                    OutlinedButton(onClick = onMoveFolder, shape = RoundedCornerShape(8.dp), modifier = Modifier.height(36.dp)) {
+                    OutlinedButton(onClick = onMoveFolder, shape = RoundedCornerShape(8.dp), modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.AutoMirrored.Filled.DriveFileMove, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(SimlabStrings.pick(lang, "Pindah", "Move"), fontSize = 11.sp)
                     }
                     Spacer(modifier = Modifier.width(4.dp))
                 }
-                IconButton(onClick = onDownload, enabled = !anyDownloading, modifier = Modifier.size(44.dp)) {
+                IconButton(onClick = onDownload, enabled = !anyDownloading) {
                     if (isDownloading) {
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = primary)
                     } else {
@@ -475,10 +476,10 @@ private fun AdminFileCard(
                     }
                 }
                 if (canModifyDoc) {
-                    IconButton(onClick = onEdit, modifier = Modifier.size(44.dp)) {
+                    IconButton(onClick = onEdit) {
                         Icon(Icons.Default.Edit, contentDescription = SimlabStrings.pick(lang, "Edit Berkas", "Edit File"), tint = primary, modifier = Modifier.size(18.dp))
                     }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(44.dp)) {
+                    IconButton(onClick = onDelete) {
                         Icon(Icons.Default.Delete, contentDescription = SimlabStrings.pick(lang, "Hapus Berkas", "Delete File"), tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
                     }
                 }

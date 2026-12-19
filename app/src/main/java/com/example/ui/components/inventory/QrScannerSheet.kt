@@ -85,11 +85,13 @@ import com.example.data.model.inventory.Asset
 import com.example.data.model.inventory.EquipmentLoan
 import com.example.data.model.shared.Lab
 import com.example.domain.inventory.AssetStockPolicy
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.labelFor
 import com.example.ui.theme.localizedText
+import com.example.ui.theme.rememberAppHaptic
 import com.example.util.QrCodeUtils
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
@@ -109,6 +111,7 @@ fun QrScannerDialog(
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
+    val performHaptic = rememberAppHaptic()
     val resolvedTitle = title ?: if (onLabFound != null) {
         SimlabStrings.pick(lang, "Pindai QR Cerdas SIMLAB", "Smart SIMLAB QR Scanner")
     } else {
@@ -248,11 +251,13 @@ fun QrScannerDialog(
                                 if (rawValue != lastRejectedRaw) {
                                     when {
                                         onDocumentQrDetected != null && QrCodeUtils.isDocVerificationQr(rawValue) -> {
+                                            performHaptic(HapticFeedbackType.LongPress)
                                             onDocumentQrDetected(rawValue)
                                         }
                                         onLabFound != null && QrCodeUtils.isLabQr(rawValue) -> {
                                             val matchedLab = QrCodeUtils.findMatchingLab(rawValue, labs, emptyList())
                                             if (matchedLab != null) {
+                                                performHaptic(HapticFeedbackType.LongPress)
                                                 onLabFound(matchedLab, true)
                                             } else {
                                                 lastRejectedRaw = rawValue
@@ -268,10 +273,12 @@ fun QrScannerDialog(
                                         else -> {
                                             val matchedAsset = QrCodeUtils.findMatchingAsset(rawValue, assets)
                                             if (matchedAsset != null) {
+                                                performHaptic(HapticFeedbackType.LongPress)
                                                 onAssetFound(matchedAsset, true)
                                             } else if (onLabFound != null && !QrCodeUtils.isAssetQr(rawValue)) {
                                                 val matchedLab = QrCodeUtils.findMatchingLab(rawValue, labs, emptyList())
                                                 if (matchedLab != null) {
+                                                    performHaptic(HapticFeedbackType.LongPress)
                                                     onLabFound(matchedLab, true)
                                                 } else {
                                                     lastRejectedRaw = rawValue

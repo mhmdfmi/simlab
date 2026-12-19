@@ -304,7 +304,7 @@ fun DocumentPreviewDialog(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = onDismiss) {
                         Icon(Icons.Default.Close, contentDescription = SimlabStrings.close(lang))
                     }
                 }

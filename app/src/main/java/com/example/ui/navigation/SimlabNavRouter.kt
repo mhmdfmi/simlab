@@ -93,7 +93,8 @@ private val SENSITIVE_CAPTURE_GUARDED_DESTINATIONS = setOf(
     SimlabNavDestination.SECURITY_AUDIT_RADAR,
     SimlabNavDestination.DOCUMENTS,
     SimlabNavDestination.DATA_HEALTH,
-    SimlabNavDestination.NOTIFICATION_DIAGNOSTICS
+    SimlabNavDestination.NOTIFICATION_DIAGNOSTICS,
+    SimlabNavDestination.SYSTEM_REPORT_SIGNATORY
 )
 
 @Composable

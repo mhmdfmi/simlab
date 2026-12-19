@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -279,7 +280,7 @@ fun BookingDataTable(
                                 }
                             } else if (canAct && booking.bookingStatus == BookingStatus.APPROVED) {
                                 Box(
-                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0x200284C7)).clickable { onComplete(booking) }.padding(horizontal = 8.dp, vertical = 6.dp)
+                                    modifier = Modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(8.dp)).background(Color(0x200284C7)).clickable { onComplete(booking) }.padding(horizontal = 8.dp, vertical = 6.dp)
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Icon(Icons.Default.DoneAll, contentDescription = localizedText("Selesai", "Complete"), tint = Color(0xFF0284C7), modifier = Modifier.size(13.dp))
@@ -289,14 +290,14 @@ fun BookingDataTable(
                             }
 
                             Box(
-                                modifier = Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)).clickable { onViewDetail(booking) },
+                                modifier = Modifier.minimumInteractiveComponentSize().size(34.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)).clickable { onViewDetail(booking) },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(Icons.Default.Info, contentDescription = localizedText("Detail", "Details"), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                             }
                             if (canEditRow) {
                                 Box(
-                                    modifier = Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x2014B8A6)).clickable { onEdit(booking) },
+                                    modifier = Modifier.minimumInteractiveComponentSize().size(34.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x2014B8A6)).clickable { onEdit(booking) },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(Icons.Default.Edit, contentDescription = SimlabStrings.edit(lang), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
@@ -304,7 +305,7 @@ fun BookingDataTable(
                             }
                             if (canDeleteRow) {
                                 Box(
-                                    modifier = Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x20EF4444)).clickable { onDelete(booking) },
+                                    modifier = Modifier.minimumInteractiveComponentSize().size(34.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x20EF4444)).clickable { onDelete(booking) },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(Icons.Default.Delete, contentDescription = SimlabStrings.delete(lang), tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))

@@ -77,10 +77,12 @@ import com.example.ui.components.shared.DetailRow
 import com.example.ui.components.shared.SimlabConfirmDialog
 import com.example.ui.components.shared.SimlabPageHeader
 import com.example.ui.components.shared.SimlabStatusBadge
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.effectiveRoleShortLabelFor
 import com.example.ui.theme.localizedText
+import com.example.ui.theme.rememberAppHaptic
 import com.example.ui.theme.shortLabelFor
 import com.example.util.AppIntegrityGuard
 import com.example.util.BiometricAvailability
@@ -101,6 +103,7 @@ fun SecuritySettingsScreen(
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
+    val performHaptic = rememberAppHaptic()
     val coroutineScope = rememberCoroutineScope()
     val primary = MaterialTheme.colorScheme.primary
     val onPrimary = MaterialTheme.colorScheme.onPrimary
@@ -345,6 +348,7 @@ fun SecuritySettingsScreen(
                     Switch(
                         checked = appPreferences.biometricUnlockEnabled && biometricAvailability == BiometricAvailability.AVAILABLE,
                         onCheckedChange = { enabled ->
+                            performHaptic(HapticFeedbackType.TextHandleMove)
                             coroutineScope.launch { appPreferencesRepository.setBiometricUnlockEnabled(enabled) }
                         },
                         enabled = biometricAvailability == BiometricAvailability.AVAILABLE,
@@ -392,6 +396,7 @@ fun SecuritySettingsScreen(
                 Switch(
                     checked = appPreferences.screenCaptureProtectionEnabled,
                     onCheckedChange = { enabled ->
+                        performHaptic(HapticFeedbackType.TextHandleMove)
                         coroutineScope.launch {
                             appPreferencesRepository.setScreenCaptureProtectionEnabled(enabled)
                         }

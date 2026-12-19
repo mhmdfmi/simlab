@@ -5,15 +5,26 @@
 # Keep Kotlin Metadata & Firestore model classes serialized via reflection
 -keep class kotlin.Metadata { *; }
 
-# TEMPORARY SAFETY GUARD (Hotfix v3.4.1):
-# Keep all classes and members in com.example.** while CI release APK emulator smoke test
-# and granular R8 keep rules for Moshi KotlinJsonAdapterFactory, Firestore models, and Compose stabilize.
--keep class com.example.** { *; }
--keepclassmembers class com.example.** { *; }
-
+# Gradual R8 hardening (v3.6.2):
+# Blanket `com.example.**` keep rule removed so UI, report, util, worker, and domain logic
+# are shrunk and obfuscated while reflection boundaries remain explicitly protected.
 -keep class com.example.data.model.** { *; }
 -keepclassmembers class com.example.data.model.** { *; }
 -keep class com.example.data.repository.** { *; }
+-keepclassmembers class com.example.data.repository.** { *; }
+
+# Moshi KotlinJsonAdapterFactory reflection DTOs for Backup/Restore JSON
+-keep class com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory { *; }
+-keep class com.example.domain.governance.SimlabBackupBundle { *; }
+-keepclassmembers class com.example.domain.governance.SimlabBackupBundle { *; }
+-keep class com.example.domain.governance.Backup*Dto { *; }
+-keepclassmembers class com.example.domain.governance.Backup*Dto { *; }
+
+# Strip verbose & debug logs in release builds
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+}
 
 # WorkManager / Room (fix crash v3.4.1: NoSuchMethodException WorkDatabase_Impl.<init>):
 # Room membuat WorkDatabase_Impl lewat refleksi (getDeclaredConstructor().newInstance()).
