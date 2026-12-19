@@ -40,6 +40,7 @@ import com.example.data.model.booking.KbmExclusion
 import com.example.data.model.booking.LabBooking
 import com.example.data.repository.shared.AppLanguage
 import com.example.data.repository.governance.SchoolOperationalHours
+import com.example.data.repository.governance.SystemOperationalPolicy
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
@@ -122,6 +123,7 @@ fun ScheduleDailyStripBar(
     operationalHours: SchoolOperationalHours,
     allBookings: List<LabBooking>,
     kbmExclusions: List<KbmExclusion> = emptyList(),
+    operationalPolicy: SystemOperationalPolicy = SystemOperationalPolicy(),
     onSelectOffset: (Int) -> Unit,
     onOpenDatePicker: () -> Unit
 ) {
@@ -133,14 +135,15 @@ fun ScheduleDailyStripBar(
     ) {
         calendarDaysList.forEachIndexed { index, (dayName, dateStr, isoDate) ->
             val isSelected = customIsoDate == null && selectedDayOffset == index
-            val hasActivity = remember(allBookings, kbmExclusions, isoDate, dayName, operationalHours, activeLabFilter) {
+            val hasActivity = remember(allBookings, kbmExclusions, isoDate, dayName, operationalHours, activeLabFilter, operationalPolicy) {
                 val res = ScheduleTimeUtils.resolveEffectiveDaySchedule(
                     isoDate = isoDate,
                     dayName = dayName,
                     labFilter = activeLabFilter,
                     schoolHours = operationalHours,
                     allBookings = allBookings,
-                    kbmExclusions = kbmExclusions
+                    kbmExclusions = kbmExclusions,
+                    operationalPolicy = operationalPolicy
                 )
                 res.specialActivities.isNotEmpty() || res.effectiveKbmEntries.any { !it.isCompletelyReplaced }
             }
@@ -223,6 +226,7 @@ fun ScheduleWeeklyNavigatorBar(
     operationalHours: SchoolOperationalHours,
     allBookings: List<LabBooking>,
     kbmExclusions: List<KbmExclusion> = emptyList(),
+    operationalPolicy: SystemOperationalPolicy = SystemOperationalPolicy(),
     onPrevWeek: () -> Unit,
     onNextWeek: () -> Unit,
     onResetThisWeek: () -> Unit,
@@ -339,14 +343,15 @@ fun ScheduleWeeklyNavigatorBar(
 
             weekDays.forEach { dayMeta ->
                 val isSelected = selectedWeekDayFilter.equals(dayMeta.dayName, ignoreCase = true)
-                val daySummary = remember(allBookings, kbmExclusions, dayMeta.isoDate, dayMeta.dayName, operationalHours, activeLabFilter) {
+                val daySummary = remember(allBookings, kbmExclusions, dayMeta.isoDate, dayMeta.dayName, operationalHours, activeLabFilter, operationalPolicy) {
                     val res = ScheduleTimeUtils.resolveEffectiveDaySchedule(
                         isoDate = dayMeta.isoDate,
                         dayName = dayMeta.dayName,
                         labFilter = activeLabFilter,
                         schoolHours = operationalHours,
                         allBookings = allBookings,
-                        kbmExclusions = kbmExclusions
+                        kbmExclusions = kbmExclusions,
+                        operationalPolicy = operationalPolicy
                     )
                     val kbmCount = res.effectiveKbmEntries.count { !it.isCompletelyReplaced }
                     val specCount = res.specialActivities.size

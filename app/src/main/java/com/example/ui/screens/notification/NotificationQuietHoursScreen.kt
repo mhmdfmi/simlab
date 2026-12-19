@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.repository.notification.ReminderPreferences
 import com.example.data.repository.governance.SystemOperationalPolicy
 import com.example.domain.booking.QuietHoursPolicy
+import com.example.domain.shared.SchoolCalendarResolver
 import com.example.ui.components.shared.BadgeVariant
 import com.example.ui.components.shared.SimlabPageHeader
 import com.example.ui.components.shared.SimlabStatusBadge
@@ -75,12 +76,17 @@ fun NotificationQuietHoursScreen(
     val endLabel = remember(preferences.quietEndMinutes) {
         QuietHoursPolicy.formatMinutes(preferences.quietEndMinutes)
     }
-    val isCurrentlyQuiet = remember(preferences, operationalPolicy.holidays, timeZoneId) {
+    val currentYear = remember { java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) }
+    val effectiveHolidays = remember(operationalPolicy, currentYear) {
+        SchoolCalendarResolver.effectiveHolidaysPreview(operationalPolicy, currentYear)
+    }
+    val isCurrentlyQuiet = remember(preferences, operationalPolicy, timeZoneId) {
         QuietHoursPolicy.shouldSuppressNotification(
             preferences = preferences,
             holidays = operationalPolicy.holidays,
             isCriticalSecurityAlert = false,
-            timeZoneId = timeZoneId
+            timeZoneId = timeZoneId,
+            operationalPolicy = operationalPolicy
         )
     }
 
@@ -304,8 +310,8 @@ fun NotificationQuietHoursScreen(
                         )
                         Text(
                             text = localizedText(
-                                "Tersinkron dengan ${operationalPolicy.holidays.size} hari libur lab dari Creator Web",
-                                "Synced with ${operationalPolicy.holidays.size} lab holidays configured by Creator Web"
+                                "Tersinkron dengan ${effectiveHolidays.size} hari libur penuh ($currentYear) — Nasional, Muhammadiyah & override sekolah",
+                                "Synced with ${effectiveHolidays.size} full holidays ($currentYear) — National, Muhammadiyah & school overrides"
                             ),
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -323,10 +329,14 @@ fun NotificationQuietHoursScreen(
                 )
             }
 
-            if (operationalPolicy.holidays.isNotEmpty()) {
-                val preview = operationalPolicy.holidays.take(4).joinToString(" • ") { "${it.dateIso} (${it.label})" }
+            if (effectiveHolidays.isNotEmpty()) {
+                val todayIso = remember {
+                    java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+                }
+                val upcoming = effectiveHolidays.filter { it.dateIso >= todayIso }.ifEmpty { effectiveHolidays }
+                val preview = upcoming.take(4).joinToString(" • ") { "${it.dateIso} (${it.label})" }
                 Text(
-                    text = SimlabStrings.pick(lang, "Libur lab terdekat: $preview", "Configured holidays: $preview"),
+                    text = SimlabStrings.pick(lang, "Libur penuh terdekat: $preview", "Upcoming full holidays: $preview"),
                     fontSize = 10.5.sp,
                     color = primary
                 )

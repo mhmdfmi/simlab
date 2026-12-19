@@ -1,7 +1,9 @@
 package com.example.domain.booking
 
 import com.example.data.repository.governance.LabHoliday
+import com.example.data.repository.governance.SystemOperationalPolicy
 import com.example.data.repository.notification.ReminderPreferences
+import com.example.domain.shared.SchoolCalendarResolver
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -45,17 +47,21 @@ object QuietHoursPolicy {
     fun isHolidayOrSunday(
         nowMillis: Long,
         holidays: List<LabHoliday>,
-        timeZoneId: String = "Asia/Jakarta"
+        timeZoneId: String = "Asia/Jakarta",
+        operationalPolicy: SystemOperationalPolicy? = null
     ): Boolean {
         val tz = runCatching { TimeZone.getTimeZone(timeZoneId) }.getOrElse { TimeZone.getDefault() }
         val cal = Calendar.getInstance(tz).apply { timeInMillis = nowMillis }
         if (cal.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY) {
             return true
         }
-        if (holidays.isEmpty()) return false
         val todayIso = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
             timeZone = tz
         }.format(Date(nowMillis))
+        if (operationalPolicy != null) {
+            return SchoolCalendarResolver.isFullHolidayForQuietHours(todayIso, operationalPolicy)
+        }
+        if (holidays.isEmpty()) return false
         return holidays.any { it.dateIso.trim() == todayIso }
     }
 
@@ -64,7 +70,8 @@ object QuietHoursPolicy {
         holidays: List<LabHoliday> = emptyList(),
         isCriticalSecurityAlert: Boolean = false,
         nowMillis: Long = System.currentTimeMillis(),
-        timeZoneId: String = "Asia/Jakarta"
+        timeZoneId: String = "Asia/Jakarta",
+        operationalPolicy: SystemOperationalPolicy? = null
     ): Boolean {
         if (isCriticalSecurityAlert && preferences.bypassQuietForSecurityAlerts) {
             return false
@@ -81,7 +88,8 @@ object QuietHoursPolicy {
         val inHolidayQuiet = preferences.quietOnWeekendsAndHolidays && isHolidayOrSunday(
             nowMillis = nowMillis,
             holidays = holidays,
-            timeZoneId = timeZoneId
+            timeZoneId = timeZoneId,
+            operationalPolicy = operationalPolicy
         )
         return inDailyQuiet || inHolidayQuiet
     }

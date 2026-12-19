@@ -11,6 +11,7 @@ import com.example.data.model.access.UserProfile
 import com.example.data.repository.shared.AppLanguage
 import com.example.data.repository.notification.ReminderPreferences
 import com.example.data.repository.governance.SchoolOperationalHours
+import com.example.data.repository.governance.SystemOperationalPolicy
 import com.example.util.ScheduleTimeUtils
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -130,7 +131,8 @@ object LabReminderEvaluator {
         preferences: ReminderPreferences,
         nowMillis: Long = System.currentTimeMillis(),
         maintenanceTasks: List<MaintenanceTask> = emptyList(),
-        kbmExclusions: List<KbmExclusion> = emptyList()
+        kbmExclusions: List<KbmExclusion> = emptyList(),
+        operationalPolicy: SystemOperationalPolicy = SystemOperationalPolicy()
     ): ReminderSummary {
         if (!preferences.remindersEnabled || user == null || user.banned) {
             return ReminderSummary()
@@ -159,7 +161,8 @@ object LabReminderEvaluator {
                 nowMinutes = nowMinutes,
                 leadMinutes = preferences.kbmLeadMinutes,
                 schoolHours = schoolHours,
-                kbmExclusions = kbmExclusions
+                kbmExclusions = kbmExclusions,
+                operationalPolicy = operationalPolicy
             )
         } else {
             emptyList()
@@ -259,7 +262,8 @@ object LabReminderEvaluator {
         nowMinutes: Int,
         leadMinutes: Int,
         schoolHours: SchoolOperationalHours,
-        kbmExclusions: List<KbmExclusion> = emptyList()
+        kbmExclusions: List<KbmExclusion> = emptyList(),
+        operationalPolicy: SystemOperationalPolicy = SystemOperationalPolicy()
     ): List<KbmUpcomingAlert> {
         val resolution = ScheduleTimeUtils.resolveEffectiveDaySchedule(
             isoDate = todayIso,
@@ -267,7 +271,8 @@ object LabReminderEvaluator {
             labFilter = "ALL",
             schoolHours = schoolHours,
             allBookings = scopedBookings,
-            kbmExclusions = kbmExclusions
+            kbmExclusions = kbmExclusions,
+            operationalPolicy = operationalPolicy
         )
         val clampedLead = leadMinutes.coerceIn(5, 120)
         return resolution.effectiveKbmEntries
@@ -301,7 +306,8 @@ object LabReminderEvaluator {
         preferences: ReminderPreferences,
         nowMillis: Long = System.currentTimeMillis(),
         maintenanceTasks: List<MaintenanceTask> = emptyList(),
-        kbmExclusions: List<KbmExclusion> = emptyList()
+        kbmExclusions: List<KbmExclusion> = emptyList(),
+        operationalPolicy: SystemOperationalPolicy = SystemOperationalPolicy()
     ): Long? {
         if (!preferences.remindersEnabled || user == null || user.banned) return null
 
@@ -369,7 +375,8 @@ object LabReminderEvaluator {
                     labFilter = "ALL",
                     schoolHours = schoolHours,
                     allBookings = scopedBookings,
-                    kbmExclusions = kbmExclusions
+                    kbmExclusions = kbmExclusions,
+                    operationalPolicy = operationalPolicy
                 )
                 resolution.effectiveKbmEntries
                     .asSequence()

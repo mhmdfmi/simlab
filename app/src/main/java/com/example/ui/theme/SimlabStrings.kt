@@ -23,6 +23,7 @@ import com.example.data.model.inventory.MaintenanceType
 import com.example.data.model.inventory.OpnameItemCheckStatus
 import com.example.data.model.inventory.OpnameSessionStatus
 import com.example.data.model.shared.PersonnelType
+import com.example.util.BookingSortOption
 import com.example.data.model.procurement.ProcurementApprovalMode
 import com.example.data.model.procurement.ProcurementDecision
 import com.example.data.model.procurement.ProcurementItemType
@@ -528,6 +529,15 @@ fun OperationalSortOption.labelFor(lang: AppLanguage): String = when (this) {
     OperationalSortOption.URGENT_FIRST -> SimlabStrings.pick(lang, "Prioritas / Mendesak", "Priority / Urgent")
     OperationalSortOption.NAME_ASC -> SimlabStrings.pick(lang, "Nama / Subjek A–Z", "Name / Subject A–Z")
     OperationalSortOption.LAB_ASC -> SimlabStrings.pick(lang, "Ruang Lab A–Z", "Lab Room A–Z")
+}
+
+fun BookingSortOption.labelFor(lang: AppLanguage): String = when (this) {
+    BookingSortOption.NEWEST -> SimlabStrings.pick(lang, "Terbaru", "Newest")
+    BookingSortOption.OLDEST -> SimlabStrings.pick(lang, "Terlama", "Oldest")
+    BookingSortOption.URGENT_FIRST -> SimlabStrings.pick(lang, "Prioritas / Mendesak", "Priority / Urgent")
+    BookingSortOption.NAME_ASC -> SimlabStrings.pick(lang, "Nama / Subjek A–Z", "Name / Subject A–Z")
+    BookingSortOption.LAB_ASC -> SimlabStrings.pick(lang, "Ruang Lab A–Z", "Lab Room A–Z")
+    BookingSortOption.LAB_DESC -> SimlabStrings.pick(lang, "Ruang Lab Z–A", "Lab Room Z–A")
 }
 
 fun DocumentSortOption.labelFor(lang: AppLanguage): String = when (this) {

@@ -136,7 +136,8 @@ class LabReminderWorker(
                 preferences = prefs,
                 holidays = opPolicy.holidays,
                 isCriticalSecurityAlert = false,
-                timeZoneId = cachedGeneralInfo.timeZoneId
+                timeZoneId = cachedGeneralInfo.timeZoneId,
+                operationalPolicy = opPolicy
             )
 
             if (fromFcmSync && typedTeamNotifs.isNotEmpty() && prefs.remindersEnabled && prefs.teamActivityEnabled) {
@@ -201,7 +202,8 @@ class LabReminderWorker(
                 bookings = typedBookings.items,
                 schoolHours = schoolHours,
                 preferences = prefs,
-                maintenanceTasks = typedMaintenance.items
+                maintenanceTasks = typedMaintenance.items,
+                operationalPolicy = opPolicy
             )
             val nextDelayMs = LabReminderEvaluator.nextTriggerDelayMillis(
                 user = userProfile,
@@ -210,7 +212,8 @@ class LabReminderWorker(
                 bookings = typedBookings.items,
                 schoolHours = schoolHours,
                 preferences = prefs,
-                maintenanceTasks = typedMaintenance.items
+                maintenanceTasks = typedMaintenance.items,
+                operationalPolicy = opPolicy
             )
             ReminderSyncCoordinator.scheduleWindowWakeup(
                 context = applicationContext,

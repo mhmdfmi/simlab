@@ -3,6 +3,9 @@ package com.example.data.repository.governance
 import android.content.Context
 import android.util.Log
 import com.example.data.model.procurement.ProcurementApprovalMode
+import com.example.domain.shared.CalendarDayOperationalMode
+import com.example.domain.shared.CalendarOverrideEntry
+import com.example.domain.shared.CalendarSyncConfig
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
@@ -47,6 +50,8 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
                     ?.sortedBy { it.dateIso }
                     .orEmpty()
                 val rawProcModes = parseProcurementModesMap(snap.get("procurementApprovalModesByMajor"))
+                val rawSyncConfig = parseCalendarSyncConfig(snap.get("calendarSyncConfig"))
+                val rawOverrides = parseSpecialDayOverrides(snap.get("specialDayOverrides"))
 
                 val policy = SystemOperationalPolicy(
                     maxLoanDurationDays = (snap.getLong("maxLoanDurationDays")?.toInt() ?: 7).coerceIn(1, 30),
@@ -54,6 +59,8 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
                     autoApproveSameDayLoans = snap.getBoolean("autoApproveSameDayLoans") ?: false,
                     defaultConsumableMinStock = (snap.getLong("defaultConsumableMinStock")?.toInt() ?: 5).coerceIn(0, 500),
                     holidays = rawHolidays,
+                    calendarSyncConfig = rawSyncConfig,
+                    specialDayOverrides = rawOverrides,
                     procurementApprovalModesByMajor = rawProcModes,
                     requireProcurementKepalaLabApproval = snap.getBoolean("requireProcurementKepalaLabApproval") ?: true,
                     requireProcurementKaprogApproval = snap.getBoolean("requireProcurementKaprogApproval") ?: true,
@@ -89,12 +96,16 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
                 ?.sortedBy { it.dateIso }
                 .orEmpty()
             val rawProcModes = parseProcurementModesMap(snap.get("procurementApprovalModesByMajor"))
+            val rawSyncConfig = parseCalendarSyncConfig(snap.get("calendarSyncConfig"))
+            val rawOverrides = parseSpecialDayOverrides(snap.get("specialDayOverrides"))
             SystemOperationalPolicy(
                 maxLoanDurationDays = (snap.getLong("maxLoanDurationDays")?.toInt() ?: 7).coerceIn(1, 30),
                 requireApprovalForLoans = snap.getBoolean("requireApprovalForLoans") ?: false,
                 autoApproveSameDayLoans = snap.getBoolean("autoApproveSameDayLoans") ?: false,
                 defaultConsumableMinStock = (snap.getLong("defaultConsumableMinStock")?.toInt() ?: 5).coerceIn(0, 500),
                 holidays = rawHolidays,
+                calendarSyncConfig = rawSyncConfig,
+                specialDayOverrides = rawOverrides,
                 procurementApprovalModesByMajor = rawProcModes,
                 requireProcurementKepalaLabApproval = snap.getBoolean("requireProcurementKepalaLabApproval") ?: true,
                 requireProcurementKaprogApproval = snap.getBoolean("requireProcurementKaprogApproval") ?: true,
@@ -129,6 +140,22 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
                 .distinctBy { it.dateIso }
                 .sortedBy { it.dateIso }
                 .take(60)
+            val cleanOverrides = policy.specialDayOverrides
+                .map {
+                    CalendarOverrideEntry(
+                        dateIso = it.dateIso.trim(),
+                        mode = CalendarDayOperationalMode.parseOverrideMode(it.mode.code),
+                        customLabel = it.customLabel.trim().take(80),
+                        hidden = it.hidden
+                    )
+                }
+                .filter { DATE_ISO_REGEX.matches(it.dateIso) }
+                .distinctBy { it.dateIso }
+                .sortedBy { it.dateIso }
+                .take(120)
+            val cleanSync = policy.calendarSyncConfig.copy(
+                defaultJointLeaveMode = policy.calendarSyncConfig.sanitizedDefaultJointLeaveMode
+            )
             val cleanModes = policy.procurementApprovalModesByMajor.entries
                 .mapNotNull { (k, v) ->
                     val cleanKey = k.trim().take(60)
@@ -140,6 +167,8 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
                 maxLoanDurationDays = policy.maxLoanDurationDays.coerceIn(1, 30),
                 defaultConsumableMinStock = policy.defaultConsumableMinStock.coerceIn(0, 500),
                 holidays = cleanHolidays,
+                calendarSyncConfig = cleanSync,
+                specialDayOverrides = cleanOverrides,
                 procurementApprovalModesByMajor = cleanModes,
                 updatedByName = actorName
             )
@@ -150,6 +179,21 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
                 "defaultConsumableMinStock" to sanitized.defaultConsumableMinStock,
                 "holidays" to sanitized.holidays.map {
                     mapOf("dateIso" to it.dateIso, "label" to it.label)
+                },
+                "calendarSyncConfig" to mapOf(
+                    "syncNationalHolidays" to cleanSync.syncNationalHolidays,
+                    "syncJointLeave" to cleanSync.syncJointLeave,
+                    "syncObservances" to cleanSync.syncObservances,
+                    "syncMuhammadiyahCalendar" to cleanSync.syncMuhammadiyahCalendar,
+                    "defaultJointLeaveMode" to cleanSync.sanitizedDefaultJointLeaveMode.code
+                ),
+                "specialDayOverrides" to cleanOverrides.map {
+                    mapOf(
+                        "dateIso" to it.dateIso,
+                        "mode" to it.mode.code,
+                        "customLabel" to it.customLabel,
+                        "hidden" to it.hidden
+                    )
                 },
                 "procurementApprovalModesByMajor" to sanitized.procurementApprovalModesByMajor.mapValues { it.value.code },
                 "requireProcurementKepalaLabApproval" to sanitized.requireProcurementKepalaLabApproval,
@@ -533,12 +577,44 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
                         }
                     }
                 }
+                val syncObj = obj.optJSONObject("calendarSyncConfig")
+                val syncConfig = if (syncObj != null) {
+                    CalendarSyncConfig(
+                        syncNationalHolidays = syncObj.optBoolean("syncNationalHolidays", true),
+                        syncJointLeave = syncObj.optBoolean("syncJointLeave", true),
+                        syncObservances = syncObj.optBoolean("syncObservances", true),
+                        syncMuhammadiyahCalendar = syncObj.optBoolean("syncMuhammadiyahCalendar", true),
+                        defaultJointLeaveMode = CalendarDayOperationalMode.parseOverrideMode(
+                            syncObj.optString("defaultJointLeaveMode", CalendarDayOperationalMode.OPEN_WITH_NOTICE.code)
+                        )
+                    )
+                } else {
+                    CalendarSyncConfig()
+                }
+                val overridesArr = obj.optJSONArray("specialDayOverrides") ?: JSONArray()
+                val overrides = buildList {
+                    for (i in 0 until overridesArr.length()) {
+                        val oObj = overridesArr.optJSONObject(i) ?: continue
+                        val d = oObj.optString("dateIso").trim()
+                        if (!DATE_ISO_REGEX.matches(d)) continue
+                        add(
+                            CalendarOverrideEntry(
+                                dateIso = d,
+                                mode = CalendarDayOperationalMode.parseOverrideMode(oObj.optString("mode")),
+                                customLabel = oObj.optString("customLabel").trim().take(80),
+                                hidden = oObj.optBoolean("hidden", false)
+                            )
+                        )
+                    }
+                }
                 SystemOperationalPolicy(
                     maxLoanDurationDays = obj.optInt("maxLoanDurationDays", 7).coerceIn(1, 30),
                     requireApprovalForLoans = obj.optBoolean("requireApprovalForLoans", false),
                     autoApproveSameDayLoans = obj.optBoolean("autoApproveSameDayLoans", false),
                     defaultConsumableMinStock = obj.optInt("defaultConsumableMinStock", 5).coerceIn(0, 500),
                     holidays = holidays,
+                    calendarSyncConfig = syncConfig,
+                    specialDayOverrides = overrides,
                     procurementApprovalModesByMajor = procModes,
                     requireProcurementKepalaLabApproval = obj.optBoolean("requireProcurementKepalaLabApproval", true),
                     requireProcurementKaprogApproval = obj.optBoolean("requireProcurementKaprogApproval", true),
@@ -548,12 +624,56 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
             }.getOrDefault(SystemOperationalPolicy())
         }
 
+        private fun parseCalendarSyncConfig(raw: Any?): CalendarSyncConfig {
+            val map = raw as? Map<*, *> ?: return CalendarSyncConfig()
+            return CalendarSyncConfig(
+                syncNationalHolidays = (map["syncNationalHolidays"] as? Boolean) ?: true,
+                syncJointLeave = (map["syncJointLeave"] as? Boolean) ?: true,
+                syncObservances = (map["syncObservances"] as? Boolean) ?: true,
+                syncMuhammadiyahCalendar = (map["syncMuhammadiyahCalendar"] as? Boolean) ?: true,
+                defaultJointLeaveMode = CalendarDayOperationalMode.parseOverrideMode(
+                    map["defaultJointLeaveMode"]?.toString()
+                )
+            )
+        }
+
+        private fun parseSpecialDayOverrides(raw: Any?): List<CalendarOverrideEntry> {
+            val list = raw as? List<*> ?: return emptyList()
+            return list.mapNotNull { entry ->
+                val map = entry as? Map<*, *> ?: return@mapNotNull null
+                val d = map["dateIso"]?.toString()?.trim().orEmpty()
+                if (!DATE_ISO_REGEX.matches(d)) return@mapNotNull null
+                CalendarOverrideEntry(
+                    dateIso = d,
+                    mode = CalendarDayOperationalMode.parseOverrideMode(map["mode"]?.toString()),
+                    customLabel = map["customLabel"]?.toString()?.trim().orEmpty().take(80),
+                    hidden = (map["hidden"] as? Boolean) ?: false
+                )
+            }.distinctBy { it.dateIso }.sortedBy { it.dateIso }.take(120)
+        }
+
         private fun saveCachedOperationalPolicy(context: Context?, policy: SystemOperationalPolicy) {
             if (context == null) return
             runCatching {
                 val arr = JSONArray()
                 policy.holidays.forEach {
                     arr.put(JSONObject().put("dateIso", it.dateIso).put("label", it.label))
+                }
+                val syncObj = JSONObject()
+                    .put("syncNationalHolidays", policy.calendarSyncConfig.syncNationalHolidays)
+                    .put("syncJointLeave", policy.calendarSyncConfig.syncJointLeave)
+                    .put("syncObservances", policy.calendarSyncConfig.syncObservances)
+                    .put("syncMuhammadiyahCalendar", policy.calendarSyncConfig.syncMuhammadiyahCalendar)
+                    .put("defaultJointLeaveMode", policy.calendarSyncConfig.sanitizedDefaultJointLeaveMode.code)
+                val overridesArr = JSONArray()
+                policy.specialDayOverrides.forEach {
+                    overridesArr.put(
+                        JSONObject()
+                            .put("dateIso", it.dateIso)
+                            .put("mode", it.mode.code)
+                            .put("customLabel", it.customLabel)
+                            .put("hidden", it.hidden)
+                    )
                 }
                 val modesObj = JSONObject()
                 policy.procurementApprovalModesByMajor.forEach { (k, v) ->
@@ -565,6 +685,8 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
                     .put("autoApproveSameDayLoans", policy.autoApproveSameDayLoans)
                     .put("defaultConsumableMinStock", policy.defaultConsumableMinStock)
                     .put("holidays", arr)
+                    .put("calendarSyncConfig", syncObj)
+                    .put("specialDayOverrides", overridesArr)
                     .put("procurementApprovalModesByMajor", modesObj)
                     .put("requireProcurementKepalaLabApproval", policy.requireProcurementKepalaLabApproval)
                     .put("requireProcurementKaprogApproval", policy.requireProcurementKaprogApproval)

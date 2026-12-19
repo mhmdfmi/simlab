@@ -38,7 +38,10 @@ import com.example.data.model.shared.SchoolMajor
 import com.example.data.model.shared.SchoolPersonnel
 import com.example.data.model.access.UserProfile
 import com.example.data.repository.governance.SchoolOperationalHours
+import com.example.data.repository.governance.SystemOperationalPolicy
+import com.example.domain.shared.CalendarDayOperationalMode
 import com.example.domain.shared.MultiMajorScopePolicy
+import com.example.domain.shared.SchoolCalendarResolver
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
@@ -67,6 +70,7 @@ fun EditBookingDialog(
     schoolPersonnel: List<SchoolPersonnel> = emptyList(),
     schoolClasses: List<SchoolClass> = emptyList(),
     schoolMajors: List<SchoolMajor> = emptyList(),
+    operationalPolicy: SystemOperationalPolicy = SystemOperationalPolicy(),
     onDismiss: () -> Unit,
     onSubmit: (LabBooking) -> Unit
 ) {
@@ -212,6 +216,27 @@ fun EditBookingDialog(
                         Icons.Default.CalendarMonth,
                         { showDatePicker = true }
                     )
+                    val resolvedSelectedDay = remember(dateString, operationalPolicy, selectedLabCode) {
+                        SchoolCalendarResolver.resolveDay(
+                            isoDate = dateString.trim(),
+                            policy = operationalPolicy,
+                            labId = selectedLabCode
+                        )
+                    }
+                    if (resolvedSelectedDay.mode != CalendarDayOperationalMode.NORMAL) {
+                        val infoColor = when (resolvedSelectedDay.mode) {
+                            CalendarDayOperationalMode.FULL_HOLIDAY -> Color(0xFFDC2626)
+                            CalendarDayOperationalMode.NO_KBM_OPEN -> Color(0xFFD97706)
+                            CalendarDayOperationalMode.OPEN_WITH_NOTICE -> Color(0xFF0284C7)
+                            CalendarDayOperationalMode.NORMAL -> Color.Transparent
+                        }
+                        Text(
+                            text = resolvedSelectedDay.displayBlockReason(lang),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = infoColor
+                        )
+                    }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -355,6 +380,21 @@ fun EditBookingDialog(
                         val dayName = ScheduleTimeUtils.dayNameFromIsoDate(dateString)
                         if (dayName.isBlank()) {
                             validationError = SimlabStrings.pick(lang, "Format tanggal harus YYYY-MM-DD.", "Date format must be YYYY-MM-DD.")
+                            return@Button
+                        }
+                        val cleanDate = dateString.trim()
+                        val resolvedDay = SchoolCalendarResolver.resolveDay(
+                            isoDate = cleanDate,
+                            policy = operationalPolicy,
+                            labId = selectedLabCode
+                        )
+                        if (resolvedDay.blocksOperations) {
+                            val holidayName = resolvedDay.primaryTitle(lang).ifBlank { cleanDate }
+                            validationError = SimlabStrings.pick(
+                                lang,
+                                "Lab libur pada $cleanDate ($holidayName). Peminjaman lab tidak tersedia.",
+                                "Lab is closed on $cleanDate ($holidayName). Lab bookings are unavailable."
+                            )
                             return@Button
                         }
                         val sStr = if (isFullDay) operationalHours.startTime else startTimeText

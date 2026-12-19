@@ -4,6 +4,8 @@ import com.example.data.model.booking.BookingStatus
 import com.example.data.model.booking.KbmExclusion
 import com.example.data.model.booking.LabBooking
 import com.example.data.repository.governance.SchoolOperationalHours
+import com.example.data.repository.governance.SystemOperationalPolicy
+import com.example.domain.shared.SchoolCalendarResolver
 import com.google.firebase.Timestamp
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -273,7 +275,8 @@ object ScheduleTimeUtils {
         labFilter: String,
         schoolHours: SchoolOperationalHours,
         allBookings: List<LabBooking>,
-        kbmExclusions: List<KbmExclusion> = emptyList()
+        kbmExclusions: List<KbmExclusion> = emptyList(),
+        operationalPolicy: SystemOperationalPolicy = SystemOperationalPolicy()
     ): DayScheduleResolution {
         val opStart = parseTimeMinutes(schoolHours.startTime) ?: (7 * 60)
         val opEnd = parseTimeMinutes(schoolHours.endTime) ?: (16 * 60)
@@ -302,6 +305,14 @@ object ScheduleTimeUtils {
             val rawRange = parseTimeRange(kbm.lessonHour) ?: TimeWindow(opStart, opEnd)
             val clampedStart = maxOf(rawRange.startMinutes, opStart)
             val clampedEnd = minOf(rawRange.endMinutes, opEnd)
+            val resolvedCalendarDay = SchoolCalendarResolver.resolveDay(
+                isoDate = isoDate,
+                policy = operationalPolicy,
+                kbmExclusions = kbmExclusions,
+                labId = kbm.labId,
+                majorId = kbm.majorId,
+                majorCode = kbm.majorCode
+            )
             val matchedExclusion = findMatchingKbmExclusion(
                 isoDate = isoDate,
                 labId = kbm.labId,
@@ -325,15 +336,31 @@ object ScheduleTimeUtils {
                     adjustmentReason = "Hari $dayName di luar hari operasional sekolah.",
                     overridingActivities = emptyList()
                 )
-            } else if (matchedExclusion != null) {
-                val reasonSuffix = matchedExclusion.reason.trim().takeIf { it.isNotBlank() }?.let { " — $it" }.orEmpty()
+            } else if (resolvedCalendarDay.blocksOperations) {
+                val holidayTitle = resolvedCalendarDay.primaryEvent?.titleId.orEmpty().ifBlank { isoDate }
                 EffectiveKbmEntry(
                     masterBooking = kbm,
                     originalWindow = rawRange,
                     effectiveSegments = emptyList(),
                     isCompletelyReplaced = true,
                     wasAdjusted = true,
-                    adjustmentReason = "Tanpa KBM (${matchedExclusion.title}): ${matchedExclusion.startDateIso} s.d. ${matchedExclusion.endDateIso}$reasonSuffix",
+                    adjustmentReason = "Libur Penuh ($holidayTitle).",
+                    overridingActivities = emptyList()
+                )
+            } else if (resolvedCalendarDay.suppressesRegularKbm) {
+                val reasonSuffix = matchedExclusion?.reason?.trim()?.takeIf { it.isNotBlank() }?.let { " — $it" }.orEmpty()
+                val reasonTitle = if (matchedExclusion != null) {
+                    "Tanpa KBM (${matchedExclusion.title}): ${matchedExclusion.startDateIso} s.d. ${matchedExclusion.endDateIso}$reasonSuffix"
+                } else {
+                    "Masuk Tanpa KBM (${resolvedCalendarDay.primaryEvent?.titleId.orEmpty().ifBlank { isoDate }})"
+                }
+                EffectiveKbmEntry(
+                    masterBooking = kbm,
+                    originalWindow = rawRange,
+                    effectiveSegments = emptyList(),
+                    isCompletelyReplaced = true,
+                    wasAdjusted = true,
+                    adjustmentReason = reasonTitle,
                     overridingActivities = emptyList()
                 )
             } else if (clampedEnd <= clampedStart) {
@@ -551,7 +578,8 @@ object ScheduleTimeUtils {
         includeActivity: Boolean = true,
         kbmExclusions: List<KbmExclusion> = emptyList(),
         excludeReplacedKbm: Boolean = false,
-        excludeTanpaKbm: Boolean = true
+        excludeTanpaKbm: Boolean = true,
+        operationalPolicy: SystemOperationalPolicy = SystemOperationalPolicy()
     ): List<LabBooking> {
         if (dates.isEmpty()) return emptyList()
         val results = mutableListOf<LabBooking>()
@@ -562,7 +590,8 @@ object ScheduleTimeUtils {
                 labFilter = labFilter,
                 schoolHours = schoolHours,
                 allBookings = allBookings,
-                kbmExclusions = kbmExclusions
+                kbmExclusions = kbmExclusions,
+                operationalPolicy = operationalPolicy
             )
             val dayEntries = mutableListOf<Pair<Int, LabBooking>>()
             if (includeActivity) {
@@ -578,14 +607,16 @@ object ScheduleTimeUtils {
             }
             if (includeKbm) {
                 resolved.effectiveKbmEntries.forEach { entry ->
-                    val isTanpaKbm = excludeTanpaKbm && findMatchingKbmExclusion(
+                    val calDay = SchoolCalendarResolver.resolveDay(
                         isoDate = dayMeta.isoDate,
+                        policy = operationalPolicy,
+                        kbmExclusions = kbmExclusions,
                         labId = entry.masterBooking.labId,
-                        exclusions = kbmExclusions,
                         majorId = entry.masterBooking.majorId,
                         majorCode = entry.masterBooking.majorCode
-                    ) != null
-                    if (isTanpaKbm || (excludeReplacedKbm && entry.isCompletelyReplaced)) {
+                    )
+                    val isSuppressed = excludeTanpaKbm && calDay.suppressesRegularKbm
+                    if (isSuppressed || (excludeReplacedKbm && entry.isCompletelyReplaced)) {
                         return@forEach
                     }
                     val effectiveLessonHour = when {

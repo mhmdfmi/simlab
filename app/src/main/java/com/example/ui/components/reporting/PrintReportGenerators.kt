@@ -20,6 +20,7 @@ import com.example.data.repository.governance.SchoolOperationalHours
 import com.example.data.repository.inventory.StockOpnameRepository
 import com.example.data.repository.governance.SystemConfigRepository
 import com.example.data.repository.governance.SystemGeneralInfo
+import com.example.data.repository.governance.SystemOperationalPolicy
 import com.example.data.repository.inventory.WorkstationRepository
 import com.example.report.builders.CombinedReportBuilder
 import com.example.report.builders.CombinedReportInput
@@ -116,7 +117,8 @@ internal data class ReportBuildRequestParams(
     val selectedYear: Int,
     val startDateIso: String,
     val endDateIso: String,
-    val combinedTypes: Set<ReportType> = emptySet()
+    val combinedTypes: Set<ReportType> = emptySet(),
+    val operationalPolicy: SystemOperationalPolicy = SystemOperationalPolicy()
 )
 
 internal fun ReportType.requiresDateRange(): Boolean = when (this) {
@@ -456,7 +458,8 @@ private suspend fun buildSingleSpec(
                     printedAtMs = params.nowMs,
                     printedByName = params.printedByName,
                     verificationCode = params.verificationCode,
-                    verificationQrBytes = params.verifyQrBytes
+                    verificationQrBytes = params.verifyQrBytes,
+                    operationalPolicy = params.operationalPolicy
                 )
             )
             BuiltReportSpec(

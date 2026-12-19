@@ -67,9 +67,12 @@ import com.example.data.repository.booking.KbmExclusionRepository
 import com.example.data.repository.governance.SchoolOperationalHours
 import com.example.data.repository.governance.SystemAppState
 import com.example.data.repository.governance.SystemConfigRepository
+import com.example.data.repository.governance.SystemOperationalPolicy
 import com.example.domain.shared.HistoryDeduplicator
 import com.example.domain.shared.MultiMajorScopePolicy
+import com.example.domain.shared.SchoolCalendarResolver
 import com.example.ui.components.booking.ActiveKbmExclusionBanner
+import com.example.ui.components.booking.CalendarSpecialDayBanner
 import com.example.ui.components.shared.ConditionFilterChip
 import com.example.ui.components.booking.EmptyScheduleBox
 import com.example.ui.components.booking.ScheduleCategoryFilter
@@ -119,6 +122,7 @@ fun ScheduleScreen(
     isReadOnlyMaintenance: Boolean = false,
     kbmExclusionRepository: KbmExclusionRepository? = null,
     sharedKbmExclusions: List<KbmExclusion>? = null,
+    operationalPolicy: SystemOperationalPolicy = SystemOperationalPolicy(),
     onOpenOperationalPolicy: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -240,23 +244,46 @@ fun ScheduleScreen(
     val dailySelectedDateDisplay = remember(customIsoDate, selectedDayInfo, lang) {
         if (customIsoDate != null) formatDateForLanguage(customIsoDate!!, lang) else (selectedDayInfo?.second ?: todayIso)
     }
-    val dailyResolution = remember(dailySelectedIso, dailySelectedDayName, activeLabFilter, operationalHours, allBookings, activeExclusions) {
-        ScheduleTimeUtils.resolveEffectiveDaySchedule(dailySelectedIso, dailySelectedDayName, activeLabFilter, operationalHours, allBookings, activeExclusions)
+    val activeLabObj = remember(labs, activeLabFilter) {
+        labs.firstOrNull { it.code.equals(activeLabFilter, ignoreCase = true) }
+    }
+    val dailyCalendarDay = remember(dailySelectedIso, operationalPolicy, activeExclusions, activeLabFilter, activeLabObj) {
+        SchoolCalendarResolver.resolveDay(
+            isoDate = dailySelectedIso,
+            policy = operationalPolicy,
+            kbmExclusions = activeExclusions,
+            labId = activeLabFilter,
+            majorId = activeLabObj?.effectiveMajorId(),
+            majorCode = activeLabObj?.effectiveMajorCode()
+        )
+    }
+    val dailyResolution = remember(dailySelectedIso, dailySelectedDayName, activeLabFilter, operationalHours, allBookings, activeExclusions, operationalPolicy) {
+        ScheduleTimeUtils.resolveEffectiveDaySchedule(dailySelectedIso, dailySelectedDayName, activeLabFilter, operationalHours, allBookings, activeExclusions, operationalPolicy)
     }
 
     val weekDays = remember(weekOffset) { ScheduleTimeUtils.weekDatesFromOffset(weekOffset) }
     val displayedWeekDays = remember(weekDays, selectedWeekDayFilter) {
         if (selectedWeekDayFilter == "ALL") weekDays else weekDays.filter { it.dayName.equals(selectedWeekDayFilter, ignoreCase = true) }
     }
-    val weekResolutions = remember(displayedWeekDays, activeLabFilter, operationalHours, allBookings, activeExclusions) {
+    val weekResolutions = remember(displayedWeekDays, activeLabFilter, operationalHours, allBookings, activeExclusions, operationalPolicy) {
         displayedWeekDays.associate { dayMeta ->
-            dayMeta.isoDate to ScheduleTimeUtils.resolveEffectiveDaySchedule(dayMeta.isoDate, dayMeta.dayName, activeLabFilter, operationalHours, allBookings, activeExclusions)
+            dayMeta.isoDate to ScheduleTimeUtils.resolveEffectiveDaySchedule(dayMeta.isoDate, dayMeta.dayName, activeLabFilter, operationalHours, allBookings, activeExclusions, operationalPolicy)
         }
     }
 
     val monthlySelectedDayName = remember(monthlySelectedIso) { ScheduleTimeUtils.dayNameFromIsoDate(monthlySelectedIso).ifBlank { "Senin" } }
-    val monthlyResolution = remember(monthlySelectedIso, monthlySelectedDayName, activeLabFilter, operationalHours, allBookings, activeExclusions) {
-        ScheduleTimeUtils.resolveEffectiveDaySchedule(monthlySelectedIso, monthlySelectedDayName, activeLabFilter, operationalHours, allBookings, activeExclusions)
+    val monthlyCalendarDay = remember(monthlySelectedIso, operationalPolicy, activeExclusions, activeLabFilter, activeLabObj) {
+        SchoolCalendarResolver.resolveDay(
+            isoDate = monthlySelectedIso,
+            policy = operationalPolicy,
+            kbmExclusions = activeExclusions,
+            labId = activeLabFilter,
+            majorId = activeLabObj?.effectiveMajorId(),
+            majorCode = activeLabObj?.effectiveMajorCode()
+        )
+    }
+    val monthlyResolution = remember(monthlySelectedIso, monthlySelectedDayName, activeLabFilter, operationalHours, allBookings, activeExclusions, operationalPolicy) {
+        ScheduleTimeUtils.resolveEffectiveDaySchedule(monthlySelectedIso, monthlySelectedDayName, activeLabFilter, operationalHours, allBookings, activeExclusions, operationalPolicy)
     }
     val activeIsoForCreate = when (viewMode) {
         ScheduleViewMode.DAILY -> dailySelectedIso
@@ -418,6 +445,7 @@ fun ScheduleScreen(
                                     calendarDaysList = calendarDaysList, selectedDayOffset = selectedDayOffset, customIsoDate = customIsoDate,
                                     activeLabFilter = activeLabFilter, operationalHours = operationalHours, allBookings = allBookings,
                                     kbmExclusions = activeExclusions,
+                                    operationalPolicy = operationalPolicy,
                                     onSelectOffset = { customIsoDate = null; selectedDayOffset = it }, onOpenDatePicker = { showDatePickerDialog = true }
                                 )
                                 Spacer(modifier = Modifier.height(10.dp))
@@ -427,6 +455,7 @@ fun ScheduleScreen(
                                     weekDays = weekDays, weekOffset = weekOffset, selectedWeekDayFilter = selectedWeekDayFilter,
                                     activeLabFilter = activeLabFilter, operationalHours = operationalHours, allBookings = allBookings,
                                     kbmExclusions = activeExclusions,
+                                    operationalPolicy = operationalPolicy,
                                     onPrevWeek = { weekOffset -= 1 }, onNextWeek = { weekOffset += 1 }, onResetThisWeek = { weekOffset = 0 },
                                     onSelectDayFilter = { selectedWeekDayFilter = it }
                                 )
@@ -474,19 +503,25 @@ fun ScheduleScreen(
                                         } else {
                                             dailyResolution.effectiveKbmEntries.filterNot { entry ->
                                                 val labMeta = labs.firstOrNull { it.code.equals(entry.masterBooking.labId, ignoreCase = true) }
-                                                ScheduleTimeUtils.findMatchingKbmExclusion(
+                                                SchoolCalendarResolver.resolveDay(
                                                     isoDate = dailySelectedIso,
+                                                    policy = operationalPolicy,
+                                                    kbmExclusions = activeExclusions,
                                                     labId = entry.masterBooking.labId,
-                                                    exclusions = activeExclusions,
                                                     majorId = entry.masterBooking.majorId.ifBlank { labMeta?.effectiveMajorId() },
                                                     majorCode = entry.masterBooking.majorCode.ifBlank { labMeta?.effectiveMajorCode() }
-                                                ) != null
+                                                ).suppressesRegularKbm
                                             }
                                         }
                                         val activeCount = visibleSpecial.size + visibleKbm.count { !it.isCompletelyReplaced }
 
                                         item(key = "daily_hdr") {
                                             Text("${localizeDayName(dailySelectedDayName, lang)}, $dailySelectedDateDisplay • ${localizedText("$activeCount sesi", "$activeCount sessions")}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                        }
+                                        if (dailyCalendarDay.hasSpecialEvents || dailyCalendarDay.blocksOperations) {
+                                            item(key = "daily_special_banner") {
+                                                CalendarSpecialDayBanner(resolvedDay = dailyCalendarDay)
+                                            }
                                         }
                                         if (visibleSpecial.isNotEmpty()) {
                                             item(key = "daily_sp_hdr") { Text("${localizedText("Kegiatan & Peminjaman Lab", "Activities & Lab Bookings")} (${visibleSpecial.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706)) }
@@ -508,29 +543,43 @@ fun ScheduleScreen(
                                         displayedWeekDays.forEach { dayMeta ->
                                             val res = weekResolutions[dayMeta.isoDate] ?: DayScheduleResolution(emptyList(), emptyList())
                                             val visibleSpecial = if (categoryFilter == ScheduleCategoryFilter.KBM_ONLY) emptyList() else res.specialActivities
+                                            val dayCal = SchoolCalendarResolver.resolveDay(
+                                                isoDate = dayMeta.isoDate,
+                                                policy = operationalPolicy,
+                                                kbmExclusions = activeExclusions,
+                                                labId = activeLabFilter,
+                                                majorId = activeLabObj?.effectiveMajorId(),
+                                                majorCode = activeLabObj?.effectiveMajorCode()
+                                            )
                                             val visibleKbm = if (categoryFilter == ScheduleCategoryFilter.ACTIVITY_ONLY) {
                                                 emptyList()
                                             } else {
                                                 res.effectiveKbmEntries.filterNot { entry ->
                                                     val labMeta = labs.firstOrNull { it.code.equals(entry.masterBooking.labId, ignoreCase = true) }
-                                                    ScheduleTimeUtils.findMatchingKbmExclusion(
+                                                    SchoolCalendarResolver.resolveDay(
                                                         isoDate = dayMeta.isoDate,
+                                                        policy = operationalPolicy,
+                                                        kbmExclusions = activeExclusions,
                                                         labId = entry.masterBooking.labId,
-                                                        exclusions = activeExclusions,
                                                         majorId = entry.masterBooking.majorId.ifBlank { labMeta?.effectiveMajorId() },
                                                         majorCode = entry.masterBooking.majorCode.ifBlank { labMeta?.effectiveMajorCode() }
-                                                    ) != null
+                                                    ).suppressesRegularKbm
                                                 }
                                             }
                                             val hasDayContent = visibleSpecial.isNotEmpty() || visibleKbm.isNotEmpty()
-                                            if (hasDayContent || selectedWeekDayFilter != "ALL") {
-                                                anyWeekItem = anyWeekItem || hasDayContent
+                                            if (hasDayContent || dayCal.hasSpecialEvents || dayCal.blocksOperations || selectedWeekDayFilter != "ALL") {
+                                                anyWeekItem = anyWeekItem || hasDayContent || dayCal.hasSpecialEvents || dayCal.blocksOperations
                                                 item(key = "wk_hdr_${dayMeta.isoDate}") {
                                                     val dateFmt = formatShortDateForLanguage(dayMeta.isoDate, lang)
                                                     val count = visibleSpecial.size + visibleKbm.count { !it.isCompletelyReplaced }
                                                     Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                                         Text("${localizeDayName(dayMeta.dayName, lang)}, $dateFmt", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (dayMeta.isoDate == todayIso) primary else MaterialTheme.colorScheme.onSurface)
                                                         Text(localizedText("$count sesi", "$count sessions"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = primary)
+                                                    }
+                                                }
+                                                if (dayCal.hasSpecialEvents || dayCal.blocksOperations) {
+                                                    item(key = "wk_special_${dayMeta.isoDate}") {
+                                                        CalendarSpecialDayBanner(resolvedDay = dayCal)
                                                     }
                                                 }
                                                 if (!hasDayContent) {
@@ -555,6 +604,7 @@ fun ScheduleScreen(
                                                 todayIsoDate = todayIso, activeLabFilter = activeLabFilter, operationalHours = operationalHours, allBookings = allBookings,
                                                 kbmExclusions = activeExclusions,
                                                 labs = labs,
+                                                operationalPolicy = operationalPolicy,
                                                 onPrevMonth = { currentMonthYear = ScheduleTimeUtils.shiftMonth(currentMonthYear.first, currentMonthYear.second, -1) },
                                                 onNextMonth = { currentMonthYear = ScheduleTimeUtils.shiftMonth(currentMonthYear.first, currentMonthYear.second, 1) },
                                                 onJumpToday = { currentMonthYear = todayYearMonth; monthlySelectedIso = todayIso },
@@ -567,13 +617,14 @@ fun ScheduleScreen(
                                         } else {
                                             monthlyResolution.effectiveKbmEntries.filterNot { entry ->
                                                 val labMeta = labs.firstOrNull { it.code.equals(entry.masterBooking.labId, ignoreCase = true) }
-                                                ScheduleTimeUtils.findMatchingKbmExclusion(
+                                                SchoolCalendarResolver.resolveDay(
                                                     isoDate = monthlySelectedIso,
+                                                    policy = operationalPolicy,
+                                                    kbmExclusions = activeExclusions,
                                                     labId = entry.masterBooking.labId,
-                                                    exclusions = activeExclusions,
                                                     majorId = entry.masterBooking.majorId.ifBlank { labMeta?.effectiveMajorId() },
                                                     majorCode = entry.masterBooking.majorCode.ifBlank { labMeta?.effectiveMajorCode() }
-                                                ) != null
+                                                ).suppressesRegularKbm
                                             }
                                         }
                                         val activeCount = visibleSpecial.size + visibleKbm.count { !it.isCompletelyReplaced }
@@ -587,6 +638,11 @@ fun ScheduleScreen(
                                                     text = localizedText("Buka Harian →", "Open Daily →"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = primary,
                                                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(primary.copy(alpha = 0.12f)).clickable { customIsoDate = monthlySelectedIso; viewMode = ScheduleViewMode.DAILY }.padding(horizontal = 10.dp, vertical = 6.dp)
                                                 )
+                                            }
+                                        }
+                                        if (monthlyCalendarDay.hasSpecialEvents || monthlyCalendarDay.blocksOperations) {
+                                            item(key = "monthly_special_banner") {
+                                                CalendarSpecialDayBanner(resolvedDay = monthlyCalendarDay)
                                             }
                                         }
                                         renderAdaptiveSpecialActivityRows("mo", visibleSpecial, columns, isCompact, monthlySelectedIso, operationalHours, labs, userProfile,
@@ -659,6 +715,7 @@ fun ScheduleScreen(
         kbmExclusions = allKbmExclusions,
         kbmExclusionRepository = kbmExclusionRepository,
         showKbmExclusionDialog = showKbmExclusionDialog,
-        onDismissKbmExclusionDialog = { showKbmExclusionDialog = false }
+        onDismissKbmExclusionDialog = { showKbmExclusionDialog = false },
+        operationalPolicy = operationalPolicy
     )
 }

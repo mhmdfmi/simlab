@@ -169,7 +169,8 @@ class SimlabFirebaseMessagingService : FirebaseMessagingService() {
                         preferences = prefs,
                         holidays = cachedOpPolicy.holidays,
                         isCriticalSecurityAlert = isCriticalSecurityAlert,
-                        timeZoneId = cachedInfo.timeZoneId
+                        timeZoneId = cachedInfo.timeZoneId,
+                        operationalPolicy = cachedOpPolicy
                     )
 
                     if (!isTestPush && blockedByQuiet) {

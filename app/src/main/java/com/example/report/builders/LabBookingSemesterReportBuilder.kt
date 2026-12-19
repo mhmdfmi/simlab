@@ -6,6 +6,8 @@ import com.example.data.model.shared.Lab
 import com.example.data.model.booking.LabBooking
 import com.example.data.repository.governance.SchoolOperationalHours
 import com.example.data.repository.governance.SystemGeneralInfo
+import com.example.data.repository.governance.SystemOperationalPolicy
+import com.example.domain.shared.SchoolCalendarResolver
 import com.example.util.ScheduleTimeUtils
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -44,7 +46,8 @@ data class LabBookingSemesterReportInput(
     val printedAtMs: Long = System.currentTimeMillis(),
     val printedByName: String = "",
     val verificationCode: String = "",
-    val verificationQrBytes: ByteArray? = null
+    val verificationQrBytes: ByteArray? = null,
+    val operationalPolicy: SystemOperationalPolicy = SystemOperationalPolicy()
 )
 
 object LabBookingSemesterReportBuilder {
@@ -135,7 +138,8 @@ object LabBookingSemesterReportBuilder {
                 labFilter = targetLabCode,
                 schoolHours = input.schoolHours,
                 allBookings = scopedBookings,
-                kbmExclusions = intersectingExclusions
+                kbmExclusions = intersectingExclusions,
+                operationalPolicy = input.operationalPolicy
             )
             res.effectiveKbmEntries.forEach { entry ->
                 val key = entry.masterBooking.id.ifBlank {
@@ -146,9 +150,17 @@ object LabBookingSemesterReportBuilder {
                 }
                 val resolvedMajorId = entry.masterBooking.majorId.ifBlank { labMeta?.effectiveMajorId() }
                 val resolvedMajorCode = entry.masterBooking.majorCode.ifBlank { labMeta?.effectiveMajorCode() }
-                if (!entry.isCompletelyReplaced) {
+                val dayCal = SchoolCalendarResolver.resolveDay(
+                    isoDate = dayMeta.isoDate,
+                    policy = input.operationalPolicy,
+                    kbmExclusions = intersectingExclusions,
+                    labId = entry.masterBooking.labId,
+                    majorId = resolvedMajorId,
+                    majorCode = resolvedMajorCode
+                )
+                if (!entry.isCompletelyReplaced && !dayCal.suppressesRegularKbm) {
                     heldCounts[key] = (heldCounts[key] ?: 0) + 1
-                } else if (ScheduleTimeUtils.findMatchingKbmExclusion(
+                } else if (dayCal.suppressesRegularKbm || ScheduleTimeUtils.findMatchingKbmExclusion(
                         isoDate = dayMeta.isoDate,
                         labId = entry.masterBooking.labId,
                         exclusions = intersectingExclusions,

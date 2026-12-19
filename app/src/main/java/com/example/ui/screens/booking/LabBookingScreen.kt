@@ -103,7 +103,7 @@ import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.labelFor
 import com.example.ui.theme.localizedText
-import com.example.util.OperationalSortOption
+import com.example.util.BookingSortOption
 import com.example.util.RecordSortOrder
 import com.example.util.RecordSortUtils
 import com.example.util.ScheduleTimeUtils
@@ -153,14 +153,34 @@ fun LabBookingScreen(
     val allowedLabIds = remember(userProfile, labs) {
         MultiMajorScopePolicy.scopedLabCodesForUser(userProfile, labs)
     }
+    val labDisplayNames = remember(labs) {
+        labs.associate { it.code.trim().uppercase() to it.name.ifBlank { it.code } }
+    }
+    val showMultiLabControls = scopedLabs.size > 1 &&
+        (selectedLabId.isBlank() || selectedLabId.equals("ALL", ignoreCase = true))
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedStatusFilter by remember { mutableStateOf<String?>(null) }
-    var sortOption by remember { mutableStateOf(OperationalSortOption.NEWEST) }
+    var selectedLocalLabFilter by remember { mutableStateOf<String?>(null) }
+    var sortOption by remember { mutableStateOf(BookingSortOption.NEWEST) }
     var viewMode by remember(defaultViewMode) {
         mutableStateOf(
             if (defaultViewMode == DefaultListViewMode.CARDS) BookingViewMode.CARD else BookingViewMode.TABLE
         )
+    }
+
+    val availableSortOptions = remember(showMultiLabControls) {
+        if (showMultiLabControls) BookingSortOption.entries
+        else BookingSortOption.entries.filterNot { it.isLabSort }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(showMultiLabControls, selectedLabId, scopedLabs) {
+        if (!showMultiLabControls) {
+            selectedLocalLabFilter = null
+            if (sortOption.isLabSort) sortOption = BookingSortOption.NEWEST
+        } else if (selectedLocalLabFilter != null && scopedLabs.none { it.code.equals(selectedLocalLabFilter, ignoreCase = true) }) {
+            selectedLocalLabFilter = null
+        }
     }
 
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -261,7 +281,14 @@ fun LabBookingScreen(
         MultiMajorScopePolicy.filterScopedBookings(merged, userProfile, labs)
     }
 
-    val filteredBookings = remember(allBookings, searchQuery, selectedStatusFilter, sortOption) {
+    val filteredBookings = remember(
+        allBookings,
+        searchQuery,
+        selectedStatusFilter,
+        selectedLocalLabFilter,
+        sortOption,
+        labDisplayNames
+    ) {
         val base = allBookings.filter { booking ->
             val matchesQuery = searchQuery.isBlank() ||
                 booking.borrowerName.contains(searchQuery, ignoreCase = true) ||
@@ -270,9 +297,13 @@ fun LabBookingScreen(
                 booking.id.contains(searchQuery, ignoreCase = true) ||
                 booking.labName.contains(searchQuery, ignoreCase = true)
             val matchesStatus = selectedStatusFilter == null || booking.status == selectedStatusFilter
-            matchesQuery && matchesStatus
+            val matchesLocalLab = selectedLocalLabFilter == null ||
+                booking.labId.equals(selectedLocalLabFilter, ignoreCase = true) ||
+                booking.labId.equals("ALL", ignoreCase = true) ||
+                booking.applyToAllLabs
+            matchesQuery && matchesStatus && matchesLocalLab
         }
-        RecordSortUtils.sortBookings(base, sortOption)
+        RecordSortUtils.sortBookings(base, sortOption, labDisplayNames)
     }
 
     val totalCount = allBookings.size
@@ -390,6 +421,25 @@ fun LabBookingScreen(
                 isSelected = selectedStatusFilter == BookingStatus.REJECTED.code,
                 onClick = { selectedStatusFilter = if (selectedStatusFilter == BookingStatus.REJECTED.code) null else BookingStatus.REJECTED.code }
             )
+            if (showMultiLabControls) {
+                ConditionFilterChip(
+                    label = localizedText("Semua Lab", "All Labs"),
+                    isSelected = selectedLocalLabFilter == null,
+                    onClick = { selectedLocalLabFilter = null },
+                    modifier = Modifier.testTag("chip_booking_lab_all")
+                )
+                scopedLabs.forEach { lab ->
+                    val isLabSelected = selectedLocalLabFilter.equals(lab.code, ignoreCase = true)
+                    ConditionFilterChip(
+                        label = lab.code.ifBlank { lab.name },
+                        isSelected = isLabSelected,
+                        onClick = {
+                            selectedLocalLabFilter = if (isLabSelected) null else lab.code
+                        },
+                        modifier = Modifier.testTag("chip_booking_lab_${lab.code.trim().lowercase()}")
+                    )
+                }
+            }
         },
         extraHeaderBanner = if (showLimitNoticeBanner || showTanpaKbmBanner) {
             {
@@ -423,7 +473,7 @@ fun LabBookingScreen(
         countText = localizedText("${filteredBookings.size} Pengajuan", "${filteredBookings.size} Bookings"),
         sortContent = {
             SimlabSortMenuChip(
-                options = OperationalSortOption.entries,
+                options = availableSortOptions,
                 selectedOption = sortOption,
                 optionLabel = { it.labelFor(lang) },
                 onSelect = { sortOption = it },
@@ -631,6 +681,7 @@ fun LabBookingScreen(
             operationalHours = operationalHours,
             kbmExclusions = allKbmExclusions,
             bookingRepository = bookingRepository,
+            operationalPolicy = operationalPolicy,
             onDismiss = { showSemesterHistoryDialog = false }
         )
     }
@@ -715,10 +766,29 @@ fun LabBookingScreen(
                     isSelected = selectedStatusFilter == BookingStatus.REJECTED.code,
                     onClick = { selectedStatusFilter = if (selectedStatusFilter == BookingStatus.REJECTED.code) null else BookingStatus.REJECTED.code }
                 )
+                if (showMultiLabControls) {
+                    ConditionFilterChip(
+                        label = localizedText("Semua Lab", "All Labs"),
+                        isSelected = selectedLocalLabFilter == null,
+                        onClick = { selectedLocalLabFilter = null },
+                        modifier = Modifier.testTag("chip_focus_booking_lab_all")
+                    )
+                    scopedLabs.forEach { lab ->
+                        val isLabSelected = selectedLocalLabFilter.equals(lab.code, ignoreCase = true)
+                        ConditionFilterChip(
+                            label = lab.code.ifBlank { lab.name },
+                            isSelected = isLabSelected,
+                            onClick = {
+                                selectedLocalLabFilter = if (isLabSelected) null else lab.code
+                            },
+                            modifier = Modifier.testTag("chip_focus_booking_lab_${lab.code.trim().lowercase()}")
+                        )
+                    }
+                }
             },
             sortContent = {
                 SimlabSortMenuChip(
-                    options = OperationalSortOption.entries,
+                    options = availableSortOptions,
                     selectedOption = sortOption,
                     optionLabel = { it.labelFor(lang) },
                     onSelect = { sortOption = it },

@@ -187,6 +187,7 @@ fun LabBookingDialogHost(
             schoolPersonnel = schoolPersonnel,
             schoolClasses = schoolClasses,
             schoolMajors = schoolMajors,
+            operationalPolicy = operationalPolicy,
             onDismiss = onDismissEdit,
             onSubmit = { updated ->
                 coroutineScope.launch {

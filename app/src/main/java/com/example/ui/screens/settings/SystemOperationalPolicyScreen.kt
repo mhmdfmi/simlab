@@ -1,6 +1,5 @@
 package com.example.ui.screens.settings
 
-import android.app.DatePickerDialog
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,8 +23,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.Button
@@ -35,9 +32,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -68,12 +63,13 @@ import com.example.data.model.access.UserProfile
 import com.example.data.model.access.UserRole
 import com.example.data.repository.governance.AuditRepository
 import com.example.data.repository.booking.KbmExclusionRepository
-import com.example.data.repository.governance.LabHoliday
 import com.example.data.repository.governance.SystemOperationalPolicy
 import com.example.data.repository.governance.SystemPoliciesRepository
 import com.example.domain.shared.MultiMajorScopePolicy
+import com.example.domain.shared.SchoolCalendarResolver
 import com.example.ui.components.shared.BadgeVariant
 import com.example.ui.components.booking.KbmExclusionManagementDialog
+import com.example.ui.components.settings.SchoolCalendarSyncCard
 import com.example.ui.components.shared.SimlabPageHeader
 import com.example.ui.components.shared.SimlabStatusBadge
 import com.example.ui.components.booking.canManageKbmExclusions
@@ -88,7 +84,6 @@ import com.example.ui.theme.rememberAppHaptic
 import com.example.ui.theme.shortLabelFor
 import kotlinx.coroutines.launch
 import java.util.Calendar
-import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 
@@ -155,6 +150,12 @@ fun SystemOperationalPolicyScreen(
     var holidays by remember(operationalPolicy.holidays) {
         mutableStateOf(operationalPolicy.holidays)
     }
+    var calendarSyncConfig by remember(operationalPolicy.calendarSyncConfig) {
+        mutableStateOf(operationalPolicy.calendarSyncConfig)
+    }
+    var specialDayOverrides by remember(operationalPolicy.specialDayOverrides) {
+        mutableStateOf(operationalPolicy.specialDayOverrides)
+    }
     var procModesByMajor by remember(operationalPolicy.procurementApprovalModesByMajor, majors) {
         val initial = buildMap {
             putAll(operationalPolicy.procurementApprovalModesByMajor)
@@ -174,22 +175,7 @@ fun SystemOperationalPolicyScreen(
         mutableStateOf(operationalPolicy.autoPassProcurementAfter24h)
     }
 
-    var newHolidayDate by remember { mutableStateOf("") }
-    var newHolidayLabel by remember { mutableStateOf("") }
     var isSaving by remember { mutableStateOf(false) }
-
-    fun openHolidayDatePicker() {
-        val cal = Calendar.getInstance()
-        DatePickerDialog(
-            context,
-            { _, year, month, day ->
-                newHolidayDate = String.format(Locale.US, "%04d-%02d-%02d", year, month + 1, day)
-            },
-            cal.get(Calendar.YEAR),
-            cal.get(Calendar.MONTH),
-            cal.get(Calendar.DAY_OF_MONTH)
-        ).show()
-    }
 
     Column(
         modifier = Modifier
@@ -382,17 +368,23 @@ fun SystemOperationalPolicyScreen(
                     )
                     SimlabStatusBadge(text = localizedText("Baca Saja", "Read-Only"), variant = BadgeVariant.INFO)
                 }
+                val currentYear = remember { Calendar.getInstance().get(Calendar.YEAR) }
+                val effectiveHolidayCount = remember(operationalPolicy, currentYear) {
+                    SchoolCalendarResolver.effectiveHolidaysPreview(operationalPolicy, currentYear).size
+                }
                 Text(
                     text = localizedText(
                         "• Maksimal durasi pinjam: ${operationalPolicy.maxLoanDurationDays} hari\n" +
                             "• Wajib persetujuan peminjaman: ${if (operationalPolicy.requireApprovalForLoans) "Ya" else "Tidak"}\n" +
                             "• Stok minimum default BHP: ${operationalPolicy.defaultConsumableMinStock}\n" +
-                            "• Hari libur lab terdaftar: ${operationalPolicy.holidays.size} tanggal\n" +
+                            "• Libur penuh efektif ($currentYear): $effectiveHolidayCount tanggal\n" +
+                            "• Override tanggal manual: ${operationalPolicy.specialDayOverrides.size} tanggal\n" +
                             "Pengaturan kebijakan global diubah oleh Creator Web Permanen.",
                         "• Max loan duration: ${operationalPolicy.maxLoanDurationDays} days\n" +
                             "• Loan approval required: ${if (operationalPolicy.requireApprovalForLoans) "Yes" else "No"}\n" +
                             "• Default consumable min stock: ${operationalPolicy.defaultConsumableMinStock}\n" +
-                            "• Registered lab holidays: ${operationalPolicy.holidays.size} dates\n" +
+                            "• Effective full holidays ($currentYear): $effectiveHolidayCount dates\n" +
+                            "• Manual date overrides: ${operationalPolicy.specialDayOverrides.size} dates\n" +
                             "Global policy switches are managed by Permanent Creator Web."
                     ),
                     fontSize = 11.5.sp,
@@ -622,130 +614,15 @@ fun SystemOperationalPolicyScreen(
                 }
             }
 
-            // Lab Holidays Card
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = localizedText("Kalender Hari Libur Lab", "Lab Holidays Calendar"),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    SimlabStatusBadge(text = "${holidays.size}/60", variant = BadgeVariant.INFO)
-                }
-
-                Text(
-                    text = localizedText(
-                        "Tanggal yang didaftarkan akan memblokir booking lab pada hari libur dan otomatis diikuti Jam Tenang notifikasi.",
-                        "Registered dates block lab bookings on holidays and sync with Notification Quiet Hours."
-                    ),
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = newHolidayDate,
-                        onValueChange = { newHolidayDate = it.take(10) },
-                        label = { Text("YYYY-MM-DD", fontSize = 11.5.sp) },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f).testTag("input_holiday_date")
-                    )
-                    OutlinedButton(
-                        onClick = { openHolidayDatePicker() },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.heightIn(min = 52.dp).testTag("btn_pick_holiday_date")
-                    ) {
-                        Icon(Icons.Default.CalendarMonth, contentDescription = localizedText("Pilih Tanggal", "Pick Date"), modifier = Modifier.size(18.dp))
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = newHolidayLabel,
-                        onValueChange = { newHolidayLabel = it.take(80) },
-                        label = { Text(localizedText("Keterangan Hari Libur", "Holiday Label"), fontSize = 11.5.sp) },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f).testTag("input_holiday_label")
-                    )
-                    Button(
-                        onClick = {
-                            val cleanDate = newHolidayDate.trim()
-                            val cleanLabel = newHolidayLabel.trim()
-                            if (!Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(cleanDate) || cleanLabel.isBlank()) {
-                                Toast.makeText(
-                                    context,
-                                    SimlabStrings.pick(lang, "Isi tanggal (YYYY-MM-DD) & nama hari libur.", "Enter valid YYYY-MM-DD date & holiday label."),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                                return@Button
-                            }
-                            holidays = (holidays.filterNot { it.dateIso == cleanDate } + LabHoliday(cleanDate, cleanLabel))
-                                .sortedBy { it.dateIso }
-                                .take(60)
-                            newHolidayDate = ""
-                            newHolidayLabel = ""
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = primary, contentColor = onPrimary),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.heightIn(min = 52.dp).testTag("btn_add_holiday")
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = localizedText("Tambah Libur", "Add Holiday"), modifier = Modifier.size(18.dp))
-                    }
-                }
-
-                if (holidays.isEmpty()) {
-                    Text(
-                        text = localizedText("Belum ada hari libur lab terdaftar.", "No lab holidays registered yet."),
-                        fontSize = 11.5.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    holidays.forEachIndexed { idx, h ->
-                        if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(h.dateIso, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = primary)
-                                Text(h.label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
-                            }
-                            IconButton(
-                                onClick = { holidays = holidays.filterNot { it.dateIso == h.dateIso } },
-                                modifier = Modifier.size(48.dp).testTag("btn_remove_holiday_${h.dateIso}")
-                            ) {
-                                Icon(
-                                    Icons.Default.DeleteOutline,
-                                    contentDescription = localizedText("Hapus Libur", "Delete Holiday"),
-                                    tint = Color(0xFFDC2626)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            SchoolCalendarSyncCard(
+                basePolicy = operationalPolicy,
+                syncConfig = calendarSyncConfig,
+                overrides = specialDayOverrides,
+                legacyHolidays = holidays,
+                onSyncConfigChange = { calendarSyncConfig = it },
+                onOverridesChange = { specialDayOverrides = it },
+                onLegacyHolidaysChange = { holidays = it }
+            )
 
             Button(
                 onClick = {
@@ -758,6 +635,8 @@ fun SystemOperationalPolicyScreen(
                         autoApproveSameDayLoans = autoApproveSameDay,
                         defaultConsumableMinStock = minStock,
                         holidays = holidays,
+                        calendarSyncConfig = calendarSyncConfig,
+                        specialDayOverrides = specialDayOverrides,
                         procurementApprovalModesByMajor = procModesByMajor,
                         autoPassProcurementAfter24h = autoPassProc24h,
                         updatedByName = currentUserProfile?.name.orEmpty()
@@ -783,7 +662,7 @@ fun SystemOperationalPolicyScreen(
                                 entityType = "SYSTEM_CONFIG",
                                 entityId = "operational_policy",
                                 labId = "GLOBAL",
-                                details = "Memperbarui kebijakan pinjam maks ${saved.maxLoanDurationDays} hari, min BHP ${saved.defaultConsumableMinStock}, ${saved.holidays.size} libur, mode pengajuan($modesSummary), Auto24h=${saved.autoPassProcurementAfter24h}"
+                                details = "Memperbarui kebijakan pinjam maks ${saved.maxLoanDurationDays} hari, min BHP ${saved.defaultConsumableMinStock}, ${saved.holidays.size} libur lama, ${saved.specialDayOverrides.size} override kalender (Muh=${saved.calendarSyncConfig.syncMuhammadiyahCalendar}), mode pengajuan($modesSummary), Auto24h=${saved.autoPassProcurementAfter24h}"
                             )
                             Toast.makeText(
                                 context,

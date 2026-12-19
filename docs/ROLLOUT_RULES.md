@@ -134,3 +134,20 @@ Pembaruan **`v3.6.0`** menambahkan verifikasi dokumen cetak resmi (`report_verif
 3. **Publikasikan APK `v3.6.0` (`versionCode = 21`) Melalui CI Rilis:**
    - Pastikan `versionCode = 21` lebih besar dari `v3.5.0` (`versionCode = 20`) dan sertifikat penandatanganan konsisten dengan `EXPECTED_RELEASE_CERT_SHA256`.
 
+---
+
+## 9. Urutan Wajib Rollout `v3.6.4` (`versionCode = 25` — Sinkronisasi Kalender Indonesia & Muhammadiyah)
+
+Pembaruan **`v3.6.4`** menambahkan filter/sortir per lab pada layar Peminjaman Lab serta sinkronisasi kalender Indonesia & Muhammadiyah dengan override manual 3 mode per tanggal yang disimpan pada dokumen `system_config/operational_policy`.
+
+1. **Sifat Perubahan Rules (`Additive` / Kompatibel Mundur):**
+   - `firestore.rules` hanya menambahkan validasi opsional untuk field `calendarSyncConfig` (map, ukuran maks `10`) dan `specialDayOverrides` (list, ukuran maks `120`) pada blok `operational_policy`.
+   - Hak tulis `operational_policy` **tetap eksklusif untuk Permanent Creator Web** (`isPermanentCreatorEmail()`). Tidak ada perubahan akses Pengaturan Sistem untuk peran lain dan tidak ada indeks komposit baru.
+2. **Deploy Rules Sebelum Distribusi APK `v3.6.4`:**
+   ```bash
+   firebase emulators:exec --project demo-no-project --only auth,firestore "node --test firestore.test.js"
+   firebase deploy --only firestore:rules
+   ```
+   - Apabila deploy rules tertunda, fitur sinkronisasi kalender *offline-first* tetap aktif menggunakan katalog bawaan di perangkat, namun penyimpanan perubahan `calendarSyncConfig` / `specialDayOverrides` dari aplikasi akan ditolak server hingga rules terbaru aktif.
+3. **Publikasikan APK `v3.6.4` (`versionCode = 25`) Melalui CI Rilis:**
+   - Pastikan `versionCode = 25` lebih besar dari `v3.6.3` (`versionCode = 24`) dan sertifikat penandatanganan cocok dengan `EXPECTED_RELEASE_CERT_SHA256`.

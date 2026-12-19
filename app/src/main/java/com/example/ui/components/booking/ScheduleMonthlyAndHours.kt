@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,6 +52,10 @@ import com.example.data.model.booking.KbmExclusion
 import com.example.data.model.shared.Lab
 import com.example.data.model.booking.LabBooking
 import com.example.data.repository.governance.SchoolOperationalHours
+import com.example.data.repository.governance.SystemOperationalPolicy
+import com.example.domain.shared.CalendarDayOperationalMode
+import com.example.domain.shared.ResolvedCalendarDay
+import com.example.domain.shared.SchoolCalendarResolver
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.StatusAmberBg
@@ -64,6 +70,7 @@ import com.example.util.ScheduleTimeUtils
 import com.example.ui.components.shared.MaterialClockTimePickerModal
 import com.example.ui.components.shared.PickerTriggerField
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ScheduleMonthlyCalendarCard(
     year: Int,
@@ -75,6 +82,7 @@ fun ScheduleMonthlyCalendarCard(
     allBookings: List<LabBooking>,
     kbmExclusions: List<KbmExclusion> = emptyList(),
     labs: List<Lab> = emptyList(),
+    operationalPolicy: SystemOperationalPolicy = SystemOperationalPolicy(),
     onPrevMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onJumpToday: () -> Unit,
@@ -178,43 +186,65 @@ fun ScheduleMonthlyCalendarCard(
                             val isToday = cell.isoDate == todayIsoDate
                             val isWorkDay = operationalHours.workDays.any { it.equals(cell.dayName, ignoreCase = true) }
 
-                            val markers = remember(allBookings, kbmExclusions, cell.isoDate, cell.dayName, operationalHours, activeLabFilter) {
+                            val activeLabObj = remember(labs, activeLabFilter) {
+                                labs.firstOrNull { it.code.equals(activeLabFilter, ignoreCase = true) }
+                            }
+                            val resolvedCalDay = remember(cell.isoDate, operationalPolicy, kbmExclusions, activeLabFilter, activeLabObj) {
+                                SchoolCalendarResolver.resolveDay(
+                                    isoDate = cell.isoDate,
+                                    policy = operationalPolicy,
+                                    kbmExclusions = kbmExclusions,
+                                    labId = activeLabFilter,
+                                    majorId = activeLabObj?.effectiveMajorId(),
+                                    majorCode = activeLabObj?.effectiveMajorCode()
+                                )
+                            }
+                            val markers = remember(allBookings, kbmExclusions, operationalPolicy, cell.isoDate, cell.dayName, operationalHours, activeLabFilter) {
                                 val res = ScheduleTimeUtils.resolveEffectiveDaySchedule(
                                     isoDate = cell.isoDate,
                                     dayName = cell.dayName,
                                     labFilter = activeLabFilter,
                                     schoolHours = operationalHours,
                                     allBookings = allBookings,
-                                    kbmExclusions = kbmExclusions
+                                    kbmExclusions = kbmExclusions,
+                                    operationalPolicy = operationalPolicy
                                 )
                                 val hasKbm = res.effectiveKbmEntries.any { !it.isCompletelyReplaced }
                                 val hasSpecial = res.specialActivities.isNotEmpty()
-                                val activeLabObj = labs.firstOrNull { it.code.equals(activeLabFilter, ignoreCase = true) }
-                                val hasExclusion = ScheduleTimeUtils.findMatchingKbmExclusion(
-                                    isoDate = cell.isoDate,
-                                    labId = activeLabFilter,
-                                    exclusions = kbmExclusions,
-                                    majorId = activeLabObj?.effectiveMajorId(),
-                                    majorCode = activeLabObj?.effectiveMajorCode()
-                                ) != null
-                                Triple(hasKbm, hasSpecial, hasExclusion)
+                                Triple(hasKbm, hasSpecial, resolvedCalDay)
                             }
+                            val isFullHoliday = markers.third.mode == CalendarDayOperationalMode.FULL_HOLIDAY
+                            val isNoKbm = markers.third.mode == CalendarDayOperationalMode.NO_KBM_OPEN
+                            val isObservance = markers.third.mode == CalendarDayOperationalMode.OPEN_WITH_NOTICE
+                            val isMuhammadiyah = markers.third.hasMuhammadiyahEvent
+
+                            val holidayRed = Color(0xFFDC2626)
+                            val observanceBlue = Color(0xFF0284C7)
+                            val muhammadiyahGreen = Color(0xFF059669)
 
                             val bgColor = when {
                                 isSelected -> TealDark
-                                markers.third -> StatusAmberBg.copy(alpha = 0.65f)
+                                isFullHoliday -> holidayRed.copy(alpha = 0.14f)
+                                isNoKbm -> StatusAmberBg.copy(alpha = 0.65f)
+                                isMuhammadiyah -> muhammadiyahGreen.copy(alpha = 0.10f)
+                                isObservance -> observanceBlue.copy(alpha = 0.10f)
                                 isToday -> TealDark.copy(alpha = 0.12f)
                                 else -> Color.Transparent
                             }
                             val borderColor = when {
                                 isSelected -> TealLight
-                                markers.third -> StatusAmberText.copy(alpha = 0.55f)
+                                isFullHoliday -> holidayRed.copy(alpha = 0.65f)
+                                isNoKbm -> StatusAmberText.copy(alpha = 0.55f)
+                                isMuhammadiyah -> muhammadiyahGreen.copy(alpha = 0.45f)
+                                isObservance -> observanceBlue.copy(alpha = 0.45f)
                                 isToday -> TealDark.copy(alpha = 0.65f)
                                 else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
                             }
                             val textColor = when {
                                 isSelected -> Color.White
+                                isFullHoliday -> holidayRed
                                 !isWorkDay -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                isMuhammadiyah -> muhammadiyahGreen
                                 isToday -> TealDark
                                 else -> MaterialTheme.colorScheme.onSurface
                             }
@@ -225,7 +255,7 @@ fun ScheduleMonthlyCalendarCard(
                                     .heightIn(min = 48.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(bgColor)
-                                    .border(if (isToday || isSelected) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(10.dp))
+                                    .border(if (isToday || isSelected || isFullHoliday) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(10.dp))
                                     .clickable { onSelectDate(cell.isoDate) }
                                     .padding(vertical = 4.dp, horizontal = 2.dp),
                                 contentAlignment = Alignment.Center
@@ -237,11 +267,11 @@ fun ScheduleMonthlyCalendarCard(
                                     Text(
                                         text = cell.dayOfMonth.toString(),
                                         fontSize = 12.sp,
-                                        fontWeight = if (isSelected || isToday) FontWeight.ExtraBold else FontWeight.Medium,
+                                        fontWeight = if (isSelected || isToday || isFullHoliday) FontWeight.ExtraBold else FontWeight.Medium,
                                         color = textColor
                                     )
                                     Row(
-                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                                         modifier = Modifier.height(6.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -259,11 +289,29 @@ fun ScheduleMonthlyCalendarCard(
                                                     .background(Color(0xFFF59E0B), CircleShape)
                                             )
                                         }
-                                        if (markers.third && !markers.first && !markers.second) {
+                                        if (isFullHoliday) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(5.dp)
+                                                    .background(if (isSelected) Color.White else holidayRed, CircleShape)
+                                            )
+                                        } else if (isNoKbm) {
                                             Box(
                                                 modifier = Modifier
                                                     .size(5.dp)
                                                     .background(if (isSelected) Color.White else StatusAmberText, CircleShape)
+                                            )
+                                        } else if (isMuhammadiyah) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(5.dp)
+                                                    .background(if (isSelected) Color.White else muhammadiyahGreen, CircleShape)
+                                            )
+                                        } else if (isObservance) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(5.dp)
+                                                    .background(if (isSelected) Color.White else observanceBlue, CircleShape)
                                             )
                                         }
                                     }
@@ -275,15 +323,75 @@ fun ScheduleMonthlyCalendarCard(
             }
         }
 
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             CalendarLegendItem(dotColor = TealLight, label = localizedText("KBM Tetap", "Regular Classes"))
-            CalendarLegendItem(dotColor = Color(0xFFF59E0B), label = localizedText("Kegiatan / Pinjam Lab", "Activities / Bookings"))
+            CalendarLegendItem(dotColor = Color(0xFFF59E0B), label = localizedText("Kegiatan / Pinjam", "Bookings"))
+            CalendarLegendItem(dotColor = Color(0xFFDC2626), label = localizedText("Libur Penuh", "Holiday"))
+            CalendarLegendItem(dotColor = Color(0xFF059669), label = localizedText("Muhammadiyah / Islam", "Muhammadiyah / Islamic"))
+            CalendarLegendItem(dotColor = Color(0xFF0284C7), label = localizedText("Peringatan Masuk", "Open Observance"))
             CalendarLegendItem(dotColor = StatusAmberText, label = localizedText("Tanpa KBM", "No-KBM"))
             CalendarLegendItem(dotColor = TealDark, label = localizedText("Hari Ini", "Today"), isOutlined = true)
+        }
+    }
+}
+
+@Composable
+fun CalendarSpecialDayBanner(
+    resolvedDay: ResolvedCalendarDay,
+    modifier: Modifier = Modifier
+) {
+    val lang = LocalAppLanguage.current
+    if (resolvedDay.mode == CalendarDayOperationalMode.NORMAL && !resolvedDay.hasSpecialEvents) return
+
+    val accent = when {
+        resolvedDay.mode == CalendarDayOperationalMode.FULL_HOLIDAY -> Color(0xFFDC2626)
+        resolvedDay.mode == CalendarDayOperationalMode.NO_KBM_OPEN -> StatusAmberText
+        resolvedDay.hasMuhammadiyahEvent -> Color(0xFF059669)
+        else -> Color(0xFF0284C7)
+    }
+    val modeLabel = resolvedDay.mode.shortLabel(lang)
+    val title = resolvedDay.primaryTitle(lang).ifBlank { resolvedDay.isoDate }
+    val sourceLabel = resolvedDay.primaryEvent?.source?.label(lang).orEmpty()
+    val hijri = resolvedDay.hijriLabel
+    val subParts = buildList {
+        add(modeLabel)
+        if (hijri.isNotBlank()) add(hijri)
+        if (sourceLabel.isNotBlank()) add(sourceLabel)
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(accent.copy(alpha = 0.10f))
+            .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 9.dp)
+            .testTag("banner_calendar_special_day_${resolvedDay.isoDate}"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(9.dp)
+                .background(accent, CircleShape)
+        )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(
+                text = title,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = accent
+            )
+            Text(
+                text = subParts.joinToString(" • "),
+                fontSize = 10.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.Medium
+            )
         }
     }
 }

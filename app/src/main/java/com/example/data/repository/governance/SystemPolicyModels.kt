@@ -2,6 +2,8 @@ package com.example.data.repository.governance
 
 import com.example.data.model.procurement.ProcurementApprovalMode
 import com.example.data.repository.shared.AppLanguage
+import com.example.domain.shared.CalendarOverrideEntry
+import com.example.domain.shared.CalendarSyncConfig
 
 data class LabHoliday(
     val dateIso: String = "",
@@ -14,6 +16,8 @@ data class SystemOperationalPolicy(
     val autoApproveSameDayLoans: Boolean = false,
     val defaultConsumableMinStock: Int = 5,
     val holidays: List<LabHoliday> = emptyList(),
+    val calendarSyncConfig: CalendarSyncConfig = CalendarSyncConfig(),
+    val specialDayOverrides: List<CalendarOverrideEntry> = emptyList(),
     val procurementApprovalModesByMajor: Map<String, ProcurementApprovalMode> = emptyMap(),
     val requireProcurementKepalaLabApproval: Boolean = true,
     val requireProcurementKaprogApproval: Boolean = true,

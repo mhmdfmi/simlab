@@ -8,7 +8,7 @@
 [![Deploy Vercel Push Backend](https://github.com/mhmdfmi/simlab/actions/workflows/deploy-vercel-push.yml/badge.svg)](https://github.com/mhmdfmi/simlab/actions/workflows/deploy-vercel-push.yml)
 [![GitHub Release](https://img.shields.io/github/v/release/mhmdfmi/simlab?label=Latest%20Release&color=0F766E)](https://github.com/mhmdfmi/simlab/releases)
 
-![Version](https://img.shields.io/badge/Version-3.6.3%20(build%2024)-0F766E?style=flat-square)
+![Version](https://img.shields.io/badge/Version-3.6.4%20(build%2025)-0F766E?style=flat-square)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white)
 ![Android SDK](https://img.shields.io/badge/Android%20SDK-Min%2024%20%7C%20Target%2036-3DDC84?style=flat-square&logo=android&logoColor=white)
@@ -29,13 +29,13 @@
 ---
 
 > [!IMPORTANT]
-> **Rilis Terbaru `v3.6.3` (`versionCode = 24`)** melanjutkan penguatan arsitektur `v3.6.2` dengan pembersihan dependensi tidak terpakai (`retrofit`, `converter-moshi`, `logging-interceptor`, `navigation-compose`), *error handling* Firestore yang aman terhadap pembatalan coroutine, *typed Flow combiners* (menghapus `@Suppress("UNCHECKED_CAST")` di `SimlabAppViewModel` dan `LabReminderWorker`), modularisasi 3 layar besar tersisa (`SystemReportSignatory`, `Procurement`, `UserManagement`), **Speed Dial ekspor Excel Pengajuan**, **DatePicker Shift Logbook**, periode fleksibel **Stock Opname** & sinkronisasi otomatis semester **SMK Muhammadiyah 2 Cileungsi** (`AUTO`/`MANUAL`), auto-generate User ID **`SLB-XXXXXX`** dengan validasi/sanitasi profil ketat, notifikasi pengajuan berbasis peran (`procurement_event`), pengerasan keamanan (**HTTPS ketat**, **R8 bertahap** tanpa keep global `com.example.**`, **`FLAG_SECURE`** termasuk `SYSTEM_REPORT_SIGNATORY`, redaksi prefiks log sertifikat, target sentuh `48.dp`, & haptik QR/pengaturan), pembaruan backend **Node.js 24 / `firebase-admin 14.7.0` / `firebase-functions 7.4.0`**, penguncian CI **`firebase-tools@15.40.0` (JDK 21 LTS)** dengan **cache emulator Firestore**, serta sinkronisasi **20 indeks komposit produksi**. Lihat [Catatan Rilis](RELEASE_NOTES.md) dan [Aturan Rollout](docs/ROLLOUT_RULES.md).
+> **Rilis Terbaru `v3.6.4` (`versionCode = 25`)** menambahkan **Filter & Urutkan per Lab** di layar Peminjaman Lab (otomatis tersembunyi untuk pengguna 1 lab), **Sinkronisasi Kalender Indonesia & Muhammadiyah** (SKB 3 Menteri 2026–2027, hari besar nasional *Tetap Masuk* seperti Hari Lahir Pancasila & Hari Guru, serta kalender Muhammadiyah/KHGT 1447–1449 H + Milad Muhammadiyah 18 Nov) dengan **override manual 3 mode** per tanggal (*Libur Penuh*, *Tetap Masuk*, *Masuk Tanpa KBM*) yang tersinkron di Jadwal, Peminjaman Ruang/Alat, Pengingat KBM, Laporan Semester, dan Jam Tenang notifikasi, sekaligus membawa seluruh optimasi `v3.6.3` (dependensi ramping, *typed Flow combiners*, 0 peringatan Kotlin, Node.js 24, `firebase-tools@15.40.0` JDK 21 LTS, dan 20 indeks komposit produksi). Lihat [Catatan Rilis](RELEASE_NOTES.md) dan [Aturan Rollout](docs/ROLLOUT_RULES.md).
 
 ---
 
 ## 📑 Daftar Isi
 
-- [✨ Ringkasan & Sorotan `v3.6.3`](#-ringkasan--sorotan-v363)
+- [✨ Ringkasan & Sorotan `v3.6.4`](#-ringkasan--sorotan-v364)
 - [🧩 Fitur Utama & Matriks Peran](#-fitur-utama--matriks-peran)
 - [🏛️ Arsitektur Sistem](#%EF%B8%8F-arsitektur-sistem)
   - [Diagram Arsitektur Hybrid](#diagram-arsitektur-hybrid)
@@ -54,12 +54,14 @@
 
 ---
 
-## ✨ Ringkasan & Sorotan `v3.6.3`
+## ✨ Ringkasan & Sorotan `v3.6.4`
 
 **SIMLAB** (`com.aistudio.simlabtkj.wzqpfx`) dirancang untuk operasional laboratorium lintas kompetensi keahlian (*Multi-Jurusan* serta *Ruang Bersama / UMUM*) di lingkungan sekolah kejuruan (SMK Muhammadiyah 2 Cileungsi) dengan arsitektur **Offline-First Cloud Sync** dan pertahanan keamanan berlapis (*Zero-Trust Firestore Rules*, *Google Sign-In Credential Manager*, *Firebase App Check*, *PBKDF2 PIN & Biometric Strong*, *HTTPS Ketat*, *FLAG_SECURE Opsional*, serta *R8 Release Hardening*).
 
-| Area | Kemampuan Utama di `v3.6.2` – `v3.6.3` |
+| Area | Kemampuan Utama di `v3.6.2` – `v3.6.4` |
 | :--- | :--- |
+| **Kalender Indonesia & Muhammadiyah (`v3.6.4`)** | Sinkronisasi *offline-first* SKB 3 Menteri (2026–2027), hari besar nasional (default *Tetap Masuk*, termasuk Hari Lahir Pancasila & Hari Guru), serta kalender Muhammadiyah/KHGT (1447–1449 H & Milad Muhammadiyah 18 Nov) dengan **override manual 3 mode** (*Libur Penuh*, *Tetap Masuk*, *Masuk Tanpa KBM*) yang terhubung ke Jadwal, Booking, Peminjaman Alat, Pengingat KBM, Laporan Semester, dan Jam Tenang. |
+| **Filter & Sortir per Lab (`v3.6.4`)** | Kontrol filter ruang lab lokal & pengurutan per nama lab (`LAB_ASC` / `LAB_DESC`) pada layar **Peminjaman Lab** yang otomatis tersembunyi bila cakupan pengguna hanya 1 lab. |
 | **Arsitektur Modular Berbasis Fitur** | Seluruh lapisan kode (`domain`, `data/model`, `data/repository`, `report`, `ui/components`, `ui/screens`) dipisahkan rapi per modul fitur (dengan utilitas lintas modul di `shared/`), termasuk pemecahan 11 layar/modul besar (>1.000 baris) agar mudah dirawat tanpa mengubah tampilan UI. |
 | **Performa, Dependensi & Type-Safety** | Dependensi aktif tak terpakai (`retrofit`, `converter-moshi`, `logging-interceptor`, `navigation-compose`) dinonaktifkan agar APK lebih ringan (`okhttp` & `moshi-kotlin` tetap aktif). Fallback kueri Firestore aman `CancellationException`, *typed Flow combiners* (`combine6/7/9/10`) tanpa `UNCHECKED_CAST`, isolasi `StateFlow`, serta **20 indeks komposit produksi**. |
 | **Keamanan & Privasi Berlapis** | `network_security_config.xml` memblokir trafik HTTP cleartext (CA sistem saja), aturan R8 bertahap tanpa `-keep class com.example.**` serta stripping `Log.v/d` rilis, redaksi log hash sertifikat SHA-256 (12 karakter prefiks), dan proteksi tangkapan layar `FLAG_SECURE` opsional mencakup layar `SYSTEM_REPORT_SIGNATORY`. |
@@ -301,7 +303,7 @@ Pilih bagian yang sesuai dengan kebutuhan Anda untuk membuka langkah demi langka
 <summary><strong>1. Instalasi Pengguna Akhir (APK Rilis Resmi)</strong></summary>
 
 1. Buka halaman [**GitHub Releases**](https://github.com/mhmdfmi/simlab/releases) resmi repositori ini.
-2. Unduh berkas `simlab-v3.6.3-release.apk` dan `SHA256SUMS.txt` dari rilis terbaru.
+2. Unduh berkas `simlab-v3.6.4-release.apk` dan `SHA256SUMS.txt` dari rilis terbaru.
 3. *(Disarankan)* Verifikasi integritas berkas APK sebelum memasang di perangkat:
    ```bash
    sha256sum -c SHA256SUMS.txt --ignore-missing
@@ -479,7 +481,7 @@ bash scripts/ci-smoke-release.sh app/build/outputs/apk/release/app-release.apk h
 
 ## 📚 Dokumentasi Pendukung
 
-- **[Catatan Rilis (`RELEASE_NOTES.md`)](RELEASE_NOTES.md)** — Riwayat perubahan lengkap dari `v3.3` hingga `v3.6.3`.
+- **[Catatan Rilis (`RELEASE_NOTES.md`)](RELEASE_NOTES.md)** — Riwayat perubahan lengkap dari `v3.3` hingga `v3.6.4`.
 - **[Aturan Rollout & Kompatibilitas (`docs/ROLLOUT_RULES.md`)](docs/ROLLOUT_RULES.md)** — Prosedur wajib urutan deploy Firestore Rules, indeks, dan rollback insiden produksi.
 - **[Catatan Upgrade & Kontinuitas Signing (`docs/UPGRADE_NOTES.md`)](docs/UPGRADE_NOTES.md)** — Panduan menjaga kesesuaian sertifikat APK (`apksigner`) untuk *in-place update*.
 - **[Panduan Smoke Test Manual (`docs/SMOKE_TEST_MANUAL.md`)](docs/SMOKE_TEST_MANUAL.md)** — Skenario uji manual startup APK R8, cetak PDF/Word, TTD digital, dan verifikasi perangkat.

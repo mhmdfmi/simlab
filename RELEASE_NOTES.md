@@ -1,5 +1,20 @@
 # Catatan Rilis SIMLAB Android
 
+## v3.6.4
+- **Versi:** 3.6.4 (`versionCode = 25`)
+- **Tanggal:** 2026-12-19
+
+### Fitur Baru & Pembaruan Utama
+- **Filter & Urutkan per Lab (Peminjaman Lab):** Menambahkan filter chip ruang lab lokal dan opsi pengurutan `Lab (A–Z)` / `Lab (Z–A)` pada layar utama serta Mode Fokus Peminjaman Lab. Kontrol ini **otomatis disembunyikan** apabila pengguna hanya ditugaskan pada 1 ruang lab atau sedang mengunci 1 ruang lab di filter global.
+- **Sinkronisasi Kalender Indonesia & Muhammadiyah:** Menyatukan kalender operasional sekolah (Jadwal Harian/Mingguan/Bulanan, Validasi Peminjaman Ruang & Alat, Riwayat & Laporan Semester, Pengingat KBM, dan Jam Tenang notifikasi) dengan katalog *offline-first* **SKB 3 Menteri (2026–2027)**, **Hari Besar Nasional** (default *Tetap Masuk*, termasuk Hari Lahir Pancasila & Hari Guru), serta **Kalender Muhammadiyah / KHGT (1447–1449 H + Milad Muhammadiyah 18 Nov)**.
+- **Override Manual 3 Mode per Tanggal:** Permanent Creator Web dapat mengatur setiap tanggal menjadi **Libur Penuh** (*memblokir booking & mengaktifkan Jam Tenang*), **Tetap Masuk (Peringatan)** (*operasional normal dengan spanduk informasi*), atau **Masuk Tanpa KBM** (*KBM reguler disembunyikan namun peminjaman & kegiatan tetap diperbolehkan*) melalui kartu **Sinkronisasi Kalender & Hari Libur** pada Kebijakan Operasional Sistem.
+- **Kualitas Build & Peringatan Kotlin:** Melanjutkan seluruh optimasi `v3.6.3` (dependensi ramping, *typed Flow combiners*, 0 peringatan kompilasi Kotlin, Node.js 24, `firebase-tools@15.40.0` pada JDK 21 LTS, dan cache emulator CI).
+
+### Catatan Rollout Rilis v3.6.4
+- **`firestore.rules` mengalami penambahan validasi opsional (`additive`)** untuk field `calendarSyncConfig` (map maks 10 entri) dan `specialDayOverrides` (list maks 120 entri) pada `system_config/operational_policy` (tetap khusus **Permanent Creator Web**). Tidak ada indeks komposit baru. Deploy `firestore.rules` terlebih dahulu sebelum mendistribusikan APK `v3.6.4` (`versionCode = 25`).
+
+---
+
 ## v3.6.3
 - **Versi:** 3.6.3 (`versionCode = 24`)
 - **Tanggal:** 2026-12-18

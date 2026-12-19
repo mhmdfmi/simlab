@@ -75,6 +75,7 @@ import com.example.data.repository.reporting.ReportVerificationRepository
 import com.example.data.repository.inventory.StockOpnameRepository
 import com.example.data.repository.governance.SystemConfigRepository
 import com.example.data.repository.governance.SystemGeneralInfo
+import com.example.data.repository.governance.SystemPoliciesRepository
 import com.example.data.repository.governance.SystemReportSignatory
 import com.example.data.repository.inventory.WorkstationRepository
 import com.example.domain.shared.AccessPolicy
@@ -837,7 +838,8 @@ fun PrintReportDialog(
                                         selectedYear = selectedYear,
                                         startDateIso = startDateIso,
                                         endDateIso = endDateIso,
-                                        combinedTypes = selectedCombinedTypes
+                                        combinedTypes = selectedCombinedTypes,
+                                        operationalPolicy = SystemPoliciesRepository.getCachedOperationalPolicyStatic(context)
                                     ),
                                     deps = generatorDeps
                                 )

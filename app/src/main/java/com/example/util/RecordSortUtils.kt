@@ -49,6 +49,18 @@ enum class OperationalSortOption(val label: String) {
     LAB_ASC("Ruang Lab A–Z")
 }
 
+enum class BookingSortOption(val label: String) {
+    NEWEST("Terbaru"),
+    OLDEST("Terlama"),
+    URGENT_FIRST("Prioritas / Mendesak"),
+    NAME_ASC("Nama / Subjek A–Z"),
+    LAB_ASC("Ruang Lab A–Z"),
+    LAB_DESC("Ruang Lab Z–A");
+
+    val isLabSort: Boolean
+        get() = this == LAB_ASC || this == LAB_DESC
+}
+
 enum class DocumentSortOption(val label: String) {
     NEWEST("Terbaru"),
     OLDEST("Terlama"),
@@ -223,6 +235,65 @@ object RecordSortUtils {
                 { it.labId.lowercase() },
                 { -bookingSortMillis(it) }
             )
+        }
+        return bookings.sortedWith(comparator)
+    }
+
+    fun sortBookings(
+        bookings: List<LabBooking>,
+        option: BookingSortOption,
+        labDisplayNames: Map<String, String> = emptyMap()
+    ): List<LabBooking> {
+        fun isAllLabBooking(booking: LabBooking): Boolean =
+            booking.applyToAllLabs || booking.labId.isBlank() || booking.labId.equals("ALL", ignoreCase = true)
+
+        fun resolvedLabLabel(booking: LabBooking): String {
+            if (isAllLabBooking(booking)) return ""
+            val codeKey = booking.labId.trim().uppercase()
+            return labDisplayNames[codeKey]
+                ?.takeIf { it.isNotBlank() }
+                ?: booking.labName.takeIf { it.isNotBlank() }
+                ?: booking.labId
+        }
+
+        val comparator = when (option) {
+            BookingSortOption.NEWEST -> Comparator<LabBooking> { a, b ->
+                val timeCmp = bookingSortMillis(b).compareTo(bookingSortMillis(a))
+                if (timeCmp != 0) timeCmp else b.dateString.compareTo(a.dateString)
+            }
+            BookingSortOption.OLDEST -> Comparator { a, b ->
+                val timeCmp = bookingSortMillis(a).compareTo(bookingSortMillis(b))
+                if (timeCmp != 0) timeCmp else a.dateString.compareTo(b.dateString)
+            }
+            BookingSortOption.URGENT_FIRST -> compareBy<LabBooking>(
+                {
+                    when (it.bookingStatus) {
+                        BookingStatus.PENDING -> 0
+                        BookingStatus.APPROVED -> 1
+                        BookingStatus.COMPLETED -> 2
+                        BookingStatus.REJECTED -> 3
+                        BookingStatus.CANCELLED -> 4
+                    }
+                },
+                { it.dateString.ifBlank { "9999-12-31" } },
+                { -bookingSortMillis(it) }
+            )
+            BookingSortOption.NAME_ASC -> compareBy<LabBooking>(
+                { it.borrowerName.ifBlank { it.subjectName }.lowercase() },
+                { -bookingSortMillis(it) }
+            )
+            BookingSortOption.LAB_ASC -> compareBy<LabBooking>(
+                { if (isAllLabBooking(it)) 0 else 1 },
+                { resolvedLabLabel(it).lowercase() },
+                { -bookingSortMillis(it) }
+            )
+            BookingSortOption.LAB_DESC -> Comparator { a, b ->
+                val groupA = if (isAllLabBooking(a)) 1 else 0
+                val groupB = if (isAllLabBooking(b)) 1 else 0
+                if (groupA != groupB) return@Comparator groupA.compareTo(groupB)
+                val labelCmp = resolvedLabLabel(b).lowercase().compareTo(resolvedLabLabel(a).lowercase())
+                if (labelCmp != 0) labelCmp else bookingSortMillis(b).compareTo(bookingSortMillis(a))
+            }
         }
         return bookings.sortedWith(comparator)
     }

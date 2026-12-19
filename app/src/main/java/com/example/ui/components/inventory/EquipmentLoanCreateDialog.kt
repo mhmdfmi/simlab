@@ -49,6 +49,7 @@ import com.example.data.model.shared.SchoolPersonnel
 import com.example.data.model.access.UserProfile
 import com.example.domain.inventory.AssetStockPolicy
 import com.example.domain.shared.MultiMajorScopePolicy
+import com.example.domain.shared.SchoolCalendarResolver
 import com.example.data.repository.shared.AppLanguage
 import com.example.data.repository.governance.SystemOperationalPolicy
 import com.example.ui.theme.LocalAppLanguage
@@ -507,15 +508,27 @@ fun CreateLoanDialog(
                     val isoFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
                     val borrowIso = isoFmt.format(Date(borrowTimeMillis))
                     val returnIso = isoFmt.format(Date(returnTimeMillis))
-                    val matchedHoliday = operationalPolicy.holidays.firstOrNull {
-                        it.dateIso == borrowIso || it.dateIso == returnIso
+                    val borrowResolved = SchoolCalendarResolver.resolveDay(
+                        isoDate = borrowIso,
+                        policy = operationalPolicy,
+                        labId = selectedLabCode
+                    )
+                    val returnResolved = SchoolCalendarResolver.resolveDay(
+                        isoDate = returnIso,
+                        policy = operationalPolicy,
+                        labId = selectedLabCode
+                    )
+                    val blockedDay = when {
+                        borrowResolved.blocksOperations -> borrowResolved
+                        returnResolved.blocksOperations -> returnResolved
+                        else -> null
                     }
-                    if (matchedHoliday != null) {
-                        val holidayName = matchedHoliday.label.ifBlank { matchedHoliday.dateIso }
+                    if (blockedDay != null) {
+                        val holidayName = blockedDay.primaryTitle(lang).ifBlank { blockedDay.isoDate }
                         validationError = SimlabStrings.pick(
                             lang,
-                            "Tanggal peminjaman atau kembali jatuh pada Hari Libur Lab ($holidayName • ${matchedHoliday.dateIso}).",
-                            "Loan or return date falls on a Lab Holiday ($holidayName • ${matchedHoliday.dateIso})."
+                            "Tanggal peminjaman atau kembali jatuh pada Hari Libur Penuh ($holidayName • ${blockedDay.isoDate}).",
+                            "Loan or return date falls on a Full Holiday ($holidayName • ${blockedDay.isoDate})."
                         )
                         return@Button
                     }

@@ -560,6 +560,12 @@ service cloud.firestore {
           request.resource.data.defaultConsumableMinStock <= 500 &&
           request.resource.data.get('holidays', []) is list &&
           request.resource.data.get('holidays', []).size() <= 60 &&
+          (!('calendarSyncConfig' in request.resource.data) || (
+            request.resource.data.calendarSyncConfig is map &&
+            request.resource.data.calendarSyncConfig.size() <= 10
+          )) &&
+          request.resource.data.get('specialDayOverrides', []) is list &&
+          request.resource.data.get('specialDayOverrides', []).size() <= 120 &&
           request.resource.data.get('procurementApprovalModesByMajor', {}) is map &&
           request.resource.data.get('procurementApprovalModesByMajor', {}).size() <= 40 &&
           request.resource.data.get('requireProcurementKepalaLabApproval', true) is bool &&

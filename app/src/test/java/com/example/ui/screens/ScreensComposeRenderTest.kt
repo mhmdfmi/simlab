@@ -34,6 +34,8 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import com.example.base.FirestoreEmulatorTestBase
+import com.example.data.model.booking.BookingStatus
+import com.example.data.model.booking.LabBooking
 import com.example.data.model.documents.DocumentCategory
 import com.example.data.model.documents.DocumentFolder
 import com.example.data.model.shared.Lab
@@ -1413,6 +1415,122 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
         composeRule.onNodeWithTag("btn_semester_booking_history").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("dialog_booking_semester_history").assertIsDisplayed()
+    }
+
+    @Test
+    fun labBookingScreen_singleLabUser_hidesLabFilterAndSortOptions() {
+        val singleLabProfile = creatorProfile(uid = "uid-staff").copy(
+            email = "staff@simlab.test",
+            role = UserRole.STAF_LAB.code,
+            assignedLabIds = listOf("TKJ1"),
+            assignedMajorId = "TKJ",
+            isSystemOwner = false
+        )
+        val bookingRepo = BookingRepository(firestore)
+        val sysRepo = SystemConfigRepository(firestore)
+        val auditRepo = AuditRepository(firestore)
+
+        composeRule.setContent {
+            SimlabTheme {
+                Box(modifier = Modifier.width(420.dp).height(860.dp)) {
+                    LabBookingScreen(
+                        userProfile = singleLabProfile,
+                        labs = listOf(defaultLabs.first()),
+                        selectedLabId = "ALL",
+                        bookingRepository = bookingRepo,
+                        systemConfigRepository = sysRepo,
+                        auditRepository = auditRepo,
+                        sharedBookings = listOf(
+                            LabBooking(
+                                id = "bk-single-1",
+                                labId = "TKJ1",
+                                labName = "Lab TKJ 1",
+                                borrowerName = "Budi",
+                                purpose = "Praktikum Jaringan",
+                                dateString = "2026-06-02",
+                                lessonHour = "08:00 - 10:00",
+                                status = BookingStatus.APPROVED.code
+                            )
+                        )
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("chip_booking_lab_all").assertDoesNotExist()
+        composeRule.onNodeWithTag("chip_booking_lab_tkj1").assertDoesNotExist()
+        composeRule.onNodeWithTag("btn_sort_booking").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Ruang Lab A–Z").assertDoesNotExist()
+        composeRule.onNodeWithText("Ruang Lab Z–A").assertDoesNotExist()
+    }
+
+    @Test
+    fun labBookingScreen_multiLabUser_showsLabFilterAndSortAndPreservesAllLabsBookings() {
+        val profile = creatorProfile()
+        val bookingRepo = BookingRepository(firestore)
+        val sysRepo = SystemConfigRepository(firestore)
+        val auditRepo = AuditRepository(firestore)
+        val sampleBookings = listOf(
+            LabBooking(
+                id = "bk-lab-1",
+                labId = "TKJ1",
+                labName = "Lab TKJ 1",
+                borrowerName = "Andi TKJ1",
+                purpose = "Rakit PC",
+                dateString = "2026-06-02",
+                lessonHour = "08:00 - 10:00",
+                status = BookingStatus.APPROVED.code
+            ),
+            LabBooking(
+                id = "bk-lab-2",
+                labId = "TKJ2",
+                labName = "Lab TKJ 2",
+                borrowerName = "Citra TKJ2",
+                purpose = "Routing Cisco",
+                dateString = "2026-06-02",
+                lessonHour = "10:00 - 12:00",
+                status = BookingStatus.APPROVED.code
+            ),
+            LabBooking(
+                id = "bk-all",
+                labId = "ALL",
+                applyToAllLabs = true,
+                borrowerName = "Panitia Ujian",
+                purpose = "Simulasi ANBK",
+                dateString = "2026-06-03",
+                lessonHour = "07:30 - 12:00",
+                status = BookingStatus.APPROVED.code
+            )
+        )
+
+        composeRule.setContent {
+            SimlabTheme {
+                Box(modifier = Modifier.width(420.dp).height(860.dp)) {
+                    LabBookingScreen(
+                        userProfile = profile,
+                        labs = defaultLabs,
+                        selectedLabId = "ALL",
+                        bookingRepository = bookingRepo,
+                        systemConfigRepository = sysRepo,
+                        auditRepository = auditRepo,
+                        sharedBookings = sampleBookings
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("chip_booking_lab_all").assertIsDisplayed().assertIsSelected()
+        composeRule.onNodeWithTag("chip_booking_lab_tkj1").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("2 Pengajuan").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("btn_sort_booking").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Ruang Lab A–Z").assertIsDisplayed()
+        composeRule.onNodeWithText("Ruang Lab Z–A").assertIsDisplayed()
     }
 
     @Test

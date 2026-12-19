@@ -18,6 +18,7 @@ import com.example.data.repository.booking.BookingRepository
 import com.example.data.repository.booking.KbmExclusionRepository
 import com.example.data.repository.governance.SchoolOperationalHours
 import com.example.data.repository.governance.SystemConfigRepository
+import com.example.data.repository.governance.SystemOperationalPolicy
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.util.CalendarDayMeta
@@ -73,7 +74,8 @@ fun ScheduleDialogHost(
     kbmExclusions: List<KbmExclusion> = emptyList(),
     kbmExclusionRepository: KbmExclusionRepository? = null,
     showKbmExclusionDialog: Boolean = false,
-    onDismissKbmExclusionDialog: () -> Unit = {}
+    onDismissKbmExclusionDialog: () -> Unit = {},
+    operationalPolicy: SystemOperationalPolicy = SystemOperationalPolicy()
 ) {
     val lang = LocalAppLanguage.current
     if (showDatePickerDialog) {
@@ -245,7 +247,7 @@ fun ScheduleDialogHost(
     if (showExportCategoryDialog) {
         val (allModeBookings, periodLabel) = buildScheduleExportPayload(
             viewMode, ScheduleCategoryFilter.ALL, dailySelectedIso, dailySelectedDayName,
-            displayedWeekDays, currentMonthYear, activeLabFilter, operationalHours, allBookings, lang, kbmExclusions
+            displayedWeekDays, currentMonthYear, activeLabFilter, operationalHours, allBookings, lang, kbmExclusions, operationalPolicy
         )
         val exportOptions = listOf(
             ExcelExportCategoryOption(

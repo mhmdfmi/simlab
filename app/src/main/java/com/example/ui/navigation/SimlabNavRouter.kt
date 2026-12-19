@@ -377,6 +377,7 @@ fun SimlabNavRouter(
                 isReadOnlyMaintenance = isReadOnlyMaintenance,
                 kbmExclusionRepository = repositories.kbmExclusionRepository,
                 sharedKbmExclusions = uiState.sharedKbmExclusions,
+                operationalPolicy = uiState.operationalPolicy,
                 onOpenOperationalPolicy = if (AccessPolicy.canSee(SimlabNavDestination.SYSTEM_OPERATIONAL_POLICY, userProfile)) {
                     { onNavigateWithReturn(SimlabNavDestination.SYSTEM_OPERATIONAL_POLICY, SimlabNavDestination.SCHEDULE) }
                 } else null

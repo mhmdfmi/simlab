@@ -11,6 +11,7 @@ import com.example.data.model.booking.LabBooking
 import com.example.data.model.access.UserProfile
 import com.example.data.repository.shared.AppLanguage
 import com.example.data.repository.governance.SchoolOperationalHours
+import com.example.data.repository.governance.SystemOperationalPolicy
 import com.example.domain.shared.MultiMajorScopePolicy
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.localizeDayName
@@ -46,7 +47,8 @@ fun buildScheduleExportPayload(
     schoolHours: SchoolOperationalHours,
     allBookings: List<LabBooking>,
     lang: AppLanguage = AppLanguage.INDONESIAN,
-    kbmExclusions: List<KbmExclusion> = emptyList()
+    kbmExclusions: List<KbmExclusion> = emptyList(),
+    operationalPolicy: SystemOperationalPolicy = SystemOperationalPolicy()
 ): Pair<List<LabBooking>, String> {
     val includeKbm = categoryFilter != ScheduleCategoryFilter.ACTIVITY_ONLY
     val includeActivity = categoryFilter != ScheduleCategoryFilter.KBM_ONLY
@@ -60,7 +62,8 @@ fun buildScheduleExportPayload(
                 allBookings = allBookings,
                 includeKbm = includeKbm,
                 includeActivity = includeActivity,
-                kbmExclusions = kbmExclusions
+                kbmExclusions = kbmExclusions,
+                operationalPolicy = operationalPolicy
             )
             entries to SimlabStrings.pick(
                 lang,
@@ -76,7 +79,8 @@ fun buildScheduleExportPayload(
                 allBookings = allBookings,
                 includeKbm = includeKbm,
                 includeActivity = includeActivity,
-                kbmExclusions = kbmExclusions
+                kbmExclusions = kbmExclusions,
+                operationalPolicy = operationalPolicy
             )
             val start = weekDays.firstOrNull()?.isoDate.orEmpty()
             val end = weekDays.lastOrNull()?.isoDate.orEmpty()
@@ -92,7 +96,8 @@ fun buildScheduleExportPayload(
                 allBookings = allBookings,
                 includeKbm = includeKbm,
                 includeActivity = includeActivity,
-                kbmExclusions = kbmExclusions
+                kbmExclusions = kbmExclusions,
+                operationalPolicy = operationalPolicy
             )
             entries to SimlabStrings.pick(lang, "Bulan $monthTitle (1 - ${monthDays.size})", "Month $monthTitle (1 - ${monthDays.size})")
         }
