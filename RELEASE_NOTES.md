@@ -1,5 +1,21 @@
 # Catatan Rilis SIMLAB Android
 
+## v3.6.3
+- **Versi:** 3.6.3 (`versionCode = 24`)
+- **Tanggal:** 2026-12-18
+
+### Optimasi Dependensi, Type-Safety & Modularisasi Inti
+- **Pembersihan Dependensi Tidak Terpakai:** Menonaktifkan library aktif yang tidak digunakan (`retrofit`, `converter-moshi`, `logging-interceptor`, `navigation-compose`) beserta aturan ProGuard Retrofit yang redundan untuk meringankan ukuran APK dan waktu build. `okhttp` dan `moshi-kotlin` tetap dipertahankan aktif.
+- **Error Handling Firestore Aman Coroutine:** Menambahkan helper terpusat `getQueryServerOrFallback` dan `getQueryServerOrNull` di `FirestoreQueryUtils` yang selalu melempar ulang `CancellationException` dan mencatat peringatan terstruktur saat fallback, serta menerapkannya pada `InventoryRepository`, `LoanRepository`, `DamageReportRepository`, `AuditRepository`, dan `CategoryRepository`.
+- **Penghapusan `UNCHECKED_CAST` pada Flow & Worker:** Menambahkan combiner bertipe kuat (`combine6`, `combine7`, `combine9`, `combine10`) di `TypedFlowCombiners.kt` untuk menggantikan `Array<Any?>` di `SimlabAppViewModel`, serta menyederhanakan destructuring `ReminderFetchQuad` di `LabReminderWorker` tanpa boxing array atau cast tak terperiksa.
+- **Modularisasi 3 Layar Besar Tersisa (Tanpa Perubahan UI):** Memecah `SystemReportSignatoryScreen.kt` (menjadi `*Cards.kt` & `*Dialogs.kt`), `ProcurementScreen.kt` (menjadi `*Sections.kt` & `*Dialogs.kt`), dan `UserManagementScreen.kt` (menjadi `*Tabs.kt` & `*Dialogs.kt`) di dalam sub-paket fitur masing-masing dengan tata letak dan `testTag` identik.
+- **Sinkronisasi Dokumentasi:** Memperbarui `README.md` agar selaras dengan versi `v3.6.3 (build 24)`, struktur sub-paket berbasis fitur, 20 indeks komposit produksi, dan pengerasan keamanan/UX terbaru.
+
+### Catatan Rollout Rilis v3.6.3
+- Tidak ada perubahan aturan keamanan (`firestore.rules`) maupun skema database baru dibandingkan v3.6.2. Pastikan **20 indeks komposit produksi** di Firebase Console tetap berstatus `Enabled`.
+
+---
+
 ## v3.6.2
 - **Versi:** 3.6.2 (`versionCode = 23`)
 - **Tanggal:** 2026-12-18
@@ -9,8 +25,13 @@
 - **Modularisasi File Besar & Pembersihan Peringatan:** Delapan file besar (>1.000 baris) pada pemindai QR, pratinjau dokumen laporan, pengaturan notifikasi, dialog manajemen pengguna, pengaturan keamanan PIN, ekspor Excel, repository pengajuan, dan renderer PDF telah dipecah menjadi modul-modul terfokus tanpa mengubah perilaku fitur. Peringatan kompilasi redundan juga telah dibersihkan.
 - **Optimasi Kueri Firestore, Memori ViewModel & Hierarki Data:** Menerapkan fallback aman indeks komposit, penghitungan kebijakan dokumen sisi server (`count()`), isolasi aliran state `Flow` di ViewModel, resolver hierarki lintas modul (`categoryId` opsional & kompatibel mundur), serta perluasan cakupan audit *Data Health* dan migrasi v5.
 
+### Pengerasan Keamanan & UX (v3.6.2)
+- **HTTPS Ketat & R8 Bertahap:** Menambahkan `network_security_config.xml` (`cleartextTrafficPermitted="false"`, CA sistem saja), menghapus aturan keep global `com.example.**` di `proguard-rules.pro` (mempertahankan batas refleksi eksplisit model/repository/Moshi), serta memangkas log `Log.v`/`Log.d` pada build rilis.
+- **Privasi Layar & Redaksi Log Sertifikat:** Memperluas proteksi `FLAG_SECURE` opsional (`switch_screen_capture_protection`) agar turut melindungi layar `SYSTEM_REPORT_SIGNATORY`, serta membatasi log hash sertifikat SHA-256 di `AppIntegrityGuard` hanya 12 karakter prefiks.
+- **Aksesibilitas 48dp & Umpan Balik Haptik:** Memastikan target sentuh minimum `48.dp` pada tabel/kartu jadwal, pemesanan lab, dan manajemen dokumen, serta menambahkan umpan balik haptik sadar-preferensi pada hasil pindai QR dan sakelar pengaturan keamanan.
+
 ### Catatan Rollout Rilis v3.6.2
-- **`firestore.rules` telah di-deploy** dan **4 indeks komposit baru** (`damage_reports`, `lab_bookings`, `equipment_loans`, `maintenance_tasks`) telah ditambahkan di Firebase Console. Tidak ada perubahan skema yang merusak data versi sebelumnya.
+- **`firestore.rules` telah di-deploy** dan **4 indeks komposit baru** (`damage_reports`, `lab_bookings`, `equipment_loans`, `maintenance_tasks`) telah ditambahkan di Firebase Console (total 20 indeks komposit produksi). Tidak ada perubahan skema yang merusak data versi sebelumnya.
 
 ---
 

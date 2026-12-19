@@ -131,6 +131,42 @@ object FirestoreQueryUtils {
         }
     }
 
+    suspend fun getQueryServerOrFallback(
+        query: Query,
+        logTag: String,
+        operationDesc: String = "query"
+    ): QuerySnapshot {
+        return try {
+            query.get(com.google.firebase.firestore.Source.SERVER).await()
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            val (category, codeName) = CloudSyncMonitor.classifyFirestoreError(e)
+            Log.w(
+                logTag,
+                "Server read gagal [$operationDesc, code=$codeName, cat=$category]; fallback ke default: ${e.message}"
+            )
+            query.get().await()
+        }
+    }
+
+    suspend fun getQueryServerOrNull(
+        query: Query,
+        logTag: String,
+        operationDesc: String = "query"
+    ): QuerySnapshot? {
+        return try {
+            query.get(com.google.firebase.firestore.Source.SERVER).await()
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            val (category, codeName) = CloudSyncMonitor.classifyFirestoreError(e)
+            Log.w(
+                logTag,
+                "Server read dibatalkan aman [$operationDesc, code=$codeName, cat=$category]: ${e.message}"
+            )
+            null
+        }
+    }
+
     fun <T> Flow<T>.safeObserve(
         fallback: T,
         logTag: String,

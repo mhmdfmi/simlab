@@ -34,6 +34,13 @@ private data class ScopedFetchResult<T>(
     val hadError: Boolean
 )
 
+private data class ReminderFetchQuad<A, B, C, D>(
+    val loans: A,
+    val bookings: B,
+    val maintenance: C,
+    val notifications: D
+)
+
 class LabReminderWorker(
     appContext: Context,
     params: WorkerParameters
@@ -103,7 +110,7 @@ class LabReminderWorker(
             }
             val allowedLabCodes = MultiMajorScopePolicy.scopedLabCodesForUser(userProfile, labs)
 
-            val (loansResult, bookingsResult, maintenanceResult, downloadedNotifications) = coroutineScope {
+            val (typedLoans, typedBookings, typedMaintenance, typedTeamNotifs) = coroutineScope {
                 val loansDeferred = async { fetchScopedLoans(db, allowedLabCodes, source) }
                 val bookingsDeferred = async { fetchScopedBookings(db, allowedLabCodes, source) }
                 val maintDeferred = async { fetchScopedMaintenanceTasks(db, allowedLabCodes, source) }
@@ -122,17 +129,8 @@ class LabReminderWorker(
                 val maintenance = maintDeferred.await()
                 val teamNotifs = teamNotifsDeferred?.await().orEmpty()
                 operationalWarmDeferred?.await()
-                data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
-                Quad(loans, bookings, maintenance, teamNotifs)
-            }.let { q -> arrayOf(q.a, q.b, q.c, q.d) }
-            @Suppress("UNCHECKED_CAST")
-            val typedLoans = loansResult as ScopedFetchResult<EquipmentLoan>
-            @Suppress("UNCHECKED_CAST")
-            val typedBookings = bookingsResult as ScopedFetchResult<LabBooking>
-            @Suppress("UNCHECKED_CAST")
-            val typedMaintenance = maintenanceResult as ScopedFetchResult<MaintenanceTask>
-            @Suppress("UNCHECKED_CAST")
-            val typedTeamNotifs = downloadedNotifications as List<LabNotification>
+                ReminderFetchQuad(loans, bookings, maintenance, teamNotifs)
+            }
 
             val suppressStandardNotifications = QuietHoursPolicy.shouldSuppressNotification(
                 preferences = prefs,

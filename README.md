@@ -8,7 +8,7 @@
 [![Deploy Vercel Push Backend](https://github.com/mhmdfmi/simlab/actions/workflows/deploy-vercel-push.yml/badge.svg)](https://github.com/mhmdfmi/simlab/actions/workflows/deploy-vercel-push.yml)
 [![GitHub Release](https://img.shields.io/github/v/release/mhmdfmi/simlab?label=Latest%20Release&color=0F766E)](https://github.com/mhmdfmi/simlab/releases)
 
-![Version](https://img.shields.io/badge/Version-3.6.0%20(build%2021)-0F766E?style=flat-square)
+![Version](https://img.shields.io/badge/Version-3.6.3%20(build%2024)-0F766E?style=flat-square)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white)
 ![Android SDK](https://img.shields.io/badge/Android%20SDK-Min%2024%20%7C%20Target%2036-3DDC84?style=flat-square&logo=android&logoColor=white)
@@ -29,13 +29,13 @@
 ---
 
 > [!IMPORTANT]
-> **Rilis Terbaru `v3.6.0` (`versionCode = 21`)** menambahkan verifikasi keaslian dokumen resmi via kode & QR (`report_verifications`), logo per jurusan pada kop laporan PDF/Word, **Mode Fokus Tabel Penuh** (`Search`, `Filter`, `Sort`, `Tabel/Kartu`), sinkronisasi otomatis unit workstation sesuai stok aset, **Analitik berbasis scope untuk seluruh peran aktif**, serta **Cron Retensi Hybrid** (hapus notifikasi terbaca > 24 jam, arsip log aktivitas > 1 bulan, dan hapus permanen > 3 bulan). Lihat [Aturan Rollout `v3.6.0`](docs/ROLLOUT_RULES.md#8-urutan-wajib-rollout-v360-versioncode--21--verifikasi-dokumen-retensi-hybrid--analitik-scope) sebelum mempublikasikan APK.
+> **Rilis Terbaru `v3.6.3` (`versionCode = 24`)** melanjutkan penguatan arsitektur `v3.6.2` dengan pembersihan dependensi tidak terpakai (`retrofit`, `converter-moshi`, `logging-interceptor`, `navigation-compose`), *error handling* Firestore yang aman terhadap pembatalan coroutine, *typed Flow combiners* (menghapus `@Suppress("UNCHECKED_CAST")` di `SimlabAppViewModel` dan `LabReminderWorker`), modularisasi 3 layar besar tersisa (`SystemReportSignatory`, `Procurement`, `UserManagement`), pengerasan keamanan (**HTTPS ketat**, **R8 bertahap** tanpa keep global `com.example.**`, **`FLAG_SECURE`** termasuk `SYSTEM_REPORT_SIGNATORY`, redaksi prefiks log sertifikat, target sentuh `48.dp`, & haptik QR/pengaturan), serta sinkronisasi **20 indeks komposit produksi**. Lihat [Catatan Rilis](RELEASE_NOTES.md) dan [Aturan Rollout](docs/ROLLOUT_RULES.md).
 
 ---
 
 ## 📑 Daftar Isi
 
-- [✨ Ringkasan & Sorotan `v3.6.0`](#-ringkasan--sorotan-v360)
+- [✨ Ringkasan & Sorotan `v3.6.3`](#-ringkasan--sorotan-v363)
 - [🧩 Fitur Utama & Matriks Peran](#-fitur-utama--matriks-peran)
 - [🏛️ Arsitektur Sistem](#%EF%B8%8F-arsitektur-sistem)
   - [Diagram Arsitektur Hybrid](#diagram-arsitektur-hybrid)
@@ -54,17 +54,17 @@
 
 ---
 
-## ✨ Ringkasan & Sorotan `v3.6.0`
+## ✨ Ringkasan & Sorotan `v3.6.3`
 
-**SIMLAB** (`com.aistudio.simlabtkj.wzqpfx`) dirancang untuk operasional laboratorium lintas kompetensi keahlian (*Multi-Jurusan* serta *Ruang Bersama / UMUM*) di lingkungan sekolah kejuruan (SMK Muhammadiyah 2 Cileungsi) dengan arsitektur **Offline-First Cloud Sync** dan pertahanan keamanan berlapis (*Zero-Trust Firestore Rules*, *Google Sign-In Credential Manager*, *Firebase App Check*, *PBKDF2 PIN & Biometric Strong*, serta *R8 Release Hardening*).
+**SIMLAB** (`com.aistudio.simlabtkj.wzqpfx`) dirancang untuk operasional laboratorium lintas kompetensi keahlian (*Multi-Jurusan* serta *Ruang Bersama / UMUM*) di lingkungan sekolah kejuruan (SMK Muhammadiyah 2 Cileungsi) dengan arsitektur **Offline-First Cloud Sync** dan pertahanan keamanan berlapis (*Zero-Trust Firestore Rules*, *Google Sign-In Credential Manager*, *Firebase App Check*, *PBKDF2 PIN & Biometric Strong*, *HTTPS Ketat*, *FLAG_SECURE Opsional*, serta *R8 Release Hardening*).
 
-| Area | Kemampuan Utama di `v3.6.0` |
+| Area | Kemampuan Utama di `v3.6.2` – `v3.6.3` |
 | :--- | :--- |
-| **Operasional Lab Terpadu** | Inventaris aset + unit workstation (`PC-01` s.d. `PC-N` auto-sync), Bahan Habis Pakai (BHP), Peminjaman Alat, Peminjaman & Jadwal KBM Ruang Lab, Perawatan Berkala, Laporan Kerusakan, Opname Stok, Buku Log Shift, serta Pengajuan Alat & Bahan. |
-| **Pelaporan Resmi & Verifikasi** | Generator **PDF** (`PdfDocument` 2-pass) & **Word `.docx`** (OpenXML murni) berstandar tata naskah dinas Indonesia, kop surat dengan logo sekolah + **logo per jurusan**, tanda tangan digital *opt-in*, serta **QR Code & Kode Verifikasi Dokumen** (`report_verifications`). |
-| **UX Ergonomis & Mode Fokus** | Bilah aksi atas ringkas + *Floating Action Button* (FAB) kanan bawah ramah ibu jari, teks antarmuka ringkas/konsisten (ID/EN), serta **Mode Fokus Penuh** pada seluruh 7 tabel utama lengkap dengan kontrol *Cari*, *Filter*, *Urutkan*, dan pengalih *Tabel/Kartu*. |
-| **Analitik & Retensi Hybrid** | **Analitik** terbuka untuk seluruh peran aktif sesuai cakupan jurusan/lab tugasnya. **Vercel Cron + WorkManager lokal** otomatis membersihkan notifikasi terbaca (> 24 jam), mengarsipkan log (> 1 bulan ke `audit_logs_archive`), dan menghapus permanen log (> 3 bulan). |
-| **Distribusi & Pembaruan Aman** | Pipeline CI/CD bertanda tangan produksi dengan pemeriksaan SHA-256 sertifikat, `versionCode` monoton, auto-updater in-app berverifikasi `SHA256SUMS.txt`, dan *Client Version Policy Gate* (`system_config/client_policy`). |
+| **Arsitektur Modular Berbasis Fitur** | Seluruh lapisan kode (`domain`, `data/model`, `data/repository`, `report`, `ui/components`, `ui/screens`) dipisahkan rapi per modul fitur (dengan utilitas lintas modul di `shared/`), termasuk pemecahan 11 layar/modul besar (>1.000 baris) agar mudah dirawat tanpa mengubah tampilan UI. |
+| **Performa, Dependensi & Type-Safety** | Dependensi aktif tak terpakai (`retrofit`, `converter-moshi`, `logging-interceptor`, `navigation-compose`) dinonaktifkan agar APK lebih ringan (`okhttp` & `moshi-kotlin` tetap aktif). Fallback kueri Firestore aman `CancellationException`, *typed Flow combiners* (`combine6/7/9/10`) tanpa `UNCHECKED_CAST`, isolasi `StateFlow`, serta **20 indeks komposit produksi**. |
+| **Keamanan & Privasi Berlapis** | `network_security_config.xml` memblokir trafik HTTP cleartext (CA sistem saja), aturan R8 bertahap tanpa `-keep class com.example.**` serta stripping `Log.v/d` rilis, redaksi log hash sertifikat SHA-256 (12 karakter prefiks), dan proteksi tangkapan layar `FLAG_SECURE` opsional mencakup layar `SYSTEM_REPORT_SIGNATORY`. |
+| **UX Ergonomis & Aksesibilitas** | Target sentuh minimum `48.dp` pada tabel/kartu jadwal, pemesanan lab, & manajemen dokumen, umpan balik haptik sadar-preferensi pada pemindai QR & sakelar keamanan, serta **Mode Fokus Tabel Penuh** (`Search`, `Filter`, `Sort`, `Tabel/Kartu`) pada 7 tabel utama. |
+| **Pelaporan Resmi & Retensi Hybrid** | Generator **PDF** 2-pass & **Word `.docx`** (OpenXML murni) lengkap dengan logo sekolah + jurusan, TTD digital *opt-in*, QR verifikasi (`report_verifications`), serta **Vercel Cron + WorkManager** untuk retensi otomatis (24 jam / 30 hari / 90 hari). |
 
 ---
 
@@ -203,30 +203,31 @@ simlab/
 ├── app/src/main/java/com/example/
 │   ├── MainActivity.kt                # Entry point Compose + gerbang keamanan berlapis (Crash/Tamper/Policy/Auth/Lock)
 │   ├── SimlabApplication.kt           # Inisialisasi LocalCrashRecorder, Firebase, NetworkMonitor, CloudSyncMonitor & Channel Notifikasi
-│   ├── application/                   # Koordinator lintas repository (ReminderSyncCoordinator, dll.)
-│   ├── domain/                        # 15 file pure business policy (testable di JVM tanpa Android SDK):
-│   │   ├── AccessPolicy.kt            # Matriks izin 4 peran & scope multi-jurusan/lab
-│   │   ├── AssetStockPolicy.kt & AssetDamageSyncPolicy.kt # Invarian stok & sinkronisasi kerusakan
-│   │   ├── BookingConflictValidator.kt # Validasi bentrok jadwal KBM & peminjaman ruang
-│   │   ├── ProcurementWorkflow.kt     # State machine pengajuan paralel Kepala Lab + Kaprog + Creator Screening
-│   │   ├── ReportSignatoryLinker.kt   # Penautan otomatis penandatangan per peran & scope jurusan/lab
-│   │   ├── QuietHoursPolicy.kt & LabReminderEvaluator.kt  # Evaluasi pengingat & jam tenang
-│   │   └── BackupSerializer.kt, BulkImportParser.kt, DataHealthAnalyzer.kt, AnalyticsCalculator.kt, dll.
+│   ├── application/                   # Koordinator lintas repository (SimlabAppViewModel, TypedFlowCombiners, MultiMajorMigrationService, ReminderSyncCoordinator)
+│   ├── domain/                        # Sub-paket fitur pure business policy (JVM testable):
+│   │   ├── shared/                    # AccessPolicy, MultiMajorScopePolicy, HierarchyReferenceResolver, HistoryDeduplicator
+│   │   ├── inventory/                 # AssetStockPolicy, AssetDamageSyncPolicy, BulkImportParser
+│   │   ├── booking/                   # BookingConflictValidator, LabReminderEvaluator, QuietHoursPolicy
+│   │   ├── procurement/               # ProcurementWorkflow (state machine paralel Kepala Lab + Kaprog + Creator Screening)
+│   │   ├── governance/                # BackupSerializer, DataHealthAnalyzer, AuditRetentionPolicy
+│   │   ├── analytics/                 # AnalyticsCalculator
+│   │   └── reporting/                 # ReportSignatoryLinker
 │   ├── data/
-│   │   ├── model/                     # Model data immutable + DTO Moshi
-│   │   └── repository/                # 45 repository + FirestoreProvider, CloudSyncMonitor, WorkstationRepository, ReportVerificationRepository
+│   │   ├── model/                     # Sub-paket fitur model immutable + DTO Moshi ({shared,access,inventory,booking,procurement,documents,governance})
+│   │   └── repository/                # Sub-paket fitur repository ({shared,access,academic,inventory,booking,procurement,documents,notification,governance,reporting}) + FirestoreQueryUtils
 │   ├── report/                        # Engine pelaporan resmi tanpa library berbayar:
-│   │   ├── PdfReportRenderer.kt       # Renderer PDF 2-pass (penomoran halaman, repeat table header, blok TTD anti-terpotong)
-│   │   ├── DocxReportWriter.kt        # Writer Word OpenXML (.docx) + DocxXmlExtractor.kt pembaca internal
-│   │   ├── InventoryReportBuilder.kt & ProcurementReportBuilder.kt
-│   │   └── SignerResolver.kt, IndonesianNumber.kt, ReportModels.kt, ReportFileHelper.kt
+│   │   ├── shared/                    # ReportModels, ReportType, SignerResolver, IndonesianNumber, ReportFileHelper
+│   │   ├── builders/                  # InventoryReportBuilder, ProcurementReportBuilder
+│   │   └── renderers/                 # PdfReportRenderer, PdfReportSignatureAndLayout, DocxReportWriter, DocxXmlExtractor
 │   ├── ui/
-│   │   ├── navigation/                # SimlabNavigation.kt (44 rute), SimlabAppShell.kt, SimlabNavRouter.kt, SimlabShellChrome.kt
-│   │   ├── screens/                   # 45 Compose M3 screens (Dashboard, Inventory, Procurement, OfficialReports, Analytics, dll.)
-│   │   ├── components/                # Komponen reusable, Focus Mode tabel penuh, Dialog host, Pembaca dokumen internal
-│   │   └── theme/                     # Material 3 ColorScheme, Typography, Shapes, lokalisasi ID/EN & Reduce Motion
-│   ├── util/                          # AppIntegrityGuard, AppUpdater (SHA-256), BiometricLockHelper (PBKDF2), QrCodeUtils, XlsxExportWriter
+│   │   ├── navigation/                # SimlabNavigation, SimlabAppShell, SimlabNavRouter (FLAG_SECURE guard), SimlabShellChrome
+│   │   ├── screens/                   # Sub-paket fitur Compose M3 screens ({shared,access,academic,inventory,booking,procurement,documents,notification,governance,analytics,reporting})
+│   │   ├── components/                # Sub-paket fitur komponen reusable, Focus Mode tabel penuh, dialog & pembaca dokumen internal
+│   │   └── theme/                     # Material 3 ColorScheme, Typography, Shapes, lokalisasi ID/EN, haptik & Reduce Motion
+│   ├── util/                          # AppIntegrityGuard (redaksi prefiks hash), AppUpdater (SHA-256), BiometricLockHelper (PBKDF2), QrCodeUtils, ExcelExportHelper
 │   └── worker/                        # SimlabFirebaseMessagingService, FcmTopicSyncManager, LabReminderWorker, CloudSyncWorker
+├── app/src/main/res/xml/
+│   └── network_security_config.xml    # Konfigurasi HTTPS ketat (cleartextTrafficPermitted="false", CA sistem saja)
 ├── docs/
 │   ├── ROLLOUT_RULES.md               # Urutan wajib deploy Firestore Rules sebelum distribusi APK
 │   ├── SMOKE_TEST_MANUAL.md           # Panduan uji startup R8 & verifikasi manual perangkat
@@ -241,7 +242,7 @@ simlab/
 │   └── vercel.json                    # Konfigurasi rewrite & daily cron /api/access-requests (0 17 * * *)
 ├── firebase.json                      # Konfigurasi named database & port emulator (Firestore 8085, Auth 9099)
 ├── firestore.rules                    # Aturan keamanan Firestore aktif (Zero-Trust)
-├── firestore.indexes.json             # 16 indeks komposit produksi
+├── firestore.indexes.json             # 20 indeks komposit produksi
 ├── firestore.test.js                  # Suite uji rules menggunakan @firebase/rules-unit-testing
 └── RELEASE_NOTES.md                   # Riwayat rilis resmi (dibaca otomatis oleh CI saat publish GitHub Release)
 ```
@@ -298,7 +299,7 @@ Pilih bagian yang sesuai dengan kebutuhan Anda untuk membuka langkah demi langka
 <summary><strong>1. Instalasi Pengguna Akhir (APK Rilis Resmi)</strong></summary>
 
 1. Buka halaman [**GitHub Releases**](https://github.com/mhmdfmi/simlab/releases) resmi repositori ini.
-2. Unduh berkas `simlab-v3.6.0-release.apk` dan `SHA256SUMS.txt` dari rilis terbaru.
+2. Unduh berkas `simlab-v3.6.3-release.apk` dan `SHA256SUMS.txt` dari rilis terbaru.
 3. *(Disarankan)* Verifikasi integritas berkas APK sebelum memasang di perangkat:
    ```bash
    sha256sum -c SHA256SUMS.txt --ignore-missing
@@ -374,7 +375,7 @@ Pilih bagian yang sesuai dengan kebutuhan Anda untuk membuka langkah demi langka
 
 > [!CAUTION]
 > **Aturan Rollout Wajib:**
-> - **Selalu deploy `firestore.rules` & `firestore.indexes.json` terlebih dahulu** dan pastikan seluruh indeks (terutama 3 indeks komposit `procurement_requests`) berstatus `READY` sebelum mendistribusikan APK baru (`docs/ROLLOUT_RULES.md`).
+> - **Selalu deploy `firestore.rules` & `firestore.indexes.json` terlebih dahulu** dan pastikan seluruh **20 indeks komposit produksi** berstatus `Enabled`/`READY` sebelum mendistribusikan APK baru (`docs/ROLLOUT_RULES.md`).
 > - **Jangan pernah** men-deploy berkas `firestore.rules.next`; berkas tersebut hanyalah draf cadangan dan tidak boleh dipublikasikan langsung ke produksi.
 
 </details>
@@ -476,7 +477,7 @@ bash scripts/ci-smoke-release.sh app/build/outputs/apk/release/app-release.apk h
 
 ## 📚 Dokumentasi Pendukung
 
-- **[Catatan Rilis (`RELEASE_NOTES.md`)](RELEASE_NOTES.md)** — Riwayat perubahan lengkap dari `v3.3` hingga `v3.6.0`.
+- **[Catatan Rilis (`RELEASE_NOTES.md`)](RELEASE_NOTES.md)** — Riwayat perubahan lengkap dari `v3.3` hingga `v3.6.3`.
 - **[Aturan Rollout & Kompatibilitas (`docs/ROLLOUT_RULES.md`)](docs/ROLLOUT_RULES.md)** — Prosedur wajib urutan deploy Firestore Rules, indeks, dan rollback insiden produksi.
 - **[Catatan Upgrade & Kontinuitas Signing (`docs/UPGRADE_NOTES.md`)](docs/UPGRADE_NOTES.md)** — Panduan menjaga kesesuaian sertifikat APK (`apksigner`) untuk *in-place update*.
 - **[Panduan Smoke Test Manual (`docs/SMOKE_TEST_MANUAL.md`)](docs/SMOKE_TEST_MANUAL.md)** — Skenario uji manual startup APK R8, cetak PDF/Word, TTD digital, dan verifikasi perangkat.

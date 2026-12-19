@@ -17,8 +17,8 @@ android {
     applicationId = "com.aistudio.simlabtkj.wzqpfx"
     minSdk = 24
     targetSdk = 36
-    versionCode = 23
-    versionName = "3.6.2"
+    versionCode = 24
+    versionName = "3.6.3"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     val envVercelUrl = (System.getenv("VERCEL_BACKEND_URL") ?: "")
@@ -214,12 +214,12 @@ dependencies {
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
-  implementation(libs.androidx.navigation.compose)
+  // implementation(libs.androidx.navigation.compose)
   implementation(libs.androidx.work.runtime.ktx)
   // implementation(libs.androidx.room.ktx)
   // implementation(libs.androidx.room.runtime)
   // implementation(libs.coil.compose)
-  implementation(libs.converter.moshi)
+  // implementation(libs.converter.moshi)
   // implementation(libs.firebase.ai)
   // Firestore dependency:
   implementation(libs.firebase.firestore)
@@ -234,11 +234,11 @@ dependencies {
   debugImplementation(libs.firebase.appcheck.debug)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
-  implementation(libs.logging.interceptor)
+  // implementation(libs.logging.interceptor)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
   // implementation(libs.play.services.location)
-  implementation(libs.retrofit)
+  // implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)

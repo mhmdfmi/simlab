@@ -127,11 +127,11 @@ class InventoryRepository(private val db: FirebaseFirestore) {
         val cleanLab = labId.trim().uppercase().ifBlank { "LAB" }
         val cleanPfx = InventoryCodeHelper.cleanPrefix(prefix)
         return try {
-            val snapshot = try {
-                assetsCollection.whereEqualTo("labId", cleanLab).get(Source.SERVER).await()
-            } catch (_: Exception) {
-                assetsCollection.whereEqualTo("labId", cleanLab).get().await()
-            }
+            val snapshot = FirestoreQueryUtils.getQueryServerOrFallback(
+                assetsCollection.whereEqualTo("labId", cleanLab),
+                "InventoryRepo",
+                "getNextAssetCode($cleanLab)"
+            )
             val codes = snapshot.documents.mapNotNull { it.getString("code") }
             InventoryCodeHelper.computeNextAssetCode(cleanLab, codes, cleanPfx)
         } catch (e: Exception) {
@@ -182,11 +182,11 @@ class InventoryRepository(private val db: FirebaseFirestore) {
             require(normalizedCode.isNotBlank()) { "Kode aset wajib diisi." }
             require(normalizedName.isNotBlank()) { "Nama aset wajib diisi." }
             val normalized = AssetStockPolicy.normalizeForSave(asset, loanedQuantity = 0)
-            val preExistingDocs = try {
-                assetsCollection.whereEqualTo("labId", asset.labId).get(Source.SERVER).await().documents
-            } catch (_: Exception) {
-                assetsCollection.whereEqualTo("labId", asset.labId).get().await().documents
-            }
+            val preExistingDocs = FirestoreQueryUtils.getQueryServerOrFallback(
+                assetsCollection.whereEqualTo("labId", asset.labId),
+                "InventoryRepo",
+                "addAsset.existing(${asset.labId})"
+            ).documents
             val candidateIdentity = AssetStockPolicy.assetIdentityKey(normalizedName, asset.brand, asset.model)
             val docRef = assetsCollection.document()
 
@@ -544,26 +544,26 @@ class InventoryRepository(private val db: FirebaseFirestore) {
     suspend fun clearDummyData(): Result<Int> {
         return try {
             val refs = mutableSetOf<DocumentReference>()
-            val snap1 = try {
-                assetsCollection.whereEqualTo("isDummyData", true).get(Source.SERVER).await()
-            } catch (_: Exception) {
-                assetsCollection.whereEqualTo("isDummyData", true).get().await()
-            }
+            val snap1 = FirestoreQueryUtils.getQueryServerOrFallback(
+                assetsCollection.whereEqualTo("isDummyData", true),
+                "InventoryRepo",
+                "clearDummyData.isDummyData"
+            )
             snap1.documents.forEach { refs.add(it.reference) }
 
-            val snap2 = try {
-                assetsCollection.whereEqualTo("createdBy", "system-seed").get(Source.SERVER).await()
-            } catch (_: Exception) {
-                assetsCollection.whereEqualTo("createdBy", "system-seed").get().await()
-            }
+            val snap2 = FirestoreQueryUtils.getQueryServerOrFallback(
+                assetsCollection.whereEqualTo("createdBy", "system-seed"),
+                "InventoryRepo",
+                "clearDummyData.systemSeed"
+            )
             snap2.documents.forEach { refs.add(it.reference) }
 
             // Legacy seed assets created before isDummyData flag existed
-            val snap3 = try {
-                assetsCollection.whereIn("code", SEED_ASSET_CODES).get(Source.SERVER).await()
-            } catch (_: Exception) {
-                assetsCollection.whereIn("code", SEED_ASSET_CODES).get().await()
-            }
+            val snap3 = FirestoreQueryUtils.getQueryServerOrFallback(
+                assetsCollection.whereIn("code", SEED_ASSET_CODES),
+                "InventoryRepo",
+                "clearDummyData.legacyCodes"
+            )
             snap3.documents.forEach { refs.add(it.reference) }
 
             val list = refs.toList()
@@ -581,11 +581,11 @@ class InventoryRepository(private val db: FirebaseFirestore) {
 
     suspend fun seedInitialAssetsIfEmpty() {
         try {
-            val snapshot = try {
-                assetsCollection.limit(1).get(Source.SERVER).await()
-            } catch (_: Exception) {
-                return
-            }
+            val snapshot = FirestoreQueryUtils.getQueryServerOrNull(
+                assetsCollection.limit(1),
+                "InventoryRepo",
+                "seedInitialAssetsIfEmpty"
+            ) ?: return
             if (snapshot.isEmpty) {
                 val seedData = listOf(
                     Asset(labId = "TKJ1", categoryId = "cat_jaringan", categoryName = "JARINGAN", code = "AST-TKJ1-001", name = "MikroTik RouterBoard RB750Gr3", brand = "MikroTik", model = "Hex r3", condition = AssetCondition.GOOD.code, status = AssetStatus.AVAILABLE.code, totalStock = 12, availableStock = 10, notes = "Untuk praktikum routing statis & dinamis"),

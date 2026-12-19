@@ -594,19 +594,19 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
     suspend fun clearDummyData(): Result<Int> {
         return try {
             val toDelete = mutableSetOf<com.google.firebase.firestore.DocumentReference>()
-            val snapshot1 = try {
-                reportsCollection.whereEqualTo("isDummyData", true).get(Source.SERVER).await()
-            } catch (_: Exception) {
-                reportsCollection.whereEqualTo("isDummyData", true).get().await()
-            }
+            val snapshot1 = FirestoreQueryUtils.getQueryServerOrFallback(
+                reportsCollection.whereEqualTo("isDummyData", true),
+                "DamageRepo",
+                "clearDummyData.isDummyData"
+            )
             for (doc in snapshot1.documents) {
                 toDelete.add(doc.reference)
             }
-            val snapshot2 = try {
-                reportsCollection.whereEqualTo("reportedBy", "system-seed").get(Source.SERVER).await()
-            } catch (_: Exception) {
-                reportsCollection.whereEqualTo("reportedBy", "system-seed").get().await()
-            }
+            val snapshot2 = FirestoreQueryUtils.getQueryServerOrFallback(
+                reportsCollection.whereEqualTo("reportedBy", "system-seed"),
+                "DamageRepo",
+                "clearDummyData.systemSeed"
+            )
             for (doc in snapshot2.documents) {
                 toDelete.add(doc.reference)
             }
@@ -628,11 +628,11 @@ class DamageReportRepository(private val db: FirebaseFirestore) {
 
     suspend fun seedInitialReportsIfEmpty() {
         try {
-            val snapshot = try {
-                reportsCollection.limit(1).get(Source.SERVER).await()
-            } catch (_: Exception) {
-                return
-            }
+            val snapshot = FirestoreQueryUtils.getQueryServerOrNull(
+                reportsCollection.limit(1),
+                "DamageRepo",
+                "seedInitialReportsIfEmpty"
+            ) ?: return
             if (snapshot.isEmpty) {
                 val sample = DamageReport(
                     labId = "TKJ2",

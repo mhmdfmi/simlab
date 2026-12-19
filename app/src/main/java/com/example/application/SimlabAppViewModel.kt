@@ -404,7 +404,7 @@ class SimlabAppViewModel(
                 ?: flowOf(emptyList())).safeFirestoreList("VM_Opname")
             val maintenanceFlow = (maintenanceRepository?.observeTasks(labIdFilter = "ALL", allowedLabIds = allowedLabCodes)
                 ?: flowOf(emptyList())).safeFirestoreList("VM_Maintenance")
-            combine(
+            combine9(
                 inventoryRepository.observeAssets(labIdFilter = "ALL", allowedLabIds = allowedLabCodes)
                     .safeFirestoreList("VM_Assets"),
                 bookingRepository.observeAllBookings(labIdFilter = "ALL", allowedLabIds = allowedLabCodes)
@@ -419,18 +419,17 @@ class SimlabAppViewModel(
                     .safeFirestoreList("VM_TeamNotifs"),
                 historyFlow,
                 sessionsFlow
-            ) { values ->
-                @Suppress("UNCHECKED_CAST")
+            ) { assets, bookings, loans, reports, opnameSessions, maintenanceTasks, teamNotifications, recentLoginHistory, activeSessions ->
                 ScopedOperationalBundle(
-                    assets = values[0] as List<Asset>,
-                    bookings = values[1] as List<LabBooking>,
-                    loans = values[2] as List<EquipmentLoan>,
-                    reports = values[3] as List<DamageReport>,
-                    opnameSessions = values[4] as List<StockOpnameSession>,
-                    maintenanceTasks = values[5] as List<MaintenanceTask>,
-                    teamNotifications = values[6] as List<LabNotification>,
-                    recentLoginHistory = values[7] as List<LoginHistoryEntry>,
-                    activeSessions = values[8] as List<UserSession>
+                    assets = assets,
+                    bookings = bookings,
+                    loans = loans,
+                    reports = reports,
+                    opnameSessions = opnameSessions,
+                    maintenanceTasks = maintenanceTasks,
+                    teamNotifications = teamNotifications,
+                    recentLoginHistory = recentLoginHistory,
+                    activeSessions = activeSessions
                 )
             }
         }
@@ -482,23 +481,30 @@ class SimlabAppViewModel(
                 allowedLabIds = allowedLabCodes,
                 allowedMajorIds = allowedMajorIds
             ) ?: flowOf(emptyList())).safeFirestoreList("VM_KbmExclusions")
-            combine(wsFlow, consFlow, consLogsFlow, shiftFlow, annFlow, procurementFlow, kbmExclusionsFlow) { values ->
-                @Suppress("UNCHECKED_CAST")
+            combine7(
+                wsFlow,
+                consFlow,
+                consLogsFlow,
+                shiftFlow,
+                annFlow,
+                procurementFlow,
+                kbmExclusionsFlow
+            ) { workstations, consumables, consumableLogs, shiftLogs, announcements, procurementRequests, kbmExclusions ->
                 LabOperationsExtraBundle(
-                    workstations = values[0] as List<WorkstationUnit>,
-                    consumables = values[1] as List<ConsumableItem>,
-                    consumableLogs = values[2] as List<ConsumableTransaction>,
-                    shiftLogs = values[3] as List<LabShiftLog>,
-                    announcements = values[4] as List<GlobalAnnouncement>,
-                    procurementRequests = values[5] as List<ProcurementRequest>,
-                    kbmExclusions = values[6] as List<KbmExclusion>
+                    workstations = workstations,
+                    consumables = consumables,
+                    consumableLogs = consumableLogs,
+                    shiftLogs = shiftLogs,
+                    announcements = announcements,
+                    procurementRequests = procurementRequests,
+                    kbmExclusions = kbmExclusions
                 )
             }
         }
     }.safeObserve(LabOperationsExtraBundle(), "VM_LabOpsExtra")
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), LabOperationsExtraBundle())
 
-    private val masterMetadataFlow = combine(
+    private val masterMetadataFlow = combine10(
         userProfileFlow,
         labsFlow,
         majorsFlow,
@@ -509,24 +515,7 @@ class SimlabAppViewModel(
         appStateFlow,
         generalInfoFlow,
         pushConfigFlow
-    ) { values ->
-        val profile = values[0] as UserProfile?
-        @Suppress("UNCHECKED_CAST")
-        val labs = values[1] as List<Lab>
-        @Suppress("UNCHECKED_CAST")
-        val majors = values[2] as List<SchoolMajor>
-        @Suppress("UNCHECKED_CAST")
-        val classes = values[3] as List<SchoolClass>
-        @Suppress("UNCHECKED_CAST")
-        val subjects = values[4] as List<SchoolSubject>
-        @Suppress("UNCHECKED_CAST")
-        val personnel = values[5] as List<SchoolPersonnel>
-        @Suppress("UNCHECKED_CAST")
-        val categories = values[6] as List<AssetCategory>
-        val rawAppState = values[7] as SystemAppState?
-        val generalInfo = values[8] as SystemGeneralInfo
-        val pushConfig = values[9] as PushDispatcherConfig
-
+    ) { profile, labs, majors, classes, subjects, personnel, categories, rawAppState, generalInfo, pushConfig ->
         MasterMetadataBundle(
             labs = labs,
             scopedLabs = MultiMajorScopePolicy.scopedLabsForUser(profile, labs),
@@ -577,7 +566,7 @@ class SimlabAppViewModel(
             .map { it.kbmExclusions }
             .distinctUntilChanged()
 
-    private val analyticsSummaryFlow: StateFlow<AnalyticsSummary> = combine(
+    private val analyticsSummaryFlow: StateFlow<AnalyticsSummary> = combine7(
         userProfileFlow,
         labsFlow,
         majorsFlow,
@@ -585,17 +574,7 @@ class SimlabAppViewModel(
         analyticsInputFlow,
         analyticsPeriodState,
         analyticsMajorFilterState
-    ) { values ->
-        val profile = values[0] as UserProfile?
-        @Suppress("UNCHECKED_CAST")
-        val labs = values[1] as List<Lab>
-        @Suppress("UNCHECKED_CAST")
-        val majors = values[2] as List<SchoolMajor>
-        val schoolHours = values[3] as SchoolOperationalHours
-        val input = values[4] as AnalyticsInputSlice
-        val period = values[5] as AnalyticsPeriod
-        val majorFilter = values[6] as String
-
+    ) { profile, labs, majors, schoolHours, input, period, majorFilter ->
         AnalyticsCalculator.calculate(
             user = profile,
             labs = labs,
@@ -611,22 +590,14 @@ class SimlabAppViewModel(
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), AnalyticsSummary())
 
-    private val reminderEvalFlow: StateFlow<ReminderEvalOutput> = combine(
+    private val reminderEvalFlow: StateFlow<ReminderEvalOutput> = combine6(
         userProfileFlow,
         labsFlow,
         operationalHoursFlow,
         reminderPrefsFlow,
         reminderScopedSliceFlow,
         kbmExclusionsFlow
-    ) { values ->
-        val profile = values[0] as UserProfile?
-        @Suppress("UNCHECKED_CAST")
-        val labs = values[1] as List<Lab>
-        val hours = values[2] as SchoolOperationalHours
-        val remPrefs = values[3] as ReminderPreferences
-        val slice = values[4] as ReminderScopedSlice
-        @Suppress("UNCHECKED_CAST")
-        val kbmExclusions = values[5] as List<KbmExclusion>
+    ) { profile, labs, hours, remPrefs, slice, kbmExclusions ->
         val nowMs = System.currentTimeMillis()
         val uid = profile?.id.orEmpty()
         val rawSummary = LabReminderEvaluator.evaluate(

@@ -636,17 +636,17 @@ class LoanRepository(private val db: FirebaseFirestore) {
     suspend fun clearDummyData(): Result<Int> {
         return try {
             val refs = mutableSetOf<DocumentReference>()
-            val snap1 = try {
-                loansCollection.whereEqualTo("isDummyData", true).get(Source.SERVER).await()
-            } catch (_: Exception) {
-                loansCollection.whereEqualTo("isDummyData", true).get().await()
-            }
+            val snap1 = FirestoreQueryUtils.getQueryServerOrFallback(
+                loansCollection.whereEqualTo("isDummyData", true),
+                "LoanRepo",
+                "clearDummyData.isDummyData"
+            )
             snap1.documents.forEach { refs.add(it.reference) }
-            val snap2 = try {
-                loansCollection.whereEqualTo("createdBy", "system-seed").get(Source.SERVER).await()
-            } catch (_: Exception) {
-                loansCollection.whereEqualTo("createdBy", "system-seed").get().await()
-            }
+            val snap2 = FirestoreQueryUtils.getQueryServerOrFallback(
+                loansCollection.whereEqualTo("createdBy", "system-seed"),
+                "LoanRepo",
+                "clearDummyData.systemSeed"
+            )
             snap2.documents.forEach { refs.add(it.reference) }
 
             val list = refs.toList()
@@ -664,11 +664,11 @@ class LoanRepository(private val db: FirebaseFirestore) {
 
     suspend fun seedInitialLoansIfEmpty() {
         try {
-            val snapshot = try {
-                loansCollection.limit(1).get(Source.SERVER).await()
-            } catch (_: Exception) {
-                return
-            }
+            val snapshot = FirestoreQueryUtils.getQueryServerOrNull(
+                loansCollection.limit(1),
+                "LoanRepo",
+                "seedInitialLoansIfEmpty"
+            ) ?: return
             if (snapshot.isEmpty) {
                 val cal = Calendar.getInstance()
                 val loanDate = Timestamp(cal.time)

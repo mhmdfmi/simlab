@@ -141,11 +141,11 @@ class AuditRepository(
 
     suspend fun clearDummySeedLogs(): Result<Int> {
         return try {
-            val snapshot = try {
-                auditCollection.whereEqualTo("actorId", "system-seed").get(Source.SERVER).await()
-            } catch (_: Exception) {
-                auditCollection.whereEqualTo("actorId", "system-seed").get().await()
-            }
+            val snapshot = FirestoreQueryUtils.getQueryServerOrFallback(
+                auditCollection.whereEqualTo("actorId", "system-seed"),
+                "AuditRepo",
+                "clearDummySeedLogs"
+            )
             if (!snapshot.isEmpty) {
                 val batch = db.batch()
                 for (doc in snapshot.documents) {
@@ -162,11 +162,11 @@ class AuditRepository(
 
     suspend fun seedInitialAuditIfEmpty() {
         try {
-            val snapshot = try {
-                auditCollection.limit(1).get(Source.SERVER).await()
-            } catch (_: Exception) {
-                return
-            }
+            val snapshot = FirestoreQueryUtils.getQueryServerOrNull(
+                auditCollection.limit(1),
+                "AuditRepo",
+                "seedInitialAuditIfEmpty"
+            ) ?: return
             if (snapshot.isEmpty) {
                 val seedLogs = listOf(
                     AuditLog(

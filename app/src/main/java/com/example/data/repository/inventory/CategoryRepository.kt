@@ -374,7 +374,9 @@ class CategoryRepository(private val db: FirebaseFirestore) {
         try {
             val stateSnap = try {
                 appStateDoc.get(Source.SERVER).await()
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                Log.w("CategoryRepo", "Gagal membaca appState dari server saat seed kategori: ${e.message}")
                 null
             }
             val alreadyInventorySeeded = stateSnap?.getBoolean("isCategoriesSeeded") == true
@@ -383,11 +385,11 @@ class CategoryRepository(private val db: FirebaseFirestore) {
                 return
             }
 
-            val existing = try {
-                categoriesCollection.get(Source.SERVER).await().toObjects(AssetCategory::class.java)
-            } catch (_: Exception) {
-                return
-            }
+            val existing = com.example.data.repository.shared.FirestoreQueryUtils.getQueryServerOrNull(
+                categoriesCollection,
+                "CategoryRepo",
+                "seedInitialCategoriesIfEmpty"
+            )?.toObjects(AssetCategory::class.java) ?: return
 
             val toSeed = mutableListOf<AssetCategory>()
             if (!alreadyInventorySeeded && existing.none { it.effectiveScope() == CategoryScope.INVENTORY }) {

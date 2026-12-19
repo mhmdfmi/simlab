@@ -44,12 +44,8 @@
 -keepnames class com.google.firebase.firestore.ServerTimestamp
 -dontwarn com.google.firebase.appcheck.debug.**
 
-# Retrofit & OkHttp
--dontwarn retrofit2.**
+# OkHttp & Okio
 -keepattributes Exceptions
--keepclassmembers class * {
-    @retrofit2.http.* <methods>;
-}
 -dontwarn okhttp3.**
 -dontwarn okio.**
 
