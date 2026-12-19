@@ -123,7 +123,7 @@ object FirestoreProvider {
                 deleteFirestoreSqliteFiles(dbDir)
                 prefs.edit().apply {
                     putBoolean(KEY_PENDING_CACHE_WIPE, false)
-                    if (needsCrashRepair && crashStamp != null) {
+                    if (needsCrashRepair) {
                         putLong(KEY_LAST_REPAIRED_CRASH_STAMP, crashStamp)
                     }
                 }.commit()

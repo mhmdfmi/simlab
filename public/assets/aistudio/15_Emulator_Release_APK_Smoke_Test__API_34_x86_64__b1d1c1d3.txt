@@ -1,0 +1,317 @@
+﻿2026-12-19T12:06:09.1956588Z ##[group***Run reactivecircus/android-emulator-runner@5d6e86df22ab11632167a1a6b0c9ab0dc3469586
+2026-12-19T12:06:09.1957351Z with:
+2026-12-19T12:06:09.1957807Z   api-level: 34
+2026-12-19T12:06:09.1958272Z   arch: x86_64
+2026-12-19T12:06:09.1959102Z   target: google_apis
+2026-12-19T12:06:09.1959624Z   profile: pixel_6
+2026-12-19T12:06:09.1960360Z   emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+2026-12-19T12:06:09.1961130Z   disable-animations: true
+2026-12-19T12:06:09.1961891Z   script: bash scripts/ci-smoke-release.sh app/build/outputs/apk/release/app-release.apk dist-smoke
+2026-12-19T12:06:09.1962838Z   cores: 2
+2026-12-19T12:06:09.1963342Z   avd-name: test
+2026-12-19T12:06:09.1963885Z   force-avd-creation: true
+2026-12-19T12:06:09.1964418Z   emulator-boot-timeout: 600
+2026-12-19T12:06:09.1964949Z   emulator-port: 5554
+2026-12-19T12:06:09.1965470Z   disable-spellchecker: false
+2026-12-19T12:06:09.1966009Z   disable-linux-hw-accel: auto
+2026-12-19T12:06:09.1966569Z   enable-hw-keyboard: false
+2026-12-19T12:06:09.1967066Z   channel: stable
+2026-12-19T12:06:09.1967586Z env:
+2026-12-19T12:06:09.1968167Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-19T12:06:09.1969154Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-19T12:06:09.1969857Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-12-19T12:06:09.1970446Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-12-19T12:06:09.1971003Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-12-19T12:06:09.1971563Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-12-19T12:06:09.1972276Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-12-19T12:06:09.1973024Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-12-19T12:06:09.1973624Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-12-19T12:06:09.1974258Z   KEYSTORE_PATH: /home/runner/work/_temp/simlab-release-upload.jks
+2026-12-19T12:06:09.1974955Z   ACTIVE_STORE_PASS: ***
+2026-12-19T12:06:09.1975518Z   ACTIVE_KEY_PASS: ***
+2026-12-19T12:06:09.1976111Z   CERT_SHA1_COLON: 52:72:DF:89:95:C9:9C:F6:54:0A:98:0F:42:C8:2D:57:A2:4A:EA:35
+2026-12-19T12:06:09.1976909Z   CERT_SHA256_COLON: C6:59:E4:49:8D:A9:BF:63:AC:76:D0:7F:48:EB:0C:98:B4:57:7B:4A:16:96:64:B7:46:A6:25:F0:EA:60:D4:FC
+2026-12-19T12:06:09.1977780Z   RELEASE_CERT_SHA256: c659e4498da9bf63ac76d07f48eb0c98b4577b4a169664b746a625f0ea60d4fc
+2026-12-19T12:06:09.1978448Z ##[endgroup***
+2026-12-19T12:06:09.2520238Z ##[group***Configure emulator
+2026-12-19T12:06:09.2522689Z API level: 34
+2026-12-19T12:06:09.2523591Z System image API level: 34
+2026-12-19T12:06:09.2524469Z target: google_apis
+2026-12-19T12:06:09.2525242Z CPU architecture: x86_64
+2026-12-19T12:06:09.2526016Z Hardware profile: pixel_6
+2026-12-19T12:06:09.2527295Z Cores: 2
+2026-12-19T12:06:09.2528028Z RAM size: 
+2026-12-19T12:06:09.2528641Z Heap size: 
+2026-12-19T12:06:09.2529225Z SD card path or size: 
+2026-12-19T12:06:09.2529850Z Disk size: 
+2026-12-19T12:06:09.2530322Z AVD name: test
+2026-12-19T12:06:09.2531020Z force avd creation: true
+2026-12-19T12:06:09.2531562Z Emulator boot timeout: 600
+2026-12-19T12:06:09.2532080Z emulator port: 5554
+2026-12-19T12:06:09.2533070Z emulator options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+2026-12-19T12:06:09.2533845Z disable animations: true
+2026-12-19T12:06:09.2534367Z disable spellchecker: false
+2026-12-19T12:06:09.2534941Z disable Linux hardware acceleration: false
+2026-12-19T12:06:09.2535539Z enable hardware keyboard: false
+2026-12-19T12:06:09.2536081Z Channel: 0 (stable)
+2026-12-19T12:06:09.2536556Z Script:
+2026-12-19T12:06:09.2537321Z bash scripts/ci-smoke-release.sh app/build/outputs/apk/release/app-release.apk dist-smoke
+2026-12-19T12:06:09.2538176Z Pre emulator launch script:
+2026-12-19T12:06:09.2539324Z ##[endgroup***
+2026-12-19T12:06:09.2540150Z ##[group***Install Android SDK
+2026-12-19T12:06:09.2585126Z [command***/usr/bin/sh -c \yes | sdkmanager --licenses > /dev/null
+2026-12-19T12:06:16.5977971Z Installing latest build tools, platform tools, and platform.
+2026-12-19T12:06:16.5991891Z [command***/usr/bin/sh -c \sdkmanager --install 'build-tools;35.0.0' platform-tools 'platforms;android-34'> /dev/null
+2026-12-19T12:06:18.1695432Z Installing latest emulator.
+2026-12-19T12:06:18.1707292Z [command***/usr/bin/sh -c \sdkmanager --install emulator --channel=0 > /dev/null
+2026-12-19T12:06:29.0417206Z Installing system images.
+2026-12-19T12:06:29.0431778Z [command***/usr/bin/sh -c \sdkmanager --install 'system-images;android-34;google_apis;x86_64' --channel=0 > /dev/null
+2026-12-19T12:07:07.8097907Z ##[endgroup***
+2026-12-19T12:07:07.8100382Z ##[group***Create AVD
+2026-12-19T12:07:07.8101203Z Creating AVD.
+2026-12-19T12:07:07.8116198Z [command***/usr/bin/sh -c \echo no | avdmanager create avd --force -n test --package 'system-images;android-34;google_apis;x86_64' --device 'pixel_6'
+2026-12-19T12:07:08.6268462Z Loading local repository...                                                     
+2026-12-19T12:07:08.8174021Z [=========                              *** 25% Loading local repository...       
+2026-12-19T12:07:08.8175354Z Auto-selecting single ABI x86_64
+2026-12-19T12:07:09.2329727Z [command***/usr/bin/sh -c \printf 'hw.cpu.ncore=2\n' >> /home/runner/.android/avd/test.avd/config.ini
+2026-12-19T12:07:09.2351039Z ##[endgroup***
+2026-12-19T12:07:09.2352204Z ##[group***Launch Emulator
+2026-12-19T12:07:09.2353817Z Starting emulator.
+2026-12-19T12:07:09.2399721Z [command***/usr/bin/sh -c \/usr/local/lib/android/sdk/emulator/emulator -port 5554 -avd test -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim &
+2026-12-19T12:07:09.2503489Z INFO         | Android emulator version 37.3.10.0 (build_id 16970787) (CL:N/A)
+2026-12-19T12:07:09.2504390Z INFO         | Graphics backend: gfxstream
+2026-12-19T12:07:09.2505375Z INFO         | Found systemPath /usr/local/lib/android/sdk/system-images/android-34/google_apis/x86_64/
+2026-12-19T12:07:09.2971170Z INFO         | Saving last run QEMU version for the AVD to 2
+2026-12-19T12:07:09.2972354Z INFO         | Increasing RAM size to 2560MB
+2026-12-19T12:07:09.2973349Z INFO         | Guest GLES Driver: Auto (ext controls)
+2026-12-19T12:07:09.2974234Z INFO         | emuglConfig_init: vulkan_mode_selected:swiftshader gles_mode_selected:swiftshader
+2026-12-19T12:07:09.2975035Z INFO         | Checking system compatibility:
+2026-12-19T12:07:09.2975693Z INFO         |   Checking: hasSufficientDiskSpace
+2026-12-19T12:07:09.2976425Z INFO         |      Ok: Disk space requirements to run avd: `test` are met
+2026-12-19T12:07:09.2977118Z INFO         |   Checking: hasSufficientHwGpu
+2026-12-19T12:07:09.2977820Z INFO         |      Ok: Hardware GPU compatibility checks are not required
+2026-12-19T12:07:09.2978634Z INFO         |   Checking: hasSufficientSystem
+2026-12-19T12:07:09.2979465Z INFO         |      Ok: System requirements to run avd: `test` are met
+2026-12-19T12:07:09.2980680Z WARNING      | Feature QuickbootFileBacked is disabled due to stability issues, if you really want that, the environment variable ANDROID_EMU_FORCE_QUICKBOOT_FILE_BACKED need to set to 1
+2026-12-19T12:07:10.0730433Z ERROR        | Unable to connect to adb daemon on port: 5037
+2026-12-19T12:07:10.0767339Z INFO         | Storing crashdata in: /tmp/android-runner/emu-crash-37.3.10.db, detection is enabled for process: 4612
+2026-12-19T12:07:10.0768934Z INFO         | Initializing gfxstream backend
+2026-12-19T12:07:10.0778267Z INFO         | startOpenglesRendererImpl: gpu info
+2026-12-19T12:07:10.0779141Z INFO         | 
+2026-12-19T12:07:10.0781909Z INFO         | initIcdPaths: ICD set to 'swiftshader', using Swiftshader ICD
+2026-12-19T12:07:10.0783321Z INFO         | Setting ICD filenames for the loader = /usr/local/lib/android/sdk/emulator/lib64/vulkan/vk_swiftshader_icd.json
+2026-12-19T12:07:10.0784716Z INFO         | SharedLibrary::open for [/usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/lib64/vulkan/libvulkan.so***
+2026-12-19T12:07:10.0786345Z INFO         | SharedLibrary::open for [/usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/lib64/vulkan/libvulkan.so.1***
+2026-12-19T12:07:10.0787703Z INFO         | SharedLibrary::open for [/usr/local/lib/android/sdk/emulator/lib64/vulkan/libvulkan.so***
+2026-12-19T12:07:10.0788931Z INFO         | Added library: /usr/local/lib/android/sdk/emulator/lib64/vulkan/libvulkan.so
+2026-12-19T12:07:10.1188216Z INFO         | Selecting Vulkan device: SwiftShader Device (Subzero), Version: 1.3.0
+2026-12-19T12:07:10.1189832Z INFO         | Using Vulkan externalMemoryMode: OpaqueFd for VkEmulation
+2026-12-19T12:07:10.1715542Z INFO         | Format VK_FORMAT_G10X6_B10X6R10X6_2PLANE_422_UNORM_3PACK16 does not support YCbCr sampler conversion
+2026-12-19T12:07:10.1744573Z INFO         | SharedLibrary::open for [libX11***
+2026-12-19T12:07:10.1745599Z WARNING      | Could not open libX11.so, try libX11.so.6
+2026-12-19T12:07:10.1746493Z INFO         | SharedLibrary::open for [libX11.so.6***
+2026-12-19T12:07:10.1747166Z INFO         | SharedLibrary::open for [libX11-xcb***
+2026-12-19T12:07:10.1747895Z WARNING      | Could not open libX11-xcb.so, try libX11-xcb.so.1
+2026-12-19T12:07:10.1748803Z INFO         | SharedLibrary::open for [libX11-xcb.so.1***
+2026-12-19T12:07:10.1817954Z INFO         | queryConfigs: Host EGL config 0x10 was not added
+2026-12-19T12:07:10.1819209Z INFO         | queryConfigs: Host EGL config 0x11 was not added
+2026-12-19T12:07:10.1820231Z INFO         | queryConfigs: Host EGL config 0x12 was not added
+2026-12-19T12:07:10.1821181Z INFO         | queryConfigs: Host EGL config 0x13 was not added
+2026-12-19T12:07:10.1822139Z INFO         | queryConfigs: Host EGL config 0x14 was not added
+2026-12-19T12:07:10.1822985Z INFO         | queryConfigs: Host EGL config 0x15 was not added
+2026-12-19T12:07:10.1823796Z INFO         | queryConfigs: Host EGL config 0x17 was not added
+2026-12-19T12:07:10.1824600Z INFO         | queryConfigs: Host EGL config 0x18 was not added
+2026-12-19T12:07:10.1825474Z INFO         | queryConfigs: Host EGL config 0x19 was not added
+2026-12-19T12:07:10.1826419Z INFO         | queryConfigs: Host EGL config 0x1a was not added
+2026-12-19T12:07:10.1827221Z INFO         | queryConfigs: Host EGL config 0x1b was not added
+2026-12-19T12:07:10.1827915Z INFO         | queryConfigs: Host EGL config 0x1c was not added
+2026-12-19T12:07:10.1828863Z INFO         | queryConfigs: Host EGL config 0x1d was not added
+2026-12-19T12:07:10.1829579Z INFO         | queryConfigs: Host EGL config 0x1e was not added
+2026-12-19T12:07:10.1830271Z INFO         | queryConfigs: Host EGL config 0x1f was not added
+2026-12-19T12:07:10.1830974Z INFO         | queryConfigs: Host EGL config 0x21 was not added
+2026-12-19T12:07:10.1831652Z INFO         | queryConfigs: Host EGL config 0x22 was not added
+2026-12-19T12:07:10.1832368Z INFO         | queryConfigs: Host EGL config 0x23 was not added
+2026-12-19T12:07:10.1833054Z INFO         | queryConfigs: Host EGL config 0x24 was not added
+2026-12-19T12:07:10.1833736Z INFO         | queryConfigs: Host EGL config 0x25 was not added
+2026-12-19T12:07:10.1834422Z INFO         | queryConfigs: Host EGL config 0x26 was not added
+2026-12-19T12:07:10.1835110Z INFO         | queryConfigs: Host EGL config 0x27 was not added
+2026-12-19T12:07:10.1835790Z INFO         | queryConfigs: Host EGL config 0x28 was not added
+2026-12-19T12:07:10.1836473Z INFO         | queryConfigs: Host EGL config 0x29 was not added
+2026-12-19T12:07:10.1837159Z INFO         | queryConfigs: Host EGL config 0x2a was not added
+2026-12-19T12:07:10.1837840Z INFO         | queryConfigs: Host EGL config 0x2b was not added
+2026-12-19T12:07:10.1838728Z INFO         | queryConfigs: Host EGL config 0x2c was not added
+2026-12-19T12:07:10.1839446Z INFO         | queryConfigs: Host EGL config 0x2d was not added
+2026-12-19T12:07:10.1840146Z INFO         | queryConfigs: Host EGL config 0x2e was not added
+2026-12-19T12:07:10.1840854Z INFO         | queryConfigs: Host EGL config 0x2f was not added
+2026-12-19T12:07:10.1841548Z INFO         | queryConfigs: Host EGL config 0x30 was not added
+2026-12-19T12:07:10.1842499Z INFO         | queryConfigs: Host EGL config 0x31 was not added
+2026-12-19T12:07:10.1843202Z INFO         | queryConfigs: Host EGL config 0x32 was not added
+2026-12-19T12:07:10.1843915Z INFO         | queryConfigs: Host EGL config 0x33 was not added
+2026-12-19T12:07:10.1844615Z INFO         | queryConfigs: Host EGL config 0x35 was not added
+2026-12-19T12:07:10.1845328Z INFO         | queryConfigs: Host EGL config 0x36 was not added
+2026-12-19T12:07:10.1846038Z INFO         | queryConfigs: Host EGL config 0x37 was not added
+2026-12-19T12:07:10.1846806Z INFO         | queryConfigs: Host EGL config 0x38 was not added
+2026-12-19T12:07:10.1847497Z INFO         | queryConfigs: Host EGL config 0x39 was not added
+2026-12-19T12:07:10.1848190Z INFO         | queryConfigs: Host EGL config 0x3a was not added
+2026-12-19T12:07:10.1848965Z INFO         | queryConfigs: Host EGL config 0x3b was not added
+2026-12-19T12:07:10.1849659Z INFO         | queryConfigs: Host EGL config 0x3c was not added
+2026-12-19T12:07:10.1850362Z INFO         | queryConfigs: Host EGL config 0x3d was not added
+2026-12-19T12:07:10.1851059Z INFO         | queryConfigs: Host EGL config 0x3f was not added
+2026-12-19T12:07:10.1851752Z INFO         | queryConfigs: Host EGL config 0x40 was not added
+2026-12-19T12:07:10.1852440Z INFO         | queryConfigs: Host EGL config 0x41 was not added
+2026-12-19T12:07:10.1853129Z INFO         | queryConfigs: Host EGL config 0x42 was not added
+2026-12-19T12:07:10.1853820Z INFO         | queryConfigs: Host EGL config 0x43 was not added
+2026-12-19T12:07:10.1854499Z INFO         | queryConfigs: Host EGL config 0x44 was not added
+2026-12-19T12:07:10.1855182Z INFO         | queryConfigs: Host EGL config 0x45 was not added
+2026-12-19T12:07:10.1855859Z INFO         | queryConfigs: Host EGL config 0x46 was not added
+2026-12-19T12:07:10.1856536Z INFO         | queryConfigs: Host EGL config 0x47 was not added
+2026-12-19T12:07:10.1857213Z INFO         | queryConfigs: Host EGL config 0x48 was not added
+2026-12-19T12:07:10.1857900Z INFO         | queryConfigs: Host EGL config 0x49 was not added
+2026-12-19T12:07:10.1858650Z INFO         | queryConfigs: Host EGL config 0x4a was not added
+2026-12-19T12:07:10.1859354Z INFO         | queryConfigs: Host EGL config 0x4b was not added
+2026-12-19T12:07:10.1860062Z INFO         | queryConfigs: Host EGL config 0x1 was not added
+2026-12-19T12:07:10.1860776Z INFO         | queryConfigs: Host EGL config 0x2 was not added
+2026-12-19T12:07:10.1861497Z INFO         | queryConfigs: Host EGL config 0x3 was not added
+2026-12-19T12:07:10.1862196Z INFO         | queryConfigs: Host EGL config 0x5 was not added
+2026-12-19T12:07:10.1862873Z INFO         | queryConfigs: Host EGL config 0x6 was not added
+2026-12-19T12:07:10.1863623Z INFO         | queryConfigs: Host EGL config 0x7 was not added
+2026-12-19T12:07:10.1864312Z INFO         | queryConfigs: Host EGL config 0x8 was not added
+2026-12-19T12:07:10.1865004Z INFO         | queryConfigs: Host EGL config 0xa was not added
+2026-12-19T12:07:10.1865688Z INFO         | queryConfigs: Host EGL config 0xb was not added
+2026-12-19T12:07:10.1866357Z INFO         | queryConfigs: Host EGL config 0xc was not added
+2026-12-19T12:07:10.1867081Z INFO         | queryConfigs: Host EGL config 0xd was not added
+2026-12-19T12:07:10.1867792Z INFO         | queryConfigs: Host EGL config 0xe was not added
+2026-12-19T12:07:10.1868679Z INFO         | queryConfigs: Host EGL config 0xf was not added
+2026-12-19T12:07:10.1899464Z INFO         | Initializing VkEmulation features:
+2026-12-19T12:07:10.1900335Z INFO         |     glInteropSupported: false
+2026-12-19T12:07:10.1900987Z INFO         |     useDeferredCommands: true
+2026-12-19T12:07:10.1901661Z INFO         |     createResourceWithRequirements: true
+2026-12-19T12:07:10.1902330Z INFO         |     useVulkanComposition: false
+2026-12-19T12:07:10.1902985Z INFO         |     useVulkanNativeSwapchain: false
+2026-12-19T12:07:10.1903630Z INFO         |     enable guestRenderDoc: false
+2026-12-19T12:07:10.1904424Z INFO         |     enable Ycbcr emulation: false
+2026-12-19T12:07:10.1905043Z INFO         |     guestVulkanOnly: false
+2026-12-19T12:07:10.1905686Z INFO         |     useDedicatedAllocations: false
+2026-12-19T12:07:10.1906328Z INFO         |     guestVulkanMaxApiVersion: 1.3.0
+2026-12-19T12:07:10.1907003Z INFO         |     enableProtectedMemoryEmulation: false
+2026-12-19T12:07:10.1908805Z INFO         |     VulkanDisableShaderFloatControls2: disabled ((vk_util::extensionSupported(mDeviceInfo.extensions, VK_KHR_SHADER_FLOAT_CONTROLS_2_EXTENSION_NAME) || mDeviceInfo.physdevProps.apiVersion >= VK_API_VERSION_1_4) && mDeviceInfo.physdevProps.vendorID == 0x1010)
+2026-12-19T12:07:10.1921575Z INFO         | Graphics Adapter Vendor Google (Google Inc.)
+2026-12-19T12:07:10.1922919Z INFO         | Graphics Adapter Android Emulator OpenGL ES Translator (Google SwiftShader)
+2026-12-19T12:07:10.1923834Z INFO         | Graphics API Version OpenGL ES 3.0 (OpenGL ES 3.0 SwiftShader 4.0.0.1)
+2026-12-19T12:07:10.1926590Z INFO         | Graphics API Extensions GL_OES_EGL_sync GL_OES_EGL_image GL_OES_EGL_image_external GL_OES_depth24 GL_OES_depth32 GL_OES_element_index_uint GL_OES_texture_float GL_OES_texture_float_linear GL_OES_compressed_paletted_texture GL_OES_compressed_ETC1_RGB8_texture GL_OES_depth_texture GL_OES_texture_half_float GL_OES_texture_half_float_linear GL_OES_packed_depth_stencil GL_OES_vertex_half_float GL_OES_standard_derivatives GL_OES_texture_npot GL_OES_rgb8_rgba8 GL_EXT_color_buffer_float GL_EXT_color_buffer_half_float GL_EXT_texture_format_BGRA8888 GL_APPLE_texture_format_BGRA8888 
+2026-12-19T12:07:10.1928996Z INFO         | Graphics Device Extensions N/A
+2026-12-19T12:07:10.1929678Z INFO         | Disabling sparse binding feature support
+2026-12-19T12:07:10.2017334Z INFO         | Sending adb public key [QAAAAHkzSH43OX/SeAVU6tFU9SRb2CSe9WDZHZDwzgcXTgN9pLl7fL47CiUgkaUKFy4XmO9K76IinJrhxLlW3kAUMlqtMKzNhPJQBFOjOy2o20pPwIkus77MO+YSSkaiIwJj5Bmy66Fn/0YCQKNy9H2RqSaeibIF1LylAdYIg5UGMPm9C43aiaozzT14kPMV0ae8Nu4QZJ9wuPMRzFWNLc0VB6QX5AcpBGvJIYWmMr9zbZBCByXZGEiLItM9J3qFW47ONeyazh+6L3NPOQKGmFxWqyvsEW7YQi0Gwex5qomuVMrr+Q5t9+1nkWAXz67nZj9BvZBRWNBJX+07wx4rbC5BF4x93cG3Wlfo3uQsAowpcOBr95w4TDdT8s6vuXi5vFQLsMNgUMhMgI35LrcIXVLejsinV1FP+/+oWvzFllzdceqNG3YL+isNM9nDUxL4rBz4uG6aDkTRK3tLqFmn0u4lEtCWXRSRUUIrlJMtJwZUy8TV8ZBdY1YqaR62AtaU1CjPEdIAi36RQ6PNAXAFTgEaR86FwpUhZ9NccD0IPJIaliNTKbQC2MOvIZ/fdvcbgpwp8pPTa0NTgGg++eLEhENGxr3r4Kux82oR8MOPeZH1+qEZi/DQPgHpQIF/PAk8nVKdCyRrk8y7Hq3/NZqRR/9aV7t8jgcvTIBJZjXoii6CYqmnARBGlgEAAQA= runner@unknown***
+2026-12-19T12:07:10.2023964Z INFO         | Userspace boot properties:
+2026-12-19T12:07:10.2024868Z INFO         |   androidboot.boot_devices=pci0000:00/0000:00:03.0 pci0000:00/0000:00:06.0
+2026-12-19T12:07:10.2025699Z INFO         |   androidboot.dalvik.vm.heapsize=576m
+2026-12-19T12:07:10.2026418Z INFO         |   androidboot.debug.hwui.renderer=skiagl
+2026-12-19T12:07:10.2027116Z INFO         |   androidboot.debug.sf.nobootanimation=1
+2026-12-19T12:07:10.2027769Z INFO         |   androidboot.hardware=ranchu
+2026-12-19T12:07:10.2028442Z INFO         |   androidboot.hardware.gltransport=pipe
+2026-12-19T12:07:10.2029493Z INFO         |   androidboot.hardware.vulkan=ranchu
+2026-12-19T12:07:10.2030144Z INFO         |   androidboot.logcat=*:V
+2026-12-19T12:07:10.2030796Z INFO         |   androidboot.opengles.version=196608
+2026-12-19T12:07:10.2031423Z INFO         |   androidboot.qemu=1
+2026-12-19T12:07:10.2036127Z INFO         |   androidboot.qemu.adb.pubkey=QAAAAHkzSH43OX/SeAVU6tFU9SRb2CSe9WDZHZDwzgcXTgN9pLl7fL47CiUgkaUKFy4XmO9K76IinJrhxLlW3kAUMlqtMKzNhPJQBFOjOy2o20pPwIkus77MO+YSSkaiIwJj5Bmy66Fn/0YCQKNy9H2RqSaeibIF1LylAdYIg5UGMPm9C43aiaozzT14kPMV0ae8Nu4QZJ9wuPMRzFWNLc0VB6QX5AcpBGvJIYWmMr9zbZBCByXZGEiLItM9J3qFW47ONeyazh+6L3NPOQKGmFxWqyvsEW7YQi0Gwex5qomuVMrr+Q5t9+1nkWAXz67nZj9BvZBRWNBJX+07wx4rbC5BF4x93cG3Wlfo3uQsAowpcOBr95w4TDdT8s6vuXi5vFQLsMNgUMhMgI35LrcIXVLejsinV1FP+/+oWvzFllzdceqNG3YL+isNM9nDUxL4rBz4uG6aDkTRK3tLqFmn0u4lEtCWXRSRUUIrlJMtJwZUy8TV8ZBdY1YqaR62AtaU1CjPEdIAi36RQ6PNAXAFTgEaR86FwpUhZ9NccD0IPJIaliNTKbQC2MOvIZ/fdvcbgpwp8pPTa0NTgGg++eLEhENGxr3r4Kux82oR8MOPeZH1+qEZi/DQPgHpQIF/PAk8nVKdCyRrk8y7Hq3/NZqRR/9aV7t8jgcvTIBJZjXoii6CYqmnARBGlgEAAQA= runner@unknown
+2026-12-19T12:07:10.2040436Z INFO         |   androidboot.qemu.avd_name=test
+2026-12-19T12:07:10.2041179Z INFO         |   androidboot.qemu.camera_hq_edge_processing=0
+2026-12-19T12:07:10.2041902Z INFO         |   androidboot.qemu.camera_protocol_ver=1
+2026-12-19T12:07:10.2042656Z INFO         |   androidboot.qemu.cpuvulkan.version=4206592
+2026-12-19T12:07:10.2043462Z INFO         |   androidboot.qemu.gltransport.drawFlushInterval=800
+2026-12-19T12:07:10.2044396Z INFO         |   androidboot.qemu.gltransport.name=pipe
+2026-12-19T12:07:10.2045111Z INFO         |   androidboot.qemu.hwcodec.avcdec=2
+2026-12-19T12:07:10.2045858Z INFO         |   androidboot.qemu.hwcodec.hevcdec=2
+2026-12-19T12:07:10.2046539Z INFO         |   androidboot.qemu.hwcodec.vpxdec=2
+2026-12-19T12:07:10.2047346Z INFO         |   androidboot.qemu.settings.system.screen_off_timeout=2147483647
+2026-12-19T12:07:10.2048116Z INFO         |   androidboot.qemu.skin=1080x2400
+2026-12-19T12:07:10.2048971Z INFO         |   androidboot.qemu.virtiowifi=1
+2026-12-19T12:07:10.2049641Z INFO         |   androidboot.qemu.vsync=60
+2026-12-19T12:07:10.2050315Z INFO         |   androidboot.serialno=EMULATOR37X3X10X0
+2026-12-19T12:07:10.2051787Z INFO         |   androidboot.vbmeta.digest=451e57ed688ff746d2c636d52169ade253e2bc5bb30a5c3ff23679ca15d3bcd3
+2026-12-19T12:07:10.2052819Z INFO         |   androidboot.vbmeta.hash_alg=sha256
+2026-12-19T12:07:10.2053704Z INFO         |   androidboot.vbmeta.size=6656
+2026-12-19T12:07:10.2054569Z INFO         |   androidboot.veritymode=enforcing
+2026-12-19T12:07:10.2253063Z WARNING: cannnot unmap ptr 0x7f7ed7a01000 as it is in the protected range from 0x7f7e37a00000 to 0x7f7ed7c00000
+2026-12-19T12:07:10.2519266Z INFO         | Monitoring duration of emulator setup.
+2026-12-19T12:07:11.2324106Z INFO         | Activated packet streamer for bluetooth emulation
+2026-12-19T12:07:11.2325390Z INFO         | Successfully initialized netsim WiFi
+2026-12-19T12:07:11.2374322Z INFO         | Setting display: 0 configuration to: 1080x2400, dpi: 420x420 
+2026-12-19T12:07:11.2375769Z INFO         | setDisplayActiveConfig: id:0, 1080x2400
+2026-12-19T12:07:11.2377018Z INFO         | emulatorSetupEnvironment: Environment scene is not required
+2026-12-19T12:07:11.2452466Z INFO         | Loading snapshot 'default_boot'...
+2026-12-19T12:07:11.2454052Z WARNING      | Failed to process .ini file /home/runner/.android/emu-update-last-check.ini for reading.
+2026-12-19T12:07:11.2619687Z WARNING      | Device 'cache' does not have the requested snapshot 'default_boot'
+2026-12-19T12:07:11.2620388Z 
+2026-12-19T12:07:11.2620999Z WARNING      | Failed to load snapshot 'default_boot'
+2026-12-19T12:07:11.2622207Z USER_INFO    | The emulator is performing a cold boot without a saved state because there's no snapshot and you have configured it not to save on exit.
+2026-12-19T12:07:11.3537141Z WARNING      | Failed to process .ini file /home/runner/.android/emu-update-last-check.ini for reading.
+2026-12-19T12:07:19.2442850Z [command***/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-12-19T12:07:19.2473199Z * daemon not running; starting now at tcp:5037
+2026-12-19T12:07:19.5402147Z * daemon started successfully
+2026-12-19T12:07:19.5403572Z adb: device offline
+2026-12-19T12:07:19.5420614Z The process '/usr/local/lib/android/sdk/platform-tools/adb' failed with exit code 1
+2026-12-19T12:07:21.5450940Z [command***/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-12-19T12:07:21.5483250Z adb: device offline
+2026-12-19T12:07:21.5489904Z The process '/usr/local/lib/android/sdk/platform-tools/adb' failed with exit code 1
+2026-12-19T12:07:23.5539254Z [command***/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-12-19T12:07:23.5824594Z 
+2026-12-19T12:07:25.5910780Z [command***/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-12-19T12:07:25.6204184Z 
+2026-12-19T12:07:27.6280820Z [command***/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-12-19T12:07:27.6499826Z 
+2026-12-19T12:07:29.6570291Z [command***/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-12-19T12:07:29.8977111Z 
+2026-12-19T12:07:31.9014436Z [command***/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-12-19T12:07:31.9187144Z 
+2026-12-19T12:07:33.9241406Z [command***/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-12-19T12:07:33.9464265Z 
+2026-12-19T12:07:35.9508239Z [command***/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-12-19T12:07:35.9799136Z 
+2026-12-19T12:07:37.9847047Z [command***/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-12-19T12:07:38.0034863Z 
+2026-12-19T12:07:40.0079078Z [command***/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-12-19T12:07:40.0409362Z 
+2026-12-19T12:07:42.0456948Z [command***/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-12-19T12:07:42.0870565Z 
+2026-12-19T12:07:44.0932348Z [command***/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-12-19T12:07:44.1162063Z 
+2026-12-19T12:07:46.1230896Z [command***/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-12-19T12:07:46.1712474Z 
+2026-12-19T12:07:48.1768376Z [command***/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-12-19T12:07:48.2000052Z 
+2026-12-19T12:07:48.8465364Z INFO         | Boot completed in 39567 ms
+2026-12-19T12:07:48.8467300Z INFO         | Increasing screen off timeout, logcat buffer size to 2M.
+2026-12-19T12:07:50.2040707Z [command***/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-12-19T12:07:50.2475813Z 1
+2026-12-19T12:07:50.2489807Z Emulator booted.
+2026-12-19T12:07:50.2523701Z [command***/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell input keyevent 82
+2026-12-19T12:08:00.1124835Z Disabling animations.
+2026-12-19T12:08:00.1170810Z [command***/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell settings put global window_animation_scale 0.0
+2026-12-19T12:08:00.3424356Z [command***/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell settings put global transition_animation_scale 0.0
+2026-12-19T12:08:00.5238899Z [command***/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell settings put global animator_duration_scale 0.0
+2026-12-19T12:08:00.7912587Z ##[endgroup***
+2026-12-19T12:08:00.7936295Z [command***/usr/bin/sh -c bash scripts/ci-smoke-release.sh app/build/outputs/apk/release/app-release.apk dist-smoke
+2026-12-19T12:08:11.4014549Z Performing Streamed Install
+2026-12-19T12:08:11.4035858Z Success
+2026-12-19T12:08:11.5389765Z Starting: Intent *** cmp=com.aistudio.simlabtkj.wzqpfx/com.example.MainActivity ***
+2026-12-19T12:08:14.4170112Z Status: ok
+2026-12-19T12:08:14.4189846Z LaunchState: COLD
+2026-12-19T12:08:14.4251052Z Activity: com.aistudio.simlabtkj.wzqpfx/com.example.MainActivity
+2026-12-19T12:08:14.4259469Z TotalTime: 2845
+2026-12-19T12:08:14.4279538Z WaitTime: 2873
+2026-12-19T12:08:14.4290287Z Complete
+2026-12-19T12:08:39.8379579Z SIMLAB release PID after 25s: '3864'
+2026-12-19T12:08:39.8697472Z Smoke test emulator APK rilis lulus: proses hidup & bebas FATAL EXCEPTION.
+2026-12-19T12:08:39.8739401Z ##[group***Terminate Emulator
+2026-12-19T12:08:39.8751663Z [command***/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 emu kill
+2026-12-19T12:08:39.8790516Z OK: killing emulator, bye bye
+2026-12-19T12:08:39.8791894Z OK
+2026-12-19T12:08:39.8800256Z INFO         | Wait for emulator (pid 4612) 20 seconds to shutdown gracefully before kill;you can set environment variable ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL(in seconds) to change the default value (20 seconds)
+2026-12-19T12:08:39.8801683Z 
+2026-12-19T12:08:39.8802703Z ##[endgroup***
+2026-12-19T12:08:39.9002560Z USER_INFO    | Snapshots have been disabled by the user, save request is ignored.
+2026-12-19T12:08:39.9004287Z INFO         | Saving snapshot 'default_boot' took 0 ms
+2026-12-19T12:08:40.2809044Z WARNING      | Emulator client has not yet been configured.. Call configure me first!
+2026-12-19T12:08:40.3013293Z INFO         | removeAll
+2026-12-19T12:08:40.3332735Z WARNING      | Netsim Wifi dns:///localhost:38497 is gone due to Stream removed (CANCELLED)

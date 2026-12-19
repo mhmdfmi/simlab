@@ -351,7 +351,7 @@ fun ProcurementDetailDialog(
                     }
                 }
 
-                if ((canApproveOwnStage || canRejectEitherOneApproved) && ownStage != null) {
+                if (canApproveOwnStage || canRejectEitherOneApproved) {
                     HorizontalDivider()
                     Text(
                         text = if (canApproveOwnStage) {

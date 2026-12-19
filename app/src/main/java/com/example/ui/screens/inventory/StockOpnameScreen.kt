@@ -142,7 +142,7 @@ fun StockOpnameScreen(
     val observedAssets by assetsFallbackFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 
     val sessions = remember(useSharedSessions, sharedOpnameSessions, observedSessions, selectedLabId, userProfile, labs) {
-        val base = if (useSharedSessions && sharedOpnameSessions != null) {
+        val base = if (useSharedSessions) {
             if (selectedLabId.isBlank() || selectedLabId == "ALL") sharedOpnameSessions
             else sharedOpnameSessions.filter { it.labId.equals(selectedLabId, ignoreCase = true) }
         } else observedSessions

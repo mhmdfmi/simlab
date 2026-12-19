@@ -53,7 +53,7 @@ internal object DataHealthOperationalAudits {
             }
 
             if (needsStockClamp || needsMajorFix || needsCategoryLink) {
-                val (targetMajorId, targetMajorCode) = if (needsMajorFix && matchedLab != null) {
+                val (targetMajorId, targetMajorCode) = if (needsMajorFix) {
                     HierarchyReferenceResolver.expectedMajorPair(matchedLab)
                 } else {
                     "" to ""

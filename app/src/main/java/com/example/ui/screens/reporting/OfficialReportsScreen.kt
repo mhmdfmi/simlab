@@ -20,14 +20,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.EventNote
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.LibraryBooks
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.ReportProblem
@@ -214,7 +214,7 @@ fun OfficialReportsScreen(
                 type = ReportType.SHIFT_LOGBOOK,
                 subtitleId = "A4 Lanskap • Logbook serah terima shift, checklist kelayakan & catatan ruang lab",
                 subtitleEn = "A4 Landscape • Lab shift handover logs, safety checks & operator notes",
-                icon = Icons.Default.EventNote,
+                icon = Icons.AutoMirrored.Filled.EventNote,
                 accent = secondaryColor
             ) else null
         )
@@ -357,7 +357,7 @@ fun OfficialReportsScreen(
                                 color = primaryColor.copy(alpha = 0.14f)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.LibraryBooks,
+                                    imageVector = Icons.AutoMirrored.Filled.LibraryBooks,
                                     contentDescription = null,
                                     tint = primaryColor,
                                     modifier = Modifier
@@ -399,7 +399,7 @@ fun OfficialReportsScreen(
                                 .heightIn(min = 48.dp)
                                 .testTag("btn_open_combined_report_dialog")
                         ) {
-                            Icon(Icons.Default.LibraryBooks, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.AutoMirrored.Filled.LibraryBooks, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 text = SimlabStrings.pick(

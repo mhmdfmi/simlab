@@ -158,7 +158,7 @@ fun MaintenanceScreen(
     val observedAssets by assetsFallbackFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 
     val tasks = remember(useSharedTasks, sharedMaintenanceTasks, observedTasks, selectedLabId, userProfile, labs) {
-        val base = if (useSharedTasks && sharedMaintenanceTasks != null) {
+        val base = if (useSharedTasks) {
             if (selectedLabId.isBlank() || selectedLabId == "ALL") sharedMaintenanceTasks
             else sharedMaintenanceTasks.filter { it.labId.equals(selectedLabId, ignoreCase = true) }
         } else observedTasks

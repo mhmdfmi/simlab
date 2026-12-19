@@ -1,0 +1,41 @@
+﻿2026-12-19T12:06:09.1321172Z ##[group***Run if [ -e /dev/kvm ***; then
+2026-12-19T12:06:09.1321863Z [36;1mif [ -e /dev/kvm ***; then[0m
+2026-12-19T12:06:09.1322721Z [36;1m  echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null[0m
+2026-12-19T12:06:09.1323604Z [36;1m  sudo udevadm control --reload-rules[0m
+2026-12-19T12:06:09.1324333Z [36;1m  sudo udevadm trigger --name-match=kvm[0m
+2026-12-19T12:06:09.1324958Z [36;1m  echo "available=true" >> "$GITHUB_OUTPUT"[0m
+2026-12-19T12:06:09.1325701Z [36;1m  echo "KVM terdeteksi (/dev/kvm tersedia); emulator smoke test akan dijalankan."[0m
+2026-12-19T12:06:09.1326380Z [36;1melse[0m
+2026-12-19T12:06:09.1326908Z [36;1m  echo "available=false" >> "$GITHUB_OUTPUT"[0m
+2026-12-19T12:06:09.1327486Z [36;1m  ***[0m
+2026-12-19T12:06:09.1328046Z [36;1m    echo "### Smoke Test Emulator APK Rilis DILEWATI"[0m
+2026-12-19T12:06:09.1328945Z [36;1m    echo "- **Alasan:** Runner CI ini tidak memiliki akselerasi perangkat keras \`/dev/kvm\`."[0m
+2026-12-19T12:06:09.1330670Z [36;1m    echo "- **Dampak:** APK release dengan R8 telah dikompilasi dan ditandatangani, namun **belum diuji menyala** di emulator/perangkat oleh CI."[0m
+2026-12-19T12:06:09.1332079Z [36;1m    echo "- **Cara uji manual:** Unduh \`simlab-<tag>-release.apk\` dari artefak lalu jalankan \`bash scripts/ci-smoke-release.sh simlab-<tag>-release.apk hasil-smoke\` (lihat \`docs/SMOKE_TEST_MANUAL.md\`)."[0m
+2026-12-19T12:06:09.1333178Z [36;1m  *** >> "$GITHUB_STEP_SUMMARY"[0m
+2026-12-19T12:06:09.1333765Z [36;1m  if [ "$REQUIRE_SMOKE" = "true" ***; then[0m
+2026-12-19T12:06:09.1334774Z [36;1m    echo "::error title=Smoke test emulator wajib::/dev/kvm tidak tersedia pada runner CI ini sehingga smoke test emulator tidak dapat dijalankan dan require_emulator_smoke=true aktif."[0m
+2026-12-19T12:06:09.1335732Z [36;1m    exit 1[0m
+2026-12-19T12:06:09.1336200Z [36;1m  fi[0m
+2026-12-19T12:06:09.1337147Z [36;1m  echo "::warning title=Smoke test emulator DILEWATI::Runner CI tidak memiliki /dev/kvm; APK R8 belum diuji menyala di perangkat oleh CI. Lihat docs/SMOKE_TEST_MANUAL.md untuk uji manual."[0m
+2026-12-19T12:06:09.1338107Z [36;1mfi[0m
+2026-12-19T12:06:09.1361852Z shell: /usr/bin/bash -e ***0***
+2026-12-19T12:06:09.1362472Z env:
+2026-12-19T12:06:09.1363125Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-19T12:06:09.1364032Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-19T12:06:09.1364796Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-12-19T12:06:09.1365479Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-12-19T12:06:09.1366136Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-12-19T12:06:09.1366813Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-12-19T12:06:09.1367628Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-12-19T12:06:09.1368469Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-12-19T12:06:09.1369320Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-12-19T12:06:09.1370096Z   KEYSTORE_PATH: /home/runner/work/_temp/simlab-release-upload.jks
+2026-12-19T12:06:09.1370853Z   ACTIVE_STORE_PASS: ***
+2026-12-19T12:06:09.1371415Z   ACTIVE_KEY_PASS: ***
+2026-12-19T12:06:09.1372041Z   CERT_SHA1_COLON: 52:72:DF:89:95:C9:9C:F6:54:0A:98:0F:42:C8:2D:57:A2:4A:EA:35
+2026-12-19T12:06:09.1372830Z   CERT_SHA256_COLON: C6:59:E4:49:8D:A9:BF:63:AC:76:D0:7F:48:EB:0C:98:B4:57:7B:4A:16:96:64:B7:46:A6:25:F0:EA:60:D4:FC
+2026-12-19T12:06:09.1373690Z   RELEASE_CERT_SHA256: c659e4498da9bf63ac76d07f48eb0c98b4577b4a169664b746a625f0ea60d4fc
+2026-12-19T12:06:09.1374370Z   REQUIRE_SMOKE: false
+2026-12-19T12:06:09.1374845Z ##[endgroup***
+2026-12-19T12:06:09.1856764Z KVM terdeteksi (/dev/kvm tersedia); emulator smoke test akan dijalankan.
