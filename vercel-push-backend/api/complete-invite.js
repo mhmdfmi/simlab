@@ -6,6 +6,12 @@ const {
   normalizeEmail,
   parseJsonBody,
 } = require("../lib/firebase-admin");
+const {
+  generateUniqueUsername,
+  isValidAutoUsername,
+  sanitizePlainText,
+  validateAndSanitizeProfileInput,
+} = require("../lib/profile-validation");
 
 const VALID_ASSIGNABLE_ROLES = new Set([
   "staf_lab",
@@ -186,9 +192,11 @@ async function handleClaimByEmail({ decodedToken, admin, deps, res }) {
     const rawRole = String(sourceProfile.role || "staf_lab").toLowerCase();
     const safeRole = VALID_ASSIGNABLE_ROLES.has(rawRole) ? rawRole : "staf_lab";
 
+    const existingUsername = sanitizePlainText(sourceProfile.username || "", 64);
+    const resolvedUsername = existingUsername || "";
     const nowPayload = {
       email: callerEmail,
-      name: cleanText(sourceProfile.name || decodedToken.name || "Pengelola Lab", 120),
+      name: sanitizePlainText(sourceProfile.name || decodedToken.name || "Pengelola Lab", 120),
       role: safeRole,
       status: "ACTIVE",
       inviteId: cleanText(sourceProfile.inviteId || (invSnap ? invSnap.id : ""), 128),
@@ -196,11 +204,11 @@ async function handleClaimByEmail({ decodedToken, admin, deps, res }) {
       assignedMajorId: cleanText(sourceProfile.assignedMajorId || "", 64),
       assignedMajorCode: cleanText(sourceProfile.assignedMajorCode || "", 32).toUpperCase(),
       assignedLabIds: Array.isArray(sourceProfile.assignedLabIds) ? sourceProfile.assignedLabIds : [],
-      phone: cleanText(sourceProfile.phone || "", 32),
-      position: cleanText(sourceProfile.position || "", 100),
-      nipNim: cleanText(sourceProfile.nipNim || "", 64),
-      username: cleanText(sourceProfile.username || "", 64),
-      address: cleanText(sourceProfile.address || "", 240),
+      phone: sanitizePlainText(sourceProfile.phone || "", 32),
+      position: sanitizePlainText(sourceProfile.position || "", 100),
+      nipNim: sanitizePlainText(sourceProfile.nipNim || "", 30),
+      username: resolvedUsername,
+      address: sanitizePlainText(sourceProfile.address || "", 240),
       avatarBase64: String(sourceProfile.avatarBase64 || ""),
       banned: false,
       isSystemOwner: false,
@@ -238,28 +246,32 @@ async function handleCompleteInvite({ decodedToken, body, admin, deps, res }) {
   }
 
   const inviteId = cleanText(body.inviteId, 128);
-  const name = cleanText(body.name, 120);
-  const nipNim = cleanText(body.nipNim, 64);
-  const username = cleanText(body.username, 64);
-  const phone = cleanText(body.phone, 32);
-  const position = cleanText(body.position, 100);
-  const address = cleanText(body.address, 240);
-
   if (!inviteId || inviteId.includes("/")) {
     return res.status(400).json({ ok: false, error: "ID undangan tidak valid." });
   }
-  if (name.length < 2) {
-    return res.status(400).json({ ok: false, error: "Nama lengkap wajib diisi (minimal 2 karakter)." });
+
+  const validation = validateAndSanitizeProfileInput({
+    name: body.name,
+    phone: body.phone,
+    nipNim: body.nipNim,
+    position: body.position,
+    address: body.address,
+  });
+  if (!validation.ok) {
+    return res.status(400).json({ ok: false, field: validation.field, error: validation.error });
   }
+  const { name, phone, nipNim, position, address } = validation.profile;
 
   const db = admin.db;
   const fieldValue = getFieldValue(admin, deps);
   const inviteRef = db.collection("user_invitations").doc(inviteId);
   const userRef = db.collection("users").doc(callerUid);
   const requestRef = db.collection("access_requests").doc(callerUid);
+  const preGeneratedUsername = await generateUniqueUsername(db);
 
   let outcomeError = null;
   let assignedSummary = null;
+  let finalUsername = preGeneratedUsername;
 
   await db.runTransaction(async (tx) => {
     const invSnap = await tx.get(inviteRef);
@@ -311,7 +323,12 @@ async function handleCompleteInvite({ decodedToken, body, admin, deps, res }) {
       return;
     }
 
-    const finalPosition = position || cleanText(inv.positionHint, 100);
+    const existingUsername = sanitizePlainText(existingData.username || "", 64);
+    finalUsername = isValidAutoUsername(existingUsername)
+      ? existingUsername.toUpperCase()
+      : existingUsername || preGeneratedUsername;
+
+    const finalPosition = position || sanitizePlainText(inv.positionHint, 100);
     const userPayload = {
       email: callerEmail,
       name,
@@ -325,7 +342,7 @@ async function handleCompleteInvite({ decodedToken, body, admin, deps, res }) {
       phone,
       position: finalPosition,
       nipNim,
-      username,
+      username: finalUsername,
       address,
       avatarBase64: String(existingData.avatarBase64 || ""),
       banned: false,
@@ -345,7 +362,7 @@ async function handleCompleteInvite({ decodedToken, body, admin, deps, res }) {
     });
     tx.delete(requestRef);
 
-    assignedSummary = { role, majorId, majorCode, labIds };
+    assignedSummary = { role, majorId, majorCode, labIds, username: finalUsername };
   });
 
   if (outcomeError) {
@@ -366,7 +383,7 @@ async function handleCompleteInvite({ decodedToken, body, admin, deps, res }) {
       labId: "GLOBAL",
       majorId: assignedSummary.majorId,
       majorCode: assignedSummary.majorCode,
-      details: `${name} (${callerEmail}) menyelesaikan setup profil undangan via web Vercel (${assignedSummary.role} • ${assignedSummary.majorCode})`,
+      details: `${name} (${callerEmail}) menyelesaikan setup profil undangan via web Vercel (ID: ${finalUsername} • ${assignedSummary.role} • ${assignedSummary.majorCode})`,
       createdAt: fieldValue.serverTimestamp(),
       timestamp: fieldValue.serverTimestamp(),
     })
@@ -376,6 +393,7 @@ async function handleCompleteInvite({ decodedToken, body, admin, deps, res }) {
     ok: true,
     status: "ACTIVE",
     uid: callerUid,
+    username: finalUsername,
     assignment: assignedSummary,
     downloadUrl: process.env.APP_DOWNLOAD_URL || DEFAULT_DOWNLOAD_URL,
   });

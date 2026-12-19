@@ -3,6 +3,7 @@ package com.example.ui.screens.procurement
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -288,10 +289,12 @@ fun ProcurementScreen(
         Toast.makeText(context, SimlabStrings.pick(lang, msgId, msgEn), Toast.LENGTH_SHORT).show()
     }
 
-    fun exportStandardList() {
+    var exportDialExpanded by remember(activeTab) { mutableStateOf(false) }
+
+    fun exportStandardList(targetRequests: List<ProcurementRequest> = displayedRequests) {
         ExcelExportHelper.exportProcurementRequests(
             context = context,
-            requests = displayedRequests,
+            requests = targetRequests,
             labFilter = selectedLabId,
             priorityFilter = priorityFilter?.code ?: "ALL",
             actorName = userProfile?.name.orEmpty().ifBlank { userProfile?.email.orEmpty().ifBlank { "Lab Manager" } },
@@ -303,27 +306,101 @@ fun ProcurementScreen(
         }
     }
 
+    fun exportCreatorQueueList() {
+        ExcelExportHelper.exportProcurementCreatorQueue(
+            context = context,
+            requests = filteredCreatorQueue,
+            labFilter = creatorLabFilter,
+            majorFilter = creatorMajorFilter,
+            priorityFilter = creatorPriorityFilter?.code ?: "ALL",
+            itemTypeFilter = creatorItemTypeFilter?.code ?: "ALL",
+            actorName = userProfile?.name.orEmpty().ifBlank { "Creator Web" },
+            language = lang
+        ).onSuccess {
+            showFeedback("Ekspor XLSX berhasil.", "XLSX export succeeded.")
+        }.onFailure { err ->
+            Toast.makeText(
+                context,
+                SimlabStrings.localizeMessage(err.message, lang),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    val exportOptions = remember(
+        activeTab,
+        displayedRequests,
+        filteredCreatorQueue,
+        allRequests,
+        isMutating,
+        lang
+    ) {
+        when (activeTab) {
+            ProcurementTab.CREATOR_QUEUE -> listOf(
+                ProcurementExportOption(
+                    id = "creator_filtered",
+                    label = SimlabStrings.pick(lang, "Ekspor Antrian Filter (.xlsx)", "Export Filtered Queue (.xlsx)"),
+                    enabled = filteredCreatorQueue.isNotEmpty() && !isMutating,
+                    onClick = ::exportCreatorQueueList
+                ),
+                ProcurementExportOption(
+                    id = "creator_summary",
+                    label = SimlabStrings.pick(lang, "Ekspor Ringkasan Daftar (.xlsx)", "Export List Summary (.xlsx)"),
+                    enabled = filteredCreatorQueue.isNotEmpty() && !isMutating,
+                    onClick = { exportStandardList(filteredCreatorQueue) }
+                )
+            )
+            else -> listOf(
+                ProcurementExportOption(
+                    id = "filtered",
+                    label = SimlabStrings.pick(lang, "Ekspor Sesuai Filter (.xlsx)", "Export Filtered (.xlsx)"),
+                    enabled = displayedRequests.isNotEmpty() && !isMutating,
+                    onClick = { exportStandardList(displayedRequests) }
+                ),
+                ProcurementExportOption(
+                    id = "all",
+                    label = SimlabStrings.pick(lang, "Ekspor Semua Data (.xlsx)", "Export All Data (.xlsx)"),
+                    enabled = allRequests.isNotEmpty() && !isMutating,
+                    onClick = { exportStandardList(allRequests) }
+                )
+            )
+        }
+    }
+
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
             .testTag("procurement_screen"),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         floatingActionButton = {
-            if (canCreateRequest && activeTab == ProcurementTab.REQUESTS) {
-                FloatingActionButton(
-                    onClick = {
-                        requestToEdit = null
-                        showFormDialog = true
-                    },
-                    containerColor = primary,
-                    contentColor = Color.White,
-                    shape = CircleShape,
-                    modifier = Modifier.testTag("fab_create_procurement")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = SimlabStrings.pick(lang, "Buat Pengajuan", "Create Request")
-                    )
+            Column(
+                horizontalAlignment = androidx.compose.ui.Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ProcurementExportSpeedDial(
+                    expanded = exportDialExpanded,
+                    onToggleExpanded = { exportDialExpanded = !exportDialExpanded },
+                    onDismiss = { exportDialExpanded = false },
+                    options = exportOptions,
+                    lang = lang
+                )
+                if (canCreateRequest && activeTab == ProcurementTab.REQUESTS) {
+                    FloatingActionButton(
+                        onClick = {
+                            exportDialExpanded = false
+                            requestToEdit = null
+                            showFormDialog = true
+                        },
+                        containerColor = primary,
+                        contentColor = Color.White,
+                        shape = CircleShape,
+                        modifier = Modifier.testTag("fab_create_procurement")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = SimlabStrings.pick(lang, "Buat Pengajuan", "Create Request")
+                        )
+                    }
                 }
             }
         }
@@ -529,6 +606,10 @@ fun ProcurementScreen(
                     }
                 }
             }
+            ProcurementSpeedDialBackdrop(
+                visible = exportDialExpanded,
+                onDismiss = { exportDialExpanded = false }
+            )
         }
     }
 

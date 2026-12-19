@@ -111,6 +111,7 @@ fun StockOpnameScreen(
     auditRepository: AuditRepository,
     sharedOpnameSessions: List<StockOpnameSession>? = null,
     sharedAssets: List<Asset>? = null,
+    generalInfo: com.example.data.repository.governance.SystemGeneralInfo = com.example.data.repository.governance.SystemGeneralInfo(),
     defaultViewMode: DefaultListViewMode = DefaultListViewMode.TABLE,
     isReadOnlyMaintenance: Boolean = false
 ) {
@@ -614,6 +615,7 @@ fun StockOpnameScreen(
         CreateOpnameSessionDialog(
             labs = scopedLabs,
             defaultLabId = selectedLabId,
+            generalInfo = generalInfo,
             isSubmitting = isCreatingSession,
             onDismiss = { showCreateDialog = false },
             onSubmit = { lab, title, periodLabel, notes ->

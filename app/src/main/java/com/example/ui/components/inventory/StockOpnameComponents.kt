@@ -27,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.QrCode2
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,6 +68,9 @@ import com.example.data.model.inventory.OpnameSessionStatus
 import com.example.data.model.inventory.StockOpnameItem
 import com.example.data.model.access.UserProfile
 import com.example.data.model.inventory.StockOpnameSession
+import com.example.data.repository.governance.SystemGeneralInfo
+import com.example.domain.shared.AcademicSemesterCalendar
+import com.example.ui.components.shared.MaterialCalendarDatePickerModal
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
@@ -78,29 +83,41 @@ import com.example.ui.components.shared.ConditionFilterChip
 import com.example.ui.components.shared.SimlabStatusBadge
 import com.example.ui.components.shared.TableHeaderCell
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun CreateOpnameSessionDialog(
     labs: List<Lab>,
     defaultLabId: String,
+    generalInfo: SystemGeneralInfo = SystemGeneralInfo(),
     isSubmitting: Boolean = false,
     onDismiss: () -> Unit,
     onSubmit: (lab: Lab, title: String, periodLabel: String, notes: String) -> Unit
 ) {
     val lang = LocalAppLanguage.current
-    val dateLocale = if (lang == com.example.data.repository.shared.AppLanguage.ENGLISH) Locale.ENGLISH else Locale.forLanguageTag("id-ID")
+    val isEn = lang == com.example.data.repository.shared.AppLanguage.ENGLISH
     val defaultLab = remember(labs, defaultLabId) {
         labs.firstOrNull { it.code.equals(defaultLabId, ignoreCase = true) } ?: labs.firstOrNull()
     }
     var selectedLab by remember(defaultLab) { mutableStateOf(defaultLab) }
-    val defaultPeriod = remember(lang) {
-        SimpleDateFormat("MMMM yyyy", dateLocale).format(Date())
+    val resolvedSem = remember(generalInfo) { generalInfo.resolvedSemester() }
+    val semesterPeriodLabel = remember(resolvedSem, isEn) { resolvedSem.formattedPeriod(isEn) }
+    val todayIso = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
+    var useSystemSemester by remember { mutableStateOf(true) }
+    var startDateIso by remember { mutableStateOf(todayIso) }
+    var endDateIso by remember { mutableStateOf("") }
+    var showStartPicker by remember { mutableStateOf(false) }
+    var showEndPicker by remember { mutableStateOf(false) }
+    val customDatePeriodLabel = remember(startDateIso, endDateIso, isEn) {
+        val startText = AcademicSemesterCalendar.formatIsoDateIndonesian(startDateIso, isEn)
+        if (endDateIso.isBlank() || endDateIso == startDateIso) startText
+        else "$startText – ${AcademicSemesterCalendar.formatIsoDateIndonesian(endDateIso, isEn)}"
     }
+    val effectivePeriodLabel = if (useSystemSemester) semesterPeriodLabel else customDatePeriodLabel
     var title by remember(defaultLab) {
         mutableStateOf(
             defaultLab?.let { "Stock Opname ${it.code}" } ?: "Stock Opname Lab"
         )
     }
-    var periodLabel by remember(defaultPeriod) { mutableStateOf(defaultPeriod) }
     var notes by remember { mutableStateOf("") }
     var validationError by remember { mutableStateOf<String?>(null) }
 
@@ -166,16 +183,119 @@ fun CreateOpnameSessionDialog(
                         .testTag("input_opname_title")
                 )
 
-                OutlinedTextField(
-                    value = periodLabel,
-                    onValueChange = { periodLabel = it },
-                    label = { Text(SimlabStrings.pick(lang, "Periode / Semester", "Period / Semester")) },
-                    placeholder = { Text(SimlabStrings.pick(lang, "mis. Semester Ganjil 2026", "e.g. Odd Semester 2026")) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("input_opname_period")
+                Text(
+                    text = SimlabStrings.pick(lang, "Periode Stock Opname", "Stock Opname Period"),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(
+                        selected = useSystemSemester,
+                        onClick = { useSystemSemester = true },
+                        label = { Text(SimlabStrings.pick(lang, "Ikuti Semester Sistem", "Use System Semester"), fontSize = 11.5.sp) },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("chip_opname_period_semester")
+                    )
+                    FilterChip(
+                        selected = !useSystemSemester,
+                        onClick = { useSystemSemester = false },
+                        label = { Text(SimlabStrings.pick(lang, "Pilih Tanggal", "Pick Date / Range"), fontSize = 11.5.sp) },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("chip_opname_period_date")
+                    )
+                }
+
+                if (useSystemSemester) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text(
+                                text = semesterPeriodLabel,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "${AcademicSemesterCalendar.formatIsoDateIndonesian(resolvedSem.startIso, isEn)} – ${AcademicSemesterCalendar.formatIsoDateIndonesian(resolvedSem.endIso, isEn)}",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(
+                            text = if (generalInfo.isAutoSemester) SimlabStrings.pick(lang, "Otomatis", "Auto") else "Manual",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TealDark
+                        )
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
+                                .clickable { showStartPicker = true }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .testTag("input_opname_start_date"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column {
+                                Text(SimlabStrings.pick(lang, "Tanggal Mulai", "Start Date"), fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    AcademicSemesterCalendar.formatIsoDateIndonesian(startDateIso, isEn),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = TealDark)
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
+                                .clickable { showEndPicker = true }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .testTag("input_opname_end_date"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column {
+                                Text(SimlabStrings.pick(lang, "Tanggal Selesai (Opsional)", "End Date (Optional)"), fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    if (endDateIso.isBlank()) SimlabStrings.pick(lang, "Satu hari (opsional)", "Single day (optional)")
+                                    else AcademicSemesterCalendar.formatIsoDateIndonesian(endDateIso, isEn),
+                                    fontSize = 13.sp,
+                                    fontWeight = if (endDateIso.isBlank()) FontWeight.Normal else FontWeight.SemiBold,
+                                    color = if (endDateIso.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = TealDark)
+                        }
+                        if (endDateIso.isNotBlank()) {
+                            TextButton(
+                                onClick = { endDateIso = "" },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text(SimlabStrings.pick(lang, "Hapus tanggal selesai", "Clear end date"), fontSize = 11.5.sp)
+                            }
+                        }
+                    }
+                }
 
                 OutlinedTextField(
                     value = notes,
@@ -211,7 +331,11 @@ fun CreateOpnameSessionDialog(
                         validationError = SimlabStrings.pick(lang, "Judul sesi opname wajib diisi.", "Opname session title is required.")
                         return@Button
                     }
-                    onSubmit(lab, title.trim(), periodLabel.trim(), notes.trim())
+                    if (!useSystemSemester && endDateIso.isNotBlank() && endDateIso < startDateIso) {
+                        validationError = SimlabStrings.pick(lang, "Tanggal selesai tidak boleh sebelum tanggal mulai.", "End date cannot be before start date.")
+                        return@Button
+                    }
+                    onSubmit(lab, title.trim(), effectivePeriodLabel.trim(), notes.trim())
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = TealDark),
                 modifier = Modifier.testTag("btn_confirm_create_opname")
@@ -225,6 +349,30 @@ fun CreateOpnameSessionDialog(
             }
         }
     )
+
+    if (showStartPicker) {
+        MaterialCalendarDatePickerModal(
+            initialIsoDate = startDateIso,
+            onDismiss = { showStartPicker = false },
+            onDateSelected = { iso, _, _, _ ->
+                startDateIso = iso
+                if (endDateIso.isNotBlank() && endDateIso < iso) endDateIso = iso
+                validationError = null
+                showStartPicker = false
+            }
+        )
+    }
+    if (showEndPicker) {
+        MaterialCalendarDatePickerModal(
+            initialIsoDate = endDateIso.ifBlank { startDateIso },
+            onDismiss = { showEndPicker = false },
+            onDateSelected = { iso, _, _, _ ->
+                endDateIso = iso
+                validationError = null
+                showEndPicker = false
+            }
+        )
+    }
 }
 
 @Composable

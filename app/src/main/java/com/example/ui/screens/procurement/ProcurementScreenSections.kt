@@ -2,28 +2,37 @@ package com.example.ui.screens.procurement
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -31,8 +40,11 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -113,22 +125,6 @@ internal fun ProcurementRequestsFilterSection(
             )
         }
     }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.End
-    ) {
-        OutlinedButton(
-            enabled = canExport,
-            onClick = onExportClick,
-            modifier = Modifier
-                .heightIn(min = 48.dp)
-                .testTag("btn_export_procurement_list_xlsx")
-        ) {
-            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(SimlabStrings.pick(lang, "Ekspor Excel (.xlsx)", "Export Excel (.xlsx)"), fontSize = 12.sp)
-        }
-    }
 }
 
 @Composable
@@ -137,22 +133,7 @@ internal fun ProcurementApprovalExportRow(
     canExport: Boolean,
     onExportClick: () -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.End
-    ) {
-        OutlinedButton(
-            enabled = canExport,
-            onClick = onExportClick,
-            modifier = Modifier
-                .heightIn(min = 48.dp)
-                .testTag("btn_export_procurement_list_xlsx")
-        ) {
-            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(SimlabStrings.pick(lang, "Ekspor Excel (.xlsx)", "Export Excel (.xlsx)"), fontSize = 12.sp)
-        }
-    }
+    // Export Excel actions are now grouped in the upward Speed Dial FAB.
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -314,41 +295,25 @@ internal fun ProcurementCreatorQueueFilterSection(
                     color = primary
                 )
             }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    enabled = filteredCount > 0 && !isMutating,
-                    onClick = onExportClick,
+            if (selectedBulkCount > 0) {
+                Button(
+                    enabled = !isMutating,
+                    onClick = onBulkAcceptClick,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
-                        .testTag("btn_export_procurement_xlsx")
+                        .testTag("btn_bulk_accept_procurement")
                 ) {
-                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(SimlabStrings.pick(lang, "Ekspor XLSX", "Export XLSX"), fontSize = 12.sp)
-                }
-                if (selectedBulkCount > 0) {
-                    Button(
-                        enabled = !isMutating,
-                        onClick = onBulkAcceptClick,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("btn_bulk_accept_procurement")
-                    ) {
-                        Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            SimlabStrings.pick(
-                                lang,
-                                "Terima semua item ($selectedBulkCount)",
-                                "Accept all items ($selectedBulkCount)"
-                            ),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    Text(
+                        SimlabStrings.pick(
+                            lang,
+                            "Terima semua item ($selectedBulkCount)",
+                            "Accept all items ($selectedBulkCount)"
+                        ),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }
@@ -436,3 +401,142 @@ internal fun ProcurementAccessDeniedCard(
         }
     }
 }
+
+internal data class ProcurementExportOption(
+    val id: String,
+    val label: String,
+    val enabled: Boolean,
+    val onClick: () -> Unit
+)
+
+@Composable
+internal fun ProcurementSpeedDialBackdrop(
+    visible: Boolean,
+    onDismiss: () -> Unit
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(150)),
+        exit = fadeOut(tween(120))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.28f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                )
+                .testTag("procurement_speed_dial_backdrop")
+        )
+    }
+}
+
+@Composable
+internal fun ProcurementExportSpeedDial(
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    onDismiss: () -> Unit,
+    options: List<ProcurementExportOption>,
+    lang: AppLanguage
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Column(
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.testTag("procurement_export_speed_dial")
+    ) {
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn(tween(160)) + expandVertically(expandFrom = Alignment.Bottom, animationSpec = tween(180)),
+            exit = fadeOut(tween(120)) + shrinkVertically(shrinkTowards = Alignment.Bottom, animationSpec = tween(140))
+        ) {
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                options.forEach { option ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = surfaceColor,
+                            shadowElevation = 4.dp,
+                            onClick = {
+                                if (option.enabled) {
+                                    onDismiss()
+                                    option.onClick()
+                                }
+                            },
+                            enabled = option.enabled,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("speed_dial_export_label_${option.id}")
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = option.label,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (option.enabled) onSurface else onSurfaceVariant.copy(alpha = 0.5f)
+                                )
+                            }
+                        }
+                        SmallFloatingActionButton(
+                            onClick = {
+                                if (option.enabled) {
+                                    onDismiss()
+                                    option.onClick()
+                                }
+                            },
+                            shape = CircleShape,
+                            containerColor = if (option.enabled) primary.copy(alpha = 0.14f) else surfaceColor.copy(alpha = 0.7f),
+                            contentColor = if (option.enabled) primary else onSurfaceVariant.copy(alpha = 0.45f),
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("speed_dial_export_${option.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.TableChart,
+                                contentDescription = option.label,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        SmallFloatingActionButton(
+            onClick = onToggleExpanded,
+            shape = CircleShape,
+            containerColor = if (expanded) MaterialTheme.colorScheme.secondaryContainer else surfaceColor,
+            contentColor = if (expanded) MaterialTheme.colorScheme.onSecondaryContainer else primary,
+            modifier = Modifier
+                .size(48.dp)
+                .border(1.dp, primary.copy(alpha = if (expanded) 0.45f else 0.35f), CircleShape)
+                .testTag("fab_export_procurement_speed_dial")
+        ) {
+            Icon(
+                imageVector = if (expanded) Icons.Default.Close else Icons.Default.Download,
+                contentDescription = SimlabStrings.pick(
+                    lang,
+                    if (expanded) "Tutup menu ekspor Excel" else "Buka menu ekspor Excel",
+                    if (expanded) "Close Excel export menu" else "Open Excel export menu"
+                ),
+                modifier = Modifier.size(22.dp)
+            )
+        }
+    }
+}
+

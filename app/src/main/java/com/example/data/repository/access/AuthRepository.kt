@@ -664,28 +664,60 @@ class AuthRepository(
         avatarBase64: String = ""
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
+            val validation = com.example.domain.access.ProfileValidation.validateProfile(
+                name = name,
+                phone = phone,
+                nipNim = nipNim,
+                position = position,
+                address = address,
+                isEnglish = false
+            )
+            val cleanProfile = when (validation) {
+                is com.example.domain.access.ProfileValidation.ValidationResult.Valid -> validation.profile
+                is com.example.domain.access.ProfileValidation.ValidationResult.Invalid -> {
+                    return@withContext Result.failure(IllegalArgumentException(validation.firstError))
+                }
+            }
+
+            // Preserve existing immutable username (auto-generated User ID).
+            val cachedUsername = if (_currentUserProfile.value?.id == userId) {
+                _currentUserProfile.value?.username.orEmpty().trim()
+            } else {
+                ""
+            }
+            val existingUsername = cachedUsername.ifBlank {
+                runCatching {
+                    usersCollection.document(userId).get().await().getString("username").orEmpty().trim()
+                }.getOrDefault("")
+            }
+            val finalUsername = existingUsername.ifBlank { username.trim() }
+
             val updates = mutableMapOf<String, Any>(
-                "name" to name.trim(),
-                "phone" to phone.trim(),
-                "position" to position.trim(),
-                "nipNim" to nipNim.trim(),
-                "username" to username.trim(),
-                "address" to address.trim(),
+                "name" to cleanProfile.name,
+                "phone" to cleanProfile.phone,
+                "position" to cleanProfile.position,
+                "nipNim" to cleanProfile.nipNim,
+                "address" to cleanProfile.address,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
+            if (existingUsername.isBlank() && finalUsername.isNotBlank()) {
+                updates["username"] = finalUsername
+            }
             if (avatarBase64.isNotBlank()) {
                 updates["avatarBase64"] = avatarBase64
             }
             usersCollection.document(userId).update(updates).await()
-            _currentUserProfile.value = _currentUserProfile.value?.copy(
-                name = name.trim(),
-                phone = phone.trim(),
-                position = position.trim(),
-                nipNim = nipNim.trim(),
-                username = username.trim(),
-                address = address.trim(),
-                avatarBase64 = if (avatarBase64.isNotBlank()) avatarBase64 else (_currentUserProfile.value?.avatarBase64 ?: "")
-            )
+            if (_currentUserProfile.value?.id == userId) {
+                _currentUserProfile.value = _currentUserProfile.value?.copy(
+                    name = cleanProfile.name,
+                    phone = cleanProfile.phone,
+                    position = cleanProfile.position,
+                    nipNim = cleanProfile.nipNim,
+                    username = finalUsername,
+                    address = cleanProfile.address,
+                    avatarBase64 = if (avatarBase64.isNotBlank()) avatarBase64 else (_currentUserProfile.value?.avatarBase64 ?: "")
+                )
+            }
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("AuthRepo", "Gagal memperbarui profil pengguna", e)

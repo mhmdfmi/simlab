@@ -68,6 +68,7 @@ import com.example.data.model.access.UserProfile
 import com.example.data.repository.governance.AuditRepository
 import com.example.data.repository.governance.SystemConfigRepository
 import com.example.data.repository.governance.SystemGeneralInfo
+import com.example.domain.shared.AcademicSemesterCalendar
 import com.example.ui.components.shared.BadgeVariant
 import com.example.ui.components.shared.SchoolLogoImage
 import com.example.ui.components.shared.SimlabConfirmDialog
@@ -158,8 +159,16 @@ fun SystemGeneralInfoScreen(
     var schoolEmail by remember { mutableStateOf(generalInfo.schoolEmail) }
     var academicYear by remember { mutableStateOf(generalInfo.academicYear) }
     var semester by remember { mutableStateOf(generalInfo.semester) }
+    var semesterMode by remember { mutableStateOf(AcademicSemesterCalendar.normalizeMode(generalInfo.semesterMode)) }
     var timeZoneId by remember { mutableStateOf(generalInfo.timeZoneId) }
     var isSaving by remember { mutableStateOf(false) }
+
+    val autoResolved = remember(timeZoneId) {
+        AcademicSemesterCalendar.resolveNow(timeZoneId = timeZoneId)
+    }
+    val isAutoSemester = semesterMode == AcademicSemesterCalendar.MODE_AUTO
+    val displayedAcademicYear = if (isAutoSemester) autoResolved.academicYear else academicYear
+    val displayedSemester = if (isAutoSemester) autoResolved.semester else semester
 
     LaunchedEffect(generalInfo) {
         if (!isSaving) {
@@ -173,6 +182,7 @@ fun SystemGeneralInfoScreen(
             schoolEmail = generalInfo.schoolEmail
             academicYear = generalInfo.academicYear
             semester = generalInfo.semester
+            semesterMode = AcademicSemesterCalendar.normalizeMode(generalInfo.semesterMode)
             timeZoneId = generalInfo.timeZoneId
         }
     }
@@ -263,7 +273,7 @@ fun SystemGeneralInfoScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "${appTitle.ifBlank { generalInfo.appTitle }} • T.A. $academicYear ($semester) • ${generalInfo.shortZoneTag}",
+                            text = "${appTitle.ifBlank { generalInfo.appTitle }} • T.A. $displayedAcademicYear ($displayedSemester) • ${generalInfo.shortZoneTag}",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -419,33 +429,123 @@ fun SystemGeneralInfoScreen(
                 )
             }
 
-            OutlinedTextField(
-                value = academicYear,
-                onValueChange = { academicYear = it },
-                label = { Text(SimlabStrings.pick(lang, "Tahun Ajaran", "Academic Year")) },
-                placeholder = { Text("2026/2027") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().testTag("input_gen_academic_year")
-            )
-
             Text(
-                SimlabStrings.pick(lang, "Semester Aktif", "Active Semester"),
+                SimlabStrings.pick(lang, "Mode Sinkronisasi Semester", "Semester Sync Mode"),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SystemGeneralInfo.SUPPORTED_SEMESTERS.forEach { sem ->
-                    FilterChip(
-                        selected = semester == sem,
-                        onClick = { semester = sem },
-                        label = { Text(semesterLabelFor(sem, lang), fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = primary,
-                            selectedLabelColor = onPrimary
+                FilterChip(
+                    selected = isAutoSemester,
+                    onClick = { semesterMode = AcademicSemesterCalendar.MODE_AUTO },
+                    label = {
+                        Text(
+                            SimlabStrings.pick(lang, "Otomatis (Kalender SMK)", "Auto (School Calendar)"),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = primary,
+                        selectedLabelColor = onPrimary
+                    ),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("chip_semester_mode_auto")
+                )
+                FilterChip(
+                    selected = !isAutoSemester,
+                    onClick = {
+                        if (isAutoSemester) {
+                            academicYear = autoResolved.academicYear
+                            semester = autoResolved.semester
+                        }
+                        semesterMode = AcademicSemesterCalendar.MODE_MANUAL
+                    },
+                    label = {
+                        Text(
+                            SimlabStrings.pick(lang, "Manual", "Manual"),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = primary,
+                        selectedLabelColor = onPrimary
+                    ),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("chip_semester_mode_manual")
+                )
+            }
+
+            if (isAutoSemester) {
+                val isEnglish = lang == com.example.data.repository.shared.AppLanguage.ENGLISH
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(primary.copy(alpha = 0.08f))
+                        .border(1.dp, primary.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = SimlabStrings.pick(
+                            lang,
+                            "Aktif Otomatis: ${autoResolved.formattedPeriod(false)}",
+                            "Auto Active: ${autoResolved.formattedPeriod(true)}"
                         ),
-                        modifier = Modifier.heightIn(min = 40.dp).testTag("chip_semester_${sem.lowercase()}")
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = primary
                     )
+                    Text(
+                        text = SimlabStrings.pick(
+                            lang,
+                            "Rentang: ${AcademicSemesterCalendar.formatIsoDateIndonesian(autoResolved.startIso, false)} – ${AcademicSemesterCalendar.formatIsoDateIndonesian(autoResolved.endIso, false)} • Pergantian berikutnya: ${AcademicSemesterCalendar.formatIsoDateIndonesian(autoResolved.nextTransitionIso, false)} (${autoResolved.nextSemester} ${autoResolved.nextAcademicYear})",
+                            "Range: ${AcademicSemesterCalendar.formatIsoDateIndonesian(autoResolved.startIso, isEnglish)} – ${AcademicSemesterCalendar.formatIsoDateIndonesian(autoResolved.endIso, isEnglish)} • Next switch: ${AcademicSemesterCalendar.formatIsoDateIndonesian(autoResolved.nextTransitionIso, isEnglish)} (${autoResolved.nextSemester} ${autoResolved.nextAcademicYear})"
+                        ),
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        lineHeight = 16.sp
+                    )
+                    Text(
+                        text = SimlabStrings.pick(
+                            lang,
+                            "Kalender SMK Muhammadiyah 2 Cileungsi: Ganjil 15 Jul–31 Des, Genap 1 Jan–30 Jun.",
+                            "SMK Muhammadiyah 2 Cileungsi calendar: Odd 15 Jul–31 Dec, Even 1 Jan–30 Jun."
+                        ),
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                OutlinedTextField(
+                    value = academicYear,
+                    onValueChange = { academicYear = it },
+                    label = { Text(SimlabStrings.pick(lang, "Tahun Ajaran (Manual)", "Academic Year (Manual)")) },
+                    placeholder = { Text("2026/2027") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("input_gen_academic_year")
+                )
+
+                Text(
+                    SimlabStrings.pick(lang, "Semester Aktif (Manual)", "Active Semester (Manual)"),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SystemGeneralInfo.SUPPORTED_SEMESTERS.forEach { sem ->
+                        FilterChip(
+                            selected = semester == sem,
+                            onClick = { semester = sem },
+                            label = { Text(semesterLabelFor(sem, lang), fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = primary,
+                                selectedLabelColor = onPrimary
+                            ),
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("chip_semester_${sem.lowercase()}")
+                        )
+                    }
                 }
             }
 
@@ -504,8 +604,9 @@ fun SystemGeneralInfoScreen(
                     schoolPhone = schoolPhone,
                     schoolEmail = schoolEmail,
                     principalName = principalName,
-                    academicYear = academicYear,
-                    semester = semester,
+                    academicYear = if (isAutoSemester) autoResolved.academicYear else academicYear.trim(),
+                    semester = if (isAutoSemester) autoResolved.semester else semester,
+                    semesterMode = semesterMode,
                     timeZoneId = timeZoneId,
                     updatedByName = currentUserProfile.name.ifBlank { currentUserProfile.email }
                 )

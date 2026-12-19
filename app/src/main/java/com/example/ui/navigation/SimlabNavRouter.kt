@@ -458,6 +458,7 @@ fun SimlabNavRouter(
                 auditRepository = repositories.auditRepository,
                 sharedOpnameSessions = uiState.sharedOpnameSessions,
                 sharedAssets = uiState.sharedAssets,
+                generalInfo = uiState.generalInfo,
                 defaultViewMode = appPreferences.defaultViewMode,
                 isReadOnlyMaintenance = isReadOnlyMaintenance
             )

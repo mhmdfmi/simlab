@@ -325,27 +325,27 @@ module.exports = async function handler(req, res) {
             <input id="field-email" type="email" readonly />
           </div>
           <div class="field">
+            <label for="field-username">Username / User ID (Otomatis)</label>
+            <input id="field-username" type="text" readonly placeholder="Dibuat otomatis oleh sistem (SLB-XXXXXX)" />
+          </div>
+          <div class="field">
             <label for="field-name">Nama Lengkap *</label>
-            <input id="field-name" type="text" required minlength="2" maxlength="120" placeholder="mis. Budi Santoso, S.Kom" />
+            <input id="field-name" type="text" required minlength="3" maxlength="120" placeholder="mis. Budi Santoso, S.Kom" />
           </div>
           <div class="field">
-            <label for="field-nip">NIP / NIM / NBM</label>
-            <input id="field-nip" type="text" maxlength="64" placeholder="Opsional" />
+            <label for="field-nip">NIP / NBM *</label>
+            <input id="field-nip" type="text" required minlength="5" maxlength="30" placeholder="mis. 19850110 201101 1 002" />
           </div>
           <div class="field">
-            <label for="field-username">Username</label>
-            <input id="field-username" type="text" maxlength="64" placeholder="mis. budi_lab" />
+            <label for="field-phone">Nomor WhatsApp / Kontak *</label>
+            <input id="field-phone" type="tel" required minlength="10" maxlength="20" placeholder="mis. 0812xxxxxxxx" />
           </div>
           <div class="field">
-            <label for="field-position">Jabatan / Unit Tugas</label>
-            <input id="field-position" type="text" maxlength="100" placeholder="mis. Teknisi Lab TKJ" />
+            <label for="field-position">Jabatan / Unit Tugas (Opsional)</label>
+            <input id="field-position" type="text" maxlength="100" placeholder="mis. Teknisi Lab TKJ (Opsional)" />
           </div>
           <div class="field">
-            <label for="field-phone">Nomor WhatsApp / Kontak</label>
-            <input id="field-phone" type="tel" maxlength="32" placeholder="mis. 0812xxxxxxxx" />
-          </div>
-          <div class="field">
-            <label for="field-address">Alamat</label>
+            <label for="field-address">Alamat (Opsional)</label>
             <textarea id="field-address" maxlength="240" placeholder="Opsional"></textarea>
           </div>
           <button type="submit" class="btn btn-primary" id="btn-submit-profile">Simpan Profil &amp; Aktifkan Akun</button>
@@ -477,7 +477,7 @@ module.exports = async function handler(req, res) {
         const existing = meta.existingProfile || {};
         document.getElementById("field-name").value = existing.name || "";
         document.getElementById("field-nip").value = existing.nipNim || "";
-        document.getElementById("field-username").value = existing.username || "";
+        document.getElementById("field-username").value = existing.username || "Dibuat otomatis saat simpan (SLB-XXXXXX)";
         document.getElementById("field-position").value = existing.position || inv.positionHint || "";
         document.getElementById("field-phone").value = existing.phone || "";
         document.getElementById("field-address").value = existing.address || "";
@@ -527,6 +527,34 @@ module.exports = async function handler(req, res) {
     document.getElementById("profile-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       clearError();
+
+      const stripUnsafe = (v) => String(v || "").replace(/[<>{};\u0000-\u001F\u007F]/g, "").replace(/\s+/g, " ").trim();
+      const rawName = String(document.getElementById("field-name").value || "");
+      const rawNip = String(document.getElementById("field-nip").value || "");
+      const rawPhone = String(document.getElementById("field-phone").value || "");
+      const rawPos = String(document.getElementById("field-position").value || "");
+      const rawAddr = String(document.getElementById("field-address").value || "");
+
+      const nameVal = stripUnsafe(rawName).slice(0, 120);
+      const nipVal = stripUnsafe(rawNip).slice(0, 30);
+      const phoneClean = rawPhone.replace(/[\s\-.()]/g, "").trim();
+      const phoneDigits = phoneClean.startsWith("+") ? phoneClean.slice(1) : phoneClean;
+      const posVal = stripUnsafe(rawPos).slice(0, 100);
+      const addrVal = stripUnsafe(rawAddr).slice(0, 240);
+
+      if (nameVal.length < 3) {
+        showError("Nama lengkap wajib diisi (minimal 3 karakter).");
+        return;
+      }
+      if (!/^[0-9][0-9\s.\-]*$/.test(nipVal) || (nipVal.match(/[0-9]/g) || []).length < 5) {
+        showError("NIP / NBM wajib diisi (minimal 5 digit angka).");
+        return;
+      }
+      if (!/^[0-9]{10,15}$/.test(phoneDigits)) {
+        showError("Nomor WhatsApp wajib diisi dan valid (10–15 digit).");
+        return;
+      }
+
       const btn = document.getElementById("btn-submit-profile");
       btn.disabled = true;
       btn.textContent = "Menyimpan Profil...";
@@ -541,12 +569,11 @@ module.exports = async function handler(req, res) {
           },
           body: JSON.stringify({
             inviteId,
-            name: document.getElementById("field-name").value,
-            nipNim: document.getElementById("field-nip").value,
-            username: document.getElementById("field-username").value,
-            position: document.getElementById("field-position").value,
-            phone: document.getElementById("field-phone").value,
-            address: document.getElementById("field-address").value,
+            name: nameVal,
+            nipNim: nipVal,
+            position: posVal,
+            phone: phoneClean,
+            address: addrVal,
           }),
         });
         const data = await resp.json().catch(() => ({}));
@@ -556,10 +583,10 @@ module.exports = async function handler(req, res) {
         window.localStorage.removeItem("simlabInviteEmail");
         document.getElementById("btn-download-apk").href = data.downloadUrl || cfg.downloadUrl;
         const emailText = document.getElementById("field-email").value;
-        const nameText = document.getElementById("field-name").value;
+        const issuedId = data.username || (data.assignment && data.assignment.username) || "-";
         document.getElementById("success-summary").textContent =
-          "Profil " + nameText + " (" + emailText + ") telah aktif dengan peran " +
-          roleDisplay(data.assignment && data.assignment.role) + " (" +
+          "Profil " + nameVal + " (" + emailText + ") telah aktif dengan ID " + issuedId +
+          " • Peran " + roleDisplay(data.assignment && data.assignment.role) + " (" +
           ((data.assignment && data.assignment.majorCode) || "-") + ").";
         showStage("success");
       } catch (err) {

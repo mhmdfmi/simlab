@@ -23,6 +23,8 @@ import com.example.data.repository.shared.CloudSyncMonitor
 import com.example.data.repository.shared.FirestoreProvider
 import com.example.data.repository.shared.FirestoreQueryUtils
 
+import com.example.domain.shared.AcademicSemesterCalendar
+
 data class SystemGeneralInfo(
     val schoolName: String = DEFAULT_SCHOOL_NAME,
     val appTitle: String = DEFAULT_APP_TITLE,
@@ -32,11 +34,24 @@ data class SystemGeneralInfo(
     val schoolPhone: String = "",
     val schoolEmail: String = "",
     val principalName: String = "",
-    val academicYear: String = "2026/2027",
-    val semester: String = "Ganjil",
+    val academicYear: String = AcademicSemesterCalendar.resolveNow().academicYear,
+    val semester: String = AcademicSemesterCalendar.resolveNow().semester,
+    val semesterMode: String = AcademicSemesterCalendar.MODE_AUTO,
     val timeZoneId: String = "Asia/Jakarta",
     val updatedByName: String = ""
 ) {
+    val isAutoSemester: Boolean
+        get() = AcademicSemesterCalendar.normalizeMode(semesterMode) == AcademicSemesterCalendar.MODE_AUTO
+
+    fun resolvedSemester(nowMs: Long = System.currentTimeMillis()): AcademicSemesterCalendar.ResolvedSemester =
+        AcademicSemesterCalendar.resolveEffective(
+            semesterMode = semesterMode,
+            manualAcademicYear = academicYear,
+            manualSemester = semester,
+            nowMs = nowMs,
+            timeZoneId = timeZoneId
+        )
+
     val timeZoneDisplay: String
         get() = when (timeZoneId) {
             "Asia/Makassar" -> "WITA (UTC+8)"
@@ -535,6 +550,19 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
     fun observeGeneralInfo(context: Context? = null): Flow<SystemGeneralInfo> {
         return generalInfoDoc.snapshots()
             .map { snapshot ->
+                val tz = snapshot.getString("timeZoneId")?.takeIf {
+                    it in listOf("Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura")
+                } ?: "Asia/Jakarta"
+                val rawMode = snapshot.getString("semesterMode")
+                val mode = AcademicSemesterCalendar.normalizeMode(rawMode)
+                val rawAcademicYear = snapshot.getString("academicYear")?.takeIf { it.isNotBlank() }.orEmpty()
+                val rawSemester = snapshot.getString("semester")?.takeIf { it.isNotBlank() }.orEmpty()
+                val resolved = AcademicSemesterCalendar.resolveEffective(
+                    semesterMode = mode,
+                    manualAcademicYear = rawAcademicYear,
+                    manualSemester = rawSemester,
+                    timeZoneId = tz
+                )
                 val info = SystemGeneralInfo(
                     schoolName = snapshot.getString("schoolName")?.takeIf { it.isNotBlank() }
                         ?: SystemGeneralInfo.DEFAULT_SCHOOL_NAME,
@@ -547,13 +575,10 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
                     schoolPhone = snapshot.getString("schoolPhone").orEmpty(),
                     schoolEmail = snapshot.getString("schoolEmail").orEmpty(),
                     principalName = snapshot.getString("principalName").orEmpty(),
-                    academicYear = snapshot.getString("academicYear")?.takeIf { it.isNotBlank() }
-                        ?: "2026/2027",
-                    semester = snapshot.getString("semester")?.takeIf { it.isNotBlank() }
-                        ?: "Ganjil",
-                    timeZoneId = snapshot.getString("timeZoneId")?.takeIf {
-                        it in listOf("Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura")
-                    } ?: "Asia/Jakarta",
+                    academicYear = resolved.academicYear,
+                    semester = resolved.semester,
+                    semesterMode = mode,
+                    timeZoneId = tz,
                     updatedByName = snapshot.getString("updatedByName").orEmpty()
                 )
                 saveCachedGeneralInfoStatic(context, info)
@@ -582,11 +607,18 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
             } else {
                 "Asia/Jakarta"
             }
+            val validMode = AcademicSemesterCalendar.normalizeMode(info.semesterMode)
             val validSemester = if (info.semester in SystemGeneralInfo.SUPPORTED_SEMESTERS) {
                 info.semester
             } else {
-                "Ganjil"
+                AcademicSemesterCalendar.SEMESTER_GANJIL
             }
+            val resolved = AcademicSemesterCalendar.resolveEffective(
+                semesterMode = validMode,
+                manualAcademicYear = info.academicYear,
+                manualSemester = validSemester,
+                timeZoneId = validTz
+            )
             val sanitized = info.copy(
                 schoolName = cleanSchoolName.take(160),
                 appTitle = cleanAppTitle.take(40),
@@ -596,8 +628,9 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
                 schoolPhone = info.schoolPhone.trim().take(40),
                 schoolEmail = info.schoolEmail.trim().take(120),
                 principalName = info.principalName.trim().take(120),
-                academicYear = info.academicYear.trim().ifBlank { "2026/2027" }.take(30),
-                semester = validSemester,
+                academicYear = resolved.academicYear.take(30),
+                semester = resolved.semester,
+                semesterMode = validMode,
                 timeZoneId = validTz,
                 updatedByName = actorName
             )
@@ -612,6 +645,7 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
                 "principalName" to sanitized.principalName,
                 "academicYear" to sanitized.academicYear,
                 "semester" to sanitized.semester,
+                "semesterMode" to sanitized.semesterMode,
                 "timeZoneId" to sanitized.timeZoneId,
                 "updatedBy" to actorId,
                 "updatedByName" to actorName,
@@ -793,6 +827,7 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
         private const val KEY_GEN_PRINCIPAL = "gen_principal"
         private const val KEY_GEN_ACADEMIC_YEAR = "gen_academic_year"
         private const val KEY_GEN_SEMESTER = "gen_semester"
+        private const val KEY_GEN_SEMESTER_MODE = "gen_semester_mode"
         private const val KEY_GEN_TIMEZONE = "gen_timezone"
         private const val KEY_CLIENT_MIN_VERSION_CODE = "client_min_version_code"
         private const val KEY_CLIENT_LATEST_VERSION_CODE = "client_latest_version_code"
@@ -805,6 +840,16 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
         fun getCachedGeneralInfoStatic(context: Context): SystemGeneralInfo {
             return runCatching {
                 val prefs = context.getSharedPreferences(BRANDING_PREFS, Context.MODE_PRIVATE)
+                val tz = prefs.getString(KEY_GEN_TIMEZONE, "")?.takeIf {
+                    it in listOf("Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura")
+                } ?: "Asia/Jakarta"
+                val mode = AcademicSemesterCalendar.normalizeMode(prefs.getString(KEY_GEN_SEMESTER_MODE, ""))
+                val resolved = AcademicSemesterCalendar.resolveEffective(
+                    semesterMode = mode,
+                    manualAcademicYear = prefs.getString(KEY_GEN_ACADEMIC_YEAR, "").orEmpty(),
+                    manualSemester = prefs.getString(KEY_GEN_SEMESTER, "").orEmpty(),
+                    timeZoneId = tz
+                )
                 SystemGeneralInfo(
                     schoolName = prefs.getString(KEY_GEN_SCHOOL_NAME, "")?.takeIf { it.isNotBlank() }
                         ?: SystemGeneralInfo.DEFAULT_SCHOOL_NAME,
@@ -817,13 +862,10 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
                     schoolPhone = prefs.getString(KEY_GEN_PHONE, "").orEmpty(),
                     schoolEmail = prefs.getString(KEY_GEN_EMAIL, "").orEmpty(),
                     principalName = prefs.getString(KEY_GEN_PRINCIPAL, "").orEmpty(),
-                    academicYear = prefs.getString(KEY_GEN_ACADEMIC_YEAR, "")?.takeIf { it.isNotBlank() }
-                        ?: "2026/2027",
-                    semester = prefs.getString(KEY_GEN_SEMESTER, "")?.takeIf { it.isNotBlank() }
-                        ?: "Ganjil",
-                    timeZoneId = prefs.getString(KEY_GEN_TIMEZONE, "")?.takeIf {
-                        it in listOf("Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura")
-                    } ?: "Asia/Jakarta"
+                    academicYear = resolved.academicYear,
+                    semester = resolved.semester,
+                    semesterMode = mode,
+                    timeZoneId = tz
                 )
             }.getOrDefault(SystemGeneralInfo())
         }
@@ -843,6 +885,7 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
                     .putString(KEY_GEN_PRINCIPAL, info.principalName)
                     .putString(KEY_GEN_ACADEMIC_YEAR, info.academicYear)
                     .putString(KEY_GEN_SEMESTER, info.semester)
+                    .putString(KEY_GEN_SEMESTER_MODE, AcademicSemesterCalendar.normalizeMode(info.semesterMode))
                     .putString(KEY_GEN_TIMEZONE, info.timeZoneId)
                     .apply()
             }

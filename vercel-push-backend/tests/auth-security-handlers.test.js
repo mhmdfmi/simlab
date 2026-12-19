@@ -253,6 +253,9 @@ test("complete-invite activates user profile with Creator-locked scope and block
   assert.deepEqual(savedUser.assignedLabIds, ["TKJ1"]);
   assert.equal(savedUser.position, "Teknisi Lab");
   assert.equal(savedUser.isSystemOwner, false);
+  assert.match(savedUser.username, /^SLB-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/);
+  assert.notEqual(savedUser.username, "budi_tkj");
+  assert.equal(res.body.username, savedUser.username);
   assert.equal(db._store.get("user_invitations").get("inv1").status, "COMPLETED");
   assert.equal(db._store.get("access_requests").get("uid_budi"), undefined);
 });
@@ -847,7 +850,12 @@ test("complete-invite rejects unverified email tokens and downgrades creator_web
     {
       method: "POST",
       headers: { authorization: "Bearer tok" },
-      body: { inviteId: "inv_unverified", name: "Staf Baru" },
+      body: {
+        inviteId: "inv_unverified",
+        name: "Staf Baru",
+        phone: "081298765432",
+        nipNim: "19900101 202001 1 001",
+      },
     },
     postRes
   );
@@ -1181,7 +1189,12 @@ test("revoke_invite deletes Firebase Auth account created during email-link veri
     {
       method: "POST",
       headers: { authorization: "Bearer mid_user_tok" },
-      body: { inviteId: "inv_mid_setup", name: "User Telat" },
+      body: {
+        inviteId: "inv_mid_setup",
+        name: "User Telat",
+        phone: "081234567899",
+        nipNim: "19910202 202101 1 009",
+      },
     },
     postCompleteRes
   );

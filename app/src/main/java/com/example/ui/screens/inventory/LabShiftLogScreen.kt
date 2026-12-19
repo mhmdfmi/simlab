@@ -3,6 +3,7 @@ package com.example.ui.screens.inventory
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,8 +15,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AssignmentTurnedIn
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
@@ -72,8 +76,10 @@ import com.example.data.repository.shared.DefaultListViewMode
 import com.example.data.repository.inventory.LabShiftLogRepository
 import com.example.domain.shared.AccessPolicy
 import com.example.domain.shared.MultiMajorScopePolicy
+import com.example.domain.shared.AcademicSemesterCalendar
 import com.example.ui.components.shared.BadgeVariant
 import com.example.ui.components.shared.ConditionFilterChip
+import com.example.ui.components.shared.MaterialCalendarDatePickerModal
 import com.example.ui.components.inventory.LabShiftLogDataTable
 import com.example.ui.components.shared.SimlabConfirmDialog
 import com.example.ui.components.shared.SimlabEmptyState
@@ -623,7 +629,12 @@ private fun ShiftLogFormDialog(
     onSave: (LabShiftLog) -> Unit
 ) {
     val lang = LocalAppLanguage.current
+    val isEn = lang == com.example.data.repository.shared.AppLanguage.ENGLISH
     val today = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
+    val yesterday = remember {
+        val cal = java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_MONTH, -1) }
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
+    }
     val initialLab = remember(initial, labs, defaultLabId) {
         initial?.labId?.takeIf { it.isNotBlank() }
             ?: defaultLabId.takeIf { it.isNotBlank() && it != "ALL" }
@@ -632,6 +643,7 @@ private fun ShiftLogFormDialog(
     var selectedLabId by remember { mutableStateOf(initialLab) }
     var labExpanded by remember { mutableStateOf(false) }
     var dateString by remember(initial) { mutableStateOf(initial?.dateString?.ifBlank { today } ?: today) }
+    var showDatePicker by remember { mutableStateOf(false) }
     var shiftPeriod by remember(initial) { mutableStateOf(initial?.shiftEnum ?: ShiftPeriod.MORNING) }
     var powerOk by remember(initial) { mutableStateOf(initial?.powerOk ?: true) }
     var networkOk by remember(initial) { mutableStateOf(initial?.networkOk ?: true) }
@@ -681,13 +693,55 @@ private fun ShiftLogFormDialog(
                     }
                 }
 
-                OutlinedTextField(
-                    value = dateString,
-                    onValueChange = { dateString = it },
-                    label = { Text(localizedText("Tanggal (YYYY-MM-DD)", "Date (YYYY-MM-DD)")) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("input_shift_date")
-                )
+                Text(localizedText("Tanggal Shift *", "Shift Date *"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = dateString == today,
+                        onClick = { dateString = today },
+                        label = { Text(localizedText("Hari Ini", "Today"), fontSize = 11.sp) },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    )
+                    FilterChip(
+                        selected = dateString == yesterday,
+                        onClick = { dateString = yesterday },
+                        label = { Text(localizedText("Kemarin", "Yesterday"), fontSize = 11.sp) },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
+                        .clickable { showDatePicker = true }
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                        .testTag("input_shift_date"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column {
+                        Text(
+                            text = AcademicSemesterCalendar.formatIsoDateIndonesian(dateString, isEn),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = dateString,
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Default.CalendarMonth,
+                        contentDescription = localizedText("Pilih tanggal shift", "Pick shift date"),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
 
                 Text(localizedText("Periode Shift", "Shift Period"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -756,6 +810,17 @@ private fun ShiftLogFormDialog(
             TextButton(onClick = onDismiss, enabled = !isSubmitting) { Text(SimlabStrings.cancel(lang)) }
         }
     )
+
+    if (showDatePicker) {
+        MaterialCalendarDatePickerModal(
+            initialIsoDate = dateString,
+            onDismiss = { showDatePicker = false },
+            onDateSelected = { isoDate, _, _, _ ->
+                dateString = isoDate
+                showDatePicker = false
+            }
+        )
+    }
 }
 
 @Composable
