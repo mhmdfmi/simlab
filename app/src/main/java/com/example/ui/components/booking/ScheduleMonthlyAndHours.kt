@@ -178,10 +178,11 @@ fun ScheduleMonthlyCalendarCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    weekRow.forEach { cell ->
+                    weekRow.forEachIndexed { colIndex, cell ->
                         if (cell == null) {
                             Spacer(modifier = Modifier.weight(1f).height(48.dp))
                         } else {
+                            val isSunday = colIndex == 6 || cell.dayName.equals("Minggu", ignoreCase = true)
                             val isSelected = cell.isoDate == selectedIsoDate
                             val isToday = cell.isoDate == todayIsoDate
                             val isWorkDay = operationalHours.workDays.any { it.equals(cell.dayName, ignoreCase = true) }
@@ -222,29 +223,25 @@ fun ScheduleMonthlyCalendarCard(
                             val observanceBlue = Color(0xFF0284C7)
                             val muhammadiyahGreen = Color(0xFF059669)
 
+                            val isRedDate = isSunday || isFullHoliday
+
                             val bgColor = when {
                                 isSelected -> TealDark
-                                isFullHoliday -> holidayRed.copy(alpha = 0.14f)
-                                isNoKbm -> StatusAmberBg.copy(alpha = 0.65f)
-                                isMuhammadiyah -> muhammadiyahGreen.copy(alpha = 0.10f)
-                                isObservance -> observanceBlue.copy(alpha = 0.10f)
-                                isToday -> TealDark.copy(alpha = 0.12f)
+                                isFullHoliday -> holidayRed.copy(alpha = 0.12f)
+                                isNoKbm -> StatusAmberBg.copy(alpha = 0.45f)
+                                isToday -> TealDark.copy(alpha = 0.10f)
                                 else -> Color.Transparent
                             }
                             val borderColor = when {
                                 isSelected -> TealLight
-                                isFullHoliday -> holidayRed.copy(alpha = 0.65f)
-                                isNoKbm -> StatusAmberText.copy(alpha = 0.55f)
-                                isMuhammadiyah -> muhammadiyahGreen.copy(alpha = 0.45f)
-                                isObservance -> observanceBlue.copy(alpha = 0.45f)
+                                isFullHoliday -> holidayRed.copy(alpha = 0.55f)
                                 isToday -> TealDark.copy(alpha = 0.65f)
                                 else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
                             }
                             val textColor = when {
                                 isSelected -> Color.White
-                                isFullHoliday -> holidayRed
-                                !isWorkDay -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-                                isMuhammadiyah -> muhammadiyahGreen
+                                isRedDate -> holidayRed
+                                !isWorkDay -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                                 isToday -> TealDark
                                 else -> MaterialTheme.colorScheme.onSurface
                             }
@@ -267,7 +264,7 @@ fun ScheduleMonthlyCalendarCard(
                                     Text(
                                         text = cell.dayOfMonth.toString(),
                                         fontSize = 12.sp,
-                                        fontWeight = if (isSelected || isToday || isFullHoliday) FontWeight.ExtraBold else FontWeight.Medium,
+                                        fontWeight = if (isSelected || isToday || isRedDate) FontWeight.ExtraBold else FontWeight.Medium,
                                         color = textColor
                                     )
                                     Row(
@@ -330,7 +327,7 @@ fun ScheduleMonthlyCalendarCard(
         ) {
             CalendarLegendItem(dotColor = TealLight, label = localizedText("KBM Tetap", "Regular Classes"))
             CalendarLegendItem(dotColor = Color(0xFFF59E0B), label = localizedText("Kegiatan / Pinjam", "Bookings"))
-            CalendarLegendItem(dotColor = Color(0xFFDC2626), label = localizedText("Libur Penuh", "Holiday"))
+            CalendarLegendItem(dotColor = Color(0xFFDC2626), label = localizedText("Minggu / Libur Penuh", "Sun / Holiday"))
             CalendarLegendItem(dotColor = Color(0xFF059669), label = localizedText("Muhammadiyah / Islam", "Muhammadiyah / Islamic"))
             CalendarLegendItem(dotColor = Color(0xFF0284C7), label = localizedText("Peringatan Masuk", "Open Observance"))
             CalendarLegendItem(dotColor = StatusAmberText, label = localizedText("Tanpa KBM", "No-KBM"))

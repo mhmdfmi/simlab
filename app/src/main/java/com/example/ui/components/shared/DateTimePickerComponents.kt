@@ -18,15 +18,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,6 +38,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.booking.KbmExclusion
+import com.example.data.repository.governance.SystemOperationalPolicy
 import com.example.data.repository.shared.AppLanguage
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
@@ -49,7 +48,6 @@ import com.example.ui.theme.localizedText
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
-import java.util.TimeZone
 
 /**
  * Clickable picker field styled consistently with Material 3 outlined inputs,
@@ -108,48 +106,24 @@ fun PickerTriggerField(
 }
 
 /**
- * Material 3 Calendar DatePickerDialog returning YYYY-MM-DD (UTC-safe conversion).
+ * Calendar DatePicker modal returning YYYY-MM-DD, synchronized with Indonesian SKB 3 Menteri,
+ * Muhammadiyah / KHGT calendar, manual overrides, and active No-KBM exclusions.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MaterialCalendarDatePickerModal(
     initialIsoDate: String,
     onDismiss: () -> Unit,
+    policyOverride: SystemOperationalPolicy? = null,
+    kbmExclusionsOverride: List<KbmExclusion>? = null,
     onDateSelected: (isoDate: String, year: Int, monthZeroBased: Int, dayOfMonth: Int) -> Unit
 ) {
-    val lang = LocalAppLanguage.current
-    val initialUtcMillis = remember(initialIsoDate) {
-        isoDateToUtcMidnightMillis(initialIsoDate)
-    }
-    val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialUtcMillis)
-
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    val millis = datePickerState.selectedDateMillis ?: initialUtcMillis
-                    val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-                        timeInMillis = millis
-                    }
-                    val y = utcCal.get(Calendar.YEAR)
-                    val m = utcCal.get(Calendar.MONTH)
-                    val d = utcCal.get(Calendar.DAY_OF_MONTH)
-                    val iso = String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d)
-                    onDateSelected(iso, y, m, d)
-                }
-            ) {
-                Text(localizedText("Pilih Tanggal", "Select Date"), fontWeight = FontWeight.Bold, color = TealDark)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(SimlabStrings.cancel(lang))
-            }
-        }
-    ) {
-        DatePicker(state = datePickerState)
-    }
+    HolidayAwareCalendarDatePickerModal(
+        initialIsoDate = initialIsoDate,
+        onDismiss = onDismiss,
+        policyOverride = policyOverride,
+        kbmExclusionsOverride = kbmExclusionsOverride,
+        onDateSelected = onDateSelected
+    )
 }
 
 /**
@@ -292,23 +266,4 @@ fun CalendarDateTimeRow(
             }
         )
     }
-}
-
-private fun isoDateToUtcMidnightMillis(isoDate: String): Long {
-    val parts = isoDate.trim().split("-")
-    val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
-    if (parts.size == 3) {
-        val y = parts[0].toIntOrNull()
-        val m = parts[1].toIntOrNull()
-        val d = parts[2].toIntOrNull()
-        if (y != null && m != null && d != null && m in 1..12 && d in 1..31) {
-            utcCal.set(y, m - 1, d, 0, 0, 0)
-            utcCal.set(Calendar.MILLISECOND, 0)
-            return utcCal.timeInMillis
-        }
-    }
-    val local = Calendar.getInstance()
-    utcCal.set(local.get(Calendar.YEAR), local.get(Calendar.MONTH), local.get(Calendar.DAY_OF_MONTH), 0, 0, 0)
-    utcCal.set(Calendar.MILLISECOND, 0)
-    return utcCal.timeInMillis
 }

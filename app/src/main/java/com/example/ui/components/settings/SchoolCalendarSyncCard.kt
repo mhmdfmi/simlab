@@ -1,6 +1,5 @@
 package com.example.ui.components.settings
 
-import android.app.DatePickerDialog
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -61,13 +60,13 @@ import com.example.domain.shared.CalendarOverrideEntry
 import com.example.domain.shared.CalendarSyncConfig
 import com.example.domain.shared.SchoolCalendarResolver
 import com.example.ui.components.shared.BadgeVariant
+import com.example.ui.components.shared.MaterialCalendarDatePickerModal
 import com.example.ui.components.shared.SimlabStatusBadge
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.StatusAmberText
 import com.example.ui.theme.localizedText
 import java.util.Calendar
-import java.util.Locale
 
 private enum class CalendarListFilter(val labelId: String, val labelEn: String) {
     ALL("Semua", "All"),
@@ -101,6 +100,7 @@ fun SchoolCalendarSyncCard(
     var customDateIso by remember { mutableStateOf("") }
     var customLabel by remember { mutableStateOf("") }
     var customMode by remember { mutableStateOf(CalendarDayOperationalMode.OPEN_WITH_NOTICE) }
+    var showDatePicker by remember { mutableStateOf(false) }
 
     val previewPolicy = remember(basePolicy, syncConfig, overrides, legacyHolidays) {
         basePolicy.copy(
@@ -145,19 +145,6 @@ fun SchoolCalendarSyncCard(
 
     fun clearOverride(dateIso: String) {
         onOverridesChange(overrides.filterNot { it.dateIso == dateIso })
-    }
-
-    fun openDatePicker() {
-        val cal = Calendar.getInstance()
-        DatePickerDialog(
-            context,
-            { _, y, m, d ->
-                customDateIso = String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d)
-            },
-            selectedYear,
-            cal.get(Calendar.MONTH),
-            cal.get(Calendar.DAY_OF_MONTH)
-        ).show()
     }
 
     Column(
@@ -267,7 +254,7 @@ fun SchoolCalendarSyncCard(
                 modifier = Modifier.weight(1f).testTag("input_cal_override_date")
             )
             OutlinedButton(
-                onClick = { openDatePicker() },
+                onClick = { showDatePicker = true },
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.heightIn(min = 52.dp).testTag("btn_pick_cal_override_date")
             ) {
@@ -487,6 +474,23 @@ fun SchoolCalendarSyncCard(
                 }
             }
         }
+    }
+
+    if (showDatePicker) {
+        val fallbackIso = remember(selectedYear) { "$selectedYear-01-01" }
+        MaterialCalendarDatePickerModal(
+            initialIsoDate = if (Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(customDateIso.trim())) {
+                customDateIso.trim()
+            } else {
+                fallbackIso
+            },
+            onDismiss = { showDatePicker = false },
+            policyOverride = previewPolicy,
+            onDateSelected = { iso, _, _, _ ->
+                customDateIso = iso
+                showDatePicker = false
+            }
+        )
     }
 }
 

@@ -29,7 +29,7 @@
 ---
 
 > [!IMPORTANT]
-> **Rilis Terbaru `v3.6.4` (`versionCode = 25`)** menambahkan **Filter & Urutkan per Lab** di layar Peminjaman Lab (otomatis tersembunyi untuk pengguna 1 lab), **Sinkronisasi Kalender Indonesia & Muhammadiyah** (SKB 3 Menteri 2026–2027, hari besar nasional *Tetap Masuk* seperti Hari Lahir Pancasila & Hari Guru, serta kalender Muhammadiyah/KHGT 1447–1449 H + Milad Muhammadiyah 18 Nov) dengan **override manual 3 mode** per tanggal (*Libur Penuh*, *Tetap Masuk*, *Masuk Tanpa KBM*) yang tersinkron di Jadwal, Peminjaman Ruang/Alat, Pengingat KBM, Laporan Semester, dan Jam Tenang notifikasi, sekaligus membawa seluruh optimasi `v3.6.3` (dependensi ramping, *typed Flow combiners*, 0 peringatan Kotlin, Node.js 24, `firebase-tools@15.40.0` JDK 21 LTS, dan 20 indeks komposit produksi). Lihat [Catatan Rilis](RELEASE_NOTES.md) dan [Aturan Rollout](docs/ROLLOUT_RULES.md).
+> **Rilis Terbaru `v3.6.4` (`versionCode = 25`)** menambahkan **Filter & Urutkan per Lab** di layar Peminjaman Lab (otomatis tersembunyi untuk pengguna 1 lab), **Sinkronisasi Kalender Indonesia & Muhammadiyah** (SKB 3 Menteri 2026–2027, hari besar nasional *Tetap Masuk* seperti Hari Lahir Pancasila & Hari Guru, serta kalender Muhammadiyah/KHGT 1447–1449 H + Milad Muhammadiyah 18 Nov) dengan **override manual 3 mode** per tanggal (*Libur Penuh*, *Tetap Masuk*, *Masuk Tanpa KBM*), serta **Pemilih Tanggal Kustom Terpadu** (angka merah khusus Minggu & libur penuh, titik warna pembeda Muhammadiyah/peringatan/tanpa KBM, dan panel alasan libur + lencana `Resmi SKB` / `Maklumat / KHGT` / `Perkiraan` / `Diatur Manual`) yang tersinkron di seluruh input tanggal, Jadwal, Peminjaman Ruang/Alat, Pengingat KBM, Laporan Semester, dan Jam Tenang notifikasi. Status server: **`firestore.rules` `v3.6.4` telah di-deploy ke produksi**. Lihat [Catatan Rilis](RELEASE_NOTES.md) dan [Aturan Rollout](docs/ROLLOUT_RULES.md).
 
 ---
 
@@ -60,7 +60,7 @@
 
 | Area | Kemampuan Utama di `v3.6.2` – `v3.6.4` |
 | :--- | :--- |
-| **Kalender Indonesia & Muhammadiyah (`v3.6.4`)** | Sinkronisasi *offline-first* SKB 3 Menteri (2026–2027), hari besar nasional (default *Tetap Masuk*, termasuk Hari Lahir Pancasila & Hari Guru), serta kalender Muhammadiyah/KHGT (1447–1449 H & Milad Muhammadiyah 18 Nov) dengan **override manual 3 mode** (*Libur Penuh*, *Tetap Masuk*, *Masuk Tanpa KBM*) yang terhubung ke Jadwal, Booking, Peminjaman Alat, Pengingat KBM, Laporan Semester, dan Jam Tenang. |
+| **Kalender Indonesia & Muhammadiyah (`v3.6.4`)** | Sinkronisasi *offline-first* SKB 3 Menteri (2026–2027), hari besar nasional (default *Tetap Masuk*, termasuk Hari Lahir Pancasila & Hari Guru), serta kalender Muhammadiyah/KHGT (1447–1449 H & Milad Muhammadiyah 18 Nov) dengan **override manual 3 mode** (*Libur Penuh*, *Tetap Masuk*, *Masuk Tanpa KBM*). Seluruh **input tanggal** & kalender bulanan menampilkan **angka merah khusus Minggu & Libur Penuh**, **titik warna** pembeda (hijau Muhammadiyah/Islam, biru peringatan, amber tanpa KBM), serta **panel alasan libur & badge sumber** (`Resmi SKB`, `Maklumat / KHGT`, `Perkiraan`, `Diatur Manual`). |
 | **Filter & Sortir per Lab (`v3.6.4`)** | Kontrol filter ruang lab lokal & pengurutan per nama lab (`LAB_ASC` / `LAB_DESC`) pada layar **Peminjaman Lab** yang otomatis tersembunyi bila cakupan pengguna hanya 1 lab. |
 | **Arsitektur Modular Berbasis Fitur** | Seluruh lapisan kode (`domain`, `data/model`, `data/repository`, `report`, `ui/components`, `ui/screens`) dipisahkan rapi per modul fitur (dengan utilitas lintas modul di `shared/`), termasuk pemecahan 11 layar/modul besar (>1.000 baris) agar mudah dirawat tanpa mengubah tampilan UI. |
 | **Performa, Dependensi & Type-Safety** | Dependensi aktif tak terpakai (`retrofit`, `converter-moshi`, `logging-interceptor`, `navigation-compose`) dinonaktifkan agar APK lebih ringan (`okhttp` & `moshi-kotlin` tetap aktif). Fallback kueri Firestore aman `CancellationException`, *typed Flow combiners* (`combine6/7/9/10`) tanpa `UNCHECKED_CAST`, isolasi `StateFlow`, serta **20 indeks komposit produksi**. |
@@ -376,6 +376,9 @@ Pilih bagian yang sesuai dengan kebutuhan Anda untuk membuka langkah demi langka
    firebase use <FIREBASE_PROJECT_ID>
    firebase deploy --only firestore:rules,firestore:indexes
    ```
+
+> [!NOTE]
+> **Status Produksi `v3.6.4`:** `firestore.rules` `v3.6.4` (validasi opsional `calendarSyncConfig` & `specialDayOverrides` khusus Permanent Creator Web) **sudah di-deploy manual ke produksi**. Tidak ada indeks komposit baru (tetap **20 indeks komposit produksi**).
 
 > [!CAUTION]
 > **Aturan Rollout Wajib:**

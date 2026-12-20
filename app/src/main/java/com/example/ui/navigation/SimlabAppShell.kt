@@ -34,6 +34,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,7 +61,9 @@ import com.example.application.SimlabAppViewModelFactory
 import com.example.data.model.inventory.Asset
 import com.example.data.model.shared.Lab
 import com.example.data.model.access.UserProfile
+import com.example.ui.components.shared.LocalSchoolCalendarContext
 import com.example.ui.components.shared.MaintenanceModeGlobalBanner
+import com.example.ui.components.shared.SchoolCalendarUiContext
 import com.example.data.repository.shared.AppPreferences
 import com.example.data.repository.shared.SimlabRepositories
 import com.example.data.repository.governance.SystemMaintenanceMode
@@ -547,42 +550,50 @@ fun SimlabAppShell(
                                 .fillMaxWidth()
                                 .widthIn(max = 1040.dp)
                         ) {
-                            SimlabNavRouter(
-                                currentDestination = currentDestination,
-                                subScreenReturnTarget = subScreenReturnTarget,
-                                selectedLabId = selectedLabId,
-                                userProfile = userProfile,
-                                uiState = uiState,
-                                appPreferences = appPreferences,
-                                isReadOnlyMaintenance = isReadOnlyMaintenance,
-                                appViewModel = appViewModel,
-                                repositories = repositories,
-                                onSelectLab = { selectedLabId = it },
-                                onNavigate = { nextDest ->
-                                    if (nextDest == SimlabNavDestination.STORAGE_SYNC && currentDestination == SimlabNavDestination.DASHBOARD) {
-                                        subScreenReturnTarget = SimlabNavDestination.DASHBOARD
-                                    }
-                                    currentDestination = nextDest
-                                },
-                                onNavigateWithReturn = { dest, returnTarget ->
-                                    subScreenReturnTarget = returnTarget
-                                    currentDestination = dest
-                                },
-                                onOpenQrScanner = { showGlobalQrScanner = true },
-                                highlightedInventoryAssetId = highlightedInventoryAssetId,
-                                onConsumeHighlightedInventoryAsset = { highlightedInventoryAssetId = null },
-                                prefilledLoanAsset = prefilledLoanAsset,
-                                onConsumePrefilledLoanAsset = { prefilledLoanAsset = null },
-                                prefilledReportAsset = prefilledReportAsset,
-                                onConsumePrefilledReportAsset = { prefilledReportAsset = null },
-                                prefilledMaintenanceAsset = prefilledMaintenanceAsset,
-                                onConsumePrefilledMaintenanceAsset = { prefilledMaintenanceAsset = null },
-                                prefilledBookingLab = prefilledBookingLab,
-                                onConsumePrefilledBookingLab = { prefilledBookingLab = null },
-                                onCheckAppUpdates = onCheckAppUpdates,
-                                onSignOutComplete = onSignOutComplete,
-                                sharedSchoolLogoBase64 = schoolLogoBase64
-                            )
+                            val calendarUiContext = remember(uiState.operationalPolicy, uiState.sharedKbmExclusions) {
+                                SchoolCalendarUiContext(
+                                    policy = uiState.operationalPolicy,
+                                    kbmExclusions = uiState.sharedKbmExclusions
+                                )
+                            }
+                            CompositionLocalProvider(LocalSchoolCalendarContext provides calendarUiContext) {
+                                SimlabNavRouter(
+                                    currentDestination = currentDestination,
+                                    subScreenReturnTarget = subScreenReturnTarget,
+                                    selectedLabId = selectedLabId,
+                                    userProfile = userProfile,
+                                    uiState = uiState,
+                                    appPreferences = appPreferences,
+                                    isReadOnlyMaintenance = isReadOnlyMaintenance,
+                                    appViewModel = appViewModel,
+                                    repositories = repositories,
+                                    onSelectLab = { selectedLabId = it },
+                                    onNavigate = { nextDest ->
+                                        if (nextDest == SimlabNavDestination.STORAGE_SYNC && currentDestination == SimlabNavDestination.DASHBOARD) {
+                                            subScreenReturnTarget = SimlabNavDestination.DASHBOARD
+                                        }
+                                        currentDestination = nextDest
+                                    },
+                                    onNavigateWithReturn = { dest, returnTarget ->
+                                        subScreenReturnTarget = returnTarget
+                                        currentDestination = dest
+                                    },
+                                    onOpenQrScanner = { showGlobalQrScanner = true },
+                                    highlightedInventoryAssetId = highlightedInventoryAssetId,
+                                    onConsumeHighlightedInventoryAsset = { highlightedInventoryAssetId = null },
+                                    prefilledLoanAsset = prefilledLoanAsset,
+                                    onConsumePrefilledLoanAsset = { prefilledLoanAsset = null },
+                                    prefilledReportAsset = prefilledReportAsset,
+                                    onConsumePrefilledReportAsset = { prefilledReportAsset = null },
+                                    prefilledMaintenanceAsset = prefilledMaintenanceAsset,
+                                    onConsumePrefilledMaintenanceAsset = { prefilledMaintenanceAsset = null },
+                                    prefilledBookingLab = prefilledBookingLab,
+                                    onConsumePrefilledBookingLab = { prefilledBookingLab = null },
+                                    onCheckAppUpdates = onCheckAppUpdates,
+                                    onSignOutComplete = onSignOutComplete,
+                                    sharedSchoolLogoBase64 = schoolLogoBase64
+                                )
+                            }
                         }
                     }
                 }
