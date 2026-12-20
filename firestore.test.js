@@ -3057,4 +3057,33 @@ describe("FASE B Hardened Rules (firestore.rules.next)", () => {
   });
 });
 
+test("holidays_cache: active authenticated users can read 4-digit year docs, all client writes denied", async () => {
+  await seedLabAndUsers();
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().collection("holidays_cache").doc("2026").set({
+      year: 2026,
+      provider: "apiindonesia",
+      updatedAt: "2026-12-20T05:00:00.000Z",
+      holidays: [{ date: "2026-01-01", name: "Tahun Baru 2026 Masehi", isJointLeave: false }],
+    });
+  });
 
+  const stafDb = testEnv.authenticatedContext(STAF_UID, { email: STAF_EMAIL, email_verified: true }).firestore();
+  const creatorDb = testEnv.authenticatedContext(CREATOR_UID, { email: CREATOR_EMAIL, email_verified: true }).firestore();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+  await assertSucceeds(stafDb.collection("holidays_cache").doc("2026").get());
+  await assertSucceeds(creatorDb.collection("holidays_cache").doc("2026").get());
+  await assertFails(unauthDb.collection("holidays_cache").doc("2026").get());
+  await assertFails(stafDb.collection("holidays_cache").doc("bad-id").get());
+
+  // Seluruh operasi tulis dari klien ditolak (hanya Admin SDK server-side)
+  await assertFails(creatorDb.collection("holidays_cache").doc("2026").set({
+    year: 2026,
+    provider: "apiindonesia",
+    updatedAt: "2026-12-20T06:00:00.000Z",
+    holidays: [],
+  }));
+  await assertFails(stafDb.collection("holidays_cache").doc("2027").set({ year: 2027, holidays: [] }));
+  await assertFails(creatorDb.collection("holidays_cache").doc("2026").delete());
+});

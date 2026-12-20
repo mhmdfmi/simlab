@@ -1,5 +1,19 @@
 # Catatan Rilis SIMLAB Android
 
+## v3.6.6
+- **Versi:** 3.6.6 (`versionCode = 27`)
+- **Tanggal:** 2026-12-20
+
+### Fitur Baru & Pembaruan Utama
+- **Sinkronisasi API Hari Libur Indonesia Server-Side (`vercel-push-backend`):** Menambahkan layanan `holidayService` dan endpoint `/api/holidays` berbasis pola **Cache-First (TTL 7 hari)** pada koleksi Firestore **`holidays_cache/{YEAR}`** (1 dokumen per tahun = **1 Read / 1 Write** hemat kuota Firebase Spark). Endpoint utama menggunakan **`https://use.apiindonesia.id/api/v1/libur?tahun={YEAR}`** dengan kunci **`API_KEY_KALENDER_INDONESIA`** khusus di server Vercel (tidak pernah masuk APK Android), fallback otomatis ke **GlianaAI (`api.glianalabs.com`)** dengan normalisasi JSON defensif, serta perlindungan **Stale-If-Error**.
+- **Penguncian Tahun Sebelum Tahun Sekarang di Seluruh Kalender:** Fokus sinkronisasi dan akses seluruh kalender (server `/api/holidays`, Kebijakan Operasional Sistem, `HolidayAwareCalendarDatePickerModal`, dan kalender bulanan Jadwal Lab) dikunci ketat hanya pada **tahun berjalan dan tahun depan (`currentYear` – `currentYear + 1`)**. Tahun lalu tidak dapat dinavigasi, dipilih, maupun diinput manual.
+- **Integrasi Langsung ke Seluruh Pemilih Tanggal & Pengaturan Sistem:** Aplikasi Android memantau 2 dokumen cache (`currentYear` & `currentYear + 1`), menggabungkannya dengan Kalender Muhammadiyah/KHGT, peringatan nasional, dan override manual sekolah (`specialDayOverrides` tetap menang), serta menyediakan indikator status cache dan tombol **Sinkronkan API SKB** khusus Creator Web.
+
+### Catatan Rollout Rilis v3.6.6
+- **`firestore.rules` mengalami penambahan koleksi baca-saja `holidays_cache/{yearId}`** (baca khusus pengguna aktif terverifikasi untuk ID 4 digit; seluruh tulis klien ditolak — hanya server Admin SDK). Deploy ulang `firestore.rules`, set env `API_KEY_KALENDER_INDONESIA` di Vercel, lalu rilis APK `v3.6.6` (`versionCode = 27`).
+
+---
+
 ## v3.6.5
 - **Versi:** 3.6.5 (`versionCode = 26`)
 - **Tanggal:** 2026-12-20

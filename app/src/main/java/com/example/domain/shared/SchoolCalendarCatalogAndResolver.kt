@@ -221,10 +221,12 @@ object SchoolCalendarResolver {
 
     fun catalogEventsForYear(
         year: Int,
-        syncConfig: CalendarSyncConfig = CalendarSyncConfig()
+        syncConfig: CalendarSyncConfig = CalendarSyncConfig(),
+        apiHolidayCache: Map<Int, CachedHolidayDocument> = GlobalHolidayCacheStore.documents.value
     ): List<SpecialCalendarEvent> {
         val yearPrefix = String.format(Locale.US, "%04d-", year)
         val combined = mutableListOf<SpecialCalendarEvent>()
+        val cachedDoc = apiHolidayCache[year]?.takeIf { it.holidays.isNotEmpty() }
 
         FIXED_ANNUAL_EVENTS.forEach { spec ->
             val iso = String.format(Locale.US, "%04d-%02d-%02d", year, spec.month, spec.day)
@@ -243,8 +245,49 @@ object SchoolCalendarResolver {
             }
         }
 
+        if (cachedDoc != null) {
+            val providerNoteId = "Disinkronkan dari ${cachedDoc.providerDisplayLabel} (SKB 3 Menteri)."
+            val providerNoteEn = "Synced from ${cachedDoc.providerDisplayLabel} (Official SKB)."
+            cachedDoc.holidays
+                .filter { it.date.startsWith(yearPrefix) }
+                .forEach { entry ->
+                    val category = when {
+                        entry.isJointLeave -> SpecialDayCategory.JOINT_LEAVE
+                        isIslamicHolidayName(entry.name) -> SpecialDayCategory.ISLAMIC_HOLIDAY
+                        else -> SpecialDayCategory.NATIONAL_HOLIDAY
+                    }
+                    val mode = if (entry.isJointLeave) {
+                        syncConfig.sanitizedDefaultJointLeaveMode
+                    } else {
+                        CalendarDayOperationalMode.FULL_HOLIDAY
+                    }
+                    val event = SpecialCalendarEvent(
+                        dateIso = entry.date,
+                        titleId = entry.name,
+                        titleEn = entry.name,
+                        category = category,
+                        defaultMode = mode,
+                        source = CalendarDaySource.SKB_OFFICIAL,
+                        noteId = providerNoteId,
+                        noteEn = providerNoteEn
+                    )
+                    if (!isEventEnabledBySync(event, syncConfig)) return@forEach
+                    val duplicateFixed = combined.any {
+                        it.dateIso == event.dateIso &&
+                            isSimilarEventTitle(it.titleId, event.titleId) &&
+                            it.source == CalendarDaySource.STATUTORY_FIXED
+                    }
+                    if (!duplicateFixed) {
+                        combined.add(event)
+                    }
+                }
+        }
+
         DATED_CATALOG_EVENTS.asSequence()
             .filter { it.dateIso.startsWith(yearPrefix) }
+            // Bila cache API resmi tersedia untuk tahun ini, ganti entri SKB statis dengan cache live,
+            // sambil tetap mempertahankan kalender Muhammadiyah/KHGT & perkiraan.
+            .filter { cachedDoc == null || it.source != CalendarDaySource.SKB_OFFICIAL }
             .filter { isEventEnabledBySync(it, syncConfig) }
             .forEach { raw ->
                 val adjusted = if (raw.category == SpecialDayCategory.JOINT_LEAVE) {
@@ -252,7 +295,13 @@ object SchoolCalendarResolver {
                 } else {
                     raw
                 }
-                combined.add(adjusted)
+                val duplicate = combined.any {
+                    it.dateIso == adjusted.dateIso &&
+                        isSimilarEventTitle(it.titleId, adjusted.titleId)
+                }
+                if (!duplicate) {
+                    combined.add(adjusted)
+                }
             }
 
         return combined.sortedWith(
@@ -268,11 +317,12 @@ object SchoolCalendarResolver {
         kbmExclusions: List<KbmExclusion> = emptyList(),
         labId: String = "ALL",
         majorId: String? = null,
-        majorCode: String? = null
+        majorCode: String? = null,
+        apiHolidayCache: Map<Int, CachedHolidayDocument> = GlobalHolidayCacheStore.documents.value
     ): List<ResolvedCalendarDay> {
         val yearPrefix = String.format(Locale.US, "%04d-", year)
         val dateSet = sortedSetOf<String>()
-        catalogEventsForYear(year, policy.calendarSyncConfig).forEach { dateSet.add(it.dateIso) }
+        catalogEventsForYear(year, policy.calendarSyncConfig, apiHolidayCache).forEach { dateSet.add(it.dateIso) }
         policy.holidays.filter { it.dateIso.startsWith(yearPrefix) }.forEach { dateSet.add(it.dateIso) }
         policy.specialDayOverrides.filter { it.dateIso.startsWith(yearPrefix) }.forEach { dateSet.add(it.dateIso) }
         return dateSet.map { iso ->
@@ -282,7 +332,8 @@ object SchoolCalendarResolver {
                 kbmExclusions = kbmExclusions,
                 labId = labId,
                 majorId = majorId,
-                majorCode = majorCode
+                majorCode = majorCode,
+                apiHolidayCache = apiHolidayCache
             )
         }
     }
@@ -293,7 +344,8 @@ object SchoolCalendarResolver {
         kbmExclusions: List<KbmExclusion> = emptyList(),
         labId: String = "ALL",
         majorId: String? = null,
-        majorCode: String? = null
+        majorCode: String? = null,
+        apiHolidayCache: Map<Int, CachedHolidayDocument> = GlobalHolidayCacheStore.documents.value
     ): ResolvedCalendarDay {
         val cleanIso = isoDate.trim()
         if (!DATE_ISO_REGEX.matches(cleanIso)) {
@@ -315,7 +367,7 @@ object SchoolCalendarResolver {
             )
         }
 
-        val catalogMatches = catalogEventsForYear(year, syncConfig).filter { it.dateIso == cleanIso }
+        val catalogMatches = catalogEventsForYear(year, syncConfig, apiHolidayCache).filter { it.dateIso == cleanIso }
         val events = mutableListOf<SpecialCalendarEvent>()
 
         if (override != null && override.hidden) {
@@ -486,6 +538,28 @@ object SchoolCalendarResolver {
         CalendarDayOperationalMode.NO_KBM_OPEN -> 2
         CalendarDayOperationalMode.OPEN_WITH_NOTICE -> 1
         CalendarDayOperationalMode.NORMAL -> 0
+    }
+
+    private fun isIslamicHolidayName(name: String): Boolean {
+        val lower = name.lowercase(Locale.ROOT)
+        return lower.contains("idul fitri") ||
+            lower.contains("idul adha") ||
+            lower.contains("isra") ||
+            lower.contains("maulid") ||
+            lower.contains("muharram") ||
+            lower.contains("tahun baru islam") ||
+            lower.contains("ramadan")
+    }
+
+    private fun isSimilarEventTitle(a: String, b: String): Boolean {
+        val na = a.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), " ").trim()
+        val nb = b.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), " ").trim()
+        if (na == nb) return true
+        if (na.contains("tahun baru") && na.contains("masehi") && nb.contains("tahun baru") && nb.contains("masehi")) return true
+        if (na.contains("buruh") && nb.contains("buruh")) return true
+        if (na.contains("kemerdekaan") && nb.contains("kemerdekaan")) return true
+        if (na.contains("natal") && nb.contains("natal") && !na.contains("cuti") && !nb.contains("cuti")) return true
+        return false
     }
 
     private val DATE_ISO_REGEX = Regex("^\\d{4}-\\d{2}-\\d{2}$")

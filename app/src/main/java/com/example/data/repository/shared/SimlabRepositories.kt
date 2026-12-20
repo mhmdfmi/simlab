@@ -16,6 +16,7 @@ import com.example.data.repository.documents.DocumentRepository
 import com.example.data.repository.documents.GlobalAnnouncementRepository
 import com.example.data.repository.governance.AuditRepository
 import com.example.data.repository.governance.DataGovernanceRepository
+import com.example.data.repository.governance.HolidayCacheRepository
 import com.example.data.repository.governance.SystemPoliciesRepository
 import com.example.data.repository.inventory.CategoryRepository
 import com.example.data.repository.inventory.ConsumableRepository
@@ -67,6 +68,7 @@ class SimlabRepositories(context: Context) {
     val reportSignatureRepository = ReportSignatureRepository(db)
     val reportVerificationRepository = ReportVerificationRepository(db)
     val kbmExclusionRepository = KbmExclusionRepository(db)
+    val holidayCacheRepository = HolidayCacheRepository(db)
 
     val bootstrapCoordinator = SystemBootstrapCoordinator(
         db = db,

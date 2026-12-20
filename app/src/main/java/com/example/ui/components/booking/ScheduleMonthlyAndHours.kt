@@ -96,6 +96,9 @@ fun ScheduleMonthlyCalendarCard(
         ScheduleTimeUtils.buildMonthGridDates(year, monthZeroBased)
     }
     val todayYm = remember(todayIsoDate) { ScheduleTimeUtils.yearMonthFromIsoDate(todayIsoDate) }
+    val currentYear = remember { com.example.domain.shared.SchoolCalendarYearBounds.currentYearWib() }
+    val canGoPrevMonth = (year to monthZeroBased) != com.example.domain.shared.SchoolCalendarYearBounds.minYearMonth(currentYear)
+    val canGoNextMonth = (year to monthZeroBased) != com.example.domain.shared.SchoolCalendarYearBounds.maxYearMonth(currentYear)
     val isCurrentMonth = year == todayYm.first && monthZeroBased == todayYm.second
     val weekdayHeaders = remember(lang) { listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min").map { localizeWeekdayShortLabel(it, lang) } }
 
@@ -114,13 +117,14 @@ fun ScheduleMonthlyCalendarCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(
-                onClick = onPrevMonth,
+                onClick = { if (canGoPrevMonth) onPrevMonth() },
+                enabled = canGoPrevMonth,
                 modifier = Modifier.size(48.dp).testTag("btn_prev_month")
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                     contentDescription = localizedText("Bulan Sebelumnya", "Previous Month"),
-                    tint = TealDark
+                    tint = if (canGoPrevMonth) TealDark else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
                 )
             }
 
@@ -148,13 +152,14 @@ fun ScheduleMonthlyCalendarCard(
             }
 
             IconButton(
-                onClick = onNextMonth,
+                onClick = { if (canGoNextMonth) onNextMonth() },
+                enabled = canGoNextMonth,
                 modifier = Modifier.size(48.dp).testTag("btn_next_month")
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = localizedText("Bulan Berikutnya", "Next Month"),
-                    tint = TealDark
+                    tint = if (canGoNextMonth) TealDark else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
                 )
             }
         }

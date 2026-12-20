@@ -605,8 +605,14 @@ fun ScheduleScreen(
                                                 kbmExclusions = activeExclusions,
                                                 labs = labs,
                                                 operationalPolicy = operationalPolicy,
-                                                onPrevMonth = { currentMonthYear = ScheduleTimeUtils.shiftMonth(currentMonthYear.first, currentMonthYear.second, -1) },
-                                                onNextMonth = { currentMonthYear = ScheduleTimeUtils.shiftMonth(currentMonthYear.first, currentMonthYear.second, 1) },
+                                                onPrevMonth = {
+                                                    val shifted = ScheduleTimeUtils.shiftMonth(currentMonthYear.first, currentMonthYear.second, -1)
+                                                    currentMonthYear = com.example.domain.shared.SchoolCalendarYearBounds.clampYearMonth(shifted.first, shifted.second)
+                                                },
+                                                onNextMonth = {
+                                                    val shifted = ScheduleTimeUtils.shiftMonth(currentMonthYear.first, currentMonthYear.second, 1)
+                                                    currentMonthYear = com.example.domain.shared.SchoolCalendarYearBounds.clampYearMonth(shifted.first, shifted.second)
+                                                },
                                                 onJumpToday = { currentMonthYear = todayYearMonth; monthlySelectedIso = todayIso },
                                                 onSelectDate = { monthlySelectedIso = it }
                                             )

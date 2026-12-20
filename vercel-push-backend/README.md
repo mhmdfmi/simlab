@@ -31,4 +31,26 @@ Secret GitHub Repository (`Settings → Secrets and variables → Actions`) yang
 - `VERCEL_PROJECT_ID` *(wajib)* — ID proyek Vercel
 - `VERCEL_USER_ID` (atau `VERCEL_ORG_ID`) *(wajib)* — User/Team ID pemilik proyek di Vercel
 - `FIREBASE_SERVICE_ACCOUNT_JSON` *(wajib)* — JSON Service Account Firebase Admin SDK
+- `API_KEY_KALENDER_INDONESIA` *(direkomendasikan)* — Kunci API primary dari **apiindonesia.id** (`GET https://use.apiindonesia.id/api/v1/libur?tahun=YYYY`). Jika kosong, timeout, atau kuota habis, server otomatis beralih ke fallback gratis **GlianaAI** (`https://api.glianalabs.com/v1/tools/hari-libur?year=YYYY`).
 - `VERCEL_BACKEND_URL` *(direkomendasikan)* — URL produksi `https://...vercel.app` untuk verifikasi `/api/health` dan fallback default build Android
+
+## Sinkronisasi Kalender Hari Libur Indonesia (`/api/holidays`)
+
+Endpoint serverless gratis untuk mengisi koleksi Firestore `holidays_cache/{YEAR}` (**1 dokumen per tahun**, TTL **7 hari**, *Cache-First*, dan perlindungan *Stale-If-Error*). Fokus sinkronisasi dikunci hanya untuk **tahun berjalan dan tahun depan** (tahun lalu mengembalikan HTTP `403`).
+
+Contoh pemakaian:
+- **Tahunan (1 Read Firestore):** `GET https://nama-project.vercel.app/api/holidays?year=2026`
+- **Bulanan (tetap 1 Read Firestore):** `GET https://nama-project.vercel.app/api/holidays?year=2026&month=5`
+- **Cek cepat tanggal merah / cuti bersama:** `GET https://nama-project.vercel.app/api/holidays?date=2026-12-25`
+- **Paksa segarkan dari API (khusus Creator Web terautentikasi):** `POST https://nama-project.vercel.app/api/holidays` dengan header `Authorization: Bearer <FIREBASE_ID_TOKEN>` dan body `{"year": 2026, "refresh": true}`.
+
+Contoh impor langsung di sisi server (`lib/holiday-service.js`):
+```js
+const { ensureAdminInitialized } = require("./lib/firebase-admin");
+const { getMonthlyHolidays, checkDateHolidayStatus } = require("./lib/holiday-service");
+
+const { db } = ensureAdminInitialized();
+const mei = await getMonthlyHolidays({ db, year: 2026, month: 5 });
+const natal = await checkDateHolidayStatus({ db, dateIso: "2026-12-25" });
+```
+

@@ -279,7 +279,7 @@ jobs:
             local filename="$2"
             local dest="$3"
             for base in "${MIRRORS[@]}"; do
-              if curl -fsSL --connect-timeout 20 --max-time 300 --retry 5 --retry-delay 4 --retry-all-errors -A "SIMLAB-CI/3.6.5" "${base}/${ver}/${filename}" -o "$dest"; then
+              if curl -fsSL --connect-timeout 20 --max-time 300 --retry 5 --retry-delay 4 --retry-all-errors -A "SIMLAB-CI/3.6.6" "${base}/${ver}/${filename}" -o "$dest"; then
                 return 0
               fi
             done

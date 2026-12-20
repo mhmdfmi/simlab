@@ -79,13 +79,18 @@ import com.example.ui.theme.monthTitleForLanguage
 import com.example.util.ScheduleTimeUtils
 import java.util.Locale
 
+import com.example.domain.shared.CachedHolidayDocument
+import com.example.domain.shared.SchoolCalendarYearBounds
+
 /**
  * Ambient school calendar state provided at the app shell root so every
- * date picker modal automatically reflects live System Settings and No-KBM rules.
+ * date picker modal automatically reflects live System Settings, Firestore
+ * `holidays_cache`, and No-KBM rules.
  */
 data class SchoolCalendarUiContext(
     val policy: SystemOperationalPolicy = SystemOperationalPolicy(),
-    val kbmExclusions: List<KbmExclusion> = emptyList()
+    val kbmExclusions: List<KbmExclusion> = emptyList(),
+    val apiHolidayCache: Map<Int, CachedHolidayDocument> = emptyMap()
 )
 
 val LocalSchoolCalendarContext = compositionLocalOf { SchoolCalendarUiContext() }
@@ -110,6 +115,7 @@ fun HolidayAwareCalendarDatePickerModal(
     onDismiss: () -> Unit,
     policyOverride: SystemOperationalPolicy? = null,
     kbmExclusionsOverride: List<KbmExclusion>? = null,
+    apiHolidayCacheOverride: Map<Int, CachedHolidayDocument>? = null,
     onDateSelected: (isoDate: String, year: Int, monthZeroBased: Int, dayOfMonth: Int) -> Unit
 ) {
     val lang = LocalAppLanguage.current
@@ -117,18 +123,34 @@ fun HolidayAwareCalendarDatePickerModal(
     val ambientCalendar = LocalSchoolCalendarContext.current
     val policy = policyOverride ?: ambientCalendar.policy
     val kbmExclusions = kbmExclusionsOverride ?: ambientCalendar.kbmExclusions
+    val apiHolidayCache = apiHolidayCacheOverride ?: ambientCalendar.apiHolidayCache
 
+    val currentYear = remember { SchoolCalendarYearBounds.currentYearWib() }
+    val minYearMonth = remember(currentYear) { SchoolCalendarYearBounds.minYearMonth(currentYear) }
+    val maxYearMonth = remember(currentYear) { SchoolCalendarYearBounds.maxYearMonth(currentYear) }
     val todayIso = remember { ScheduleTimeUtils.todayIsoDate() }
-    val normalizedInitial = remember(initialIsoDate, todayIso) {
-        if (Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(initialIsoDate.trim())) initialIsoDate.trim() else todayIso
+    val safeTodayIso = remember(todayIso, currentYear) {
+        SchoolCalendarYearBounds.clampIsoDate(todayIso, currentYear)
     }
-    val initialYearMonth = remember(normalizedInitial) {
-        ScheduleTimeUtils.yearMonthFromIsoDate(normalizedInitial)
+    val normalizedInitial = remember(initialIsoDate, safeTodayIso, currentYear) {
+        val candidate = if (Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(initialIsoDate.trim())) {
+            initialIsoDate.trim()
+        } else {
+            safeTodayIso
+        }
+        SchoolCalendarYearBounds.clampIsoDate(candidate, currentYear)
+    }
+    val initialYearMonth = remember(normalizedInitial, currentYear) {
+        val ym = ScheduleTimeUtils.yearMonthFromIsoDate(normalizedInitial)
+        SchoolCalendarYearBounds.clampYearMonth(ym.first, ym.second, currentYear)
     }
 
     var displayedYearMonth by remember(initialYearMonth) { mutableStateOf(initialYearMonth) }
     var selectedIsoDate by remember(normalizedInitial) { mutableStateOf(normalizedInitial) }
     var showYearPicker by remember { mutableStateOf(false) }
+
+    val canGoPrevMonth = displayedYearMonth != minYearMonth
+    val canGoNextMonth = displayedYearMonth != maxYearMonth
 
     val gridCells = remember(displayedYearMonth) {
         ScheduleTimeUtils.buildMonthGridDates(displayedYearMonth.first, displayedYearMonth.second)
@@ -139,19 +161,19 @@ fun HolidayAwareCalendarDatePickerModal(
     val monthTitle = remember(displayedYearMonth, lang) {
         monthTitleForLanguage(displayedYearMonth.first, displayedYearMonth.second, lang)
     }
-    val resolvedSelectedDay = remember(selectedIsoDate, policy, kbmExclusions) {
+    val resolvedSelectedDay = remember(selectedIsoDate, policy, kbmExclusions, apiHolidayCache) {
         SchoolCalendarResolver.resolveDay(
             isoDate = selectedIsoDate,
             policy = policy,
-            kbmExclusions = kbmExclusions
+            kbmExclusions = kbmExclusions,
+            apiHolidayCache = apiHolidayCache
         )
     }
     val isSelectedSunday = remember(selectedIsoDate) {
         ScheduleTimeUtils.dayNameFromIsoDate(selectedIsoDate).equals("Minggu", ignoreCase = true)
     }
-    val yearChoices = remember(displayedYearMonth.first) {
-        val base = displayedYearMonth.first
-        ((base - 10)..(base + 10)).toList()
+    val yearChoices = remember(currentYear) {
+        SchoolCalendarYearBounds.allowedYears(currentYear)
     }
 
     Dialog(
@@ -229,19 +251,27 @@ fun HolidayAwareCalendarDatePickerModal(
                 ) {
                     IconButton(
                         onClick = {
-                            showYearPicker = false
-                            displayedYearMonth = ScheduleTimeUtils.shiftMonth(
-                                displayedYearMonth.first,
-                                displayedYearMonth.second,
-                                -1
-                            )
+                            if (canGoPrevMonth) {
+                                showYearPicker = false
+                                val shifted = ScheduleTimeUtils.shiftMonth(
+                                    displayedYearMonth.first,
+                                    displayedYearMonth.second,
+                                    -1
+                                )
+                                displayedYearMonth = SchoolCalendarYearBounds.clampYearMonth(
+                                    shifted.first,
+                                    shifted.second,
+                                    currentYear
+                                )
+                            }
                         },
+                        enabled = canGoPrevMonth,
                         modifier = Modifier.size(48.dp).testTag("btn_picker_prev_month")
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                             contentDescription = localizedText("Bulan Sebelumnya", "Previous Month"),
-                            tint = TealDark
+                            tint = if (canGoPrevMonth) TealDark else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
                         )
                     }
 
@@ -271,19 +301,27 @@ fun HolidayAwareCalendarDatePickerModal(
 
                     IconButton(
                         onClick = {
-                            showYearPicker = false
-                            displayedYearMonth = ScheduleTimeUtils.shiftMonth(
-                                displayedYearMonth.first,
-                                displayedYearMonth.second,
-                                1
-                            )
+                            if (canGoNextMonth) {
+                                showYearPicker = false
+                                val shifted = ScheduleTimeUtils.shiftMonth(
+                                    displayedYearMonth.first,
+                                    displayedYearMonth.second,
+                                    1
+                                )
+                                displayedYearMonth = SchoolCalendarYearBounds.clampYearMonth(
+                                    shifted.first,
+                                    shifted.second,
+                                    currentYear
+                                )
+                            }
                         },
+                        enabled = canGoNextMonth,
                         modifier = Modifier.size(48.dp).testTag("btn_picker_next_month")
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             contentDescription = localizedText("Bulan Berikutnya", "Next Month"),
-                            tint = TealDark
+                            tint = if (canGoNextMonth) TealDark else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
                         )
                     }
                 }
@@ -332,6 +370,15 @@ fun HolidayAwareCalendarDatePickerModal(
                                 }
                             }
                         }
+                        Text(
+                            text = localizedText(
+                                "Tersedia tahun $currentYear dan ${currentYear + 1} (tahun lalu dikunci).",
+                                "Available years: $currentYear and ${currentYear + 1} (past years locked)."
+                            ),
+                            fontSize = 10.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
                     }
                 } else {
                     // Weekday headers (Sunday column header in red)
@@ -362,11 +409,12 @@ fun HolidayAwareCalendarDatePickerModal(
                                         val isSunday = colIndex == 6 || cell.dayName.equals("Minggu", ignoreCase = true)
                                         val isSelected = cell.isoDate == selectedIsoDate
                                         val isToday = cell.isoDate == todayIso
-                                        val dayResolution = remember(cell.isoDate, policy, kbmExclusions) {
+                                        val dayResolution = remember(cell.isoDate, policy, kbmExclusions, apiHolidayCache) {
                                             SchoolCalendarResolver.resolveDay(
                                                 isoDate = cell.isoDate,
                                                 policy = policy,
-                                                kbmExclusions = kbmExclusions
+                                                kbmExclusions = kbmExclusions,
+                                                apiHolidayCache = apiHolidayCache
                                             )
                                         }
                                         val isFullHoliday = dayResolution.mode == CalendarDayOperationalMode.FULL_HOLIDAY

@@ -82,6 +82,7 @@ import com.example.ui.theme.StatusAmberText
 import com.example.ui.theme.localizedText
 import com.example.ui.theme.rememberAppHaptic
 import com.example.ui.theme.shortLabelFor
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
@@ -97,7 +98,9 @@ fun SystemOperationalPolicyScreen(
     majors: List<SchoolMajor> = emptyList(),
     kbmExclusionRepository: KbmExclusionRepository? = null,
     kbmExclusions: List<KbmExclusion> = emptyList(),
-    isReadOnlyMaintenance: Boolean = false
+    isReadOnlyMaintenance: Boolean = false,
+    holidayCacheRepository: com.example.data.repository.governance.HolidayCacheRepository? = null,
+    backendBaseUrl: String = ""
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
@@ -153,6 +156,9 @@ fun SystemOperationalPolicyScreen(
     var calendarSyncConfig by remember(operationalPolicy.calendarSyncConfig) {
         mutableStateOf(operationalPolicy.calendarSyncConfig)
     }
+    val holidayCacheByYear by com.example.domain.shared.GlobalHolidayCacheStore.documents.collectAsStateWithLifecycle()
+    var isSyncingHolidayApi by remember { mutableStateOf(false) }
+    var holidayApiSyncMessage by remember { mutableStateOf("") }
     var specialDayOverrides by remember(operationalPolicy.specialDayOverrides) {
         mutableStateOf(operationalPolicy.specialDayOverrides)
     }
@@ -621,7 +627,38 @@ fun SystemOperationalPolicyScreen(
                 legacyHolidays = holidays,
                 onSyncConfigChange = { calendarSyncConfig = it },
                 onOverridesChange = { specialDayOverrides = it },
-                onLegacyHolidaysChange = { holidays = it }
+                onLegacyHolidaysChange = { holidays = it },
+                holidayCacheByYear = holidayCacheByYear,
+                isSyncingApi = isSyncingHolidayApi,
+                apiSyncMessage = holidayApiSyncMessage,
+                canForceRefreshApi = isPermanentCreator && holidayCacheRepository != null,
+                onRefreshApiClick = { targetYear ->
+                    val repo = holidayCacheRepository ?: return@SchoolCalendarSyncCard
+                    val resolvedUrl = com.example.data.repository.governance.PushDispatcherConfig.resolveWithBuildDefault(backendBaseUrl)
+                    coroutineScope.launch {
+                        isSyncingHolidayApi = true
+                        holidayApiSyncMessage = ""
+                        repo.syncYearFromServer(
+                            backendBaseUrl = resolvedUrl,
+                            year = targetYear,
+                            forceRefresh = true
+                        ).onSuccess { doc ->
+                            holidayApiSyncMessage = when {
+                                doc.cacheStatus == "stale_fallback" ->
+                                    "API sedang tidak tersedia; menampilkan cache lama ${doc.providerDisplayLabel} (${doc.holidays.size} tanggal)."
+                                doc.warning.isNotBlank() ->
+                                    "Berhasil disinkronkan via fallback ${doc.providerDisplayLabel} (${doc.holidays.size} tanggal)."
+                                else ->
+                                    "Berhasil disinkronkan dari ${doc.providerDisplayLabel} (${doc.holidays.size} tanggal)."
+                            }
+                            Toast.makeText(context, holidayApiSyncMessage, Toast.LENGTH_SHORT).show()
+                        }.onFailure { err ->
+                            holidayApiSyncMessage = err.message ?: "Gagal menyinkronkan kalender libur."
+                            Toast.makeText(context, holidayApiSyncMessage, Toast.LENGTH_LONG).show()
+                        }
+                        isSyncingHolidayApi = false
+                    }
+                }
             )
 
             Button(

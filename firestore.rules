@@ -2632,5 +2632,11 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if isPermanentCreatorEmail();
     }
+
+    // --- HOLIDAYS CACHE (1 dokumen per tahun, tulis khusus server/Admin SDK) ---
+    match /holidays_cache/{yearId} {
+      allow get, list: if isNotBanned() && yearId.matches('^[0-9]{4}$');
+      allow create, update, delete: if false;
+    }
   }
 }

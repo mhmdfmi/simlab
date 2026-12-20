@@ -161,3 +161,19 @@ Pembaruan **`v3.6.5`** menghadirkan Viewer & Editor Dokumen Universal (mesin rum
 2. **Publikasikan APK `v3.6.5` (`versionCode = 26`) Melalui CI Rilis:**
    - Pastikan `versionCode = 26` lebih besar dari `v3.6.4` (`versionCode = 25`) dan sertifikat penandatanganan cocok dengan `EXPECTED_RELEASE_CERT_SHA256`.
    - Tidak ada izin penyimpanan baru yang diminta (`READ_EXTERNAL_STORAGE` / `READ_MEDIA_*` tetap tidak digunakan).
+
+## 11. Urutan Wajib Rollout `v3.6.6` (`versionCode = 27` — Sinkronisasi API Hari Libur & Kunci Tahun Lalu)
+
+Pembaruan **`v3.6.6`** menambahkan sinkronisasi API hari libur nasional Indonesia (`vercel-push-backend` endpoint `/api/holidays` dengan API Indonesia + fallback GlianaAI, *Cache-First* 7 hari pada `holidays_cache/{YEAR}`, *Stale-If-Error*) dan penguncian seluruh kalender agar hanya mengakses tahun berjalan & tahun depan.
+
+1. **Deploy `firestore.rules` Terlebih Dahulu:**
+   - Terdapat aturan baru untuk koleksi **`holidays_cache/{yearId}`** (baca khusus pengguna aktif terverifikasi untuk ID 4 digit; seluruh operasi tulis/hapus klien ditolak — hanya server Admin SDK).
+   ```bash
+   firebase deploy --only firestore:rules
+   ```
+2. **Konfigurasi Environment Server (`vercel-push-backend`):**
+   - Tambahkan secret **`API_KEY_KALENDER_INDONESIA`** pada **Vercel → Project Settings → Environment Variables** (jangan pernah menaruhnya di APK Android), lalu redeploy `vercel-push-backend`.
+   - Bila kunci belum diisi atau kuota habis, server otomatis beralih ke fallback gratis **GlianaAI** (`api.glianalabs.com`).
+3. **Publikasikan APK `v3.6.6` (`versionCode = 27`) Melalui CI Rilis:**
+   - Pastikan `versionCode = 27` lebih besar dari `v3.6.5` (`versionCode = 26`) dan sertifikat penandatanganan cocok dengan `EXPECTED_RELEASE_CERT_SHA256`.
+

@@ -22,8 +22,10 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -55,10 +57,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.repository.governance.LabHoliday
 import com.example.data.repository.governance.SystemOperationalPolicy
+import com.example.domain.shared.CachedHolidayDocument
 import com.example.domain.shared.CalendarDayOperationalMode
 import com.example.domain.shared.CalendarOverrideEntry
 import com.example.domain.shared.CalendarSyncConfig
 import com.example.domain.shared.SchoolCalendarResolver
+import com.example.domain.shared.SchoolCalendarYearBounds
 import com.example.ui.components.shared.BadgeVariant
 import com.example.ui.components.shared.MaterialCalendarDatePickerModal
 import com.example.ui.components.shared.SimlabStatusBadge
@@ -85,15 +89,21 @@ fun SchoolCalendarSyncCard(
     legacyHolidays: List<LabHoliday>,
     onSyncConfigChange: (CalendarSyncConfig) -> Unit,
     onOverridesChange: (List<CalendarOverrideEntry>) -> Unit,
-    onLegacyHolidaysChange: (List<LabHoliday>) -> Unit
+    onLegacyHolidaysChange: (List<LabHoliday>) -> Unit,
+    holidayCacheByYear: Map<Int, CachedHolidayDocument> = emptyMap(),
+    isSyncingApi: Boolean = false,
+    apiSyncMessage: String = "",
+    canForceRefreshApi: Boolean = false,
+    onRefreshApiClick: ((Int) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
     val primary = MaterialTheme.colorScheme.primary
     val onPrimary = MaterialTheme.colorScheme.onPrimary
 
-    val defaultYear = remember { Calendar.getInstance().get(Calendar.YEAR) }
-    var selectedYear by remember { mutableIntStateOf(defaultYear) }
+    val currentYear = remember { SchoolCalendarYearBounds.currentYearWib() }
+    val allowedYears = remember(currentYear) { SchoolCalendarYearBounds.allowedYears(currentYear) }
+    var selectedYear by remember(currentYear) { mutableIntStateOf(currentYear) }
     var activeFilter by remember { mutableStateOf(CalendarListFilter.ALL) }
     var showAllItems by remember { mutableStateOf(false) }
 
@@ -102,6 +112,11 @@ fun SchoolCalendarSyncCard(
     var customMode by remember { mutableStateOf(CalendarDayOperationalMode.OPEN_WITH_NOTICE) }
     var showDatePicker by remember { mutableStateOf(false) }
 
+    val activeYearCache = holidayCacheByYear[selectedYear]
+    val isCacheStale = remember(activeYearCache) {
+        activeYearCache == null || SchoolCalendarYearBounds.isCacheOlderThanDays(activeYearCache.updatedAt, 7L)
+    }
+
     val previewPolicy = remember(basePolicy, syncConfig, overrides, legacyHolidays) {
         basePolicy.copy(
             calendarSyncConfig = syncConfig,
@@ -109,8 +124,12 @@ fun SchoolCalendarSyncCard(
             holidays = legacyHolidays
         )
     }
-    val resolvedDays = remember(selectedYear, previewPolicy) {
-        SchoolCalendarResolver.allResolvedDaysForYear(year = selectedYear, policy = previewPolicy)
+    val resolvedDays = remember(selectedYear, previewPolicy, holidayCacheByYear) {
+        SchoolCalendarResolver.allResolvedDaysForYear(
+            year = selectedYear,
+            policy = previewPolicy,
+            apiHolidayCache = holidayCacheByYear
+        )
     }
     val filteredDays = remember(resolvedDays, activeFilter) {
         when (activeFilter) {
@@ -181,6 +200,99 @@ fun SchoolCalendarSyncCard(
                 text = localizedText("$fullHolidayCount Libur", "$fullHolidayCount Hol"),
                 variant = BadgeVariant.INFO
             )
+        }
+
+        // Status cache Firestore & sinkronisasi API server-side
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (activeYearCache != null) {
+                            localizedText(
+                                "Cache $selectedYear: ${activeYearCache.providerDisplayLabel}",
+                                "Cache $selectedYear: ${activeYearCache.providerDisplayLabel}"
+                            )
+                        } else {
+                            localizedText(
+                                "Cache $selectedYear: Katalog Bawaan",
+                                "Cache $selectedYear: Built-in Catalog"
+                            )
+                        },
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = when {
+                            activeYearCache != null && activeYearCache.updatedAt.isNotBlank() ->
+                                localizedText(
+                                    "Pembaruan: ${activeYearCache.updatedAt.take(10)} • Fokus $currentYear–${currentYear + 1}",
+                                    "Updated: ${activeYearCache.updatedAt.take(10)} • Locked to $currentYear–${currentYear + 1}"
+                                )
+                            else -> localizedText(
+                                "Hemat kuota Spark (1 dok/tahun) • Tahun lalu dikunci",
+                                "Spark-optimized (1 doc/year) • Past years locked"
+                            )
+                        },
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                SimlabStatusBadge(
+                    text = when {
+                        activeYearCache == null -> localizedText("Lokal", "Local")
+                        activeYearCache.cacheStatus == "stale_fallback" -> localizedText("Cache Lama", "Stale")
+                        isCacheStale -> localizedText("Perlu Segar", "Needs Sync")
+                        else -> localizedText("Tersinkron", "Synced")
+                    },
+                    variant = when {
+                        activeYearCache == null || isCacheStale || activeYearCache.cacheStatus == "stale_fallback" -> BadgeVariant.WARNING
+                        else -> BadgeVariant.SUCCESS
+                    }
+                )
+            }
+            if (apiSyncMessage.isNotBlank()) {
+                Text(
+                    text = apiSyncMessage,
+                    fontSize = 10.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (canForceRefreshApi && onRefreshApiClick != null) {
+                OutlinedButton(
+                    onClick = { onRefreshApiClick(selectedYear) },
+                    enabled = !isSyncingApi,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("btn_sync_holiday_api")
+                ) {
+                    if (isSyncingApi) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Default.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (isSyncingApi) {
+                            localizedText("Menyinkronkan $selectedYear...", "Syncing $selectedYear...")
+                        } else {
+                            localizedText("Sinkronkan API SKB $selectedYear", "Sync SKB API $selectedYear")
+                        },
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
         }
 
         // Sync preset toggles
@@ -293,6 +405,18 @@ fun SchoolCalendarSyncCard(
                     ).show()
                     return@Button
                 }
+                if (!SchoolCalendarYearBounds.isDateIsoAllowed(cleanDate, currentYear)) {
+                    Toast.makeText(
+                        context,
+                        SimlabStrings.pick(
+                            lang,
+                            "Tahun sebelum $currentYear dikunci. Pilih tanggal di tahun $currentYear atau ${currentYear + 1}.",
+                            "Years before $currentYear are locked. Pick a date in $currentYear or ${currentYear + 1}."
+                        ),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    return@Button
+                }
                 upsertOverride(cleanDate, customMode, customLabel.trim())
                 if (customMode == CalendarDayOperationalMode.FULL_HOLIDAY && customLabel.isNotBlank()) {
                     onLegacyHolidaysChange(
@@ -301,7 +425,8 @@ fun SchoolCalendarSyncCard(
                             .take(60)
                     )
                 }
-                selectedYear = cleanDate.substring(0, 4).toIntOrNull() ?: selectedYear
+                selectedYear = (cleanDate.substring(0, 4).toIntOrNull() ?: selectedYear)
+                    .coerceIn(currentYear, currentYear + 1)
                 customDateIso = ""
                 customLabel = ""
             },
@@ -316,17 +441,21 @@ fun SchoolCalendarSyncCard(
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
 
-        // Year switcher & filters
+        // Year switcher & filters (locked to currentYear & currentYear + 1)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(
-                onClick = { selectedYear -= 1 },
+                onClick = { if (selectedYear > allowedYears.first()) selectedYear -= 1 },
+                enabled = selectedYear > allowedYears.first(),
                 modifier = Modifier.size(48.dp).testTag("btn_cal_prev_year")
             ) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = localizedText("Tahun Sebelumnya", "Previous Year"))
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = localizedText("Tahun Sebelumnya", "Previous Year")
+                )
             }
             Text(
                 text = localizedText("Daftar Hari Spesial $selectedYear (${filteredDays.size})", "Special Days $selectedYear (${filteredDays.size})"),
@@ -335,10 +464,14 @@ fun SchoolCalendarSyncCard(
                 color = MaterialTheme.colorScheme.onSurface
             )
             IconButton(
-                onClick = { selectedYear += 1 },
+                onClick = { if (selectedYear < allowedYears.last()) selectedYear += 1 },
+                enabled = selectedYear < allowedYears.last(),
                 modifier = Modifier.size(48.dp).testTag("btn_cal_next_year")
             ) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = localizedText("Tahun Berikutnya", "Next Year"))
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = localizedText("Tahun Berikutnya", "Next Year")
+                )
             }
         }
 

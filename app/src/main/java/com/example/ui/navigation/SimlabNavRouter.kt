@@ -760,7 +760,9 @@ fun SimlabNavRouter(
                         majors = uiState.majors,
                         kbmExclusionRepository = repositories.kbmExclusionRepository,
                         kbmExclusions = uiState.sharedKbmExclusions,
-                        isReadOnlyMaintenance = isReadOnlyMaintenance
+                        isReadOnlyMaintenance = isReadOnlyMaintenance,
+                        holidayCacheRepository = repositories.holidayCacheRepository,
+                        backendBaseUrl = uiState.pushConfig.normalizedBaseUrl
                     )
                 } else {
                     LaunchedEffect(Unit) { onNavigate(SimlabNavDestination.DASHBOARD) }

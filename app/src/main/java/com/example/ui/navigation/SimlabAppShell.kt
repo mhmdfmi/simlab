@@ -553,10 +553,47 @@ fun SimlabAppShell(
                                 .fillMaxWidth()
                                 .widthIn(max = 1040.dp)
                         ) {
-                            val calendarUiContext = remember(uiState.operationalPolicy, uiState.sharedKbmExclusions) {
+                            val activeUid = userProfile?.id.orEmpty()
+                            val apiHolidayCache by remember(repositories.holidayCacheRepository, activeUid) {
+                                if (activeUid.isNotBlank()) {
+                                    repositories.holidayCacheRepository.observeAllowedYearCaches()
+                                } else {
+                                    kotlinx.coroutines.flow.flowOf(emptyMap())
+                                }
+                            }.collectAsStateWithLifecycle(initialValue = com.example.domain.shared.GlobalHolidayCacheStore.documents.value)
+                            val resolvedHolidayBackendUrl = remember(uiState.pushConfig.endpointUrl) {
+                                com.example.data.repository.governance.PushDispatcherConfig.resolveWithBuildDefault(
+                                    uiState.pushConfig.endpointUrl
+                                )
+                            }
+                            LaunchedEffect(activeUid, resolvedHolidayBackendUrl) {
+                                if (activeUid.isBlank()) return@LaunchedEffect
+                                if (!com.example.data.repository.governance.PushDispatcherConfig.isAllowedBackendUrl(resolvedHolidayBackendUrl)) {
+                                    return@LaunchedEffect
+                                }
+                                val allowedYears = com.example.domain.shared.SchoolCalendarYearBounds.allowedYears()
+                                allowedYears.forEach { yr ->
+                                    val cached = com.example.domain.shared.GlobalHolidayCacheStore.documents.value[yr]
+                                    val needsWarm = cached == null ||
+                                        com.example.domain.shared.SchoolCalendarYearBounds.isCacheOlderThanDays(cached.updatedAt, 7L)
+                                    if (needsWarm) {
+                                        repositories.holidayCacheRepository.syncYearFromServer(
+                                            backendBaseUrl = resolvedHolidayBackendUrl,
+                                            year = yr,
+                                            forceRefresh = false
+                                        )
+                                    }
+                                }
+                            }
+                            val calendarUiContext = remember(
+                                uiState.operationalPolicy,
+                                uiState.sharedKbmExclusions,
+                                apiHolidayCache
+                            ) {
                                 SchoolCalendarUiContext(
                                     policy = uiState.operationalPolicy,
-                                    kbmExclusions = uiState.sharedKbmExclusions
+                                    kbmExclusions = uiState.sharedKbmExclusions,
+                                    apiHolidayCache = apiHolidayCache
                                 )
                             }
                             CompositionLocalProvider(LocalSchoolCalendarContext provides calendarUiContext) {
