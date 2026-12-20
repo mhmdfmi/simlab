@@ -151,3 +151,13 @@ Pembaruan **`v3.6.4`** menambahkan filter/sortir per lab pada layar Peminjaman L
    - Apabila deploy rules tertunda, fitur sinkronisasi kalender *offline-first* tetap aktif menggunakan katalog bawaan di perangkat, namun penyimpanan perubahan `calendarSyncConfig` / `specialDayOverrides` dari aplikasi akan ditolak server hingga rules terbaru aktif.
 3. **Publikasikan APK `v3.6.4` (`versionCode = 25`) Melalui CI Rilis:**
    - Pastikan `versionCode = 25` lebih besar dari `v3.6.3` (`versionCode = 24`) dan sertifikat penandatanganan cocok dengan `EXPECTED_RELEASE_CERT_SHA256`.
+
+## 10. Urutan Wajib Rollout `v3.6.5` (`versionCode = 26` — Viewer & Editor Dokumen Universal)
+
+Pembaruan **`v3.6.5`** menghadirkan Viewer & Editor Dokumen Universal (mesin rumus Excel menengah, edit blok DOCX, edit teks, anotasi PDF, zoom cubit 2 jari, tombol Buka File dari Perangkat berbasis SAF, dan intent-filter `ACTION_VIEW` untuk menu "Buka dengan SIMLAB").
+
+1. **Aturan & Indeks Firestore:**
+   - Tidak ada perubahan `firestore.rules` maupun indeks komposit baru dibandingkan `v3.6.4`. Pastikan `firestore.rules` `v3.6.4` tetap aktif di produksi dan 20 indeks komposit tetap `Enabled`.
+2. **Publikasikan APK `v3.6.5` (`versionCode = 26`) Melalui CI Rilis:**
+   - Pastikan `versionCode = 26` lebih besar dari `v3.6.4` (`versionCode = 25`) dan sertifikat penandatanganan cocok dengan `EXPECTED_RELEASE_CERT_SHA256`.
+   - Tidak ada izin penyimpanan baru yang diminta (`READ_EXTERNAL_STORAGE` / `READ_MEDIA_*` tetap tidak digunakan).

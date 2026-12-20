@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +74,8 @@ import com.example.domain.shared.MultiMajorScopePolicy
 import com.example.ui.components.inventory.AssetQuickActionSheet
 import com.example.ui.components.inventory.AssetTimelineSheet
 import com.example.ui.components.documents.DocumentVerificationDialog
+import com.example.ui.components.documents.viewer.DocumentViewerBus
+import com.example.ui.components.documents.viewer.UniversalDocumentViewerDialog
 import com.example.ui.components.inventory.LabQuickActionSheet
 import com.example.ui.components.inventory.QrScannerDialog
 import com.example.ui.theme.localizedText
@@ -724,6 +727,42 @@ fun SimlabAppShell(
             auditLogs = timelineAuditLogs,
             opnameSessions = uiState.sharedOpnameSessions,
             onDismiss = { timelineAsset = null }
+        )
+    }
+
+    val activeViewerRequest by DocumentViewerBus.activeRequest.collectAsStateWithLifecycle()
+    val pendingExternalUri by DocumentViewerBus.pendingExternalIntentUri.collectAsStateWithLifecycle()
+    DisposableEffect(Unit) {
+        DocumentViewerBus.isHostMounted = true
+        onDispose { DocumentViewerBus.isHostMounted = false }
+    }
+    LaunchedEffect(pendingExternalUri) {
+        val uri = pendingExternalUri ?: return@LaunchedEffect
+        DocumentViewerBus.consumePendingExternalUri()
+        DocumentViewerBus.openExternalUri(context, uri, allowWriteBack = true)
+    }
+    val viewerReq = activeViewerRequest
+    if (viewerReq != null) {
+        val viewerAllowedLabs = remember(userProfile) {
+            if (userProfile?.isPermanentCreatorWeb == true) null else userProfile?.assignedLabIds ?: emptyList()
+        }
+        val viewerFolders by remember(repositories.documentPolicyRepository, userProfile, viewerAllowedLabs, uiState.allLabs) {
+            repositories.documentPolicyRepository.observeAccessibleFolders(
+                userProfile, viewerAllowedLabs ?: emptyList(), uiState.allLabs
+            )
+        }.collectAsStateWithLifecycle(initialValue = emptyList())
+        val viewerUploadPolicy by repositories.documentPolicyRepository
+            .observeUploadPolicy()
+            .collectAsStateWithLifecycle(initialValue = com.example.data.model.documents.DocumentUploadPolicy())
+        UniversalDocumentViewerDialog(
+            request = viewerReq,
+            userProfile = userProfile,
+            labs = uiState.allLabs,
+            folders = viewerFolders,
+            uploadPolicy = viewerUploadPolicy,
+            documentRepository = viewerReq.documentRepository ?: repositories.documentRepository,
+            auditRepository = repositories.auditRepository,
+            onDismiss = { DocumentViewerBus.dismiss() }
         )
     }
 }

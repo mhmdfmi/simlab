@@ -8,7 +8,7 @@
 [![Deploy Vercel Push Backend](https://github.com/mhmdfmi/simlab/actions/workflows/deploy-vercel-push.yml/badge.svg)](https://github.com/mhmdfmi/simlab/actions/workflows/deploy-vercel-push.yml)
 [![GitHub Release](https://img.shields.io/github/v/release/mhmdfmi/simlab?label=Latest%20Release&color=0F766E)](https://github.com/mhmdfmi/simlab/releases)
 
-![Version](https://img.shields.io/badge/Version-3.6.4%20(build%2025)-0F766E?style=flat-square)
+![Version](https://img.shields.io/badge/Version-3.6.5%20(build%2026)-0F766E?style=flat-square)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white)
 ![Android SDK](https://img.shields.io/badge/Android%20SDK-Min%2024%20%7C%20Target%2036-3DDC84?style=flat-square&logo=android&logoColor=white)
@@ -29,13 +29,13 @@
 ---
 
 > [!IMPORTANT]
-> **Rilis Terbaru `v3.6.4` (`versionCode = 25`)** menambahkan **Filter & Urutkan per Lab** di layar Peminjaman Lab (otomatis tersembunyi untuk pengguna 1 lab), **Sinkronisasi Kalender Indonesia & Muhammadiyah** (SKB 3 Menteri 2026–2027, hari besar nasional *Tetap Masuk* seperti Hari Lahir Pancasila & Hari Guru, serta kalender Muhammadiyah/KHGT 1447–1449 H + Milad Muhammadiyah 18 Nov) dengan **override manual 3 mode** per tanggal (*Libur Penuh*, *Tetap Masuk*, *Masuk Tanpa KBM*), serta **Pemilih Tanggal Kustom Terpadu** (angka merah khusus Minggu & libur penuh, titik warna pembeda Muhammadiyah/peringatan/tanpa KBM, dan panel alasan libur + lencana `Resmi SKB` / `Maklumat / KHGT` / `Perkiraan` / `Diatur Manual`) yang tersinkron di seluruh input tanggal, Jadwal, Peminjaman Ruang/Alat, Pengingat KBM, Laporan Semester, dan Jam Tenang notifikasi. Status server: **`firestore.rules` `v3.6.4` telah di-deploy ke produksi**. Lihat [Catatan Rilis](RELEASE_NOTES.md) dan [Aturan Rollout](docs/ROLLOUT_RULES.md).
+> **Rilis Terbaru `v3.6.5` (`versionCode = 26`)** menghadirkan **Viewer & Editor Dokumen Universal** terpadu untuk membuka berkas dari **perangkat (SAF)**, menu **Buka dengan SIMLAB (`ACTION_VIEW`)**, maupun **seluruh ekspor internal SIMLAB** (`.xlsx`, `.csv`, `.docx`, `.pdf`, teks, & gambar) lengkap dengan **zoom cubit 2 jari**, **mesin rumus Excel menengah** (`SUM`, `AVERAGE`, `COUNT`, `COUNTA`, `MIN`, `MAX`, `IF`, `SUMIF`, `ROUND`), **editor blok DOCX & teks UTF-8**, **anotasi PDF** (pena, stabilo, catatan teks), serta **Save As / timpa lokal / unggah ke Dokumen Lab**. Tidak ada perubahan `firestore.rules` maupun indeks komposit dibandingkan `v3.6.4` (`firestore.rules` `v3.6.4` telah di-deploy ke produksi). Lihat [Catatan Rilis](RELEASE_NOTES.md) dan [Aturan Rollout](docs/ROLLOUT_RULES.md).
 
 ---
 
 ## 📑 Daftar Isi
 
-- [✨ Ringkasan & Sorotan `v3.6.4`](#-ringkasan--sorotan-v364)
+- [✨ Ringkasan & Sorotan `v3.6.5`](#-ringkasan--sorotan-v365)
 - [🧩 Fitur Utama & Matriks Peran](#-fitur-utama--matriks-peran)
 - [🏛️ Arsitektur Sistem](#%EF%B8%8F-arsitektur-sistem)
   - [Diagram Arsitektur Hybrid](#diagram-arsitektur-hybrid)
@@ -54,12 +54,13 @@
 
 ---
 
-## ✨ Ringkasan & Sorotan `v3.6.4`
+## ✨ Ringkasan & Sorotan `v3.6.5`
 
 **SIMLAB** (`com.aistudio.simlabtkj.wzqpfx`) dirancang untuk operasional laboratorium lintas kompetensi keahlian (*Multi-Jurusan* serta *Ruang Bersama / UMUM*) di lingkungan sekolah kejuruan (SMK Muhammadiyah 2 Cileungsi) dengan arsitektur **Offline-First Cloud Sync** dan pertahanan keamanan berlapis (*Zero-Trust Firestore Rules*, *Google Sign-In Credential Manager*, *Firebase App Check*, *PBKDF2 PIN & Biometric Strong*, *HTTPS Ketat*, *FLAG_SECURE Opsional*, serta *R8 Release Hardening*).
 
-| Area | Kemampuan Utama di `v3.6.2` – `v3.6.4` |
+| Area | Kemampuan Utama di `v3.6.2` – `v3.6.5` |
 | :--- | :--- |
+| **Viewer & Editor Dokumen Universal (`v3.6.5`)** | Satu viewer/editor terpadu untuk **dokumen cloud**, **ekspor internal SIMLAB** (XLSX/DOCX/PDF), **tombol Buka File dari Perangkat** (SAF tanpa izin penyimpanan luas), dan **menu Buka dengan SIMLAB (`ACTION_VIEW`)**. Dilengkapi **zoom 2 jari saja** (tanpa tombol +/-), **mesin rumus Excel menengah** (`SUM`, `AVERAGE`, `COUNT`, `COUNTA`, `MIN`, `MAX`, `IF`, `SUMIF`, `ROUND`, referensi antar-sheet & deteksi `#CYCLE!`), **editor blok Word `.docx`**, **editor teks UTF-8 dengan pencarian**, **anotasi PDF** (pena, stabilo, catatan teks + *flatten* ekspor), serta **Save As / timpa lokal / unggah ke Dokumen Lab**. |
 | **Kalender Indonesia & Muhammadiyah (`v3.6.4`)** | Sinkronisasi *offline-first* SKB 3 Menteri (2026–2027), hari besar nasional (default *Tetap Masuk*, termasuk Hari Lahir Pancasila & Hari Guru), serta kalender Muhammadiyah/KHGT (1447–1449 H & Milad Muhammadiyah 18 Nov) dengan **override manual 3 mode** (*Libur Penuh*, *Tetap Masuk*, *Masuk Tanpa KBM*). Seluruh **input tanggal** & kalender bulanan menampilkan **angka merah khusus Minggu & Libur Penuh**, **titik warna** pembeda (hijau Muhammadiyah/Islam, biru peringatan, amber tanpa KBM), serta **panel alasan libur & badge sumber** (`Resmi SKB`, `Maklumat / KHGT`, `Perkiraan`, `Diatur Manual`). |
 | **Filter & Sortir per Lab (`v3.6.4`)** | Kontrol filter ruang lab lokal & pengurutan per nama lab (`LAB_ASC` / `LAB_DESC`) pada layar **Peminjaman Lab** yang otomatis tersembunyi bila cakupan pengguna hanya 1 lab. |
 | **Arsitektur Modular Berbasis Fitur** | Seluruh lapisan kode (`domain`, `data/model`, `data/repository`, `report`, `ui/components`, `ui/screens`) dipisahkan rapi per modul fitur (dengan utilitas lintas modul di `shared/`), termasuk pemecahan 11 layar/modul besar (>1.000 baris) agar mudah dirawat tanpa mengubah tampilan UI. |
@@ -303,7 +304,7 @@ Pilih bagian yang sesuai dengan kebutuhan Anda untuk membuka langkah demi langka
 <summary><strong>1. Instalasi Pengguna Akhir (APK Rilis Resmi)</strong></summary>
 
 1. Buka halaman [**GitHub Releases**](https://github.com/mhmdfmi/simlab/releases) resmi repositori ini.
-2. Unduh berkas `simlab-v3.6.4-release.apk` dan `SHA256SUMS.txt` dari rilis terbaru.
+2. Unduh berkas `simlab-v3.6.5-release.apk` dan `SHA256SUMS.txt` dari rilis terbaru.
 3. *(Disarankan)* Verifikasi integritas berkas APK sebelum memasang di perangkat:
    ```bash
    sha256sum -c SHA256SUMS.txt --ignore-missing
@@ -484,7 +485,7 @@ bash scripts/ci-smoke-release.sh app/build/outputs/apk/release/app-release.apk h
 
 ## 📚 Dokumentasi Pendukung
 
-- **[Catatan Rilis (`RELEASE_NOTES.md`)](RELEASE_NOTES.md)** — Riwayat perubahan lengkap dari `v3.3` hingga `v3.6.4`.
+- **[Catatan Rilis (`RELEASE_NOTES.md`)](RELEASE_NOTES.md)** — Riwayat perubahan lengkap dari `v3.3` hingga `v3.6.5`.
 - **[Aturan Rollout & Kompatibilitas (`docs/ROLLOUT_RULES.md`)](docs/ROLLOUT_RULES.md)** — Prosedur wajib urutan deploy Firestore Rules, indeks, dan rollback insiden produksi.
 - **[Catatan Upgrade & Kontinuitas Signing (`docs/UPGRADE_NOTES.md`)](docs/UPGRADE_NOTES.md)** — Panduan menjaga kesesuaian sertifikat APK (`apksigner`) untuk *in-place update*.
 - **[Panduan Smoke Test Manual (`docs/SMOKE_TEST_MANUAL.md`)](docs/SMOKE_TEST_MANUAL.md)** — Skenario uji manual startup APK R8, cetak PDF/Word, TTD digital, dan verifikasi perangkat.

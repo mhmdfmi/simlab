@@ -109,6 +109,10 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import com.example.ui.components.shared.BadgeVariant
 import com.example.ui.components.shared.SimlabStatusBadge
+import com.example.ui.components.documents.viewer.DocumentLaunchRequest
+import com.example.ui.components.documents.viewer.DocumentSourceType
+import com.example.ui.components.documents.viewer.DocumentViewerFileHelper
+import com.example.ui.components.documents.viewer.UniversalDocumentViewerDialog
 
 internal val ViewerCanvasBackdrop = Color(0xFFE2E8F0)
 internal val PaperBackground = Color.White
@@ -117,6 +121,43 @@ internal val TableGridBorder = Color(0xFF94A3B8)
 
 @Composable
 fun ReportInAppViewerDialog(
+    file: File,
+    format: ReportFormat,
+    docNo: String,
+    document: ReportDocument?,
+    externalViewers: List<InstalledDocumentViewer>,
+    onShare: () -> Unit,
+    onOpenExternal: (InstalledDocumentViewer?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val _unusedShare = onShare
+    val _unusedOpen = onOpenExternal
+    val unifiedRequest = remember(file.absolutePath, format, docNo, document, externalViewers, _unusedShare, _unusedOpen) {
+        DocumentLaunchRequest(
+            id = "report_${file.absolutePath}_${file.lastModified()}",
+            title = docNo.ifBlank { file.nameWithoutExtension },
+            fileName = file.name,
+            mimeType = DocumentViewerFileHelper.guessMimeType(file.name),
+            fileSizeLabel = DocumentViewerFileHelper.formatSize(file.length()),
+            sourceType = DocumentSourceType.LOCAL_FILE,
+            allowExport = true,
+            allowOverwrite = true,
+            allowUpload = true,
+            localFile = file,
+            reportDocument = document,
+            externalViewers = externalViewers,
+            isFromExport = true
+        )
+    }
+    UniversalDocumentViewerDialog(
+        request = unifiedRequest,
+        onDismiss = onDismiss
+    )
+}
+
+@Suppress("unused")
+@Composable
+private fun LegacyReportInAppViewerDialog(
     file: File,
     format: ReportFormat,
     docNo: String,

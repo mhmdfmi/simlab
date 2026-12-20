@@ -1,5 +1,22 @@
 # Catatan Rilis SIMLAB Android
 
+## v3.6.5
+- **Versi:** 3.6.5 (`versionCode = 26`)
+- **Tanggal:** 2026-12-20
+
+### Fitur Baru & Pembaruan Utama
+- **Viewer & Editor Dokumen Universal Terpadu:** Menggabungkan pratinjau dokumen cloud dan viewer laporan ke satu layar penuh yang mendukung pembukaan berkas dari **perangkat (SAF `OpenDocument`, tanpa izin penyimpanan luas)**, menu sistem **Buka dengan SIMLAB (`ACTION_VIEW`)**, serta pembukaan otomatis **seluruh hasil ekspor SIMLAB** (`.xlsx`, `.docx`, dan `.pdf`).
+- **Mesin Rumus Excel Menengah & Editor Spreadsheet (`.xlsx` / `.csv`):** Dilengkapi *formula bar*, multi-sheet (tambah & ubah nama sheet), tambah/hapus baris & kolom, serta kalkulasi langsung untuk operator aritmatika/perbandingan, referensi sel/rentang & antar-sheet, deteksi siklus (`#CYCLE!`, `#DIV/0!`, `#NAME?`, `#REF!`), dan fungsi **`SUM`, `AVERAGE`, `COUNT`, `COUNTA`, `MIN`, `MAX`, `IF`, `SUMIF`, `ROUND`**. Perubahan disimpan balik ke format `.xlsx` yang kompatibel beserta nilai cache hasil hitung.
+- **Editor Blok Word (`.docx`) & Teks UTF-8:** Memungkinkan pengeditan langsung judul, paragraf (tebal/miring/rata), tabel (edit sel, tambah/hapus baris), dan pemisah halaman `.docx`, serta penyuntingan teks/JSON/XML/CSV penuh dengan kolom pencarian.
+- **Anotasi PDF (Pena, Stabilo & Catatan Teks):** Menambahkan mode anotasi per halaman dengan pilihan warna, ketebalan, Undo/Redo, hapus coretan halaman, serta ekspor PDF baru teranotasi (*flattened*) menggunakan `PdfRenderer` dan `PdfDocument` bawaan Android.
+- **Interaksi Zoom 2 Jari Saja:** Seluruh kanvas dokumen (PDF, gambar, pratinjau DOCX, teks, dan grid spreadsheet) menggunakan gestur cubit 2 jari untuk zoom in/out dan pan tanpa tombol `+`/`-`, disertai indikator persentase yang memudar otomatis.
+- **Simpan Salinan Baru (Save As), Timpa Lokal & Unggah ke Dokumen Lab:** Mendukung penyimpanan melalui `CreateDocument`, penimpaan berkas lokal/URI tulis yang diizinkan, serta pengunggahan langsung ke folder Dokumen Lab sesuai kebijakan ekstensi & batas 8 MB. Folder dengan pembatasan ekspor tetap terlindungi `SecureScreenEffect` tanpa akses simpan/bagikan keluar.
+
+### Catatan Rollout Rilis v3.6.5
+- Tidak ada perubahan pada `firestore.rules` maupun indeks komposit dibandingkan `v3.6.4` (`firestore.rules` `v3.6.4` telah di-deploy manual ke produksi). Publikasikan APK `v3.6.5` (`versionCode = 26`) setelah memastikan tanda tangan sertifikat sesuai.
+
+---
+
 ## v3.6.4
 - **Versi:** 3.6.4 (`versionCode = 25`)
 - **Tanggal:** 2026-12-19

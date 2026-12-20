@@ -2,6 +2,8 @@ package com.example.ui.screens.documents
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -68,6 +70,7 @@ import com.example.ui.components.documents.DocumentItemCard
 import com.example.ui.components.documents.DocumentsDialogHost
 import com.example.ui.components.documents.DocumentsErrorBanner
 import com.example.ui.components.documents.DocumentsHeaderSection
+import com.example.ui.components.documents.viewer.DocumentViewerBus
 import com.example.ui.components.shared.SimlabEmptyState
 import com.example.ui.components.shared.SimlabEqualHeightRow
 import com.example.ui.components.documents.buildFolderPathLabel
@@ -142,6 +145,21 @@ fun DocumentsScreen(
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     var folderToEdit by remember { mutableStateOf<DocumentFolder?>(null) }
     var folderToDelete by remember { mutableStateOf<DocumentFolder?>(null) }
+
+    val openDeviceFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            }
+            DocumentViewerBus.openExternalUri(context, uri, allowWriteBack = true)
+        }
+    }
 
     val foldersFlow = remember(documentPolicyRepository, userProfile, allowedLabIds, labs, reloadNonce) {
         documentPolicyRepository.observeAccessibleFoldersState(userProfile, allowedLabIds ?: emptyList(), labs)
@@ -326,7 +344,10 @@ fun DocumentsScreen(
                         selectedSortOption = selectedSortOption,
                         onSelectSortOption = { selectedSortOption = it },
                         selectedFileTypeFilter = selectedFileTypeFilter,
-                        onSelectFileTypeFilter = { selectedFileTypeFilter = it }
+                        onSelectFileTypeFilter = { selectedFileTypeFilter = it },
+                        onOpenDeviceFileClick = {
+                            openDeviceFileLauncher.launch(arrayOf("*/*"))
+                        }
                     )
                 }
 

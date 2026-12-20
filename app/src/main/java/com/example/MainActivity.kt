@@ -47,6 +47,7 @@ import com.example.data.repository.shared.SimlabRepositories
 import com.example.data.repository.governance.SystemPoliciesRepository
 import com.example.ui.components.shared.AppAutoUpdateHost
 import com.example.ui.components.access.AppPinLockScreen
+import com.example.ui.components.documents.viewer.DocumentViewerBus
 import com.example.ui.navigation.BannedAccountScreen
 import com.example.ui.navigation.SimlabAppShell
 import com.example.ui.screens.access.AuthScreen
@@ -114,6 +115,7 @@ class MainActivity : FragmentActivity() {
         StartupBreadcrumbs.record("MainActivity.onCreate")
         enableEdgeToEdge()
         notificationTapRoute = extractNotificationRoute(intent)
+        handleIncomingDocumentIntent(intent)
 
         setContent {
             val dbGeneration by FirestoreProvider.instanceGeneration.collectAsStateWithLifecycle()
@@ -190,6 +192,15 @@ class MainActivity : FragmentActivity() {
         val parsed = extractNotificationRoute(intent)
         if (parsed.openNotifications) {
             notificationTapRoute = parsed
+        }
+        handleIncomingDocumentIntent(intent)
+    }
+
+    private fun handleIncomingDocumentIntent(intent: Intent?) {
+        if (intent == null) return
+        if (intent.action == Intent.ACTION_VIEW) {
+            val uri = intent.data ?: return
+            DocumentViewerBus.enqueueExternalUri(uri)
         }
     }
 

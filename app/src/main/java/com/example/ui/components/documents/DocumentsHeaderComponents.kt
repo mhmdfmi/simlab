@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.FolderShared
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -87,7 +88,8 @@ fun DocumentsHeaderSection(
     selectedSortOption: DocumentSortOption = DocumentSortOption.NEWEST,
     onSelectSortOption: (DocumentSortOption) -> Unit = {},
     selectedFileTypeFilter: DocumentFileTypeFilter = DocumentFileTypeFilter.ALL,
-    onSelectFileTypeFilter: (DocumentFileTypeFilter) -> Unit = {}
+    onSelectFileTypeFilter: (DocumentFileTypeFilter) -> Unit = {},
+    onOpenDeviceFileClick: (() -> Unit)? = null
 ) {
     val lang = LocalAppLanguage.current
     val primary = MaterialTheme.colorScheme.primary
@@ -144,6 +146,29 @@ fun DocumentsHeaderSection(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+            }
+        }
+
+        if (onOpenDeviceFileClick != null) {
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = onOpenDeviceFileClick,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("btn_open_device_file")
+            ) {
+                Icon(Icons.Default.FileOpen, contentDescription = null, tint = primary, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = SimlabStrings.pick(lang, "Buka File dari Perangkat", "Open File from Device"),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
 

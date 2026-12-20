@@ -8,6 +8,7 @@ import com.example.data.model.booking.BookingStatus
 import com.example.data.model.booking.LabBooking
 import com.example.data.repository.shared.AppLanguage
 import com.example.data.repository.governance.SystemGeneralInfo
+import com.example.ui.components.documents.viewer.DocumentViewerBus
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.labelFor
 import java.io.File
@@ -199,6 +200,16 @@ internal object ExcelExportFormatters {
         language: AppLanguage = AppLanguage.INDONESIAN
     ) {
         try {
+            val openedInApp = DocumentViewerBus.openLocalFile(
+                file = file,
+                title = subject.ifBlank { file.nameWithoutExtension },
+                mimeType = XLSX_MIME_TYPE,
+                allowOverwrite = true,
+                allowUpload = true,
+                isFromExport = true
+            )
+            if (openedInApp) return
+
             val authority = "${context.packageName}.fileprovider"
             val uri = FileProvider.getUriForFile(context, authority, file)
 
