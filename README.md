@@ -311,7 +311,7 @@ Pilih bagian yang sesuai dengan kebutuhan Anda untuk membuka langkah demi langka
    ```bash
    sha256sum -c SHA256SUMS.txt --ignore-missing
    ```
-4. Pasang APK di perangkat Android (minimal **Android 7.0 Nougat / API 24**, direkomendasikan **Android 10+**).
+4. Pasang APK di perangkat Android (minimal **Android 8.0 Oreo / API 26**, direkomendasikan **Android 10+**).
 5. Untuk pembaruan selanjutnya, gunakan menu **Pengaturan → Tentang, Changelog & Panduan → Periksa Pembaruan Aplikasi** langsung di dalam SIMLAB; aplikasi akan otomatis memverifikasi hash SHA-256 sebelum menjalankan installer.
 
 > [!WARNING]
@@ -324,7 +324,7 @@ Pilih bagian yang sesuai dengan kebutuhan Anda untuk membuka langkah demi langka
 
 #### Prasyarat
 - **JDK 21** (Temurin / JetBrains Runtime / Oracle OpenJDK 21)
-- **Android Studio** terbaru dengan **Android SDK 36** (`compileSdk = 36`, `targetSdk = 36`, `minSdk = 24`)
+- **Android Studio** terbaru dengan **Android SDK 36** (`compileSdk = 36`, `targetSdk = 36`, `minSdk = 26`)
 - **Gradle 9.3.1** (sudah dikonfigurasi via `./gradlew`)
 - **Node.js 24.x** (untuk menguji backend Vercel dan aturan Firestore Emulator)
 
@@ -381,7 +381,7 @@ Pilih bagian yang sesuai dengan kebutuhan Anda untuk membuka langkah demi langka
    ```
 
 > [!NOTE]
-> **Status Produksi `v3.6.4`:** `firestore.rules` `v3.6.4` (validasi opsional `calendarSyncConfig` & `specialDayOverrides` khusus Permanent Creator Web) **sudah di-deploy manual ke produksi**. Tidak ada indeks komposit baru (tetap **20 indeks komposit produksi**).
+> **Status Produksi Rules (`v3.6.4` – `v3.6.7`):** `firestore.rules` `v3.6.4` sudah di-deploy ke produksi; **`v3.6.6`** menambahkan aturan baca-saja `holidays_cache/{yearId}` (wajib deploy sebelum sinkronisasi live), dan **`v3.6.7`** tidak membawa perubahan rules maupun indeks komposit baru (tetap **20 indeks komposit produksi**).
 
 > [!CAUTION]
 > **Aturan Rollout Wajib:**
@@ -407,6 +407,7 @@ Pilih bagian yang sesuai dengan kebutuhan Anda untuk membuka langkah demi langka
    - `FIREBASE_SERVICE_ACCOUNT_JSON` — JSON utuh Service Account Firebase (atau base64 valid).
    - `FIREBASE_WEB_API_KEY` — Web API Key proyek Firebase (untuk endpoint klaim undangan `/invite`).
    - `CRON_SECRET` — string acak rahasia panjang (dipakai otomatis oleh Vercel Cron saat memanggil `/api/access-requests`).
+   - `API_KEY_KALENDER_INDONESIA` — API key server-side untuk endpoint `/api/holidays` (API Indonesia primary; otomatis fallback ke GlianaAI bila kosong/habis kuota).
    - `FIREBASE_WEB_CONFIG` *(opsional)* — JSON konfigurasi web Firebase kustom untuk `/invite`.
 4. **Pastikan Root Directory & Deployment Protection:**
    - Jika menghubungkan langsung via dashboard Vercel, atur **Root Directory** ke `vercel-push-backend` (workflow GitHub Actions otomatis mendeteksi apakah Root Directory sudah `vercel-push-backend` atau masih root repo).
@@ -426,7 +427,7 @@ Repositori ini memiliki dua workflow otomatis di `.github/workflows/`:
 
 1. **`ci-release.yml` (*Android CI & Signed Release*)**
    - Berjalan pada push ke `main`/`master` (mengabaikan perubahan khusus `vercel-push-backend/**` dan `**.md`), tag `v*`, atau manual `workflow_dispatch`.
-   - Menguji backend Node.js (**43 unit tests**), unit/Robolectric tests Android, `firestore.test.js` di Firebase Emulator (**JDK 21 LTS**, **`firebase-tools@15.40.0`**, cache `/home/runner/.cache/firebase/emulators` via `actions/cache@v6.1.0`, serta memverifikasi batas maksimal 1000 ekspresi rules), membangun Release APK & AAB bertanda tangan dengan R8 (`isMinifyEnabled = true`), memverifikasi `versionCode` monoton lebih tinggi dari rilis sebelumnya, menjalankan smoke test emulator jika `/dev/kvm` tersedia, mengunggah R8 `mapping.txt` sebagai artefak privat, dan menerbitkan **GitHub Release** berisi `simlab-<tag>-release.apk`, `simlab-<tag>-release.aab`, dan `SHA256SUMS.txt`.
+   - Menguji backend Node.js (**50 unit tests**), unit/Robolectric tests Android (termasuk `DocumentViewerWpsEnginesTest`, `ExcelFormulaEngineTest`, `DocumentCodecsRoundTripTest`, & `UniversalDocumentViewerTest`), `firestore.test.js` di Firebase Emulator (**JDK 21 LTS**, **`firebase-tools@15.40.0`**, cache `/home/runner/.cache/firebase/emulators` via `actions/cache@v6.1.0`, serta memverifikasi batas maksimal 1000 ekspresi rules), membangun Release APK & AAB bertanda tangan dengan R8 (`isMinifyEnabled = true`), memverifikasi `versionCode` monoton lebih tinggi & kecocokan `tag_name` terhadap `v<versionName>`, menjalankan smoke test emulator jika `/dev/kvm` tersedia, mengunggah R8 `mapping.txt` sebagai artefak privat, dan menerbitkan **GitHub Release** berisi `simlab-<tag>-release.apk`, `simlab-<tag>-release.aab`, dan `SHA256SUMS.txt`.
 
 2. **`deploy-vercel-push.yml` (*Deploy Vercel Push Backend*)**
    - Berjalan otomatis pada perubahan di `vercel-push-backend/**` atau manual `workflow_dispatch`.

@@ -339,6 +339,7 @@ jobs:
             --tests "com.example.ui.PendingApprovalScreenTest" \
             --tests "com.example.ui.DiagnosticGateScreensTest" \
             --tests "com.example.ui.DocumentsScreenAndFilterTest" \
+            --tests "com.example.ui.components.UniversalDocumentViewerTest" \
             --tests "com.example.worker.*"
 
       - name: Cache Firebase Emulator Binaries
@@ -432,6 +433,11 @@ jobs:
           fi
           if [[ ! "$TAG_NAME" =~ ^[A-Za-z0-9._-]+$ ]]; then
             echo "::error::TAG_NAME mengandung karakter tidak valid: $TAG_NAME"
+            exit 1
+          fi
+          EXPECTED_TAG="v${VERSION_NAME}"
+          if [ "$TAG_NAME" != "$EXPECTED_TAG" ]; then
+            echo "::error::TAG_NAME ($TAG_NAME) tidak cocok dengan versionName di app/build.gradle.kts ($EXPECTED_TAG). Perbarui tag atau input tag_name, atau pastikan commit terbaru berisi bump versi."
             exit 1
           fi
 
