@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
+import android.util.LruCache
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -28,12 +30,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.AutoFixNormal
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Draw
@@ -51,7 +57,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -62,7 +69,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -71,6 +81,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -88,9 +100,13 @@ import java.io.File
 import kotlin.math.roundToInt
 
 enum class PdfAnnotateTool {
-    PEN, HIGHLIGHTER, TEXT_NOTE
+    PEN, HIGHLIGHTER, TEXT_NOTE, ERASER
 }
 
+/**
+ * Thread-safe `PdfRenderer` wrapper backed by a heap-aware `LruCache` so multi-page PDFs
+ * stay smooth when scrolling/paging without triggering `OutOfMemoryError`.
+ */
 class ManagedPdfRenderer(
     private val fileDescriptor: ParcelFileDescriptor,
     private val renderer: PdfRenderer
@@ -101,18 +117,35 @@ class ManagedPdfRenderer(
     @Volatile
     private var closed = false
 
-    suspend fun renderPage(pageIndex: Int, targetMaxWidthPx: Int = 1280): Bitmap? = withContext(Dispatchers.IO) {
+    private val cacheSizeKb: Int = run {
+        val maxMemKb = (Runtime.getRuntime().maxMemory() / 1024L).toInt()
+        (maxMemKb / 10).coerceIn(4 * 1024, 32 * 1024)
+    }
+
+    private val bitmapCache = object : LruCache<Int, Bitmap>(cacheSizeKb) {
+        override fun sizeOf(key: Int, value: Bitmap): Int = (value.byteCount / 1024).coerceAtLeast(1)
+    }
+
+    suspend fun renderPage(pageIndex: Int, targetMaxWidthPx: Int = 1440): Bitmap? = withContext(Dispatchers.IO) {
+        if (closed || pageIndex !in 0 until pageCount) return@withContext null
+        val cached = synchronized(bitmapCache) { bitmapCache.get(pageIndex) }
+        if (cached != null && !cached.isRecycled) return@withContext cached
+
         mutex.withLock {
             if (closed || pageIndex !in 0 until renderer.pageCount) return@withLock null
+            val rechecked = synchronized(bitmapCache) { bitmapCache.get(pageIndex) }
+            if (rechecked != null && !rechecked.isRecycled) return@withLock rechecked
+
             renderer.openPage(pageIndex).use { page ->
                 val rawW = page.width.coerceAtLeast(1)
                 val rawH = page.height.coerceAtLeast(1)
-                val scale = (targetMaxWidthPx.toFloat() / rawW.toFloat()).coerceIn(0.5f, 2.0f)
+                val scale = (targetMaxWidthPx.toFloat() / rawW.toFloat()).coerceIn(0.6f, 2.2f)
                 val bmpW = (rawW * scale).toInt().coerceIn(64, targetMaxWidthPx)
                 val bmpH = (rawH * scale).toInt().coerceIn(64, 2400)
                 val bmp = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
                 bmp.eraseColor(AndroidColor.WHITE)
                 page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                synchronized(bitmapCache) { bitmapCache.put(pageIndex, bmp) }
                 bmp
             }
         }
@@ -122,6 +155,7 @@ class ManagedPdfRenderer(
         mutex.withLock {
             if (!closed) {
                 closed = true
+                synchronized(bitmapCache) { bitmapCache.evictAll() }
                 runCatching { renderer.close() }
                 runCatching { fileDescriptor.close() }
             }
@@ -131,6 +165,7 @@ class ManagedPdfRenderer(
     fun closeBlockingFallback() {
         if (!closed) {
             closed = true
+            synchronized(bitmapCache) { bitmapCache.evictAll() }
             runCatching { renderer.close() }
             runCatching { fileDescriptor.close() }
         }
@@ -145,13 +180,37 @@ class ManagedPdfRenderer(
     }
 }
 
-private val AnnotationColors = listOf(
-    0xFFDC2626.toInt(), // Red
-    0xFF0F766E.toInt(), // Teal
-    0xFF2563EB.toInt(), // Blue
-    0xFFFACC15.toInt(), // Yellow highlighter
-    0xFF111827.toInt()  // Ink black
+private val PdfInkSwatches = listOf(
+    0xFFDC2626.toInt() to "Merah",
+    0xFF0F766E.toInt() to "Teal",
+    0xFF2563EB.toInt() to "Biru",
+    0xFFFACC15.toInt() to "Kuning",
+    0xFF111827.toInt() to "Hitam"
 )
+
+internal fun readingModeColorFilter(mode: DocumentReadingMode): ColorFilter? = when (mode) {
+    DocumentReadingMode.NORMAL -> null
+    DocumentReadingMode.SEPIA -> ColorFilter.colorMatrix(
+        ColorMatrix(
+            floatArrayOf(
+                0.96f, 0.04f, 0.00f, 0f, 12f,
+                0.02f, 0.90f, 0.02f, 0f, 6f,
+                0.00f, 0.06f, 0.72f, 0f, -6f,
+                0f,    0f,    0f,    1f, 0f
+            )
+        )
+    )
+    DocumentReadingMode.DARK -> ColorFilter.colorMatrix(
+        ColorMatrix(
+            floatArrayOf(
+                -0.84f, 0f,     0f,     0f, 224f,
+                0f,    -0.84f,  0f,     0f, 224f,
+                0f,     0f,    -0.82f,  0f, 228f,
+                0f,     0f,     0f,     1f, 0f
+            )
+        )
+    )
+}
 
 @Composable
 fun PdfViewerAnnotator(
@@ -159,66 +218,156 @@ fun PdfViewerAnnotator(
     annotations: PdfAnnotationDocument,
     isAnnotateMode: Boolean,
     onAnnotationsChange: (PdfAnnotationDocument) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    layoutMode: DocumentLayoutMode = DocumentLayoutMode.CONTINUOUS_VERTICAL,
+    readingMode: DocumentReadingMode = DocumentReadingMode.NORMAL,
+    zoomController: DocumentZoomController = rememberDocumentZoomController(),
+    onPageInfoChanged: ((currentPage: Int, totalPages: Int) -> Unit)? = null
 ) {
     val lang = LocalAppLanguage.current
     var activeTool by remember { mutableStateOf(PdfAnnotateTool.PEN) }
-    var activeColorArgb by remember { mutableIntStateOf(AnnotationColors.first()) }
+    var activeColorArgb by remember { mutableIntStateOf(PdfInkSwatches.first().first) }
     var strokeThicknessRatio by remember { mutableStateOf(0.005f) }
     var activePageIdx by remember { mutableIntStateOf(0) }
     var pendingTextNoteTarget by remember { mutableStateOf<Triple<Int, Float, Float>?>(null) }
     var pendingNoteText by remember { mutableStateOf("") }
 
+    val listState = rememberLazyListState()
+    val pagerState = rememberPagerState(initialPage = activePageIdx.coerceIn(0, (pdfHolder.pageCount - 1).coerceAtLeast(0))) {
+        pdfHolder.pageCount
+    }
+
+    val visibleVerticalPage by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex.coerceIn(0, (pdfHolder.pageCount - 1).coerceAtLeast(0))
+        }
+    }
+
+    LaunchedEffect(layoutMode, visibleVerticalPage, pagerState.currentPage, pdfHolder.pageCount) {
+        val reported = if (layoutMode == DocumentLayoutMode.HORIZONTAL_PAGER) {
+            pagerState.currentPage
+        } else {
+            visibleVerticalPage
+        }
+        activePageIdx = reported
+        onPageInfoChanged?.invoke(reported, pdfHolder.pageCount)
+    }
+
+    val canvasBg = when (readingMode) {
+        DocumentReadingMode.DARK -> MaterialTheme.colorScheme.surfaceContainerLowest
+        DocumentReadingMode.SEPIA -> MaterialTheme.colorScheme.surfaceContainer
+        DocumentReadingMode.NORMAL -> MaterialTheme.colorScheme.surfaceContainerHighest
+    }
+    val colorFilter = remember(readingMode) { readingModeColorFilter(readingMode) }
+
     Column(modifier = modifier.fillMaxSize()) {
-        TwoFingerZoomContainer(
+        ZoomableDocumentContainer(
+            controller = zoomController,
+            lockSingleFingerGestures = isAnnotateMode,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-        ) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 10.dp, vertical = 10.dp)
-                    .testTag("pdf_pages_list"),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(
-                    count = pdfHolder.pageCount,
-                    key = { idx -> "pdf_page_$idx" }
+                .background(canvasBg)
+        ) { currentScale ->
+            val enableScroll = currentScale <= 1.01f && !isAnnotateMode
+            if (layoutMode == DocumentLayoutMode.HORIZONTAL_PAGER) {
+                HorizontalPager(
+                    state = pagerState,
+                    userScrollEnabled = enableScroll,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                    pageSpacing = 12.dp,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("pdf_pages_pager")
                 ) { pageIdx ->
-                    PdfPageSurfaceItem(
-                        pdfHolder = pdfHolder,
-                        pageIndex = pageIdx,
-                        pageCount = pdfHolder.pageCount,
-                        annotations = annotations.annotationsForPage(pageIdx),
-                        isAnnotateMode = isAnnotateMode,
-                        activeTool = activeTool,
-                        activeColorArgb = activeColorArgb,
-                        strokeThicknessRatio = if (activeTool == PdfAnnotateTool.HIGHLIGHTER) {
-                            strokeThicknessRatio * 4.5f
-                        } else {
-                            strokeThicknessRatio
-                        },
-                        onStrokeFinished = { stroke ->
-                            activePageIdx = pageIdx
-                            onAnnotationsChange(annotations.addAnnotation(stroke))
-                        },
-                        onTextTap = { xRatio, yRatio ->
-                            activePageIdx = pageIdx
-                            pendingNoteText = ""
-                            pendingTextNoteTarget = Triple(pageIdx, xRatio, yRatio)
-                        }
-                    )
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        PdfPageSurfaceItem(
+                            pdfHolder = pdfHolder,
+                            pageIndex = pageIdx,
+                            annotations = annotations.annotationsForPage(pageIdx),
+                            isAnnotateMode = isAnnotateMode,
+                            activeTool = activeTool,
+                            activeColorArgb = activeColorArgb,
+                            strokeThicknessRatio = if (activeTool == PdfAnnotateTool.HIGHLIGHTER) {
+                                strokeThicknessRatio * 4.5f
+                            } else {
+                                strokeThicknessRatio
+                            },
+                            colorFilter = colorFilter,
+                            onStrokeFinished = { stroke ->
+                                activePageIdx = pageIdx
+                                onAnnotationsChange(annotations.addAnnotation(stroke))
+                            },
+                            onEraseAt = { xRatio, yRatio ->
+                                activePageIdx = pageIdx
+                                val updated = annotations.eraseNear(pageIdx, xRatio, yRatio)
+                                if (updated != annotations) onAnnotationsChange(updated)
+                            },
+                            onTextTap = { xRatio, yRatio ->
+                                activePageIdx = pageIdx
+                                pendingNoteText = ""
+                                pendingTextNoteTarget = Triple(pageIdx, xRatio, yRatio)
+                            }
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    userScrollEnabled = enableScroll,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("pdf_pages_list")
+                ) {
+                    items(
+                        count = pdfHolder.pageCount,
+                        key = { idx -> "pdf_page_$idx" }
+                    ) { pageIdx ->
+                        PdfPageSurfaceItem(
+                            pdfHolder = pdfHolder,
+                            pageIndex = pageIdx,
+                            annotations = annotations.annotationsForPage(pageIdx),
+                            isAnnotateMode = isAnnotateMode,
+                            activeTool = activeTool,
+                            activeColorArgb = activeColorArgb,
+                            strokeThicknessRatio = if (activeTool == PdfAnnotateTool.HIGHLIGHTER) {
+                                strokeThicknessRatio * 4.5f
+                            } else {
+                                strokeThicknessRatio
+                            },
+                            colorFilter = colorFilter,
+                            onStrokeFinished = { stroke ->
+                                activePageIdx = pageIdx
+                                onAnnotationsChange(annotations.addAnnotation(stroke))
+                            },
+                            onEraseAt = { xRatio, yRatio ->
+                                activePageIdx = pageIdx
+                                val updated = annotations.eraseNear(pageIdx, xRatio, yRatio)
+                                if (updated != annotations) onAnnotationsChange(updated)
+                            },
+                            onTextTap = { xRatio, yRatio ->
+                                activePageIdx = pageIdx
+                                pendingNoteText = ""
+                                pendingTextNoteTarget = Triple(pageIdx, xRatio, yRatio)
+                            }
+                        )
+                    }
                 }
             }
         }
 
+        // Contextual Bottom Annotation Toolbar (WPS style)
         if (isAnnotateMode) {
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 tonalElevation = 4.dp,
-                shadowElevation = 4.dp
+                shadowElevation = 6.dp,
+                modifier = Modifier.testTag("pdf_contextual_toolbar")
             ) {
                 Column(
                     modifier = Modifier
@@ -257,6 +406,15 @@ fun PdfViewerAnnotator(
                                 .testTag("btn_pdf_tool_highlighter")
                         )
                         FilterChip(
+                            selected = activeTool == PdfAnnotateTool.ERASER,
+                            onClick = { activeTool = PdfAnnotateTool.ERASER },
+                            leadingIcon = { Icon(Icons.Default.AutoFixNormal, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            label = { Text(SimlabStrings.pick(lang, "Hapus", "Eraser"), fontSize = 11.5.sp) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("btn_pdf_tool_eraser")
+                        )
+                        FilterChip(
                             selected = activeTool == PdfAnnotateTool.TEXT_NOTE,
                             onClick = { activeTool = PdfAnnotateTool.TEXT_NOTE },
                             leadingIcon = { Icon(Icons.Default.TextFields, contentDescription = null, modifier = Modifier.size(16.dp)) },
@@ -287,47 +445,52 @@ fun PdfViewerAnnotator(
                         ) {
                             Icon(
                                 Icons.Default.DeleteSweep,
-                                contentDescription = SimlabStrings.pick(lang, "Hapus coretan halaman ini", "Clear this page"),
+                                contentDescription = SimlabStrings.pick(lang, "Hapus semua coretan halaman ini", "Clear all annotations on this page"),
                                 tint = MaterialTheme.colorScheme.error
                             )
                         }
                     }
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AnnotationColors.forEach { argb ->
-                            val selected = activeColorArgb == argb
-                            Box(
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(argb))
-                                    .border(
-                                        width = if (selected) 3.dp else 1.dp,
-                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                        shape = CircleShape
+                    if (activeTool != PdfAnnotateTool.ERASER) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            PdfInkSwatches.forEach { (argb, label) ->
+                                val selected = activeColorArgb == argb
+                                Box(
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(argb))
+                                        .border(
+                                            width = if (selected) 3.dp else 1.dp,
+                                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                            shape = CircleShape
+                                        )
+                                        .semantics { contentDescription = SimlabStrings.pick(lang, "Warna tinta $label", "Ink color $label") }
+                                        .clickable { activeColorArgb = argb }
+                                )
+                            }
+                            if (activeTool == PdfAnnotateTool.PEN || activeTool == PdfAnnotateTool.HIGHLIGHTER) {
+                                Spacer(Modifier.width(8.dp))
+                                listOf(
+                                    0.003f to SimlabStrings.pick(lang, "Tipis", "Thin"),
+                                    0.005f to SimlabStrings.pick(lang, "Sedang", "Med"),
+                                    0.009f to SimlabStrings.pick(lang, "Tebal", "Bold")
+                                ).forEach { (ratio, label) ->
+                                    FilterChip(
+                                        selected = strokeThicknessRatio == ratio,
+                                        onClick = { strokeThicknessRatio = ratio },
+                                        label = { Text(label, fontSize = 11.sp) },
+                                        modifier = Modifier.heightIn(min = 48.dp)
                                     )
-                                    .clickable { activeColorArgb = argb }
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        listOf(
-                            0.003f to SimlabStrings.pick(lang, "Tipis", "Thin"),
-                            0.005f to SimlabStrings.pick(lang, "Sedang", "Med"),
-                            0.009f to SimlabStrings.pick(lang, "Tebal", "Bold")
-                        ).forEach { (ratio, label) ->
-                            FilterChip(
-                                selected = strokeThicknessRatio == ratio,
-                                onClick = { strokeThicknessRatio = ratio },
-                                label = { Text(label, fontSize = 11.sp) },
-                                modifier = Modifier.heightIn(min = 48.dp)
-                            )
+                                }
+                            }
                         }
                     }
                 }
@@ -379,41 +542,36 @@ fun PdfViewerAnnotator(
 private fun PdfPageSurfaceItem(
     pdfHolder: ManagedPdfRenderer,
     pageIndex: Int,
-    pageCount: Int,
     annotations: List<PdfPageAnnotation>,
     isAnnotateMode: Boolean,
     activeTool: PdfAnnotateTool,
     activeColorArgb: Int,
     strokeThicknessRatio: Float,
+    colorFilter: ColorFilter?,
     onStrokeFinished: (PdfPageAnnotation.Stroke) -> Unit,
+    onEraseAt: (Float, Float) -> Unit,
     onTextTap: (Float, Float) -> Unit
 ) {
     val lang = LocalAppLanguage.current
     val renderedBitmap by produceState<Bitmap?>(initialValue = null, pdfHolder, pageIndex) {
         value = pdfHolder.renderPage(pageIndex)
     }
-    DisposableEffect(renderedBitmap) {
-        val current = renderedBitmap
-        onDispose {
-            if (current != null && !current.isRecycled) current.recycle()
-        }
-    }
-
     val livePoints = remember { mutableStateListOf<NormalizedPoint>() }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .shadow(3.dp, RoundedCornerShape(4.dp))
+            .clip(RoundedCornerShape(4.dp))
             .background(Color.White)
-            .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(8.dp))
+            .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(4.dp))
     ) {
         val bmp = renderedBitmap
-        if (bmp == null) {
+        if (bmp == null || bmp.isRecycled) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(260.dp),
+                    .height(280.dp),
                 contentAlignment = Alignment.Center
             ) {
                 CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
@@ -432,54 +590,76 @@ private fun PdfPageSurfaceItem(
                                     val down = awaitFirstDown(requireUnconsumed = false)
                                     val w = size.width.toFloat().coerceAtLeast(1f)
                                     val h = size.height.toFloat().coerceAtLeast(1f)
-                                    if (activeTool == PdfAnnotateTool.TEXT_NOTE) {
-                                        var multiTouch = false
-                                        while (true) {
-                                            val event = awaitPointerEvent()
-                                            if (event.changes.count { it.pressed } >= 2) multiTouch = true
-                                            if (event.changes.none { it.pressed }) break
-                                        }
-                                        if (!multiTouch) {
-                                            onTextTap(
-                                                (down.position.x / w).coerceIn(0f, 0.95f),
-                                                (down.position.y / h).coerceIn(0f, 0.95f)
-                                            )
-                                        }
-                                    } else {
-                                        livePoints.clear()
-                                        livePoints += NormalizedPoint(
-                                            (down.position.x / w).coerceIn(0f, 1f),
-                                            (down.position.y / h).coerceIn(0f, 1f)
-                                        )
-                                        var cancelledForPinch = false
-                                        while (true) {
-                                            val event = awaitPointerEvent()
-                                            val pressed = event.changes.count { it.pressed }
-                                            if (pressed >= 2) {
-                                                cancelledForPinch = true
-                                                livePoints.clear()
-                                                break
+                                    when (activeTool) {
+                                        PdfAnnotateTool.TEXT_NOTE -> {
+                                            var multiTouch = false
+                                            while (true) {
+                                                val event = awaitPointerEvent()
+                                                if (event.changes.count { it.pressed } >= 2) multiTouch = true
+                                                if (event.changes.none { it.pressed }) break
                                             }
-                                            if (pressed == 0) break
-                                            val ch = event.changes.firstOrNull { it.pressed } ?: break
-                                            livePoints += NormalizedPoint(
-                                                (ch.position.x / w).coerceIn(0f, 1f),
-                                                (ch.position.y / h).coerceIn(0f, 1f)
-                                            )
-                                            ch.consume()
-                                        }
-                                        if (!cancelledForPinch && livePoints.size >= 2) {
-                                            onStrokeFinished(
-                                                PdfPageAnnotation.Stroke(
-                                                    pageIndex = pageIndex,
-                                                    colorArgb = activeColorArgb,
-                                                    points = livePoints.toList(),
-                                                    widthRatio = strokeThicknessRatio,
-                                                    isHighlighter = activeTool == PdfAnnotateTool.HIGHLIGHTER
+                                            if (!multiTouch) {
+                                                onTextTap(
+                                                    (down.position.x / w).coerceIn(0f, 0.95f),
+                                                    (down.position.y / h).coerceIn(0f, 0.95f)
                                                 )
-                                            )
+                                            }
                                         }
-                                        livePoints.clear()
+                                        PdfAnnotateTool.ERASER -> {
+                                            var multiTouch = false
+                                            onEraseAt((down.position.x / w).coerceIn(0f, 1f), (down.position.y / h).coerceIn(0f, 1f))
+                                            while (true) {
+                                                val event = awaitPointerEvent()
+                                                val pressed = event.changes.count { it.pressed }
+                                                if (pressed >= 2) {
+                                                    multiTouch = true
+                                                    break
+                                                }
+                                                if (pressed == 0) break
+                                                if (!multiTouch) {
+                                                    val ch = event.changes.firstOrNull { it.pressed } ?: break
+                                                    onEraseAt((ch.position.x / w).coerceIn(0f, 1f), (ch.position.y / h).coerceIn(0f, 1f))
+                                                    ch.consume()
+                                                }
+                                            }
+                                        }
+                                        PdfAnnotateTool.PEN,
+                                        PdfAnnotateTool.HIGHLIGHTER -> {
+                                            livePoints.clear()
+                                            livePoints += NormalizedPoint(
+                                                (down.position.x / w).coerceIn(0f, 1f),
+                                                (down.position.y / h).coerceIn(0f, 1f)
+                                            )
+                                            var cancelledForPinch = false
+                                            while (true) {
+                                                val event = awaitPointerEvent()
+                                                val pressed = event.changes.count { it.pressed }
+                                                if (pressed >= 2) {
+                                                    cancelledForPinch = true
+                                                    livePoints.clear()
+                                                    break
+                                                }
+                                                if (pressed == 0) break
+                                                val ch = event.changes.firstOrNull { it.pressed } ?: break
+                                                livePoints += NormalizedPoint(
+                                                    (ch.position.x / w).coerceIn(0f, 1f),
+                                                    (ch.position.y / h).coerceIn(0f, 1f)
+                                                )
+                                                ch.consume()
+                                            }
+                                            if (!cancelledForPinch && livePoints.size >= 2) {
+                                                onStrokeFinished(
+                                                    PdfPageAnnotation.Stroke(
+                                                        pageIndex = pageIndex,
+                                                        colorArgb = activeColorArgb,
+                                                        points = livePoints.toList(),
+                                                        widthRatio = strokeThicknessRatio,
+                                                        isHighlighter = activeTool == PdfAnnotateTool.HIGHLIGHTER
+                                                    )
+                                                )
+                                            }
+                                            livePoints.clear()
+                                        }
                                     }
                                 }
                             }
@@ -490,6 +670,7 @@ private fun PdfPageSurfaceItem(
                     bitmap = imageBitmap,
                     contentDescription = SimlabStrings.pick(lang, "Halaman ${pageIndex + 1}", "Page ${pageIndex + 1}"),
                     contentScale = ContentScale.FillBounds,
+                    colorFilter = colorFilter,
                     modifier = Modifier.fillMaxSize()
                 )
                 Canvas(modifier = Modifier.fillMaxSize()) {
@@ -532,7 +713,6 @@ private fun PdfPageSurfaceItem(
                         )
                     }
                 }
-                // Overlaid text notes
                 val containerW = constraints.maxWidth.toFloat()
                 val containerH = constraints.maxHeight.toFloat()
                 annotations.filterIsInstance<PdfPageAnnotation.TextNote>().forEach { note ->
@@ -545,7 +725,7 @@ private fun PdfPageSurfaceItem(
                                 )
                             }
                             .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xE6FFFBEB))
+                            .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.92f))
                             .border(1.dp, Color(note.colorArgb), RoundedCornerShape(6.dp))
                             .padding(horizontal = 6.dp, vertical = 3.dp)
                     ) {
@@ -559,11 +739,5 @@ private fun PdfPageSurfaceItem(
                 }
             }
         }
-        Text(
-            text = SimlabStrings.pick(lang, "Halaman ${pageIndex + 1} / $pageCount", "Page ${pageIndex + 1} / $pageCount"),
-            fontSize = 10.sp,
-            color = Color(0xFF64748B),
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-        )
     }
 }

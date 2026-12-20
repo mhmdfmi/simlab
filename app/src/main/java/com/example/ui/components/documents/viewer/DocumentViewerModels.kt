@@ -41,6 +41,17 @@ enum class DocumentFormatKind {
     UNSUPPORTED
 }
 
+enum class DocumentLayoutMode {
+    CONTINUOUS_VERTICAL,
+    HORIZONTAL_PAGER
+}
+
+enum class DocumentReadingMode {
+    NORMAL,
+    SEPIA,
+    DARK
+}
+
 data class DocumentLaunchRequest(
     val id: String = UUID.randomUUID().toString(),
     val title: String,

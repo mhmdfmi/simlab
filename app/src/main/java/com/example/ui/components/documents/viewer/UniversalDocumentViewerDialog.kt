@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.SaveAs
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TableChart
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -88,6 +89,7 @@ import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.util.DocumentUriTransferHelper
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -137,13 +139,30 @@ fun UniversalDocumentViewerDialog(
     var imageBitmap by remember(request.id) { mutableStateOf<Bitmap?>(null) }
 
     var viewerMode by remember(request.id) { mutableStateOf(ViewerMode.PREVIEW) }
+    var layoutMode by remember(request.id) { mutableStateOf(DocumentLayoutMode.CONTINUOUS_VERTICAL) }
+    var readingMode by remember(request.id) { mutableStateOf(DocumentReadingMode.NORMAL) }
+    val zoomController = rememberDocumentZoomController(resetKey = request.id)
+    var currentPageIdx by remember(request.id) { mutableStateOf(0) }
+    var totalPagesCount by remember(request.id) { mutableStateOf(0) }
+    var showPagePill by remember(request.id) { mutableStateOf(false) }
+    var pageChangeNonce by remember(request.id) { mutableStateOf(0) }
+
     var isDirty by remember(request.id) { mutableStateOf(false) }
+    var showViewSettingsSheet by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showSaveOptionsDialog by remember { mutableStateOf(false) }
     var showUnsavedExitDialog by remember { mutableStateOf(false) }
     var showInfoDialog by remember { mutableStateOf(false) }
     var showUploadDialog by remember { mutableStateOf(false) }
     var pendingSaveFileForUpload by remember { mutableStateOf<File?>(null) }
+
+    LaunchedEffect(pageChangeNonce, totalPagesCount) {
+        if (totalPagesCount > 0 && (format == DocumentFormatKind.PDF || format == DocumentFormatKind.DOCX)) {
+            showPagePill = true
+            delay(2000L)
+            showPagePill = false
+        }
+    }
 
     LaunchedEffect(request.id) {
         isLoading = true
@@ -203,9 +222,13 @@ fun UniversalDocumentViewerDialog(
                     workbook = withContext(Dispatchers.IO) { SpreadsheetCodec.readCsvFile(file) }
                 }
                 DocumentFormatKind.DOCX -> {
-                    docxDoc = withContext(Dispatchers.IO) { DocxEditableEngine.parseFile(file) }
+                    docxDoc = withContext(Dispatchers.IO) {
+                        DocxEditableEngine.ensureAndroidStaxConfigured()
+                        DocxEditableEngine.parseFile(file)
+                    }
                 }
                 DocumentFormatKind.PDF -> {
+                    PdfAnnotationEngine.ensurePdfBoxInitialized(context)
                     pdfHolder = ManagedPdfRenderer.open(file)
                 }
                 DocumentFormatKind.IMAGE -> {
@@ -294,7 +317,7 @@ fun UniversalDocumentViewerDialog(
                         src.copyTo(tempOut, overwrite = true)
                         tempOut
                     } else {
-                        PdfAnnotationEngine.flattenAnnotatedPdf(src, tempOut, pdfAnnotations).getOrThrow()
+                        PdfAnnotationEngine.flattenAnnotatedPdf(src, tempOut, pdfAnnotations, context = context).getOrThrow()
                     }
                 }
                 else -> workingFile ?: error("Berkas tidak tersedia.")
@@ -474,6 +497,22 @@ fun UniversalDocumentViewerDialog(
                             )
                         }
 
+                        if (format == DocumentFormatKind.PDF ||
+                            format == DocumentFormatKind.DOCX ||
+                            format == DocumentFormatKind.SPREADSHEET_XLSX ||
+                            format == DocumentFormatKind.SPREADSHEET_CSV
+                        ) {
+                            IconButton(
+                                onClick = { showViewSettingsSheet = true },
+                                modifier = Modifier.testTag("btn_universal_view_settings")
+                            ) {
+                                Icon(
+                                    Icons.Default.Tune,
+                                    contentDescription = SimlabStrings.pick(lang, "Pengaturan tampilan halaman", "Page view settings")
+                                )
+                            }
+                        }
+
                         if (isEditable && isDirty && !isSaving) {
                             IconButton(
                                 onClick = { showSaveOptionsDialog = true },
@@ -613,6 +652,7 @@ fun UniversalDocumentViewerDialog(
                             SpreadsheetViewerEditor(
                                 workbook = workbook!!,
                                 isEditMode = viewerMode == ViewerMode.EDIT,
+                                zoomController = zoomController,
                                 onWorkbookChange = { nextWb ->
                                     val changedContent = nextWb.sheets != workbook?.sheets
                                     workbook = nextWb
@@ -624,6 +664,16 @@ fun UniversalDocumentViewerDialog(
                             DocxViewerEditor(
                                 document = docxDoc!!,
                                 isEditMode = viewerMode == ViewerMode.EDIT,
+                                layoutMode = layoutMode,
+                                readingMode = readingMode,
+                                zoomController = zoomController,
+                                onPageInfoChanged = { pageIdx, total ->
+                                    if (currentPageIdx != pageIdx || totalPagesCount != total) {
+                                        currentPageIdx = pageIdx
+                                        totalPagesCount = total
+                                        pageChangeNonce++
+                                    }
+                                },
                                 onDocumentChange = { nextDoc ->
                                     docxDoc = nextDoc
                                     isDirty = true
@@ -635,6 +685,16 @@ fun UniversalDocumentViewerDialog(
                                 pdfHolder = pdfHolder!!,
                                 annotations = pdfAnnotations,
                                 isAnnotateMode = viewerMode == ViewerMode.EDIT,
+                                layoutMode = layoutMode,
+                                readingMode = readingMode,
+                                zoomController = zoomController,
+                                onPageInfoChanged = { pageIdx, total ->
+                                    if (currentPageIdx != pageIdx || totalPagesCount != total) {
+                                        currentPageIdx = pageIdx
+                                        totalPagesCount = total
+                                        pageChangeNonce++
+                                    }
+                                },
                                 onAnnotationsChange = { nextAnn ->
                                     pdfAnnotations = nextAnn
                                     isDirty = nextAnn.hasAnyAnnotations
@@ -674,6 +734,17 @@ fun UniversalDocumentViewerDialog(
                         }
                     }
 
+                    if ((format == DocumentFormatKind.PDF || format == DocumentFormatKind.DOCX) && totalPagesCount > 0) {
+                        FloatingPageIndicatorPill(
+                            visible = showPagePill,
+                            currentPageOneBased = currentPageIdx + 1,
+                            totalPages = totalPagesCount,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = if (viewerMode == ViewerMode.EDIT) 112.dp else 20.dp)
+                        )
+                    }
+
                     if (isSaving) {
                         Surface(
                             color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.35f),
@@ -687,6 +758,19 @@ fun UniversalDocumentViewerDialog(
                 }
             }
         }
+    }
+
+    if (showViewSettingsSheet) {
+        DocumentViewSettingsSheet(
+            showLayoutAndReadingOptions = format == DocumentFormatKind.PDF || format == DocumentFormatKind.DOCX,
+            layoutMode = layoutMode,
+            onLayoutModeChange = { layoutMode = it },
+            readingMode = readingMode,
+            onReadingModeChange = { readingMode = it },
+            currentScale = zoomController.scale,
+            onZoomPresetSelected = { preset -> zoomController.setZoomPreset(preset) },
+            onDismiss = { showViewSettingsSheet = false }
+        )
     }
 
     if (showSaveOptionsDialog) {

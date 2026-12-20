@@ -10,6 +10,14 @@ enum class SpreadsheetRowStyle {
     SUMMARY
 }
 
+enum class SpreadsheetCellAlign {
+    AUTO, LEFT, CENTER, RIGHT
+}
+
+enum class SpreadsheetNumberFormat {
+    GENERAL, NUMBER, CURRENCY_IDR, PERCENT
+}
+
 data class CellCoord(val row: Int, val col: Int) : Comparable<CellCoord> {
     override fun compareTo(other: CellCoord): Int {
         val rowCmp = row.compareTo(other.row)
@@ -56,16 +64,38 @@ data class SpreadsheetCell(
     val numericValue: Double? = null,
     val errorCode: String? = null,
     val isCurrency: Boolean = false,
-    val style: SpreadsheetRowStyle = SpreadsheetRowStyle.BODY
+    val style: SpreadsheetRowStyle = SpreadsheetRowStyle.BODY,
+    val bold: Boolean = false,
+    val italic: Boolean = false,
+    val align: SpreadsheetCellAlign = SpreadsheetCellAlign.AUTO,
+    val textColorArgb: Int? = null,
+    val fillColorArgb: Int? = null,
+    val numberFormat: SpreadsheetNumberFormat = SpreadsheetNumberFormat.GENERAL
 ) {
     val isFormula: Boolean
         get() = rawInput.trimStart().startsWith("=")
 
     val displayText: String
-        get() = when {
-            errorCode != null -> errorCode
-            isFormula -> computedText
-            else -> rawInput
+        get() {
+            if (errorCode != null) return errorCode
+            val base = if (isFormula) computedText else rawInput
+            val num = numericValue ?: base.replace(",", "").toDoubleOrNull()
+            return when {
+                num != null && numberFormat == SpreadsheetNumberFormat.CURRENCY_IDR -> {
+                    val rounded = kotlin.math.round(num).toLong()
+                    val formatted = java.text.NumberFormat.getInstance(java.util.Locale("id", "ID")).format(rounded)
+                    "Rp $formatted"
+                }
+                num != null && numberFormat == SpreadsheetNumberFormat.PERCENT -> {
+                    String.format(java.util.Locale.US, "%.1f%%", num * 100.0)
+                }
+                num != null && numberFormat == SpreadsheetNumberFormat.NUMBER -> {
+                    java.text.NumberFormat.getInstance(java.util.Locale("id", "ID")).apply {
+                        maximumFractionDigits = 2
+                    }.format(num)
+                }
+                else -> base
+            }
         }
 }
 
@@ -104,6 +134,18 @@ data class SpreadsheetSheet(
                 errorCode = null
             )
         }
+        return copy(
+            cells = updated,
+            minRows = maxOf(minRows, row + 1),
+            minCols = maxOf(minCols, col + 1)
+        )
+    }
+
+    fun withCellFormat(row: Int, col: Int, transform: (SpreadsheetCell) -> SpreadsheetCell): SpreadsheetSheet {
+        val coord = CellCoord(row, col)
+        val existing = cells[coord] ?: SpreadsheetCell()
+        val updated = cells.toMutableMap()
+        updated[coord] = transform(existing)
         return copy(
             cells = updated,
             minRows = maxOf(minRows, row + 1),

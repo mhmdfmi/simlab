@@ -66,3 +66,37 @@
 -keep class com.google.mlkit.vision.barcode.** { *; }
 -dontwarn com.google.mlkit.**
 -keep class androidx.camera.** { *; }
+
+# Apache POI (OOXML) & XMLBeans & Aalto StAX (v3.6.7)
+-keep class schemaorg_apache_xmlbeans.system.** { *; }
+-keep class org.apache.poi.xwpf.** { *; }
+-keep class org.apache.poi.openxml4j.** { *; }
+-keep class org.openxmlformats.schemas.wordprocessingml.** { *; }
+-keep class org.openxmlformats.schemas.officeDocument.** { *; }
+-keepclassmembers class * extends org.apache.poi.ooxml.POIXMLDocument {
+    *** parse(...);
+}
+-keepclassmembers class * extends org.apache.xmlbeans.XmlObject {
+    public static ** newInstance(...);
+    public static ** parse(...);
+}
+-keep class com.fasterxml.aalto.** { *; }
+-dontwarn org.apache.poi.**
+-dontwarn org.apache.xmlbeans.**
+-dontwarn org.openxmlformats.schemas.**
+-dontwarn org.apache.logging.log4j.**
+-dontwarn javax.xml.stream.**
+-dontwarn javax.imageio.**
+-dontwarn java.awt.**
+-dontwarn org.w3c.dom.**
+-dontwarn com.fasterxml.aalto.**
+-dontwarn org.apache.commons.codec.**
+-dontwarn org.apache.commons.compress.**
+
+# PdfBox-Android (v3.6.7)
+-keep class com.tom_roush.pdfbox.** { *; }
+-keep class com.tom_roush.fontbox.** { *; }
+-dontwarn com.tom_roush.pdfbox.**
+-dontwarn com.tom_roush.fontbox.**
+-dontwarn com.tom_roush.harmony.**
+

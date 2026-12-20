@@ -177,3 +177,13 @@ Pembaruan **`v3.6.6`** menambahkan sinkronisasi API hari libur nasional Indonesi
 3. **Publikasikan APK `v3.6.6` (`versionCode = 27`) Melalui CI Rilis:**
    - Pastikan `versionCode = 27` lebih besar dari `v3.6.5` (`versionCode = 26`) dan sertifikat penandatanganan cocok dengan `EXPECTED_RELEASE_CERT_SHA256`.
 
+## 12. Urutan Wajib Rollout `v3.6.7` (`versionCode = 28` — Document Viewer WPS Office & Spreadsheets)
+
+Pembaruan **`v3.6.7`** merombak Document Viewer & Editor ke tampilan WPS Office (PDF/DOCX) dan Spreadsheets (Excel/CSV), menambahkan `Apache POI` (`poi-ooxml:5.2.5`) dan `PdfBox-Android` (`2.0.27.0`), serta meningkatkan mesin gestur (`ZoomableDocumentContainer`).
+
+1. **Verifikasi Backend & Rules (`v3.6.6` tetap berlaku):**
+   - Tidak ada perubahan `firestore.rules` maupun endpoint server dibandingkan `v3.6.6`. Pastikan rules `holidays_cache` dan env `API_KEY_KALENDER_INDONESIA` dari `v3.6.6` tetap aktif.
+2. **Publikasikan APK `v3.6.7` (`versionCode = 28`) Melalui CI Rilis:**
+   - Pastikan `versionCode = 28` lebih besar dari `v3.6.6` (`versionCode = 27`) dan sertifikat penandatanganan cocok dengan `EXPECTED_RELEASE_CERT_SHA256`.
+   - `minSdk` dinaikkan ke **26 (Android 8.0+)** untuk kompatibilitas bytecode `MethodHandle.invoke` pada `Apache POI 5.2.5` dan `log4j-api 2.21.1`.
+   - Tidak ada izin penyimpanan baru yang diminta (tetap memakai SAF `OpenDocument`/`CreateDocument`).

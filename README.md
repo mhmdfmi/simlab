@@ -8,10 +8,10 @@
 [![Deploy Vercel Push Backend](https://github.com/mhmdfmi/simlab/actions/workflows/deploy-vercel-push.yml/badge.svg)](https://github.com/mhmdfmi/simlab/actions/workflows/deploy-vercel-push.yml)
 [![GitHub Release](https://img.shields.io/github/v/release/mhmdfmi/simlab?label=Latest%20Release&color=0F766E)](https://github.com/mhmdfmi/simlab/releases)
 
-![Version](https://img.shields.io/badge/Version-3.6.6%20(build%2027)-0F766E?style=flat-square)
+![Version](https://img.shields.io/badge/Version-3.6.7%20(build%2028)-0F766E?style=flat-square)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white)
-![Android SDK](https://img.shields.io/badge/Android%20SDK-Min%2024%20%7C%20Target%2036-3DDC84?style=flat-square&logo=android&logoColor=white)
+![Android SDK](https://img.shields.io/badge/Android%20SDK-Min%2026%20%7C%20Target%2036-3DDC84?style=flat-square&logo=android&logoColor=white)
 ![Firebase](https://img.shields.io/badge/Firebase-Firestore%20%7C%20Auth%20%7C%20FCM%20%7C%20App%20Check-DD2C00?style=flat-square&logo=firebase&logoColor=white)
 ![Node.js](https://img.shields.io/badge/Vercel%20Backend-Node.js%2024.x-000000?style=flat-square&logo=vercel&logoColor=white)
 
@@ -29,13 +29,13 @@
 ---
 
 > [!IMPORTANT]
-> **Rilis Terbaru `v3.6.6` (`versionCode = 27`)** menambahkan **sinkronisasi API hari libur Indonesia (SKB 3 Menteri) server-side** melalui `vercel-push-backend` (`/api/holidays`) dengan **cache Firestore 1 dokumen per tahun (`holidays_cache/{YEAR}`, TTL 7 hari, hemat kuota Spark)**, kunci **`API_KEY_KALENDER_INDONESIA`** khusus di server (API Indonesia primary + fallback otomatis **GlianaAI** + **Stale-If-Error**), serta **penguncian penuh tahun sebelum tahun sekarang** di seluruh input kalender & picker Android (fokus tahun ini dan tahun depan). Terdapat penambahan aturan baca-saja `holidays_cache/{yearId}` pada `firestore.rules` (tulis khusus server Admin SDK). Lihat [Catatan Rilis](RELEASE_NOTES.md) dan [Aturan Rollout](docs/ROLLOUT_RULES.md).
+> **Rilis Terbaru `v3.6.7` (`versionCode = 28`)** merombak **Document Viewer & Editor** menjadi tampilan terpadu bergaya **WPS Office** untuk PDF/DOCX dan **Spreadsheets** untuk Excel/CSV. Dilengkapi mesin gestur presisi (`calculateCentroid` pinch-zoom, *double-tap* `1.0×` ↔ `2.0×`, pan 1 jari saat zoom, isolasi alat saat menggambar/mengedit), **`LruCache` + `PdfBox-Android`** (ekspor anotasi vektor & penghapus), **`Apache POI` (`poi-ooxml`)** dengan kertas A4 virtual & editor teks *inline* kaya gaya, menu **Tampilan Halaman (`ModalBottomSheet`)** (Gulir Vertikal vs Per Halaman, preset zoom, Normal/Sepia/Gelap), indikator halaman auto-fade (`Hal X / Y`), serta toolbar kontekstual lengkap. Tidak ada perubahan `firestore.rules` dari `v3.6.6`. Lihat [Catatan Rilis](RELEASE_NOTES.md) dan [Aturan Rollout](docs/ROLLOUT_RULES.md).
 
 ---
 
 ## 📑 Daftar Isi
 
-- [✨ Ringkasan & Sorotan `v3.6.6`](#-ringkasan--sorotan-v366)
+- [✨ Ringkasan & Sorotan `v3.6.7`](#-ringkasan--sorotan-v367)
 - [🧩 Fitur Utama & Matriks Peran](#-fitur-utama--matriks-peran)
 - [🏛️ Arsitektur Sistem](#%EF%B8%8F-arsitektur-sistem)
   - [Diagram Arsitektur Hybrid](#diagram-arsitektur-hybrid)
@@ -54,12 +54,13 @@
 
 ---
 
-## ✨ Ringkasan & Sorotan `v3.6.6`
+## ✨ Ringkasan & Sorotan `v3.6.7`
 
 **SIMLAB** (`com.aistudio.simlabtkj.wzqpfx`) dirancang untuk operasional laboratorium lintas kompetensi keahlian (*Multi-Jurusan* serta *Ruang Bersama / UMUM*) di lingkungan sekolah kejuruan (SMK Muhammadiyah 2 Cileungsi) dengan arsitektur **Offline-First Cloud Sync** dan pertahanan keamanan berlapis (*Zero-Trust Firestore Rules*, *Google Sign-In Credential Manager*, *Firebase App Check*, *PBKDF2 PIN & Biometric Strong*, *HTTPS Ketat*, *FLAG_SECURE Opsional*, serta *R8 Release Hardening*).
 
-| Area | Kemampuan Utama di `v3.6.2` – `v3.6.6` |
+| Area | Kemampuan Utama di `v3.6.2` – `v3.6.7` |
 | :--- | :--- |
+| **Document Viewer WPS & Spreadsheets (`v3.6.7`)** | Antarmuka terpadu bergaya **WPS Office** (PDF/DOCX) dan **Spreadsheets** (Excel/CSV) dengan **focal-point pinch zoom**, *double-tap* `1.0×`/`2.0×`, pan 1 jari saat zoom, isolasi gestur saat menggambar/mengedit, **`PdfRenderer` + `LruCache` + `PdfBox-Android`** (vektor pena/stabilo/catatan/penghapus), **`Apache POI` (`poi-ooxml`)** dengan kertas A4 & editor *inline* (B/I/U/warna/ukuran/rata/bullet/Undo-Redo), **header baris & kolom sticky** ala Spreadsheets + toolbar format & tab *sheet* di bawah, `ModalBottomSheet` tampilan halaman (Scroll vs Pager, Normal/Sepia/Gelap, preset zoom), serta indikator `Hal X / Y` *auto-fade* 2 detik. |
 | **Sinkronisasi API Libur & Kunci Tahun Lalu (`v3.6.6`)** | Endpoint serverless `/api/holidays` di `vercel-push-backend` memakai **API Indonesia** (`use.apiindonesia.id/api/v1/libur?tahun=YYYY`, secret server `API_KEY_KALENDER_INDONESIA`) dengan fallback otomatis **GlianaAI**, *Cache-First* 7 hari pada **`holidays_cache/{YEAR}`** (**1 read / 1 write per tahun** hemat kuota Spark), dan perlindungan *Stale-If-Error*. Seluruh pemilih tanggal & kalender Android tersinkronisasi penuh dan dikunci pada **`currentYear` – `currentYear + 1`**. |
 | **Viewer & Editor Dokumen Universal (`v3.6.5`)** | Satu viewer/editor terpadu untuk **dokumen cloud**, **ekspor internal SIMLAB** (XLSX/DOCX/PDF), **tombol Buka File dari Perangkat** (SAF tanpa izin penyimpanan luas), dan **menu Buka dengan SIMLAB (`ACTION_VIEW`)**. Dilengkapi **zoom 2 jari saja** (tanpa tombol +/-), **mesin rumus Excel menengah** (`SUM`, `AVERAGE`, `COUNT`, `COUNTA`, `MIN`, `MAX`, `IF`, `SUMIF`, `ROUND`, referensi antar-sheet & deteksi `#CYCLE!`), **editor blok Word `.docx`**, **editor teks UTF-8 dengan pencarian**, **anotasi PDF** (pena, stabilo, catatan teks + *flatten* ekspor), serta **Save As / timpa lokal / unggah ke Dokumen Lab**. |
 | **Kalender Indonesia & Muhammadiyah (`v3.6.4`)** | Sinkronisasi *offline-first* SKB 3 Menteri (2026–2027), hari besar nasional (default *Tetap Masuk*, termasuk Hari Lahir Pancasila & Hari Guru), serta kalender Muhammadiyah/KHGT (1447–1449 H & Milad Muhammadiyah 18 Nov) dengan **override manual 3 mode** (*Libur Penuh*, *Tetap Masuk*, *Masuk Tanpa KBM*). Seluruh **input tanggal** & kalender bulanan menampilkan **angka merah khusus Minggu & Libur Penuh**, **titik warna** pembeda (hijau Muhammadiyah/Islam, biru peringatan, amber tanpa KBM), serta **panel alasan libur & badge sumber** (`Resmi SKB`, `Maklumat / KHGT`, `Perkiraan`, `Diatur Manual`). |
@@ -305,7 +306,7 @@ Pilih bagian yang sesuai dengan kebutuhan Anda untuk membuka langkah demi langka
 <summary><strong>1. Instalasi Pengguna Akhir (APK Rilis Resmi)</strong></summary>
 
 1. Buka halaman [**GitHub Releases**](https://github.com/mhmdfmi/simlab/releases) resmi repositori ini.
-2. Unduh berkas `simlab-v3.6.6-release.apk` dan `SHA256SUMS.txt` dari rilis terbaru.
+2. Unduh berkas `simlab-v3.6.7-release.apk` dan `SHA256SUMS.txt` dari rilis terbaru.
 3. *(Disarankan)* Verifikasi integritas berkas APK sebelum memasang di perangkat:
    ```bash
    sha256sum -c SHA256SUMS.txt --ignore-missing
@@ -486,7 +487,7 @@ bash scripts/ci-smoke-release.sh app/build/outputs/apk/release/app-release.apk h
 
 ## 📚 Dokumentasi Pendukung
 
-- **[Catatan Rilis (`RELEASE_NOTES.md`)](RELEASE_NOTES.md)** — Riwayat perubahan lengkap dari `v3.3` hingga `v3.6.6`.
+- **[Catatan Rilis (`RELEASE_NOTES.md`)](RELEASE_NOTES.md)** — Riwayat perubahan lengkap dari `v3.3` hingga `v3.6.7`.
 - **[Aturan Rollout & Kompatibilitas (`docs/ROLLOUT_RULES.md`)](docs/ROLLOUT_RULES.md)** — Prosedur wajib urutan deploy Firestore Rules, indeks, dan rollback insiden produksi.
 - **[Catatan Upgrade & Kontinuitas Signing (`docs/UPGRADE_NOTES.md`)](docs/UPGRADE_NOTES.md)** — Panduan menjaga kesesuaian sertifikat APK (`apksigner`) untuk *in-place update*.
 - **[Panduan Smoke Test Manual (`docs/SMOKE_TEST_MANUAL.md`)](docs/SMOKE_TEST_MANUAL.md)** — Skenario uji manual startup APK R8, cetak PDF/Word, TTD digital, dan verifikasi perangkat.

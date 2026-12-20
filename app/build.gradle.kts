@@ -15,10 +15,11 @@ android {
 
   defaultConfig {
     applicationId = "com.aistudio.simlabtkj.wzqpfx"
-    minSdk = 24
+    minSdk = 26
     targetSdk = 36
-    versionCode = 27
-    versionName = "3.6.6"
+    versionCode = 28
+    versionName = "3.6.7"
+    multiDexEnabled = true
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     val envVercelUrl = (System.getenv("VERCEL_BACKEND_URL") ?: "")
@@ -135,6 +136,24 @@ android {
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
+    isCoreLibraryDesugaringEnabled = true
+  }
+  packaging {
+    resources {
+      excludes += setOf(
+        "META-INF/DEPENDENCIES",
+        "META-INF/LICENSE",
+        "META-INF/LICENSE.txt",
+        "META-INF/license.txt",
+        "META-INF/NOTICE",
+        "META-INF/NOTICE.txt",
+        "META-INF/notice.txt",
+        "META-INF/INDEX.LIST",
+        "META-INF/ASL2.0",
+        "META-INF/LGPL2.1",
+        "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
+      )
+    }
   }
   buildFeatures {
     compose = true
@@ -202,6 +221,14 @@ dependencies {
   implementation(libs.androidx.camera.view)
   implementation(libs.androidx.camera.mlkit.vision)
   implementation(libs.mlkit.barcode.scanning)
+  coreLibraryDesugaring(libs.desugar.jdk.libs)
+  implementation(libs.pdfbox.android)
+  implementation(libs.poi.ooxml) {
+    exclude(group = "javax.xml.stream", module = "stax-api")
+    exclude(group = "xml-apis", module = "xml-apis")
+    exclude(group = "org.apache.logging.log4j", module = "log4j-core")
+  }
+  implementation(libs.aalto.xml)
   implementation(libs.zxing.core)
   implementation(libs.androidx.compose.material.icons.core)
   implementation(libs.androidx.compose.material.icons.extended)
