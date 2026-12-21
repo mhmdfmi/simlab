@@ -87,13 +87,20 @@ internal fun clampZoomOffset(
 
 @Stable
 class DocumentZoomController(
-    val minScale: Float = 0.75f,
+    minScale: Float = 1.0f,
     val maxScale: Float = 4.0f,
     initialScale: Float = 1.0f
 ) {
-    var scale by mutableFloatStateOf(initialScale.coerceIn(minScale, maxScale))
+    /** Locked floor: zoom-out can never shrink below 100% fit-to-screen/paper width. */
+    val minScale: Float = minScale.coerceAtLeast(1.0f)
+
+    var scale by mutableFloatStateOf(initialScale.coerceIn(this.minScale, maxScale))
         internal set
     var offset by mutableStateOf(Offset.Zero)
+        internal set
+    var isGestureActive by mutableStateOf(false)
+        internal set
+    var gestureSettledNonce by mutableIntStateOf(0)
         internal set
     internal var containerSize: IntSize = IntSize.Zero
     internal var interactionNonce by mutableIntStateOf(0)
@@ -107,12 +114,14 @@ class DocumentZoomController(
             clampZoomOffset(offset, clamped, containerSize)
         }
         interactionNonce++
+        gestureSettledNonce++
     }
 
     fun reset() {
         scale = 1.0f
         offset = Offset.Zero
         interactionNonce++
+        gestureSettledNonce++
     }
 
     internal fun applyPinch(zoomChange: Float, panChange: Offset, centroid: Offset) {
@@ -156,13 +165,14 @@ class DocumentZoomController(
         scale = targetScale
         offset = nextOffset
         interactionNonce++
+        gestureSettledNonce++
     }
 }
 
 @Composable
 fun rememberDocumentZoomController(
     resetKey: Any? = null,
-    minScale: Float = 0.75f,
+    minScale: Float = 1.0f,
     maxScale: Float = 4.0f
 ): DocumentZoomController = remember(resetKey, minScale, maxScale) {
     DocumentZoomController(minScale = minScale, maxScale = maxScale)
@@ -170,7 +180,8 @@ fun rememberDocumentZoomController(
 
 /**
  * WPS-grade unified gesture container:
- * - **2-finger pinch-to-zoom** (`0.75x`–`4.0x`) anchored at the pinch centroid (`calculateCentroid()`).
+ * - **2-finger pinch-to-zoom** (`1.0x`–`4.0x`) anchored at the pinch centroid (`calculateCentroid()`).
+ * - **Minimum zoom-out is strictly locked to `1.0x` (100% fit-to-screen/paper width).**
  * - **Double-tap** quick toggle between `1.0x` and `2.0x` at the tapped point.
  * - **1-finger pan** when `scale > 1.01f` (bounded horizontally & vertically).
  * - **Pass-through** when `scale == 1.0f` so `LazyColumn`/`HorizontalPager` scroll normally.
@@ -229,6 +240,7 @@ fun ZoomableDocumentContainer(
                             pinchActive = true
                             singlePanActive = false
                             pointerMovedBeyondSlop = true
+                            controller.isGestureActive = true
                             val zoomChange = event.calculateZoom()
                             val panChange = event.calculatePan()
                             val centroid = event.calculateCentroid(useCurrent = true)
@@ -254,15 +266,22 @@ fun ZoomableDocumentContainer(
                             }
                             if (!lockSingleFingerGestures && controller.scale > 1.01f && pointerMovedBeyondSlop) {
                                 singlePanActive = true
+                                controller.isGestureActive = true
                                 controller.applySingleFingerPan(panDelta)
                                 ch.consume()
                             }
                         }
                     }
 
-                    // Snap gently near 1.0x
-                    if (controller.scale in 0.96f..1.04f && !singlePanActive) {
-                        controller.reset()
+                    val hadTransformGesture = pinchActive || singlePanActive
+                    if (hadTransformGesture) {
+                        controller.isGestureActive = false
+                        // Snap gently back to 100% floor when close
+                        if (controller.scale <= 1.04f && !singlePanActive) {
+                            controller.reset()
+                        } else {
+                            controller.gestureSettledNonce++
+                        }
                     }
 
                     // Double-tap zoom toggle when single-finger gestures are allowed

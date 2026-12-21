@@ -2,10 +2,14 @@ package com.example.domain.documents
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
+import com.example.ui.components.documents.viewer.DocumentZoomController
 import com.example.ui.components.documents.viewer.calculateFocalZoomOffset
 import com.example.ui.components.documents.viewer.clampZoomOffset
+import com.example.ui.components.documents.viewer.computePdfViewportCropNorm
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -29,6 +33,33 @@ class DocumentViewerWpsEnginesTest {
 
         val resetOffset = clampZoomOffset(zoomedInOffset, targetScale = 1.0f, containerSize = size)
         assertEquals(Offset.Zero, resetOffset)
+    }
+
+    @Test
+    fun zoomController_locksMinScaleAtOneHundredPercent() {
+        val ctrl = DocumentZoomController(minScale = 0.5f, maxScale = 4.0f)
+        assertEquals(1.0f, ctrl.minScale, 0.0001f)
+        ctrl.setZoomPreset(0.75f)
+        assertEquals(1.0f, ctrl.scale, 0.0001f)
+        assertEquals(Offset.Zero, ctrl.offset)
+        ctrl.setZoomPreset(2.0f)
+        assertEquals(2.0f, ctrl.scale, 0.0001f)
+        ctrl.setZoomPreset(5.5f)
+        assertEquals(4.0f, ctrl.scale, 0.0001f)
+    }
+
+    @Test
+    fun pdfViewportCrop_onlyTriggersAboveOnePointFiveZoom() {
+        val container = IntSize(1000, 1500)
+        assertNull(computePdfViewportCropNorm(1.0f, Offset.Zero, container, 0f, 1400f))
+        assertNull(computePdfViewportCropNorm(1.5f, Offset.Zero, container, 0f, 1400f))
+
+        val crop = computePdfViewportCropNorm(2.0f, Offset.Zero, container, 0f, 1500f)
+        assertNotNull(crop)
+        assertEquals(0.25f, crop!!.left, 0.02f)
+        assertEquals(0.75f, crop.right, 0.02f)
+        assertEquals(0.25f, crop.top, 0.02f)
+        assertEquals(0.75f, crop.bottom, 0.02f)
     }
 
     @Test
@@ -77,7 +108,7 @@ class DocumentViewerWpsEnginesTest {
     }
 
     @Test
-    fun docxDocument_paginateRespectsExplicitPageBreaks() {
+    fun docxDocument_paginateRespectsExplicitPageBreaksAndPaperSize() {
         val doc = DocxEditableDocument(
             blocks = listOf(
                 DocxEditableBlock.Paragraph(text = "Halaman 1", isHeading = true),
@@ -89,6 +120,44 @@ class DocumentViewerWpsEnginesTest {
         assertEquals(2, pages.size)
         assertEquals("Halaman 1", (pages[0].first() as DocxEditableBlock.Paragraph).text)
         assertEquals("Halaman 2", (pages[1].first() as DocxEditableBlock.Paragraph).text)
+
+        val longBlocks = List(40) { i ->
+            DocxEditableBlock.Paragraph(
+                text = "Paragraf ke-$i berisi penjelasan dampak negatif dan rencana kerja laboratorium TKJ.",
+                fontSizePt = 12f,
+                spaceAfterPt = 6f
+            )
+        }
+        val a5Pages = DocxEditableDocument(paperSize = DocxPaperSize.A5, blocks = longBlocks).paginateIntoPages()
+        val f4Pages = DocxEditableDocument(paperSize = DocxPaperSize.F4_FOLIO, blocks = longBlocks).paginateIntoPages()
+        assertTrue(a5Pages.size > f4Pages.size)
+    }
+
+    @Test
+    fun docxParagraph_withUpdatedTextPreservesMixedInlineRuns() {
+        val para = DocxEditableBlock.Paragraph(
+            text = "JUDI ONLINE BAGI PELAJAR",
+            runs = listOf(
+                DocxTextRun(text = "JUDI ", bold = true),
+                DocxTextRun(text = "ONLINE", bold = true, italic = true),
+                DocxTextRun(text = " BAGI PELAJAR", bold = true)
+            )
+        )
+        val updated = para.withUpdatedText("JUDI ONLINE BAGI SISWA")
+        assertEquals("JUDI ONLINE BAGI SISWA", updated.text)
+        assertTrue(updated.runs.any { it.text.contains("ONLINE") && it.italic && it.bold })
+    }
+
+    @Test
+    fun docxPaperSize_resolvesPortraitAndLandscapeCorrectly() {
+        val a4Portrait = DocxEditableDocument(paperSize = DocxPaperSize.A4, isLandscape = false).resolvedPageSizePt()
+        assertEquals(595.3f, a4Portrait.first, 0.2f)
+        assertEquals(841.9f, a4Portrait.second, 0.2f)
+
+        val a4Landscape = DocxEditableDocument(paperSize = DocxPaperSize.A4, isLandscape = true).resolvedPageSizePt()
+        assertEquals(841.9f, a4Landscape.first, 0.2f)
+        assertEquals(595.3f, a4Landscape.second, 0.2f)
+        assertEquals(DocxPaperSize.LETTER, DocxPaperSize.detectClosest(12240, 15840))
     }
 
     @Test

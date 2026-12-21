@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,9 +16,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Book
+import androidx.compose.material.icons.filled.CropLandscape
+import androidx.compose.material.icons.filled.CropPortrait
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.FitScreen
 import androidx.compose.material.icons.filled.LightMode
@@ -40,13 +43,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.domain.documents.DocxPaperSize
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import kotlin.math.roundToInt
 
 /**
- * WPS Office-style `ModalBottomSheet` for document reading layout, zoom presets,
- * and eye-care reading mode filters.
+ * WPS Office-style `ModalBottomSheet` for document reading layout, zoom presets (>= 100% locked floor),
+ * DOCX paper size & orientation selector (A4, F4/Folio, Letter, Legal, A5, B5), and eye-care reading modes.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,7 +62,12 @@ fun DocumentViewSettingsSheet(
     onReadingModeChange: (DocumentReadingMode) -> Unit,
     currentScale: Float,
     onZoomPresetSelected: (Float) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    showPaperSizeOptions: Boolean = false,
+    paperSize: DocxPaperSize = DocxPaperSize.ORIGINAL,
+    onPaperSizeChange: (DocxPaperSize) -> Unit = {},
+    isLandscape: Boolean = false,
+    onLandscapeChange: (Boolean) -> Unit = {}
 ) {
     val lang = LocalAppLanguage.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -75,7 +84,7 @@ fun DocumentViewSettingsSheet(
                 .widthIn(max = 600.dp)
                 .padding(horizontal = 20.dp, vertical = 8.dp)
                 .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -94,7 +103,7 @@ fun DocumentViewSettingsSheet(
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Text(
-                        text = "${(currentScale * 100f).roundToInt()}%",
+                        text = "${(currentScale.coerceAtLeast(1.0f) * 100f).roundToInt()}%",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -106,7 +115,7 @@ fun DocumentViewSettingsSheet(
             if (showLayoutAndReadingOptions) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = SimlabStrings.pick(lang, "Orientasi & Tata Letak", "Orientation & Layout"),
+                        text = SimlabStrings.pick(lang, "Tata Letak Halaman", "Page Layout"),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -147,35 +156,46 @@ fun DocumentViewSettingsSheet(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
 
+            // Zoom presets locked strictly >= 100% (Fit Screen Width / Paper Width)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = SimlabStrings.pick(lang, "Preset Zoom", "Zoom Presets"),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = SimlabStrings.pick(lang, "Preset Zoom", "Zoom Presets"),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = SimlabStrings.pick(lang, "Batas min. 100%", "Min. locked 100%"),
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilterChip(
-                        selected = currentScale in 0.96f..1.04f,
+                        selected = currentScale <= 1.05f,
                         onClick = { onZoomPresetSelected(1.0f) },
                         leadingIcon = { Icon(Icons.Default.FitScreen, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text(SimlabStrings.pick(lang, "Pas Lebar", "Fit Width"), fontSize = 11.5.sp) },
+                        label = { Text(SimlabStrings.pick(lang, "100% Lebar", "100% Width"), fontSize = 11.5.sp) },
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(1.15f)
                             .heightIn(min = 48.dp)
                             .testTag("chip_zoom_fit_width")
                     )
                     FilterChip(
-                        selected = currentScale in 0.80f..0.90f,
-                        onClick = { onZoomPresetSelected(0.85f) },
-                        leadingIcon = { Icon(Icons.Default.Book, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text(SimlabStrings.pick(lang, "Pas Hal", "Fit Page"), fontSize = 11.5.sp) },
+                        selected = currentScale in 1.42f..1.58f,
+                        onClick = { onZoomPresetSelected(1.5f) },
+                        label = { Text("150%", fontSize = 11.5.sp) },
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(0.85f)
                             .heightIn(min = 48.dp)
-                            .testTag("chip_zoom_fit_page")
+                            .testTag("chip_zoom_150")
                     )
                     FilterChip(
                         selected = currentScale >= 1.9f,
@@ -183,10 +203,79 @@ fun DocumentViewSettingsSheet(
                         leadingIcon = { Icon(Icons.Default.ZoomIn, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         label = { Text("200%", fontSize = 11.5.sp) },
                         modifier = Modifier
-                            .weight(0.8f)
+                            .weight(0.95f)
                             .heightIn(min = 48.dp)
                             .testTag("chip_zoom_200")
                     )
+                }
+            }
+
+            if (showPaperSizeOptions) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = SimlabStrings.pick(lang, "Ukuran Kertas", "Paper Size"),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "${paperSize.dimensionsMm} • ${if (isLandscape) "Landscape" else "Portrait"}",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        DocxPaperSize.entries.forEach { preset ->
+                            FilterChip(
+                                selected = paperSize == preset,
+                                onClick = { onPaperSizeChange(preset) },
+                                label = {
+                                    Text(
+                                        text = SimlabStrings.pick(lang, preset.labelId, preset.labelEn),
+                                        fontSize = 11.5.sp
+                                    )
+                                },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("chip_paper_${preset.name.lowercase()}")
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        FilterChip(
+                            selected = !isLandscape,
+                            onClick = { onLandscapeChange(false) },
+                            leadingIcon = { Icon(Icons.Default.CropPortrait, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            label = { Text(SimlabStrings.pick(lang, "Potret", "Portrait"), fontSize = 11.5.sp) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("chip_orient_portrait")
+                        )
+                        FilterChip(
+                            selected = isLandscape,
+                            onClick = { onLandscapeChange(true) },
+                            leadingIcon = { Icon(Icons.Default.CropLandscape, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            label = { Text(SimlabStrings.pick(lang, "Lanskap", "Landscape"), fontSize = 11.5.sp) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("chip_orient_landscape")
+                        )
+                    }
                 }
             }
 

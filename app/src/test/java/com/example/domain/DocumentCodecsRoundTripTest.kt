@@ -140,6 +140,62 @@ class DocumentCodecsRoundTripTest {
     }
 
     @Test
+    fun docxRoundTripPreservesRunsJustifyShadingAndPaperSize() {
+        val doc = DocxEditableDocument(
+            paperSize = com.example.domain.documents.DocxPaperSize.F4_FOLIO,
+            isLandscape = false,
+            headerText = "SIMLAB Header",
+            footerText = "SIMLAB Footer",
+            blocks = listOf(
+                DocxEditableBlock.Paragraph(
+                    text = "EDUKASI JUDI ONLINE BAGI PELAJAR",
+                    align = DocxTextAlign.CENTER,
+                    runs = listOf(
+                        com.example.domain.documents.DocxTextRun(text = "EDUKASI JUDI ", bold = true, fontSizePt = 13f, fontFamily = "Times New Roman"),
+                        com.example.domain.documents.DocxTextRun(text = "ONLINE", bold = true, italic = true, fontSizePt = 13f, fontFamily = "Times New Roman"),
+                        com.example.domain.documents.DocxTextRun(text = " BAGI PELAJAR", bold = true, fontSizePt = 13f, fontFamily = "Times New Roman")
+                    )
+                ),
+                DocxEditableBlock.Paragraph(
+                    text = "Proposal kegiatan ini telah disetujui dan disahkan oleh pembimbing.",
+                    align = DocxTextAlign.JUSTIFY,
+                    lineSpacingMultiple = 1.5f
+                ),
+                DocxEditableBlock.Table(
+                    rows = listOf(
+                        listOf("Nama", "NIM"),
+                        listOf("Fahmi", "2026001")
+                    ),
+                    hasHeaderRow = true,
+                    columnWeights = listOf(0.7f, 0.3f)
+                )
+            )
+        )
+        val tempFile = File.createTempFile("simlab_docx_rich_test", ".docx")
+        try {
+            DocxEditableEngine.writeFile(doc, tempFile)
+            val parsed = DocxEditableEngine.parseFile(tempFile)
+            assertEquals(12240, parsed.customWidthTwips)
+            assertEquals(18720, parsed.customHeightTwips)
+            assertEquals("SIMLAB Header", parsed.headerText)
+            assertEquals("SIMLAB Footer", parsed.footerText)
+
+            val titleP = parsed.blocks[0] as DocxEditableBlock.Paragraph
+            assertEquals(DocxTextAlign.CENTER, titleP.align)
+            assertTrue(titleP.runs.any { it.text.contains("ONLINE") && it.italic && it.bold })
+
+            val bodyP = parsed.blocks[1] as DocxEditableBlock.Paragraph
+            assertEquals(DocxTextAlign.JUSTIFY, bodyP.align)
+
+            val tbl = parsed.blocks[2] as DocxEditableBlock.Table
+            assertEquals("D9D9D9", tbl.richRows[0][0].shadingHex)
+            assertTrue(tbl.columnWeights.size == 2 && tbl.columnWeights[0] > tbl.columnWeights[1])
+        } finally {
+            tempFile.delete()
+        }
+    }
+
+    @Test
     fun pdfAnnotationUndoRedoAndClearWorkPerPage() {
         val stroke = PdfPageAnnotation.Stroke(
             pageIndex = 0,

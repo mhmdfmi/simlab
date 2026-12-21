@@ -6,6 +6,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Close
@@ -438,6 +440,14 @@ fun UniversalDocumentViewerDialog(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
+                                if (isDirty) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .background(MaterialTheme.colorScheme.tertiary, CircleShape)
+                                            .testTag("viewer_unsaved_dot")
+                                    )
+                                }
                                 SimlabStatusBadge(
                                     text = badgeLabel,
                                     variant = if (isDirty) BadgeVariant.WARNING else BadgeVariant.INFO,
@@ -761,6 +771,7 @@ fun UniversalDocumentViewerDialog(
     }
 
     if (showViewSettingsSheet) {
+        val activeDocx = docxDoc
         DocumentViewSettingsSheet(
             showLayoutAndReadingOptions = format == DocumentFormatKind.PDF || format == DocumentFormatKind.DOCX,
             layoutMode = layoutMode,
@@ -769,6 +780,25 @@ fun UniversalDocumentViewerDialog(
             onReadingModeChange = { readingMode = it },
             currentScale = zoomController.scale,
             onZoomPresetSelected = { preset -> zoomController.setZoomPreset(preset) },
+            showPaperSizeOptions = format == DocumentFormatKind.DOCX && activeDocx != null,
+            paperSize = activeDocx?.paperSize ?: com.example.domain.documents.DocxPaperSize.ORIGINAL,
+            onPaperSizeChange = { nextSize ->
+                docxDoc?.let { current ->
+                    if (current.paperSize != nextSize) {
+                        docxDoc = current.copy(paperSize = nextSize)
+                        isDirty = true
+                    }
+                }
+            },
+            isLandscape = activeDocx?.isLandscape ?: false,
+            onLandscapeChange = { nextLandscape ->
+                docxDoc?.let { current ->
+                    if (current.isLandscape != nextLandscape) {
+                        docxDoc = current.copy(isLandscape = nextLandscape)
+                        isDirty = true
+                    }
+                }
+            },
             onDismiss = { showViewSettingsSheet = false }
         )
     }
@@ -934,8 +964,8 @@ fun UniversalDocumentViewerDialog(
                     Text(
                         "${SimlabStrings.pick(lang, "Zoom", "Zoom")}: " + SimlabStrings.pick(
                             lang,
-                            "Gunakan gestur cubit 2 jari untuk zoom in/out.",
-                            "Use a 2-finger pinch gesture to zoom in/out."
+                            "Cubit 2 jari (100%–400%) atau ketuk dua kali. Batas zoom out terkunci pas lebar kertas.",
+                            "Pinch with 2 fingers (100%–400%) or double-tap. Zoom-out is locked to paper width."
                         ),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant

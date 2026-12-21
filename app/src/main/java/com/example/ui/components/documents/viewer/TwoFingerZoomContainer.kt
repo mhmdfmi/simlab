@@ -12,7 +12,7 @@ import androidx.compose.ui.Modifier
 @Composable
 fun TwoFingerZoomContainer(
     modifier: Modifier = Modifier,
-    minScale: Float = 0.75f,
+    minScale: Float = 1.0f,
     maxScale: Float = 4.0f,
     contentAlignment: Alignment = Alignment.TopCenter,
     resetKey: Any? = null,

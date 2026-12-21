@@ -2,6 +2,8 @@ package com.example.ui.components.documents.viewer
 
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
+import android.graphics.Matrix
+import androidx.compose.ui.geometry.Rect
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import android.util.LruCache
@@ -70,6 +72,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -85,8 +88,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import com.example.domain.documents.NormalizedPoint
 import com.example.domain.documents.PdfAnnotationDocument
 import com.example.domain.documents.PdfPageAnnotation
@@ -146,6 +151,52 @@ class ManagedPdfRenderer(
                 bmp.eraseColor(AndroidColor.WHITE)
                 page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                 synchronized(bitmapCache) { bitmapCache.put(pageIndex, bmp) }
+                bmp
+            }
+        }
+    }
+
+    /**
+     * Renders only the visible normalized sub-rectangle `[0..1]` of [pageIndex] at high resolution
+     * so pinch-zoomed text (`scale > 1.5x`) stays razor sharp without allocating a huge full-page bitmap.
+     */
+    suspend fun renderRegion(
+        pageIndex: Int,
+        normalizedCrop: Rect,
+        maxTileDimPx: Int = 1536
+    ): Bitmap? = withContext(Dispatchers.IO) {
+        if (closed || pageIndex !in 0 until pageCount) return@withContext null
+        val left = normalizedCrop.left.coerceIn(0f, 0.98f)
+        val top = normalizedCrop.top.coerceIn(0f, 0.98f)
+        val right = normalizedCrop.right.coerceIn(left + 0.02f, 1f)
+        val bottom = normalizedCrop.bottom.coerceIn(top + 0.02f, 1f)
+
+        mutex.withLock {
+            if (closed || pageIndex !in 0 until renderer.pageCount) return@withLock null
+            renderer.openPage(pageIndex).use { page ->
+                val rawW = page.width.coerceAtLeast(1).toFloat()
+                val rawH = page.height.coerceAtLeast(1).toFloat()
+                val regionX = left * rawW
+                val regionY = top * rawH
+                val regionW = ((right - left) * rawW).coerceAtLeast(1f)
+                val regionH = ((bottom - top) * rawH).coerceAtLeast(1f)
+                val aspect = regionW / regionH
+                val tileW: Int
+                val tileH: Int
+                if (aspect >= 1f) {
+                    tileW = maxTileDimPx.coerceIn(256, 1600)
+                    tileH = (tileW / aspect).roundToInt().coerceIn(128, 1600)
+                } else {
+                    tileH = maxTileDimPx.coerceIn(256, 1600)
+                    tileW = (tileH * aspect).roundToInt().coerceIn(128, 1600)
+                }
+                val matrix = Matrix().apply {
+                    postTranslate(-regionX, -regionY)
+                    postScale(tileW / regionW, tileH / regionH)
+                }
+                val bmp = Bitmap.createBitmap(tileW, tileH, Bitmap.Config.ARGB_8888)
+                bmp.eraseColor(AndroidColor.WHITE)
+                page.render(bmp, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                 bmp
             }
         }
@@ -212,6 +263,38 @@ internal fun readingModeColorFilter(mode: DocumentReadingMode): ColorFilter? = w
     )
 }
 
+/**
+ * Pure normalized `[0..1]` visible sub-rectangle helper for viewport-aware high-res PDF re-rendering.
+ * Returns `null` if the page is not meaningfully visible or zoom scale is `<= 1.5f`.
+ */
+internal fun computePdfViewportCropNorm(
+    scale: Float,
+    offset: Offset,
+    containerSize: IntSize,
+    itemTopOffsetPx: Float,
+    pageHeightPx: Float
+): Rect? {
+    if (scale <= 1.5f || containerSize.width <= 0 || containerSize.height <= 0 || pageHeightPx <= 1f) {
+        return null
+    }
+    val cw = containerSize.width.toFloat()
+    val ch = containerSize.height.toFloat()
+    val xVisLeft = ((0f - cw / 2f - offset.x) / scale) + cw / 2f
+    val xVisRight = ((cw - cw / 2f - offset.x) / scale) + cw / 2f
+    val yVisTop = (((0f - ch / 2f - offset.y) / scale) + ch / 2f) - itemTopOffsetPx
+    val yVisBottom = (((ch - ch / 2f - offset.y) / scale) + ch / 2f) - itemTopOffsetPx
+
+    if (yVisBottom <= 0f || yVisTop >= pageHeightPx || xVisRight <= 0f || xVisLeft >= cw) {
+        return null
+    }
+    val nLeft = (xVisLeft / cw).coerceIn(0f, 0.96f)
+    val nRight = (xVisRight / cw).coerceIn((nLeft + 0.04f).coerceAtMost(1f), 1f)
+    val nTop = (yVisTop / pageHeightPx).coerceIn(0f, 0.96f)
+    val nBottom = (yVisBottom / pageHeightPx).coerceIn((nTop + 0.04f).coerceAtMost(1f), 1f)
+    if (nRight - nLeft < 0.04f || nBottom - nTop < 0.04f) return null
+    return Rect(nLeft, nTop, nRight, nBottom)
+}
+
 @Composable
 fun PdfViewerAnnotator(
     pdfHolder: ManagedPdfRenderer,
@@ -274,8 +357,8 @@ fun PdfViewerAnnotator(
                 HorizontalPager(
                     state = pagerState,
                     userScrollEnabled = enableScroll,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                    pageSpacing = 12.dp,
+                    contentPadding = PaddingValues(vertical = 8.dp),
+                    pageSpacing = 10.dp,
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag("pdf_pages_pager")
@@ -297,6 +380,9 @@ fun PdfViewerAnnotator(
                                 strokeThicknessRatio
                             },
                             colorFilter = colorFilter,
+                            zoomController = zoomController,
+                            itemTopOffsetPx = 0f,
+                            isCurrentViewportPage = pageIdx == pagerState.currentPage,
                             onStrokeFinished = { stroke ->
                                 activePageIdx = pageIdx
                                 onAnnotationsChange(annotations.addAnnotation(stroke))
@@ -318,8 +404,8 @@ fun PdfViewerAnnotator(
                 LazyColumn(
                     state = listState,
                     userScrollEnabled = enableScroll,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag("pdf_pages_list")
@@ -328,6 +414,18 @@ fun PdfViewerAnnotator(
                         count = pdfHolder.pageCount,
                         key = { idx -> "pdf_page_$idx" }
                     ) { pageIdx ->
+                        val itemOffsetPx by remember(listState, pageIdx) {
+                            derivedStateOf {
+                                listState.layoutInfo.visibleItemsInfo
+                                    .firstOrNull { it.index == pageIdx }
+                                    ?.offset?.toFloat() ?: 0f
+                            }
+                        }
+                        val isVisibleInList by remember(listState, pageIdx) {
+                            derivedStateOf {
+                                listState.layoutInfo.visibleItemsInfo.any { it.index == pageIdx }
+                            }
+                        }
                         PdfPageSurfaceItem(
                             pdfHolder = pdfHolder,
                             pageIndex = pageIdx,
@@ -341,6 +439,9 @@ fun PdfViewerAnnotator(
                                 strokeThicknessRatio
                             },
                             colorFilter = colorFilter,
+                            zoomController = zoomController,
+                            itemTopOffsetPx = itemOffsetPx,
+                            isCurrentViewportPage = isVisibleInList,
                             onStrokeFinished = { stroke ->
                                 activePageIdx = pageIdx
                                 onAnnotationsChange(annotations.addAnnotation(stroke))
@@ -548,6 +649,9 @@ private fun PdfPageSurfaceItem(
     activeColorArgb: Int,
     strokeThicknessRatio: Float,
     colorFilter: ColorFilter?,
+    zoomController: DocumentZoomController,
+    itemTopOffsetPx: Float,
+    isCurrentViewportPage: Boolean,
     onStrokeFinished: (PdfPageAnnotation.Stroke) -> Unit,
     onEraseAt: (Float, Float) -> Unit,
     onTextTap: (Float, Float) -> Unit
@@ -556,15 +660,14 @@ private fun PdfPageSurfaceItem(
     val renderedBitmap by produceState<Bitmap?>(initialValue = null, pdfHolder, pageIndex) {
         value = pdfHolder.renderPage(pageIndex)
     }
+    var highResTile by remember(pdfHolder, pageIndex) { mutableStateOf<Pair<Rect, Bitmap>?>(null) }
     val livePoints = remember { mutableStateListOf<NormalizedPoint>() }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .shadow(3.dp, RoundedCornerShape(4.dp))
-            .clip(RoundedCornerShape(4.dp))
+            .shadow(2.dp, RoundedCornerShape(1.dp))
             .background(Color.White)
-            .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(4.dp))
     ) {
         val bmp = renderedBitmap
         if (bmp == null || bmp.isRecycled) {
@@ -666,6 +769,43 @@ private fun PdfPageSurfaceItem(
                         } else Modifier
                     )
             ) {
+                val containerW = constraints.maxWidth.toFloat()
+                val containerH = constraints.maxHeight.toFloat()
+
+                // Viewport-aware high-resolution region re-render when pinch/double-tap settles > 1.5x
+                LaunchedEffect(
+                    pdfHolder,
+                    pageIndex,
+                    isCurrentViewportPage,
+                    zoomController.gestureSettledNonce,
+                    zoomController.isGestureActive,
+                    zoomController.scale,
+                    containerH
+                ) {
+                    if (!isCurrentViewportPage || zoomController.scale <= 1.5f || zoomController.isGestureActive) {
+                        if (zoomController.scale <= 1.5f || !isCurrentViewportPage) {
+                            highResTile = null
+                        }
+                        return@LaunchedEffect
+                    }
+                    delay(120L)
+                    val cropNorm = computePdfViewportCropNorm(
+                        scale = zoomController.scale,
+                        offset = zoomController.offset,
+                        containerSize = zoomController.containerSize,
+                        itemTopOffsetPx = itemTopOffsetPx,
+                        pageHeightPx = containerH
+                    )
+                    if (cropNorm == null) {
+                        highResTile = null
+                        return@LaunchedEffect
+                    }
+                    val tileBmp = pdfHolder.renderRegion(pageIndex, cropNorm)
+                    if (tileBmp != null && !tileBmp.isRecycled) {
+                        highResTile = cropNorm to tileBmp
+                    }
+                }
+
                 Image(
                     bitmap = imageBitmap,
                     contentDescription = SimlabStrings.pick(lang, "Halaman ${pageIndex + 1}", "Page ${pageIndex + 1}"),
@@ -673,6 +813,31 @@ private fun PdfPageSurfaceItem(
                     colorFilter = colorFilter,
                     modifier = Modifier.fillMaxSize()
                 )
+                highResTile?.let { (rectNorm, tileBmp) ->
+                    if (!tileBmp.isRecycled) {
+                        val tileImg = remember(tileBmp) { tileBmp.asImageBitmap() }
+                        val tileWidthPx = ((rectNorm.right - rectNorm.left) * containerW).roundToInt().coerceAtLeast(1)
+                        val tileHeightPx = ((rectNorm.bottom - rectNorm.top) * containerH).roundToInt().coerceAtLeast(1)
+                        val density = androidx.compose.ui.platform.LocalDensity.current
+                        Image(
+                            bitmap = tileImg,
+                            contentDescription = null,
+                            contentScale = ContentScale.FillBounds,
+                            colorFilter = colorFilter,
+                            modifier = Modifier
+                                .offset {
+                                    IntOffset(
+                                        x = (rectNorm.left * containerW).roundToInt(),
+                                        y = (rectNorm.top * containerH).roundToInt()
+                                    )
+                                }
+                                .size(
+                                    width = with(density) { tileWidthPx.toDp() },
+                                    height = with(density) { tileHeightPx.toDp() }
+                                )
+                        )
+                    }
+                }
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     annotations.forEach { ann ->
                         if (ann is PdfPageAnnotation.Stroke && ann.points.size >= 2) {
@@ -713,8 +878,6 @@ private fun PdfPageSurfaceItem(
                         )
                     }
                 }
-                val containerW = constraints.maxWidth.toFloat()
-                val containerH = constraints.maxHeight.toFloat()
                 annotations.filterIsInstance<PdfPageAnnotation.TextNote>().forEach { note ->
                     Box(
                         modifier = Modifier
