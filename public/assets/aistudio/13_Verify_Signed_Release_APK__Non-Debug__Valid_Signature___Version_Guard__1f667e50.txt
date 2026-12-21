@@ -1,0 +1,170 @@
+﻿2026-12-21T10:22:23.4667302Z ##[group***Run APK_PATH="app/build/outputs/apk/release/app-release.apk"
+2026-12-21T10:22:23.4668926Z [36;1mAPK_PATH="app/build/outputs/apk/release/app-release.apk"[0m
+2026-12-21T10:22:23.4670338Z [36;1mAAB_PATH="app/build/outputs/bundle/release/app-release.aab"[0m
+2026-12-21T10:22:23.4671731Z [36;1mMAPPING_PATH="app/build/outputs/mapping/release/mapping.txt"[0m
+2026-12-21T10:22:23.4673112Z [36;1mCONFIG_PATH="app/build/outputs/mapping/release/configuration.txt"[0m
+2026-12-21T10:22:23.4685135Z [36;1mif [ ! -f "$APK_PATH" ***; then[0m
+2026-12-21T10:22:23.4686371Z [36;1m  echo "::error::APK release tidak ditemukan di $APK_PATH"[0m
+2026-12-21T10:22:23.4687519Z [36;1m  exit 1[0m
+2026-12-21T10:22:23.4688355Z [36;1mfi[0m
+2026-12-21T10:22:23.4689228Z [36;1mif [ ! -f "$AAB_PATH" ***; then[0m
+2026-12-21T10:22:23.4690435Z [36;1m  echo "::error::AAB release tidak ditemukan di $AAB_PATH"[0m
+2026-12-21T10:22:23.4691518Z [36;1m  exit 1[0m
+2026-12-21T10:22:23.4692312Z [36;1mfi[0m
+2026-12-21T10:22:23.4693248Z [36;1mif [ ! -f "$MAPPING_PATH" ***; then[0m
+2026-12-21T10:22:23.4695116Z [36;1m  echo "::error::R8 mapping.txt tidak ditemukan di $MAPPING_PATH"[0m
+2026-12-21T10:22:23.4696266Z [36;1m  exit 1[0m
+2026-12-21T10:22:23.4697054Z [36;1mfi[0m
+2026-12-21T10:22:23.4697965Z [36;1mif [ ! -f "$CONFIG_PATH" ***; then[0m
+2026-12-21T10:22:23.4699265Z [36;1m  echo "::error::R8 configuration.txt tidak ditemukan di $CONFIG_PATH"[0m
+2026-12-21T10:22:23.4700445Z [36;1m  exit 1[0m
+2026-12-21T10:22:23.4701239Z [36;1mfi[0m
+2026-12-21T10:22:23.4701996Z [36;1m[0m
+2026-12-21T10:22:23.4702964Z [36;1mANDROID_SDK_DIR="$***ANDROID_HOME:-$ANDROID_SDK_ROOT***"[0m
+2026-12-21T10:22:23.4704376Z [36;1mBUILD_TOOLS_DIR=$(ls -d "$ANDROID_SDK_DIR/build-tools/"* | sort -V | tail -n 1)[0m
+2026-12-21T10:22:23.4705930Z [36;1mAPKSIGNER="$BUILD_TOOLS_DIR/apksigner"[0m
+2026-12-21T10:22:23.4706985Z [36;1mAAPT2="$BUILD_TOOLS_DIR/aapt2"[0m
+2026-12-21T10:22:23.4707915Z [36;1m[0m
+2026-12-21T10:22:23.4708901Z [36;1m"$APKSIGNER" verify --verbose --print-certs "$APK_PATH"[0m
+2026-12-21T10:22:23.4710029Z [36;1m[0m
+2026-12-21T10:22:23.4710914Z [36;1mBADGING=$("$AAPT2" dump badging "$APK_PATH")[0m
+2026-12-21T10:22:23.4712212Z [36;1mif printf '%s\n' "$BADGING" | grep -q "application-debuggable"; then[0m
+2026-12-21T10:22:23.4713875Z [36;1m  echo "::error::APK terdeteksi memiliki flag application-debuggable! Harus build release non-debug."[0m
+2026-12-21T10:22:23.4715504Z [36;1m  exit 1[0m
+2026-12-21T10:22:23.4716314Z [36;1mfi[0m
+2026-12-21T10:22:23.4717150Z [36;1m[0m
+2026-12-21T10:22:23.4718425Z [36;1mVERSION_NAME=$(printf '%s\n' "$BADGING" | sed -n "s/.*versionName='\([^'****\)'.*/\1/p" | head -n 1)[0m
+2026-12-21T10:22:23.4720254Z [36;1mVERSION_CODE=$(printf '%s\n' "$BADGING" | sed -n "s/.*versionCode='\([^'****\)'.*/\1/p" | head -n 1)[0m
+2026-12-21T10:22:23.4721843Z [36;1m[ -n "$VERSION_NAME" *** || VERSION_NAME="release"[0m
+2026-12-21T10:22:23.4722867Z [36;1m[0m
+2026-12-21T10:22:23.4723684Z [36;1mTAG_NAME="$INPUT_TAG_NAME"[0m
+2026-12-21T10:22:23.4724715Z [36;1mif [ -z "$TAG_NAME" ***; then[0m
+2026-12-21T10:22:23.4726041Z [36;1m  if [[ "$GITHUB_REF_VAL" == refs/tags/* ***; then[0m
+2026-12-21T10:22:23.4727147Z [36;1m    TAG_NAME="$GITHUB_REF_NAME_VAL"[0m
+2026-12-21T10:22:23.4728185Z [36;1m  else[0m
+2026-12-21T10:22:23.4729077Z [36;1m    TAG_NAME="v$***VERSION_NAME***"[0m
+2026-12-21T10:22:23.4730033Z [36;1m  fi[0m
+2026-12-21T10:22:23.4730800Z [36;1mfi[0m
+2026-12-21T10:22:23.4731714Z [36;1mif [[ ! "$TAG_NAME" =~ ^[A-Za-z0-9._-***+$ ***; then[0m
+2026-12-21T10:22:23.4733041Z [36;1m  echo "::error::TAG_NAME mengandung karakter tidak valid: $TAG_NAME"[0m
+2026-12-21T10:22:23.4734216Z [36;1m  exit 1[0m
+2026-12-21T10:22:23.4735513Z [36;1mfi[0m
+2026-12-21T10:22:23.4736505Z [36;1mEXPECTED_TAG="v$***VERSION_NAME***"[0m
+2026-12-21T10:22:23.4737718Z [36;1mif [ "$TAG_NAME" != "$EXPECTED_TAG" ***; then[0m
+2026-12-21T10:22:23.4739799Z [36;1m  echo "::error::TAG_NAME ($TAG_NAME) tidak cocok dengan versionName di app/build.gradle.kts ($EXPECTED_TAG). Perbarui tag atau input tag_name, atau pastikan commit terbaru berisi bump versi."[0m
+2026-12-21T10:22:23.4742326Z [36;1m  exit 1[0m
+2026-12-21T10:22:23.4743185Z [36;1mfi[0m
+2026-12-21T10:22:23.4743981Z [36;1m[0m
+2026-12-21T10:22:23.4745184Z [36;1mpython3 - "$VERSION_CODE" "$TAG_NAME" <<'PY'[0m
+2026-12-21T10:22:23.4746293Z [36;1mimport json, re, subprocess, sys[0m
+2026-12-21T10:22:23.4747232Z [36;1m[0m
+2026-12-21T10:22:23.4748086Z [36;1mcurrent_code = int(sys.argv[1***)[0m
+2026-12-21T10:22:23.4749113Z [36;1mcurrent_tag = sys.argv[2***[0m
+2026-12-21T10:22:23.4750051Z [36;1m[0m
+2026-12-21T10:22:23.4750855Z [36;1mtry:[0m
+2026-12-21T10:22:23.4751769Z [36;1m    out = subprocess.check_output([0m
+2026-12-21T10:22:23.4753057Z [36;1m        ["gh", "release", "list", "--limit", "10", "--json", "tagName,isDraft"***[0m
+2026-12-21T10:22:23.4754341Z [36;1m        stderr=subprocess.STDOUT,[0m
+2026-12-21T10:22:23.4755560Z [36;1m        text=True,[0m
+2026-12-21T10:22:23.4756487Z [36;1m        timeout=20,[0m
+2026-12-21T10:22:23.4757789Z [36;1m    )[0m
+2026-12-21T10:22:23.4758658Z [36;1m    releases = json.loads(out)[0m
+2026-12-21T10:22:23.4759698Z [36;1mexcept Exception as exc:[0m
+2026-12-21T10:22:23.4761266Z [36;1m    print(f"::warning::Tidak dapat memeriksa rilis sebelumnya via gh CLI (***exc***); melewati pemeriksaan monoton versionCode.")[0m
+2026-12-21T10:22:23.4762827Z [36;1m    sys.exit(0)[0m
+2026-12-21T10:22:23.4763719Z [36;1m[0m
+2026-12-21T10:22:23.4764473Z [36;1mprev_tag = None[0m
+2026-12-21T10:22:23.4765278Z [36;1mfor rel in releases:[0m
+2026-12-21T10:22:23.4765838Z [36;1m    tag = rel.get("tagName", "")[0m
+2026-12-21T10:22:23.4766525Z [36;1m    if tag and tag != current_tag and not rel.get("isDraft", False):[0m
+2026-12-21T10:22:23.4767190Z [36;1m        prev_tag = tag[0m
+2026-12-21T10:22:23.4767699Z [36;1m        break[0m
+2026-12-21T10:22:23.4768170Z [36;1m[0m
+2026-12-21T10:22:23.4768613Z [36;1mif not prev_tag:[0m
+2026-12-21T10:22:23.4769267Z [36;1m    print("Belum ada GitHub Release sebelumnya untuk dibandingkan.")[0m
+2026-12-21T10:22:23.4769936Z [36;1m    sys.exit(0)[0m
+2026-12-21T10:22:23.4770402Z [36;1m[0m
+2026-12-21T10:22:23.4770823Z [36;1mtry:[0m
+2026-12-21T10:22:23.4771327Z [36;1m    body = subprocess.check_output([0m
+2026-12-21T10:22:23.4772063Z [36;1m        ["gh", "release", "view", prev_tag, "--json", "body", "--jq", ".body"***[0m
+2026-12-21T10:22:23.4772779Z [36;1m        stderr=subprocess.STDOUT,[0m
+2026-12-21T10:22:23.4773345Z [36;1m        text=True,[0m
+2026-12-21T10:22:23.4773855Z [36;1m        timeout=20,[0m
+2026-12-21T10:22:23.4774343Z [36;1m    )[0m
+2026-12-21T10:22:23.4774831Z [36;1mexcept Exception as exc:[0m
+2026-12-21T10:22:23.4775877Z [36;1m    print(f"::warning::Gagal membaca detail rilis ***prev_tag*** (***exc***); melewati perbandingan versionCode.")[0m
+2026-12-21T10:22:23.4776691Z [36;1m    sys.exit(0)[0m
+2026-12-21T10:22:23.4777168Z [36;1m[0m
+2026-12-21T10:22:23.4777708Z [36;1mmatch = re.search(r"versionCode\s*=\s*(\d+)", body)[0m
+2026-12-21T10:22:23.4778330Z [36;1mif not match:[0m
+2026-12-21T10:22:23.4779086Z [36;1m    print(f"::warning::Rilis sebelumnya (***prev_tag***) tidak mencantumkan versionCode di catatan rilis.")[0m
+2026-12-21T10:22:23.4779897Z [36;1m    sys.exit(0)[0m
+2026-12-21T10:22:23.4780380Z [36;1m[0m
+2026-12-21T10:22:23.4780857Z [36;1mprev_code = int(match.group(1))[0m
+2026-12-21T10:22:23.4781696Z [36;1mprint(f"Previous release ***prev_tag*** versionCode=***prev_code***; current APK versionCode=***current_code***")[0m
+2026-12-21T10:22:23.4782541Z [36;1mif current_code <= prev_code:[0m
+2026-12-21T10:22:23.4783091Z [36;1m    print([0m
+2026-12-21T10:22:23.4784122Z [36;1m        f"::error::versionCode APK saat ini (***current_code***) harus lebih besar dari rilis sebelumnya (***prev_tag***: versionCode=***prev_code***) agar upgrade in-place di Android tidak gagal."[0m
+2026-12-21T10:22:23.4785395Z [36;1m    )[0m
+2026-12-21T10:22:23.4786250Z [36;1m    sys.exit(1)[0m
+2026-12-21T10:22:23.4786763Z [36;1mPY[0m
+2026-12-21T10:22:23.4787199Z [36;1m[0m
+2026-12-21T10:22:23.4787648Z [36;1mmkdir -p dist-release[0m
+2026-12-21T10:22:23.4788271Z [36;1mNAMED_APK="simlab-$***TAG_NAME***-release.apk"[0m
+2026-12-21T10:22:23.4788942Z [36;1mNAMED_AAB="simlab-$***TAG_NAME***-release.aab"[0m
+2026-12-21T10:22:23.4789578Z [36;1mcp "$APK_PATH" "dist-release/$***NAMED_APK***"[0m
+2026-12-21T10:22:23.4790259Z [36;1mcp "$AAB_PATH" "dist-release/$***NAMED_AAB***"[0m
+2026-12-21T10:22:23.4790996Z [36;1m(cd dist-release && sha256sum "$***NAMED_APK***" "$***NAMED_AAB***" > SHA256SUMS.txt)[0m
+2026-12-21T10:22:23.4791877Z [36;1mSHA256_NAMED=$(sha256sum "dist-release/$***NAMED_APK***" | awk '***print $1***')[0m
+2026-12-21T10:22:23.4792687Z [36;1mFILE_SIZE=$(wc -c < "dist-release/$***NAMED_APK***")[0m
+2026-12-21T10:22:23.4793300Z [36;1m[0m
+2026-12-21T10:22:23.4793866Z [36;1mecho "version_name=$***VERSION_NAME***" >> "$GITHUB_OUTPUT"[0m
+2026-12-21T10:22:23.4794610Z [36;1mecho "version_code=$***VERSION_CODE***" >> "$GITHUB_OUTPUT"[0m
+2026-12-21T10:22:23.4795726Z [36;1mecho "tag_name=$***TAG_NAME***" >> "$GITHUB_OUTPUT"[0m
+2026-12-21T10:22:23.4796416Z [36;1mecho "named_apk=$***NAMED_APK***" >> "$GITHUB_OUTPUT"[0m
+2026-12-21T10:22:23.4797094Z [36;1mecho "named_aab=$***NAMED_AAB***" >> "$GITHUB_OUTPUT"[0m
+2026-12-21T10:22:23.4797750Z [36;1mecho "sha256=$***SHA256_NAMED***" >> "$GITHUB_OUTPUT"[0m
+2026-12-21T10:22:23.4798407Z [36;1mecho "file_size=$***FILE_SIZE***" >> "$GITHUB_OUTPUT"[0m
+2026-12-21T10:22:23.4837061Z shell: /usr/bin/bash -e ***0***
+2026-12-21T10:22:23.4837599Z env:
+2026-12-21T10:22:23.4838188Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-21T10:22:23.4838997Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-21T10:22:23.4839721Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-12-21T10:22:23.4840313Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-12-21T10:22:23.4840905Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-12-21T10:22:23.4841509Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-12-21T10:22:23.4842265Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-12-21T10:22:23.4843105Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-12-21T10:22:23.4843704Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-12-21T10:22:23.4844373Z   KEYSTORE_PATH: /home/runner/work/_temp/simlab-release-upload.jks
+2026-12-21T10:22:23.4845358Z   ACTIVE_STORE_PASS: ***
+2026-12-21T10:22:23.4845924Z   ACTIVE_KEY_PASS: ***
+2026-12-21T10:22:23.4846520Z   CERT_SHA1_COLON: 52:72:DF:89:95:C9:9C:F6:54:0A:98:0F:42:C8:2D:57:A2:4A:EA:35
+2026-12-21T10:22:23.4847358Z   CERT_SHA256_COLON: C6:59:E4:49:8D:A9:BF:63:AC:76:D0:7F:48:EB:0C:98:B4:57:7B:4A:16:96:64:B7:46:A6:25:F0:EA:60:D4:FC
+2026-12-21T10:22:23.4848261Z   RELEASE_CERT_SHA256: c659e4498da9bf63ac76d07f48eb0c98b4577b4a169664b746a625f0ea60d4fc
+2026-12-21T10:22:23.4848956Z   INPUT_TAG_NAME: 
+2026-12-21T10:22:23.4849450Z   GITHUB_REF_VAL: refs/heads/main
+2026-12-21T10:22:23.4849987Z   GITHUB_REF_NAME_VAL: main
+2026-12-21T10:22:23.4852749Z   GH_TOKEN: ***
+2026-12-21T10:22:23.4853221Z ##[endgroup***
+2026-12-21T10:22:24.2826196Z Verifies
+2026-12-21T10:22:24.2827366Z Verified using v1 scheme (JAR signing): false
+2026-12-21T10:22:24.2828681Z Verified using v2 scheme (APK Signature Scheme v2): true
+2026-12-21T10:22:24.2830021Z Verified using v3 scheme (APK Signature Scheme v3): false
+2026-12-21T10:22:24.2831397Z Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+2026-12-21T10:22:24.2832813Z Verified using v3.2 scheme (APK Signature Scheme v3.2): false
+2026-12-21T10:22:24.2834265Z Verified using v4 scheme (APK Signature Scheme v4): false
+2026-12-21T10:22:24.2835710Z Verified for SourceStamp: false
+2026-12-21T10:22:24.2836688Z Number of signers: 1
+2026-12-21T10:22:24.2846176Z V2 Signer: certificate DN: CN=Android Debug, O=Android, C=US
+2026-12-21T10:22:24.2856544Z V2 Signer: certificate SHA-256 digest: c659e4498da9bf63ac76d07f48eb0c98b4577b4a169664b746a625f0ea60d4fc
+2026-12-21T10:22:24.2873072Z V2 Signer: certificate SHA-1 digest: 5272df8995c99cf6540a980f42c82d57a24aea35
+2026-12-21T10:22:24.2875044Z V2 Signer: certificate MD5 digest: 6d2553544d1b124745f559073a0a652d
+2026-12-21T10:22:24.2876350Z V2 Signer: key algorithm: RSA
+2026-12-21T10:22:24.2877499Z V2 Signer: key size (bits): 2048
+2026-12-21T10:22:24.2879326Z V2 Signer: public key SHA-256 digest: cc6d172e9c5a92b4fe7e63259c1821f9cd11db51c39f09cad5f01d9cf9dd90d9
+2026-12-21T10:22:24.2881345Z V2 Signer: public key SHA-1 digest: dc74612b886abb8dbe8bede0a6b9eb00a5f9d7c7
+2026-12-21T10:22:24.2882374Z V2 Signer: public key MD5 digest: 169e596b6871da423316adad89d9c452
+2026-12-21T10:22:26.1402840Z Previous release v3.6.6 versionCode=28; current APK versionCode=28
+2026-12-21T10:22:26.1431108Z ##[error***versionCode APK saat ini (28) harus lebih besar dari rilis sebelumnya (v3.6.6: versionCode=28) agar upgrade in-place di Android tidak gagal.
+2026-12-21T10:22:26.1466984Z ##[error***Process completed with exit code 1.

@@ -8,7 +8,7 @@
 [![Deploy Vercel Push Backend](https://github.com/mhmdfmi/simlab/actions/workflows/deploy-vercel-push.yml/badge.svg)](https://github.com/mhmdfmi/simlab/actions/workflows/deploy-vercel-push.yml)
 [![GitHub Release](https://img.shields.io/github/v/release/mhmdfmi/simlab?label=Latest%20Release&color=0F766E)](https://github.com/mhmdfmi/simlab/releases)
 
-![Version](https://img.shields.io/badge/Version-3.6.7%20(build%2028)-0F766E?style=flat-square)
+![Version](https://img.shields.io/badge/Version-3.6.7%20(build%2029)-0F766E?style=flat-square)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white)
 ![Android SDK](https://img.shields.io/badge/Android%20SDK-Min%2026%20%7C%20Target%2036-3DDC84?style=flat-square&logo=android&logoColor=white)
@@ -29,7 +29,7 @@
 ---
 
 > [!IMPORTANT]
-> **Rilis Terbaru `v3.6.7` (`versionCode = 28`)** merombak **Document Viewer & Editor** menjadi tampilan terpadu bergaya **WPS Office** untuk PDF/DOCX dan **Spreadsheets** untuk Excel/CSV. Dilengkapi mesin gestur presisi (`calculateCentroid` pinch-zoom, *double-tap* `1.0×` ↔ `2.0×`, pan 1 jari saat zoom, isolasi alat saat menggambar/mengedit), **`LruCache` + `PdfBox-Android`** (ekspor anotasi vektor & penghapus), **`Apache POI` (`poi-ooxml`)** dengan kertas A4 virtual & editor teks *inline* kaya gaya, menu **Tampilan Halaman (`ModalBottomSheet`)** (Gulir Vertikal vs Per Halaman, preset zoom, Normal/Sepia/Gelap), indikator halaman auto-fade (`Hal X / Y`), serta toolbar kontekstual lengkap. Tidak ada perubahan `firestore.rules` dari `v3.6.6`. Lihat [Catatan Rilis](RELEASE_NOTES.md) dan [Aturan Rollout](docs/ROLLOUT_RULES.md).
+> **Rilis Terbaru `v3.6.7` (`versionCode = 29`)** merombak **Document Viewer & Editor** menjadi tampilan terpadu bergaya **WPS Office** untuk PDF/DOCX dan **Spreadsheets** untuk Excel/CSV. Dilengkapi mesin gestur presisi (`calculateCentroid` pinch-zoom, *double-tap* `1.0×` ↔ `2.0×`, pan 1 jari saat zoom, isolasi alat saat menggambar/mengedit), **`LruCache` + `PdfBox-Android`** (ekspor anotasi vektor & penghapus), **`Apache POI` (`poi-ooxml`)** dengan kertas A4 virtual & editor teks *inline* kaya gaya, menu **Tampilan Halaman (`ModalBottomSheet`)** (Gulir Vertikal vs Per Halaman, preset zoom, Normal/Sepia/Gelap), indikator halaman auto-fade (`Hal X / Y`), serta toolbar kontekstual lengkap. Tidak ada perubahan `firestore.rules` dari `v3.6.6`. Lihat [Catatan Rilis](RELEASE_NOTES.md) dan [Aturan Rollout](docs/ROLLOUT_RULES.md).
 
 ---
 

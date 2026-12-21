@@ -1,0 +1,109 @@
+﻿2026-12-21T10:13:36.0579237Z ##[group***Run gradle :app:assembleRelease :app:bundleRelease --no-daemon
+2026-12-21T10:13:36.0580122Z [36;1mgradle :app:assembleRelease :app:bundleRelease --no-daemon[0m
+2026-12-21T10:13:36.0618704Z shell: /usr/bin/bash -e ***0***
+2026-12-21T10:13:36.0619245Z env:
+2026-12-21T10:13:36.0619829Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-21T10:13:36.0620660Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-21T10:13:36.0621387Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-12-21T10:13:36.0621981Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-12-21T10:13:36.0622550Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-12-21T10:13:36.0623128Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-12-21T10:13:36.0623866Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-12-21T10:13:36.0624670Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-12-21T10:13:36.0625585Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-12-21T10:13:36.0626313Z   KEYSTORE_PATH: /home/runner/work/_temp/simlab-release-upload.jks
+2026-12-21T10:13:36.0627046Z   ACTIVE_STORE_PASS: ***
+2026-12-21T10:13:36.0627601Z   ACTIVE_KEY_PASS: ***
+2026-12-21T10:13:36.0628195Z   CERT_SHA1_COLON: 52:72:DF:89:95:C9:9C:F6:54:0A:98:0F:42:C8:2D:57:A2:4A:EA:35
+2026-12-21T10:13:36.0629029Z   CERT_SHA256_COLON: C6:59:E4:49:8D:A9:BF:63:AC:76:D0:7F:48:EB:0C:98:B4:57:7B:4A:16:96:64:B7:46:A6:25:F0:EA:60:D4:FC
+2026-12-21T10:13:36.0629934Z   RELEASE_CERT_SHA256: c659e4498da9bf63ac76d07f48eb0c98b4577b4a169664b746a625f0ea60d4fc
+2026-12-21T10:13:36.0630712Z   STORE_PASSWORD: ***
+2026-12-21T10:13:36.0631246Z   KEY_PASSWORD: ***
+2026-12-21T10:13:36.0631891Z   VERCEL_BACKEND_URL: ***
+2026-12-21T10:13:36.0632380Z ##[endgroup***
+2026-12-21T10:13:36.9047214Z To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.3.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+2026-12-21T10:13:38.0006406Z Daemon will be stopped at the end of the build 
+2026-12-21T10:13:39.7003264Z Calculating task graph as no cached configuration is available for tasks: :app:assembleRelease :app:bundleRelease
+2026-12-21T10:13:50.0022068Z > Task :app:generateReleaseAssets UP-TO-DATE
+2026-12-21T10:13:50.0024045Z > Task :app:preBuild UP-TO-DATE
+2026-12-21T10:13:50.0025531Z > Task :app:preReleaseBuild UP-TO-DATE
+2026-12-21T10:13:50.2015192Z > Task :app:processReleaseGoogleServices FROM-CACHE
+2026-12-21T10:13:50.2048007Z > Task :app:extractProguardFiles
+2026-12-21T10:13:50.2075960Z > Task :app:generateReleaseBuildConfig FROM-CACHE
+2026-12-21T10:13:50.3011491Z > Task :app:generateReleaseResources FROM-CACHE
+2026-12-21T10:13:50.3026150Z > Task :app:mergeReleaseJniLibFolders
+2026-12-21T10:13:50.3054500Z > Task :app:packageReleaseResources FROM-CACHE
+2026-12-21T10:13:51.0007082Z > Task :app:processReleaseNavigationResources FROM-CACHE
+2026-12-21T10:13:51.1006612Z > Task :app:parseReleaseLocalResources FROM-CACHE
+2026-12-21T10:13:51.1039379Z > Task :app:mergeReleaseArtProfile
+2026-12-21T10:13:51.1067327Z > Task :app:generateReleaseRFile FROM-CACHE
+2026-12-21T10:13:51.2004283Z > Task :app:mergeReleaseNativeLibs
+2026-12-21T10:13:51.2009037Z > Task :app:checkReleaseDuplicateClasses
+2026-12-21T10:13:51.2015316Z > Task :app:javaPreCompileRelease FROM-CACHE
+2026-12-21T10:13:51.6026302Z > Task :app:checkReleaseAarMetadata
+2026-12-21T10:13:51.6036899Z > Task :app:mapReleaseSourceSetPaths
+2026-12-21T10:13:51.6072395Z > Task :app:compileReleaseNavigationResources FROM-CACHE
+2026-12-21T10:13:51.7000344Z 
+2026-12-21T10:13:51.7026239Z > Task :app:stripReleaseDebugSymbols
+2026-12-21T10:13:51.7067652Z Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libbarhopper_v3.so, libdatastore_shared_counter.so, libimage_processing_util_jni.so, libsurface_util_jni.so. Run with --info option to learn more.
+2026-12-21T10:13:51.7078708Z 
+2026-12-21T10:13:51.7092904Z > Task :app:extractReleaseNativeSymbolTables FROM-CACHE
+2026-12-21T10:13:51.7117723Z > Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
+2026-12-21T10:13:51.7155904Z > Task :app:createReleaseCompatibleScreenManifests
+2026-12-21T10:13:51.7176081Z > Task :app:extractDeepLinksRelease FROM-CACHE
+2026-12-21T10:13:52.1032352Z > Task :app:processReleaseMainManifest FROM-CACHE
+2026-12-21T10:13:52.1075936Z > Task :app:processReleaseManifest FROM-CACHE
+2026-12-21T10:13:52.1126333Z > Task :app:processReleaseManifestForPackage FROM-CACHE
+2026-12-21T10:13:52.1149876Z > Task :app:mergeReleaseStartupProfile
+2026-12-21T10:13:52.3006424Z > Task :app:mergeReleaseResources FROM-CACHE
+2026-12-21T10:13:52.5010882Z > Task :app:mergeReleaseAssets
+2026-12-21T10:13:52.6021956Z > Task :app:compressReleaseAssets FROM-CACHE
+2026-12-21T10:13:52.7006503Z > Task :app:extractReleaseVersionControlInfo
+2026-12-21T10:13:52.7033194Z > Task :app:validateSigningRelease
+2026-12-21T10:13:52.7055794Z > Task :app:writeReleaseAppMetadata
+2026-12-21T10:13:52.7086757Z > Task :app:writeReleaseSigningConfigVersions
+2026-12-21T10:13:52.9016637Z > Task :app:expandReleaseL8ArtProfileWildcards FROM-CACHE
+2026-12-21T10:13:52.9026129Z > Task :app:parseReleaseIntegrityConfig FROM-CACHE
+2026-12-21T10:13:52.9055944Z > Task :app:processReleaseResources FROM-CACHE
+2026-12-21T10:13:52.9999326Z > Task :app:collectReleaseDependencies
+2026-12-21T10:13:53.0007054Z > Task :app:configureReleaseDependencies
+2026-12-21T10:14:21.1001525Z > Task :app:compileReleaseKotlin
+2026-12-21T10:15:48.7005545Z w: file:///home/runner/work/simlab/simlab/app/src/main/java/com/example/domain/documents/PdfAnnotationEngine.kt:262:36 'fun setStrokingColor(p0: Int, p1: Int, p2: Int): Unit' is deprecated. Deprecated in Java.
+2026-12-21T10:15:48.7037304Z w: file:///home/runner/work/simlab/simlab/app/src/main/java/com/example/domain/documents/PdfAnnotationEngine.kt:306:36 'fun setNonStrokingColor(p0: Int, p1: Int, p2: Int): Unit' is deprecated. Deprecated in Java.
+2026-12-21T10:15:48.7067206Z w: file:///home/runner/work/simlab/simlab/app/src/main/java/com/example/domain/documents/PdfAnnotationEngine.kt:309:36 'fun setStrokingColor(p0: Int, p1: Int, p2: Int): Unit' is deprecated. Deprecated in Java.
+2026-12-21T10:15:48.7070998Z w: file:///home/runner/work/simlab/simlab/app/src/main/java/com/example/domain/documents/PdfAnnotationEngine.kt:313:36 'fun setNonStrokingColor(p0: Int, p1: Int, p2: Int): Unit' is deprecated. Deprecated in Java.
+2026-12-21T10:15:48.7097072Z w: file:///home/runner/work/simlab/simlab/app/src/main/java/com/example/domain/documents/SpreadsheetModels.kt:86:82 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+2026-12-21T10:15:48.7127028Z w: file:///home/runner/work/simlab/simlab/app/src/main/java/com/example/domain/documents/SpreadsheetModels.kt:93:66 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+2026-12-21T10:15:51.4001486Z 
+2026-12-21T10:15:51.4036499Z > Task :app:processReleaseJavaRes
+2026-12-21T10:15:54.1006902Z > Task :app:compileReleaseJavaWithJavac
+2026-12-21T10:15:54.1046179Z > Task :app:mergeReleaseGeneratedProguardFiles
+2026-12-21T10:15:54.7999212Z > Task :app:generateReleaseLintVitalReportModel
+2026-12-21T10:15:57.7999428Z > Task :app:expandReleaseArtProfileWildcards
+2026-12-21T10:15:59.5006456Z > Task :app:mergeReleaseJavaResource
+2026-12-21T10:16:24.1016362Z > Task :app:lintVitalAnalyzeRelease
+2026-12-21T10:16:29.5026492Z > Task :app:minifyReleaseWithR8
+2026-12-21T10:18:03.4063635Z 
+2026-12-21T10:18:03.4127314Z WARNING: R8: The method `javax.xml.stream.Location org.codehaus.stax2.ri.dom.DOMWrappingReader.getErrorLocation()` does not type check and will be assumed to be unreachable.
+2026-12-21T10:19:08.3027356Z WARNING: R8: The method `java.awt.geom.Rectangle2D org.apache.poi.xslf.draw.SVGUserAgent.getViewbox()` does not type check and will be assumed to be unreachable.
+2026-12-21T10:19:40.9015345Z 
+2026-12-21T10:19:40.9076585Z > Task :app:lintVitalReportRelease
+2026-12-21T10:19:40.9232469Z > Task :app:lintVitalRelease
+2026-12-21T10:22:05.9026820Z > Task :app:convertShrunkResourcesToBinaryRelease FROM-CACHE
+2026-12-21T10:22:05.9035835Z > Task :app:optimizeReleaseResources FROM-CACHE
+2026-12-21T10:22:15.2998756Z > Task :app:l8DexDesugarLibRelease
+2026-12-21T10:22:15.9016423Z > Task :app:buildReleasePreBundle
+2026-12-21T10:22:16.1006272Z > Task :app:compileReleaseArtProfile
+2026-12-21T10:22:18.5999612Z > Task :app:packageRelease
+2026-12-21T10:22:18.6006213Z > Task :app:assembleRelease
+2026-12-21T10:22:18.6007513Z > Task :app:createReleaseApkListingFileRedirect
+2026-12-21T10:22:19.3036616Z > Task :app:packageReleaseBundle
+2026-12-21T10:22:23.0026442Z > Task :app:signReleaseBundle
+2026-12-21T10:22:23.0045923Z > Task :app:bundleRelease
+2026-12-21T10:22:23.0056039Z > Task :app:produceReleaseBundleIdeListingFile
+2026-12-21T10:22:23.0086113Z > Task :app:createReleaseBundleListingFileRedirect
+2026-12-21T10:22:23.0999385Z gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_5-1797848020648.json
+2026-12-21T10:22:23.1003614Z 
+2026-12-21T10:22:23.1016456Z BUILD SUCCESSFUL in 8m 46s
+2026-12-21T10:22:23.1019359Z 58 actionable tasks: 37 executed, 21 from cache
+2026-12-21T10:22:23.1020522Z Configuration cache entry stored.

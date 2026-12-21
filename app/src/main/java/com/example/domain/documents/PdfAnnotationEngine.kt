@@ -251,9 +251,9 @@ object PdfAnnotationEngine {
                         when (ann) {
                             is PdfPageAnnotation.Stroke -> {
                                 if (ann.points.size < 2) continue
-                                val r = AndroidColor.red(ann.colorArgb)
-                                val g = AndroidColor.green(ann.colorArgb)
-                                val b = AndroidColor.blue(ann.colorArgb)
+                                val r = AndroidColor.red(ann.colorArgb) / 255f
+                                val g = AndroidColor.green(ann.colorArgb) / 255f
+                                val b = AndroidColor.blue(ann.colorArgb) / 255f
                                 cs.saveGraphicsState()
                                 val gs = PDExtendedGraphicsState().apply {
                                     strokingAlphaConstant = if (ann.isHighlighter) 0.38f else 1.0f
@@ -281,9 +281,9 @@ object PdfAnnotationEngine {
                                 cs.restoreGraphicsState()
                             }
                             is PdfPageAnnotation.TextNote -> {
-                                val r = AndroidColor.red(ann.colorArgb)
-                                val g = AndroidColor.green(ann.colorArgb)
-                                val b = AndroidColor.blue(ann.colorArgb)
+                                val r = AndroidColor.red(ann.colorArgb) / 255f
+                                val g = AndroidColor.green(ann.colorArgb) / 255f
+                                val b = AndroidColor.blue(ann.colorArgb) / 255f
                                 val fontSize = (ann.fontSizeRatio * boxW).coerceIn(8f, 24f)
                                 val safeText = sanitizeWinAnsi(ann.text)
                                 val lines = wrapPdfText(safeText, fontSize, (boxW * 0.45f).coerceAtLeast(60f))
@@ -303,7 +303,7 @@ object PdfAnnotationEngine {
                                     nonStrokingAlphaConstant = 0.90f
                                 }
                                 cs.setGraphicsStateParameters(gs)
-                                cs.setNonStrokingColor(255, 251, 235)
+                                cs.setNonStrokingColor(255f / 255f, 251f / 255f, 235f / 255f)
                                 cs.addRect(rectX, rectY, maxLineW + padX * 2f, totalH)
                                 cs.fill()
                                 cs.setStrokingColor(r, g, b)

@@ -82,6 +82,7 @@
 }
 -keep class com.fasterxml.aalto.** { *; }
 -dontwarn org.apache.poi.**
+-dontwarn org.apache.poi.xslf.**
 -dontwarn org.apache.xmlbeans.**
 -dontwarn org.openxmlformats.schemas.**
 -dontwarn org.apache.logging.log4j.**
@@ -90,6 +91,7 @@
 -dontwarn java.awt.**
 -dontwarn org.w3c.dom.**
 -dontwarn com.fasterxml.aalto.**
+-dontwarn org.codehaus.stax2.**
 -dontwarn org.apache.commons.codec.**
 -dontwarn org.apache.commons.compress.**
 

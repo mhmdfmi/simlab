@@ -83,14 +83,14 @@ data class SpreadsheetCell(
             return when {
                 num != null && numberFormat == SpreadsheetNumberFormat.CURRENCY_IDR -> {
                     val rounded = kotlin.math.round(num).toLong()
-                    val formatted = java.text.NumberFormat.getInstance(java.util.Locale("id", "ID")).format(rounded)
+                    val formatted = java.text.NumberFormat.getInstance(java.util.Locale.forLanguageTag("id-ID")).format(rounded)
                     "Rp $formatted"
                 }
                 num != null && numberFormat == SpreadsheetNumberFormat.PERCENT -> {
                     String.format(java.util.Locale.US, "%.1f%%", num * 100.0)
                 }
                 num != null && numberFormat == SpreadsheetNumberFormat.NUMBER -> {
-                    java.text.NumberFormat.getInstance(java.util.Locale("id", "ID")).apply {
+                    java.text.NumberFormat.getInstance(java.util.Locale.forLanguageTag("id-ID")).apply {
                         maximumFractionDigits = 2
                     }.format(num)
                 }

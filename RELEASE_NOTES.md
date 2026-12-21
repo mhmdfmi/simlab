@@ -1,8 +1,8 @@
 # Catatan Rilis SIMLAB Android
 
 ## v3.6.7
-- **Versi:** 3.6.7 (`versionCode = 28`)
-- **Tanggal:** 2026-12-20
+- **Versi:** 3.6.7 (`versionCode = 29`)
+- **Tanggal:** 2026-12-21
 
 ### Fitur Baru & Pembaruan Utama
 - **Antarmuka Document Viewer & Editor Bergaya WPS Office (PDF & DOCX):** Dilengkapi `TopAppBar` ringkas (nama file, simpan/ekspor, toggle Mode Baca ↔ Edit/Anotasi, tombol Pengaturan Tampilan Halaman), **`ModalBottomSheet` Tampilan Halaman** (*Gulir Vertikal Berkelanjutan* vs *Geser Per Halaman*, preset zoom *Fit Width / Fit Page / 200%*, serta filter **Normal / Sepia / Mode Gelap**), **indikator halaman mengambang (`Hal X / Y`)** yang memudar otomatis setelah 2 detik diam, serta **toolbar bawah kontekstual** saat Mode Edit/Anotasi aktif.
@@ -12,7 +12,7 @@
 - **Editor Excel Bergaya Spreadsheets:** Header kolom (atas) & header baris (kiri) menempel (*sticky*), sorotan sel aktif dengan titik sudut, penyuntingan *inline* terhubung *formula bar*, tombol **Bold/Italic/Align/Warna Teks/Warna Latar/Format Angka (`Gen`, `123`, `Rp`, `%`)**, tambah/hapus baris & kolom, **Undo/Redo**, serta bilah **tab sheet di bagian bawah**.
 
 ### Catatan Rollout Rilis v3.6.7
-- **Tidak ada perubahan `firestore.rules` maupun indeks baru dibandingkan `v3.6.6`.** Penambahan `poi-ooxml:5.2.5` dan `pdfbox-android:2.0.27.0` menaikkan `minSdk` ke **26 (Android 8.0+)** (karena `MethodHandle.invoke` pada `poi`/`log4j-api`) serta meningkatkan ukuran APK dan jumlah DEX (`multiDexEnabled = true`, aturan R8 diperbarui).
+- **Tidak ada perubahan `firestore.rules` maupun indeks baru dibandingkan `v3.6.6`.** `versionCode` dinaikkan ke **`29`** karena rilis GitHub `v3.6.6` terpublikasi dengan `versionCode = 28`. Penambahan `poi-ooxml` (`5.4.1`) dan `pdfbox-android` (`2.0.27.0`) memakai `minSdk = 26` (Android 8.0+), `multiDexEnabled = true`, dan aturan R8 yang diperbarui (menghapus peringatan `stax2` dan `poi.xslf`), serta memperbarui dependensi patch stabil (`okhttp:4.12.0`, `desugar_jdk_libs:2.1.5`, `aalto-xml:1.4.0`).
 
 ---
 

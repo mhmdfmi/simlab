@@ -1,0 +1,633 @@
+﻿2026-12-21T10:05:59.3323046Z ##[group***Run npm ci --prefix vercel-push-backend
+2026-12-21T10:05:59.3323782Z [36;1mnpm ci --prefix vercel-push-backend[0m
+2026-12-21T10:05:59.3324608Z [36;1mnode -c vercel-push-backend/api/*.js vercel-push-backend/lib/*.js firebase-functions/index.js[0m
+2026-12-21T10:05:59.3325650Z [36;1mnpm test --prefix vercel-push-backend[0m
+2026-12-21T10:05:59.3326301Z [36;1mgradle :app:testDebugUnitTest --no-daemon \[0m
+2026-12-21T10:05:59.3326938Z [36;1m  --tests "com.example.ExampleUnitTest" \[0m
+2026-12-21T10:05:59.3327589Z [36;1m  --tests "com.example.ExampleRobolectricTest" \[0m
+2026-12-21T10:05:59.3328223Z [36;1m  --tests "com.example.domain.*" \[0m
+2026-12-21T10:05:59.3328789Z [36;1m  --tests "com.example.util.*" \[0m
+2026-12-21T10:05:59.3353256Z [36;1m  --tests "com.example.data.model.*" \[0m
+2026-12-21T10:05:59.3354024Z [36;1m  --tests "com.example.data.repository.AppPreferencesRepositoryTest" \[0m
+2026-12-21T10:05:59.3355097Z [36;1m  --tests "com.example.data.repository.InventoryCodeHelperTest" \[0m
+2026-12-21T10:05:59.3355964Z [36;1m  --tests "com.example.data.repository.SystemGeneralInfoTest" \[0m
+2026-12-21T10:05:59.3356751Z [36;1m  --tests "com.example.data.repository.SystemPoliciesModelTest" \[0m
+2026-12-21T10:05:59.3357578Z [36;1m  --tests "com.example.data.repository.UserInvitationErrorFormattingTest" \[0m
+2026-12-21T10:05:59.3358735Z [36;1m  --tests "com.example.data.repository.AuthProfileSyncResultTest" \[0m
+2026-12-21T10:05:59.3359528Z [36;1m  --tests "com.example.data.repository.ClientVersionPolicyTest" \[0m
+2026-12-21T10:05:59.3360357Z [36;1m  --tests "com.example.data.repository.CloudSyncMonitorAndSafeObserveTest" \[0m
+2026-12-21T10:05:59.3361171Z [36;1m  --tests "com.example.ui.NotificationSettingsCardTest" \[0m
+2026-12-21T10:05:59.3361886Z [36;1m  --tests "com.example.ui.PendingApprovalScreenTest" \[0m
+2026-12-21T10:05:59.3362573Z [36;1m  --tests "com.example.ui.DiagnosticGateScreensTest" \[0m
+2026-12-21T10:05:59.3363277Z [36;1m  --tests "com.example.ui.DocumentsScreenAndFilterTest" \[0m
+2026-12-21T10:05:59.3364065Z [36;1m  --tests "com.example.ui.components.UniversalDocumentViewerTest" \[0m
+2026-12-21T10:05:59.3364796Z [36;1m  --tests "com.example.worker.*"[0m
+2026-12-21T10:05:59.3402144Z shell: /usr/bin/bash -e ***0***
+2026-12-21T10:05:59.3402678Z env:
+2026-12-21T10:05:59.3403258Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-21T10:05:59.3404048Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-21T10:05:59.3404750Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-12-21T10:05:59.3405529Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-12-21T10:05:59.3406094Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-12-21T10:05:59.3406668Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-12-21T10:05:59.3407393Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-12-21T10:05:59.3408159Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-12-21T10:05:59.3408768Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-12-21T10:05:59.3409439Z   KEYSTORE_PATH: /home/runner/work/_temp/simlab-release-upload.jks
+2026-12-21T10:05:59.3410163Z   ACTIVE_STORE_PASS: ***
+2026-12-21T10:05:59.3410723Z   ACTIVE_KEY_PASS: ***
+2026-12-21T10:05:59.3411314Z   CERT_SHA1_COLON: 52:72:DF:89:95:C9:9C:F6:54:0A:98:0F:42:C8:2D:57:A2:4A:EA:35
+2026-12-21T10:05:59.3412152Z   CERT_SHA256_COLON: C6:59:E4:49:8D:A9:BF:63:AC:76:D0:7F:48:EB:0C:98:B4:57:7B:4A:16:96:64:B7:46:A6:25:F0:EA:60:D4:FC
+2026-12-21T10:05:59.3413038Z   RELEASE_CERT_SHA256: c659e4498da9bf63ac76d07f48eb0c98b4577b4a169664b746a625f0ea60d4fc
+2026-12-21T10:05:59.3413911Z   VERCEL_BACKEND_URL: ***
+2026-12-21T10:05:59.3414395Z ##[endgroup***
+2026-12-21T10:06:02.0864479Z npm warn deprecated node-domexception@1.0.0: Use your platform's native DOMException instead
+2026-12-21T10:06:03.0795895Z 
+2026-12-21T10:06:03.0797416Z added 134 packages, and audited 135 packages in 4s
+2026-12-21T10:06:03.0798150Z 
+2026-12-21T10:06:03.0798634Z 20 packages are looking for funding
+2026-12-21T10:06:03.0800149Z   run `npm fund` for details
+2026-12-21T10:06:03.0809012Z 
+2026-12-21T10:06:03.0809912Z found 0 vulnerabilities
+2026-12-21T10:06:03.0819786Z npm warn install-scripts 2 packages have install scripts not yet covered by allowScripts:
+2026-12-21T10:06:03.0821688Z npm warn install-scripts   @firebase/util@1.15.3 (postinstall: node ./postinstall.js)
+2026-12-21T10:06:03.0823600Z npm warn install-scripts   protobufjs@7.6.6 (postinstall: node scripts/postinstall)
+2026-12-21T10:06:03.0825187Z npm warn install-scripts
+2026-12-21T10:06:03.0826855Z npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+2026-12-21T10:06:03.2754138Z 
+2026-12-21T10:06:03.2755404Z > simlab-vercel-push-backend@1.1.0 test
+2026-12-21T10:06:03.2756674Z > node --test tests/*.test.js
+2026-12-21T10:06:03.2757256Z 
+2026-12-21T10:06:03.4195697Z ✔ complete-invite rejects email mismatch with 403 (2.982038ms)
+2026-12-21T10:06:03.4228848Z ✔ complete-invite activates user profile with Creator-locked scope and blocks client role spoofing (4.337179ms)
+2026-12-21T10:06:03.4232159Z ✔ access-requests blocks non-Creator from approving or rejecting (2.266848ms)
+2026-12-21T10:06:03.4234048Z ✔ access-requests Creator approve sets user ACTIVE and marks request APPROVED (0.952803ms)
+2026-12-21T10:06:03.4236829Z ✔ access-requests expire_self enforces 24h boundary and deletes Auth + Firestore when expired (1.912358ms)
+2026-12-21T10:06:03.4238969Z ✔ access-requests cron cleanup purges only requests past 24h and keeps valid pending requests (2.277297ms)
+2026-12-21T10:06:03.4240856Z ✔ access-requests send_invite_email blocks non-Creator caller with 403 (0.316219ms)
+2026-12-21T10:06:03.4243116Z ✔ access-requests send_invite_email invokes accounts:sendOobCode and maps OPERATION_NOT_ALLOWED cleanly (1.551457ms)
+2026-12-21T10:06:03.4245901Z ✔ delete_user permanently removes Auth, users, access_requests, and completed/active user_invitations so deleted user cannot reclaim access (1.584417ms)
+2026-12-21T10:06:03.4248377Z ✔ access-requests expire_self rejects banned user and missing expiresAtMs (S-07) (0.797654ms)
+2026-12-21T10:06:03.4250564Z ✔ complete-invite rejects unverified email tokens and downgrades creator_web invite role (S-09) (0.885447ms)
+2026-12-21T10:06:03.4253093Z ✔ access-requests cron cleanup auto-passes APPROVED procurements >=24h to SCREENED and records audit_logs when enabled (0.652454ms)
+2026-12-21T10:06:03.4256437Z ✔ access-requests cron cleanup does not auto-pass APPROVED procurements when autoPassProcurementAfter24h is false (0.332329ms)
+2026-12-21T10:06:03.4258683Z ✔ revoke_invite rejects non-Permanent Creator callers with 403 (0.198479ms)
+2026-12-21T10:06:03.4261809Z ✔ revoke_invite deletes Firebase Auth account created during email-link verification, user_invitations, access_requests, and pending users while blocking subsequent complete-invite (0.869999ms)
+2026-12-21T10:06:03.4265444Z ✔ revoke_invite cleans up expired invite idempotently when Auth user is absent, and aborts Firestore delete when Auth delete fails (0.468261ms)
+2026-12-21T10:06:03.4325128Z ✔ dispatch handler rejects non-POST with 405 (1.360552ms)
+2026-12-21T10:06:03.4327263Z ✔ dispatch handler returns 401 when Firebase ID token header is missing (0.236009ms)
+2026-12-21T10:06:03.4329546Z ✔ dispatch handler test_self sends FCM data payload to caller token and USER_<uid> topic (1.855433ms)
+2026-12-21T10:06:03.4353103Z ✔ dispatch handler ignores forged client targetKeys/targetUserIds/actorRole and recomputes server targets (T-02) (2.209401ms)
+2026-12-21T10:06:03.4355896Z ✔ dispatch handler rejects out-of-scope labId with 403 and releases claim lock (T-02) (0.405084ms)
+2026-12-21T10:06:03.4358192Z ✔ dispatch handler enforces rate limit on repeated test_self calls (T-02) (0.615926ms)
+2026-12-21T10:06:03.4360131Z ✔ DATABASE_ID matches Android firestore_database_id (1.277608ms)
+2026-12-21T10:06:03.4361919Z ✔ parseServiceAccountFromEnv fails clearly when unset (0.508676ms)
+2026-12-21T10:06:03.4364468Z ✔ parseServiceAccountFromEnv parses plain JSON and normalizes private_key newlines (0.356734ms)
+2026-12-21T10:06:03.4367218Z ✔ parseServiceAccountFromEnv repairs unescaped raw newlines from mobile clipboard (0.364679ms)
+2026-12-21T10:06:03.4369450Z ✔ parseServiceAccountFromEnv supports Base64 JSON and split env vars (0.442794ms)
+2026-12-21T10:06:03.4371689Z ✔ parseWebClientConfigFromEnv supports FIREBASE_WEB_CONFIG JSON and FIREBASE_WEB_API_KEY (0.312872ms)
+2026-12-21T10:06:03.5067847Z [holidayService*** Primary API Indonesia gagal (2027): HTTP 429
+2026-12-21T10:06:03.5130727Z [holidayService*** Primary API Indonesia gagal (2026): Network down
+2026-12-21T10:06:03.5156977Z [holidayService*** Fallback GlianaAI gagal (2026): Network down
+2026-12-21T10:06:03.5204565Z ✔ year validation locks past years and limits to current & next year (49.888655ms)
+2026-12-21T10:06:03.5246681Z ✔ cache-first returns fresh Firestore doc with 1 read and 0 external fetches (3.544294ms)
+2026-12-21T10:06:03.5272826Z ✔ expired cache calls primary API Indonesia with x-api-key and normalizes 1 doc write (1.307032ms)
+2026-12-21T10:06:03.5296770Z ✔ automatic fallback to GlianaAI succeeds when primary fails (5.333303ms)
+2026-12-21T10:06:03.5326646Z ✔ stale-if-error returns expired Firestore cache when both APIs fail (1.01038ms)
+2026-12-21T10:06:03.5329528Z ✔ monthly filter and date status helper reuse 1 Firestore read (1.808976ms)
+2026-12-21T10:06:03.5334768Z ✔ defensive GlianaAI parser handles object map format (0.401767ms)
+2026-12-21T10:06:03.5348675Z [SIMLAB /*** Pemeriksaan koneksi layanan database gagal: PERMISSION_DENIED: sensitive internal stack detail
+2026-12-21T10:06:03.5367227Z [SIMLAB /*** Pemeriksaan koneksi layanan database gagal: PERMISSION_DENIED: sensitive internal stack detail
+2026-12-21T10:06:03.5369493Z ✔ root handler shows clean normal status HTML without sensitive Firebase info (1.386139ms)
+2026-12-21T10:06:03.5371847Z ✔ root handler shows brief non-sensitive problem summary without leaking raw error details (1.626897ms)
+2026-12-21T10:06:03.5374161Z ✔ staff submit sends APPROVAL to Kepala Lab & Kaprog, and FILTER to Creator Web (4.178114ms)
+2026-12-21T10:06:03.5376739Z ✔ kepala lab submit sends APPROVAL_OPTIONAL to Kaprog, INFO to Staff, and FILTER to Creator Web (0.52126ms)
+2026-12-21T10:06:03.5379304Z ✔ kaprog revise sends APPROVAL_OPTIONAL to Kepala Lab, INFO to Staff, and FILTER to Creator Web (0.421824ms)
+2026-12-21T10:06:03.5381882Z ✔ full approval sends INFO to team & requester plus FILTER ready-to-screen to Creator Web (0.513806ms)
+2026-12-21T10:06:03.5384242Z ✔ bypass screen sends INFO with accepted/total summary to lab users and requester (0.461068ms)
+2026-12-21T10:06:03.5386530Z ✔ shared lab only targets users explicitly assigned to that lab (0.335043ms)
+2026-12-21T10:06:03.5388570Z ✔ large recipient lists chunk targetKeys to stay within Firestore 16-key limit (0.495763ms)
+2026-12-21T10:06:03.5390823Z ✔ dispatch-notification procurement_event writes bucket docs and sends tailored FCM topics (3.514659ms)
+2026-12-21T10:06:03.5393135Z ✔ dispatch-notification procurement_event rejects non-approver calling APPROVE (0.808023ms)
+2026-12-21T10:06:03.5395571Z ✔ generateAutoUsernameCandidate emits valid SLB-XXXXXX safe code (1.862795ms)
+2026-12-21T10:06:03.5397745Z ✔ generateUniqueUsername retries when Firestore reports collision (3.037642ms)
+2026-12-21T10:06:03.5400168Z ✔ validateAndSanitizeProfileInput validates required fields and allows optional blanks (2.420103ms)
+2026-12-21T10:06:03.5801043Z ✔ cron cleanup removes read notifications >24h, archives logs >30d, and purges logs >90d (3.310159ms)
+2026-12-21T10:06:03.5888404Z ℹ tests 50
+2026-12-21T10:06:03.5889393Z ℹ suites 0
+2026-12-21T10:06:03.5890285Z ℹ pass 50
+2026-12-21T10:06:03.5891118Z ℹ fail 0
+2026-12-21T10:06:03.5891979Z ℹ cancelled 0
+2026-12-21T10:06:03.5892868Z ℹ skipped 0
+2026-12-21T10:06:03.5893691Z ℹ todo 0
+2026-12-21T10:06:03.5894641Z ℹ duration_ms 275.304093
+2026-12-21T10:06:04.5129936Z To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.3.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+2026-12-21T10:06:07.8109736Z Daemon will be stopped at the end of the build 
+2026-12-21T10:06:09.5129692Z Calculating task graph as no cached configuration is available for tasks: :app:testDebugUnitTest --tests com.example.ExampleUnitTest --tests com.example.ExampleRobolectricTest --tests com.example.domain.* --tests com.example.util.* --tests com.example.data.model.* --tests com.example.data.repository.AppPreferencesRepositoryTest --tests com.example.data.repository.InventoryCodeHelperTest --tests com.example.data.repository.SystemGeneralInfoTest --tests com.example.data.repository.SystemPoliciesModelTest --tests com.example.data.repository.UserInvitationErrorFormattingTest --tests com.example.data.repository.AuthProfileSyncResultTest --tests com.example.data.repository.ClientVersionPolicyTest --tests com.example.data.repository.CloudSyncMonitorAndSafeObserveTest --tests com.example.ui.NotificationSettingsCardTest --tests com.example.ui.PendingApprovalScreenTest --tests com.example.ui.DiagnosticGateScreensTest --tests com.example.ui.DocumentsScreenAndFilterTest --tests com.example.ui.components.UniversalDocumentViewerTest --tests com.example.worker.*
+2026-12-21T10:06:21.6137627Z > Task :app:generateDebugAssets UP-TO-DATE
+2026-12-21T10:06:21.6159604Z > Task :app:preBuild UP-TO-DATE
+2026-12-21T10:06:21.6182588Z > Task :app:preDebugBuild UP-TO-DATE
+2026-12-21T10:06:21.6204605Z > Task :app:preDebugUnitTestBuild UP-TO-DATE
+2026-12-21T10:06:21.7125715Z > Task :app:generateDebugResources FROM-CACHE
+2026-12-21T10:06:21.7169993Z > Task :app:generateDebugBuildConfig FROM-CACHE
+2026-12-21T10:06:21.7219598Z > Task :app:processDebugGoogleServices FROM-CACHE
+2026-12-21T10:06:21.7276566Z > Task :app:javaPreCompileDebug FROM-CACHE
+2026-12-21T10:06:21.8112203Z > Task :app:packageDebugResources FROM-CACHE
+2026-12-21T10:06:21.8176949Z > Task :app:mapDebugSourceSetPaths
+2026-12-21T10:06:21.8207061Z > Task :app:createDebugCompatibleScreenManifests
+2026-12-21T10:06:21.8267677Z > Task :app:extractDeepLinksDebug FROM-CACHE
+2026-12-21T10:06:22.4138808Z > Task :app:processDebugNavigationResources FROM-CACHE
+2026-12-21T10:06:22.6112217Z > Task :app:mergeDebugResources FROM-CACHE
+2026-12-21T10:06:22.6113547Z > Task :app:compileDebugNavigationResources FROM-CACHE
+2026-12-21T10:06:22.6114763Z > Task :app:javaPreCompileDebugUnitTest FROM-CACHE
+2026-12-21T10:06:23.8135237Z > Task :app:parseDebugLocalResources FROM-CACHE
+2026-12-21T10:06:23.8176010Z > Task :app:generateDebugRFile FROM-CACHE
+2026-12-21T10:06:23.8179273Z > Task :app:processDebugMainManifest FROM-CACHE
+2026-12-21T10:06:23.8180676Z > Task :app:processDebugManifest FROM-CACHE
+2026-12-21T10:06:23.8182152Z > Task :app:processDebugManifestForPackage FROM-CACHE
+2026-12-21T10:06:23.9112254Z > Task :app:checkDebugAarMetadata
+2026-12-21T10:06:24.6117451Z > Task :app:processDebugResources FROM-CACHE
+2026-12-21T10:06:24.6142470Z > Task :app:mergeDebugAssets
+2026-12-21T10:06:24.7117301Z > Task :app:processDebugUnitTestManifest
+2026-12-21T10:06:25.0126508Z > Task :app:packageDebugUnitTestForUnitTest
+2026-12-21T10:06:25.1108724Z > Task :app:generateDebugUnitTestConfig
+2026-12-21T10:06:53.8130751Z > Task :app:compileDebugKotlin
+2026-12-21T10:08:26.3133282Z w: file:///home/runner/work/simlab/simlab/app/src/main/java/com/example/domain/documents/PdfAnnotationEngine.kt:262:36 'fun setStrokingColor(p0: Int, p1: Int, p2: Int): Unit' is deprecated. Deprecated in Java.
+2026-12-21T10:08:26.3217564Z w: file:///home/runner/work/simlab/simlab/app/src/main/java/com/example/domain/documents/PdfAnnotationEngine.kt:306:36 'fun setNonStrokingColor(p0: Int, p1: Int, p2: Int): Unit' is deprecated. Deprecated in Java.
+2026-12-21T10:08:26.3238690Z w: file:///home/runner/work/simlab/simlab/app/src/main/java/com/example/domain/documents/PdfAnnotationEngine.kt:309:36 'fun setStrokingColor(p0: Int, p1: Int, p2: Int): Unit' is deprecated. Deprecated in Java.
+2026-12-21T10:08:26.3271738Z w: file:///home/runner/work/simlab/simlab/app/src/main/java/com/example/domain/documents/PdfAnnotationEngine.kt:313:36 'fun setNonStrokingColor(p0: Int, p1: Int, p2: Int): Unit' is deprecated. Deprecated in Java.
+2026-12-21T10:08:26.3307398Z w: file:///home/runner/work/simlab/simlab/app/src/main/java/com/example/domain/documents/SpreadsheetModels.kt:86:82 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+2026-12-21T10:08:26.3328599Z w: file:///home/runner/work/simlab/simlab/app/src/main/java/com/example/domain/documents/SpreadsheetModels.kt:93:66 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+2026-12-21T10:08:29.0120799Z 
+2026-12-21T10:08:29.0139780Z > Task :app:processDebugJavaRes
+2026-12-21T10:08:32.2132640Z > Task :app:compileDebugJavaWithJavac
+2026-12-21T10:08:32.5108982Z > Task :app:bundleDebugClassesToCompileJar
+2026-12-21T10:08:32.5117066Z > Task :app:bundleDebugClassesToRuntimeJar
+2026-12-21T10:09:02.5110613Z > Task :app:compileDebugUnitTestKotlin
+2026-12-21T10:09:03.6136427Z > Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+2026-12-21T10:09:03.7112453Z > Task :app:processDebugUnitTestJavaRes
+2026-12-21T10:09:08.8107017Z 
+2026-12-21T10:09:08.8117936Z > Task :app:testDebugUnitTest
+2026-12-21T10:09:08.8119314Z 
+2026-12-21T10:09:08.8120297Z ExampleRobolectricTest > booking status mapping validation PASSED
+2026-12-21T10:09:08.8121335Z 
+2026-12-21T10:09:08.8122316Z ExampleRobolectricTest > creator web role permissions validation PASSED
+2026-12-21T10:09:09.1106967Z 
+2026-12-21T10:09:09.1121627Z ExampleRobolectricTest > excel export helper generates UTF-8 BOM and school header PASSED
+2026-12-21T10:09:09.1123115Z 
+2026-12-21T10:09:09.1124225Z ExampleRobolectricTest > asset condition and status mapping validation PASSED
+2026-12-21T10:09:09.2111752Z 
+2026-12-21T10:09:09.2129673Z ExampleRobolectricTest > recordSortUtils sorts inventory, bookings, and loans by Terbaru and Terlama PASSED
+2026-12-21T10:09:09.2135572Z 
+2026-12-21T10:09:09.2136646Z ExampleRobolectricTest > read string from context verifies app identity PASSED
+2026-12-21T10:09:09.3115892Z 
+2026-12-21T10:09:09.3156838Z ExampleRobolectricTest > v29 non permanent creator web scoping and category export metadata PASSED
+2026-12-21T10:09:09.3157970Z 
+2026-12-21T10:09:09.3158989Z ExampleRobolectricTest > asset with 1 damaged unit and zero loans reports zero borrowed PASSED
+2026-12-21T10:09:09.4133557Z 
+2026-12-21T10:09:09.4161480Z ExampleRobolectricTest > excel exports enforce real OOXML formulas across inventory opname loans and procurement PASSED
+2026-12-21T10:09:09.4162975Z 
+2026-12-21T10:09:09.4185935Z ExampleUnitTest > addition_isCorrect PASSED
+2026-12-21T10:09:09.4215322Z 
+2026-12-21T10:09:09.4246472Z UserAccessPolicyTest > pending approval stranger is isolated from all admin and lab scopes PASSED
+2026-12-21T10:09:09.4247879Z 
+2026-12-21T10:09:09.4276402Z UserAccessPolicyTest > permanent creator web is always active approved with global access PASSED
+2026-12-21T10:09:09.4291107Z 
+2026-12-21T10:09:09.4316272Z UserAccessPolicyTest > access request countdown and expiration helpers clamp cleanly PASSED
+2026-12-21T10:09:09.4317438Z 
+2026-12-21T10:09:09.4323774Z UserAccessPolicyTest > rejected or banned user loses all active privileges PASSED
+2026-12-21T10:09:09.4324737Z 
+2026-12-21T10:09:09.4326047Z UserAccessPolicyTest > legacy active staff without status field retains scoped lab access PASSED
+2026-12-21T10:09:09.5106415Z 
+2026-12-21T10:09:09.5108247Z AppPreferencesRepositoryTest > enumFromCode_fallsBackSafelyOnUnknownValues PASSED
+2026-12-21T10:09:10.2106137Z 
+2026-12-21T10:09:10.2108736Z AppPreferencesRepositoryTest > repository_validatesSixDigitPinPersistsPreferencesAndEnforcesLockout PASSED
+2026-12-21T10:09:10.5115531Z 
+2026-12-21T10:09:10.5117306Z AppPreferencesRepositoryTest > pinCryptoHelper_generatesSaltedPbkdf2HashAndVerifiesLegacySha256 PASSED
+2026-12-21T10:09:10.6106424Z 
+2026-12-21T10:09:10.6108295Z AuthProfileSyncResultTest > runSyncWithRetries_retriesTransientFailureThenSucceeds PASSED
+2026-12-21T10:09:10.7145513Z 
+2026-12-21T10:09:10.7179076Z AuthProfileSyncResultTest > runSyncWithRetries_returnsSuccessImmediately PASSED
+2026-12-21T10:09:10.7195389Z 
+2026-12-21T10:09:10.7196921Z AuthProfileSyncResultTest > runSyncWithRetries_recoversFromTerminatedFirestoreClientError PASSED
+2026-12-21T10:09:10.8106617Z 
+2026-12-21T10:09:10.8122793Z AuthProfileSyncResultTest > runSyncWithRetries_returnsTimeoutWhenOperationExceedsLimitWithoutNonCancellableBlock PASSED
+2026-12-21T10:09:10.8132531Z 
+2026-12-21T10:09:10.8134031Z AuthProfileSyncResultTest > localCrashRecorder_detectsSqliteReadonlyDbMovedReports PASSED
+2026-12-21T10:09:10.8135422Z 
+2026-12-21T10:09:10.8136811Z AuthProfileSyncResultTest > runSyncWithRetries_returnsFailureAfterExhaustingPermissionDeniedRetries PASSED
+2026-12-21T10:09:10.8138004Z 
+2026-12-21T10:09:10.8139550Z AuthProfileSyncResultTest > deferredFirestoreCacheWipe_marksCancelsAndDeletesOnlyFirestoreFiles PASSED
+2026-12-21T10:09:10.9125934Z 
+2026-12-21T10:09:10.9147050Z AuthProfileSyncResultTest > runBoundedSignOutCleanup_boundsHangingCallbacksAndContinuesOnFailures PASSED
+2026-12-21T10:09:10.9155228Z 
+2026-12-21T10:09:10.9156336Z ClientVersionPolicyTest > isValidHttpsUpdateUrl_enforcesHttpsAndBlocksLocalHosts PASSED
+2026-12-21T10:09:10.9157391Z 
+2026-12-21T10:09:10.9158824Z ClientVersionPolicyTest > isUpdateRequired_checksAgainstMinSupportedVersionCode PASSED
+2026-12-21T10:09:11.0115692Z 
+2026-12-21T10:09:11.0167052Z CloudSyncMonitorAndSafeObserveTest > safeObserve_retriesAuthPropagationPermissionDenied_thenSucceedsWithoutServerError PASSED
+2026-12-21T10:09:11.0195182Z 
+2026-12-21T10:09:11.0217433Z CloudSyncMonitorAndSafeObserveTest > safeObserve_emissionClearsStreamError_and_duplicateSessionStartDoesNotBumpResyncEpoch PASSED
+2026-12-21T10:09:11.0259877Z 
+2026-12-21T10:09:11.0296727Z CloudSyncMonitorAndSafeObserveTest > heartbeatAuthFailureAfterRefresh_haltsRetryLoops_preservesNonCache_and_capturesDiagnostics PASSED
+2026-12-21T10:09:11.1115679Z 
+2026-12-21T10:09:11.1121420Z CloudSyncMonitorAndSafeObserveTest > staleSessionErrorIsIgnored_and_backgroundResyncClearsServerError PASSED
+2026-12-21T10:09:11.1122834Z 
+2026-12-21T10:09:11.1124214Z CloudSyncMonitorAndSafeObserveTest > safeObserve_whenSignedOut_doesNotRetryAndDoesNotReportServerError PASSED
+2026-12-21T10:09:11.1125767Z 
+2026-12-21T10:09:11.1127093Z CloudSyncMonitorAndSafeObserveTest > signOutSuppressesPermissionDenied_and_reloginStartsCleanSession PASSED
+2026-12-21T10:09:11.2115543Z 
+2026-12-21T10:09:11.2147127Z CloudSyncMonitorAndSafeObserveTest > nonHeartbeatPermissionDenied_survivesHeartbeatAndWriteAck_whileTransientClears PASSED
+2026-12-21T10:09:11.2177367Z 
+2026-12-21T10:09:11.2179456Z CloudSyncMonitorAndSafeObserveTest > backgroundSyncSuccess_clearsWorkerAndTransientErrors_butPreservesNamedNonHeartbeatPermissionDenied PASSED
+2026-12-21T10:09:11.2205387Z 
+2026-12-21T10:09:11.2237039Z CloudSyncMonitorAndSafeObserveTest > safeFirestoreList_reportToSyncMonitorFalse_suppressesCloudSyncError_whileDefaultReports PASSED
+2026-12-21T10:09:11.3115673Z 
+2026-12-21T10:09:11.3127293Z CloudSyncMonitorAndSafeObserveTest > workerFailureDisposition_neverRetriesAuthOrPermission_and_retriesTransientWithinBound PASSED
+2026-12-21T10:09:11.3128801Z 
+2026-12-21T10:09:11.3129912Z InventoryCodeHelperTest > parseLabAssetSequence_matchesOnlyTargetLabStandardCodes PASSED
+2026-12-21T10:09:11.3131106Z 
+2026-12-21T10:09:11.3132259Z InventoryCodeHelperTest > computeNextAssetCode_reusesLowestEmptySlot_andIgnoresOtherFormats PASSED
+2026-12-21T10:09:11.3133428Z 
+2026-12-21T10:09:11.3134530Z SystemGeneralInfoTest > timeZoneDisplayAndShortZoneTag_matchAllSupportedIndonesianZones PASSED
+2026-12-21T10:09:11.3135882Z 
+2026-12-21T10:09:11.3137010Z SystemGeneralInfoTest > formatTimestampInZone_formatsCorrectHourOffsetPerTimeZone PASSED
+2026-12-21T10:09:11.3138099Z 
+2026-12-21T10:09:11.3139170Z SystemPoliciesModelTest > CloudSyncStatus computes accurate real-time and offline states PASSED
+2026-12-21T10:09:11.3140291Z 
+2026-12-21T10:09:11.3141623Z SystemPoliciesModelTest > SystemOperationalPolicy resolves per-major procurement approval modes with legacy fallback PASSED
+2026-12-21T10:09:11.3143388Z 
+2026-12-21T10:09:11.3144592Z SystemPoliciesModelTest > AppPreferences provides expected safe defaults PASSED
+2026-12-21T10:09:11.3145879Z 
+2026-12-21T10:09:11.3146891Z SystemPoliciesModelTest > QrLabelPreset resolves valid codes and defaults safely PASSED
+2026-12-21T10:09:11.3147941Z 
+2026-12-21T10:09:11.3149069Z SystemPoliciesModelTest > SystemPoliciesRepository sanitizePrefix cleans and bounds prefixes PASSED
+2026-12-21T10:09:11.3150228Z 
+2026-12-21T10:09:11.3151609Z UserInvitationErrorFormattingTest > formatFirebaseInviteSendError_unauthorizedDomain_includesInviteHostAndRawMessage PASSED
+2026-12-21T10:09:11.3152967Z 
+2026-12-21T10:09:11.3154532Z UserInvitationErrorFormattingTest > formatFirebaseInviteSendError_operationNotAllowed_givesActionableGuidanceAndPreservesFullRawMessage PASSED
+2026-12-21T10:09:11.3156183Z 
+2026-12-21T10:09:11.3157654Z UserInvitationErrorFormattingTest > formatFirebaseInviteSendError_appNotAuthorized_explainsShaAndVercelFallback_andPreservesRaw PASSED
+2026-12-21T10:09:11.3159087Z 
+2026-12-21T10:09:11.3160197Z AcademicSemesterCalendarTest > formatIsoDateIndonesian formats ID and EN month abbreviations PASSED
+2026-12-21T10:09:11.3161647Z 
+2026-12-21T10:09:11.3162747Z AcademicSemesterCalendarTest > resolveEffective respects MANUAL override and falls back to AUTO PASSED
+2026-12-21T10:09:11.3163827Z 
+2026-12-21T10:09:11.3165164Z AcademicSemesterCalendarTest > resolveForDate aligns with SMK Muhammadiyah 2 Cileungsi semester boundaries PASSED
+2026-12-21T10:09:11.4126008Z 
+2026-12-21T10:09:11.4147014Z AccessPolicyTest > staf lab has full operational CRUD and scoped analytics while document delete and lab audit stay restricted PASSED
+2026-12-21T10:09:11.4175303Z 
+2026-12-21T10:09:11.4206296Z AccessPolicyTest > sysadmin claim or permanent email grants full destinations and actions PASSED
+2026-12-21T10:09:11.4225205Z 
+2026-12-21T10:09:11.4266428Z AccessPolicyTest > creator web role without sysadmin claim or permanent email cannot access admin screens PASSED
+2026-12-21T10:09:11.4307284Z 
+2026-12-21T10:09:11.4309205Z AccessPolicyTest > kepala lab and kaprog can manage scoped lab operations and analytics but not global admin PASSED
+2026-12-21T10:09:11.4312459Z 
+2026-12-21T10:09:11.4313711Z AccessPolicyTest > unauthenticated banned or pending users are denied all destinations and actions PASSED
+2026-12-21T10:09:11.4314811Z 
+2026-12-21T10:09:11.4316138Z AccessPolicyTest > procurement access matrix enforces submit approve and screen separation across roles PASSED
+2026-12-21T10:09:11.4317254Z 
+2026-12-21T10:09:11.4318383Z AccessPolicyTest > canOperateLab enforces role status scope and blocks global or unassigned labs PASSED
+2026-12-21T10:09:11.4319576Z 
+2026-12-21T10:09:11.4320687Z AnalyticsCalculatorTest > stafLab_analyticsIsScopedStrictlyToAssignedLabsAndMajor PASSED
+2026-12-21T10:09:11.4322028Z 
+2026-12-21T10:09:11.4323086Z AnalyticsCalculatorTest > permanentCreator_canViewAllMajorsAndFilterPerMajor PASSED
+2026-12-21T10:09:11.4324182Z 
+2026-12-21T10:09:11.4325548Z AnalyticsCalculatorTest > nonPermanentUser_isStrictlyScopedToOwnMajorEvenIfSelectedMajorIsAll PASSED
+2026-12-21T10:09:11.4326774Z 
+2026-12-21T10:09:11.4327990Z AssetDamageSyncPolicyTest > applyLoanReturnBreakdown_updatesStockAndConditionCountsAccurately PASSED
+2026-12-21T10:09:11.4330175Z 
+2026-12-21T10:09:11.4331588Z AssetDamageSyncPolicyTest > applyAndRestoreHeavyDamage_scenario1And2_preservesStockAndRestoresCleanly PASSED
+2026-12-21T10:09:11.4385116Z 
+2026-12-21T10:09:11.4386283Z AssetDamageSyncPolicyTest > workstationEligibility_matchesConditionRules PASSED
+2026-12-21T10:09:11.4395506Z 
+2026-12-21T10:09:11.4396931Z AssetDamageSyncPolicyTest > applyMinorDamage_shiftsGoodToMinorWithoutReducingAvailableStock PASSED
+2026-12-21T10:09:11.4398408Z 
+2026-12-21T10:09:11.4399733Z AssetDamageSyncPolicyTest > restoreDamageAfterStockOpnameReduction_clampsAtCurrentCountWithoutNegative PASSED
+2026-12-21T10:09:11.4401596Z 
+2026-12-21T10:09:11.4402812Z AssetDamageSyncPolicyTest > disposedAssetRecoveringUsableUnits_unlocksStatusAndAvailableStock_fix5 PASSED
+2026-12-21T10:09:11.4404121Z 
+2026-12-21T10:09:11.4405580Z AssetDamageSyncPolicyTest > applyLostAcrossGoodAndMinor_rejectRestoresExactSplit_whileRepairedPutsIntoGood PASSED
+2026-12-21T10:09:11.4406945Z 
+2026-12-21T10:09:11.4408019Z AssetDamageSyncPolicyTest > applyAndRestoreMinorDamage_keepsTotalStockInvariant_t01 PASSED
+2026-12-21T10:09:11.4409158Z 
+2026-12-21T10:09:11.4410219Z AssetStockPolicyAndSortTest > sortOperationalMenus_prioritizeUrgentItemsCorrectly PASSED
+2026-12-21T10:09:11.4411363Z 
+2026-12-21T10:09:11.4412297Z AssetStockPolicyAndSortTest > sortAssets_supportsAllNineSortOptions PASSED
+2026-12-21T10:09:11.4413370Z 
+2026-12-21T10:09:11.4414404Z AssetStockPolicyAndSortTest > normalizeForSave_rejectsMismatchedBreakdownSum PASSED
+2026-12-21T10:09:11.4415712Z 
+2026-12-21T10:09:11.4416835Z AssetStockPolicyAndSortTest > allHeavyOrLostUnits_autoResolvesDisposedAndZeroAvailable PASSED
+2026-12-21T10:09:11.4418057Z 
+2026-12-21T10:09:11.4419284Z AssetStockPolicyAndSortTest > mixedConditionCounts_followSingleSourceOfTruthMathAndFilters PASSED
+2026-12-21T10:09:11.4420515Z 
+2026-12-21T10:09:11.4421611Z AssetStockPolicyAndSortTest > effectiveAvailableStock_capsByActiveLoansAndUsableUnits PASSED
+2026-12-21T10:09:12.0115727Z 
+2026-12-21T10:09:12.0156761Z BackupSerializerRoundTripTest > fromJson_rejectsInvalidAppTagUnsupportedSchemaOrMalformedJson PASSED
+2026-12-21T10:09:12.1136024Z 
+2026-12-21T10:09:12.1141553Z BackupSerializerRoundTripTest > buildToJsonAndFromJson_roundTripsAll16DtoCollections PASSED
+2026-12-21T10:09:12.1142842Z 
+2026-12-21T10:09:12.1144109Z BackupSerializerRoundTripTest > fromJson_acceptsLegacyV1BackupWithoutProcurementRequestsField PASSED
+2026-12-21T10:09:12.1145566Z 
+2026-12-21T10:09:12.1146485Z BulkImportParserTest > parseXlsxMatrix_rejectsXmlWithDoctype PASSED
+2026-12-21T10:09:12.2106313Z 
+2026-12-21T10:09:12.2136441Z BulkImportParserTest > xlsxTemplate_roundTripsCleanly PASSED
+2026-12-21T10:09:12.3111478Z 
+2026-12-21T10:09:12.3126968Z BulkImportParserTest > parseXlsxMatrix_rejectsExcessiveRowCount PASSED
+2026-12-21T10:09:12.4125475Z 
+2026-12-21T10:09:12.4156405Z BulkImportParserTest > parseXlsxMatrix_rejectsEntryLargerThan5Mb PASSED
+2026-12-21T10:09:12.4185296Z 
+2026-12-21T10:09:12.4206565Z DataHealthAnalyzerExtendedTest > analyze_flagsConsumableNegativeStockAndCategoryLinkWithSafeAutoFix PASSED
+2026-12-21T10:09:12.4246785Z 
+2026-12-21T10:09:12.4276360Z DataHealthAnalyzerExtendedTest > analyze_reportsOrphanedRefsAsReadOnlyAndBackfillsMissingMajorMetadata PASSED
+2026-12-21T10:09:12.5121221Z 
+2026-12-21T10:09:12.5136705Z DocumentCodecsRoundTripTest > pdfAnnotationUndoRedoAndClearWorkPerPage PASSED
+2026-12-21T10:09:12.5137853Z 
+2026-12-21T10:09:12.5138918Z DocumentCodecsRoundTripTest > csvAutoDetectsSemicolonAndEvaluatesFormulas PASSED
+2026-12-21T10:09:12.5139996Z 
+2026-12-21T10:09:12.5140933Z DocumentCodecsRoundTripTest > spreadsheetModelHandlesCurrencyFlag PASSED
+2026-12-21T10:09:13.6119949Z 
+2026-12-21T10:09:13.6136822Z DocumentCodecsRoundTripTest > docxRoundTripPreservesRunsJustifyShadingAndPaperSize PASSED
+2026-12-21T10:09:13.7106299Z 
+2026-12-21T10:09:13.7135039Z DocumentCodecsRoundTripTest > docxRoundTripPreservesHeadingsParagraphsAndTables PASSED
+2026-12-21T10:09:13.7140178Z 
+2026-12-21T10:09:13.7141521Z DocumentCodecsRoundTripTest > xlsxRoundTripPreservesFormulasAndRecalculates PASSED
+2026-12-21T10:09:13.7142767Z 
+2026-12-21T10:09:13.7143732Z ExcelFormulaEngineTest > evaluatesAggregateFunctionsOnRanges PASSED
+2026-12-21T10:09:13.7144789Z 
+2026-12-21T10:09:13.7146193Z ExcelFormulaEngineTest > detectsCircularReferenceAndStandardErrors PASSED
+2026-12-21T10:09:13.7147318Z 
+2026-12-21T10:09:13.7148352Z ExcelFormulaEngineTest > evaluatesCrossSheetReferenceAndAbsoluteRef PASSED
+2026-12-21T10:09:13.7149462Z 
+2026-12-21T10:09:13.7150370Z ExcelFormulaEngineTest > evaluatesArithmeticAndPrecedence PASSED
+2026-12-21T10:09:13.7151385Z 
+2026-12-21T10:09:13.7152448Z ExcelFormulaEngineTest > evaluatesIfSumifAndRoundWithCommaAndSemicolon PASSED
+2026-12-21T10:09:13.7153996Z 
+2026-12-21T10:09:13.7155229Z ExcelFormulaEngineTest > rowInsertionAndDeletionMaintainValidCoords PASSED
+2026-12-21T10:09:13.7156350Z 
+2026-12-21T10:09:13.7157474Z HierarchyReferenceResolverTest > labIndex_resolvesByCodeOrIdCaseInsensitivelyAndIgnoresAll PASSED
+2026-12-21T10:09:13.7158777Z 
+2026-12-21T10:09:13.7159878Z HierarchyReferenceResolverTest > majorIndex_validatesDedicatedAndSharedRooms PASSED
+2026-12-21T10:09:13.7161003Z 
+2026-12-21T10:09:13.7162173Z HierarchyReferenceResolverTest > categoryIndex_prefersIdThenScopeAndNameThenAnyScope PASSED
+2026-12-21T10:09:13.7163428Z 
+2026-12-21T10:09:13.7164387Z HistoryDeduplicatorTest > deduplicateReportsAndDocuments_removeDuplicates PASSED
+2026-12-21T10:09:13.7165648Z 
+2026-12-21T10:09:13.7167140Z HistoryDeduplicatorTest > deduplicateAuditLogs_suppressesDoubleClicksWithinThreeSecondWindow_andKeepsDistinctEvents PASSED
+2026-12-21T10:09:13.7168617Z 
+2026-12-21T10:09:13.7169869Z HistoryDeduplicatorTest > deduplicateAndSortLoansAndAssets_collapseDuplicatesCorrectly PASSED
+2026-12-21T10:09:13.7171050Z 
+2026-12-21T10:09:13.7172483Z HistoryDeduplicatorTest > deduplicateAndSortBookings_removesDuplicateIdsAndCompositeKeys_andRespectsSortOrder PASSED
+2026-12-21T10:09:14.9116070Z 
+2026-12-21T10:09:14.9126917Z HolidayCacheAndBoundsTest > resolverMergesApiHolidayCacheAndPreservesManualOverridePriority PASSED
+2026-12-21T10:09:14.9155337Z 
+2026-12-21T10:09:14.9186028Z HolidayCacheAndBoundsTest > yearBoundsLockPastAndFarFutureYears PASSED
+2026-12-21T10:09:16.1106046Z 
+2026-12-21T10:09:16.1188030Z HolidayCacheAndBoundsTest > datePickerModalLocksPreviousYearAndShowsOnlyAllowedYears PASSED
+2026-12-21T10:09:16.1227856Z 
+2026-12-21T10:09:16.1256342Z LabReminderEvaluatorTest > evaluate_respectsDisabledPreferences PASSED
+2026-12-21T10:09:16.1277215Z 
+2026-12-21T10:09:16.1286468Z LabReminderEvaluatorTest > evaluate_detectsDueSoonOverdueAndUpcomingKbmWithinMajorScopeOnly PASSED
+2026-12-21T10:09:16.1296522Z 
+2026-12-21T10:09:16.1297939Z LabReminderEvaluatorTest > nextTriggerDelayMillis_computesNearestLoanLeadDueAndUpcomingKbmWindow PASSED
+2026-12-21T10:09:16.1325315Z 
+2026-12-21T10:09:16.1356219Z MaintenanceAndQrTest > maintenanceTask_handlesAllThreeScopesAndOverdueStatus PASSED
+2026-12-21T10:09:16.1365129Z 
+2026-12-21T10:09:16.1386505Z MaintenanceAndQrTest > qrCodeUtils_encodesParsesAndMatchesAssetsIncludingManualCodeFallback PASSED
+2026-12-21T10:09:16.1417694Z 
+2026-12-21T10:09:16.1446578Z MaintenanceAndQrTest > labReminderEvaluator_detectsOverdueAndDueSoonMaintenanceWithinThreeDaysInMajorScopeOnly PASSED
+2026-12-21T10:09:16.1455109Z 
+2026-12-21T10:09:16.1476617Z MultiMajorScopePolicyTest > kaprogWithoutAssignedLabs_hasNoLabScope_andDefaultLabHelperIsExclusiveToKaprog PASSED
+2026-12-21T10:09:16.1505481Z 
+2026-12-21T10:09:16.1506903Z MultiMajorScopePolicyTest > filterOutOfMajorLabCodes_stripsUnauthorizedMajorLabsButKeepsSharedRooms PASSED
+2026-12-21T10:09:16.1508204Z 
+2026-12-21T10:09:16.1509852Z MultiMajorScopePolicyTest > scopedRecordFilters_isolateMajorAllAndLabRecordsAcrossBookingsAssetsLoansReportsFoldersDocsAndClasses PASSED
+2026-12-21T10:09:16.1511427Z 
+2026-12-21T10:09:16.1512598Z MultiMajorScopePolicyTest > resolveRecordScopeMetadata_distinguishesMajorAllVsSharedGlobal PASSED
+2026-12-21T10:09:16.1513790Z 
+2026-12-21T10:09:16.1515336Z MultiMajorScopePolicyTest > permanentCreator_hasGlobalScope_whileKaprogAndNonPermAreIsolatedToOwnMajorPlusShared PASSED
+2026-12-21T10:09:16.1516707Z 
+2026-12-21T10:09:16.1518160Z ProcurementNotificationAudienceTest > audienceBadgeLabelFromCode maps all role audiences in Indonesian and English PASSED
+2026-12-21T10:09:16.1519495Z 
+2026-12-21T10:09:16.1520903Z ProcurementNotificationAudienceTest > LabNotification audienceBadgeLabelFor preserves legacy docs without audienceRole PASSED
+2026-12-21T10:09:16.1522267Z 
+2026-12-21T10:09:16.1523156Z ProcurementWorkflowTest > canEditAndDelete_andValidationRules PASSED
+2026-12-21T10:09:16.1524089Z 
+2026-12-21T10:09:16.1525443Z ProcurementWorkflowTest > expectedStatus_coversAllStageCombinations PASSED
+2026-12-21T10:09:16.1526397Z 
+2026-12-21T10:09:16.1527491Z ProcurementWorkflowTest > canApprove_enforcesRoleStageScopeAndPendingState PASSED
+2026-12-21T10:09:16.1528541Z 
+2026-12-21T10:09:16.1529721Z ProcurementWorkflowTest > initialApprovals_autoApprovesOwnStageForKepalaLabAndKaprogOnly PASSED
+2026-12-21T10:09:16.1530924Z 
+2026-12-21T10:09:16.1532011Z ProcurementWorkflowTest > eitherOneAndNoneModes_handleApprovalsAndRejectionPrecedence PASSED
+2026-12-21T10:09:16.1533180Z 
+2026-12-21T10:09:16.1534088Z ProcurementWorkflowTest > canCancel_isOwnerOnlyBeforeApprovedStatus PASSED
+2026-12-21T10:09:16.1535257Z 
+2026-12-21T10:09:16.1536287Z ProcurementWorkflowTest > stageForRole_mapsKepalaLabAndKaprogOnly PASSED
+2026-12-21T10:09:16.1537419Z 
+2026-12-21T10:09:16.1538358Z ProcurementWorkflowTest > canScreen_isCreatorOnlyOnApprovedStatus PASSED
+2026-12-21T10:09:16.1539355Z 
+2026-12-21T10:09:16.1540554Z ProfileValidationTest > validateProfile normalizes 62 WhatsApp prefix and rejects invalid inputs PASSED
+2026-12-21T10:09:16.1541775Z 
+2026-12-21T10:09:16.1542957Z ProfileValidationTest > validateProfile accepts valid required fields with empty optional fields PASSED
+2026-12-21T10:09:16.1544152Z 
+2026-12-21T10:09:16.1545367Z ProfileValidationTest > isValidAutoUsername enforces SLB prefix and safe alphabet PASSED
+2026-12-21T10:09:16.1546848Z 
+2026-12-21T10:09:16.1547918Z QuietHoursPolicyTest > isHolidayOrSunday detects Sunday and configured LabHoliday PASSED
+2026-12-21T10:09:16.1549021Z 
+2026-12-21T10:09:16.1550090Z QuietHoursPolicyTest > isWithinQuietTimeRange handles daytime and overnight windows PASSED
+2026-12-21T10:09:16.1551198Z 
+2026-12-21T10:09:16.1552448Z QuietHoursPolicyTest > shouldSuppressNotification respects quiet hours, holidays, and security bypass PASSED
+2026-12-21T10:09:16.1553698Z 
+2026-12-21T10:09:16.1554642Z QuietHoursPolicyTest > formatMinutes formats hours and minutes cleanly PASSED
+2026-12-21T10:09:16.1555942Z 
+2026-12-21T10:09:16.1557226Z ReportSignatoryLinkerTest > reconcileLabManager auto-links assigned staf_lab and clears invalid role UIDs PASSED
+2026-12-21T10:09:16.1560748Z 
+2026-12-21T10:09:16.1562183Z ReportSignatoryLinkerTest > staffCandidatesForLab only includes active approved staf_lab assigned to target lab PASSED
+2026-12-21T10:09:16.1563514Z 
+2026-12-21T10:09:16.1565174Z ReportSignatoryLinkerTest > reconcileSignatory auto-links blank slots, replaces mismatched-role UIDs, and preserves valid linked accounts PASSED
+2026-12-21T10:09:16.1566691Z 
+2026-12-21T10:09:16.1567822Z ReportSignatoryLinkerTest > reconcile functions are safe no-ops when user list is empty PASSED
+2026-12-21T10:09:16.1569399Z 
+2026-12-21T10:09:16.1570679Z ReportSignatoryLinkerTest > kepalaLabCandidates and kaprogCandidatesForMajor filter strictly by role and major PASSED
+2026-12-21T10:09:16.2115535Z 
+2026-12-21T10:09:16.2116971Z SchoolCalendarResolverTest > national holidays and Muhammadiyah Eid default to FULL_HOLIDAY PASSED
+2026-12-21T10:09:16.2118083Z 
+2026-12-21T10:09:16.2119222Z SchoolCalendarResolverTest > manual override switches holiday to OPEN_WITH_NOTICE and unsilences quiet hours PASSED
+2026-12-21T10:09:16.2120303Z 
+2026-12-21T10:09:16.2121357Z SchoolCalendarResolverTest > manual override NO_KBM_OPEN suppresses KBM while keeping booking allowed PASSED
+2026-12-21T10:09:16.2122456Z 
+2026-12-21T10:09:16.2123482Z SchoolCalendarResolverTest > active KBM exclusion yields NO_KBM_OPEN without blocking operations PASSED
+2026-12-21T10:09:16.2124483Z 
+2026-12-21T10:09:16.2125883Z SchoolCalendarResolverTest > disabling syncMuhammadiyahCalendar excludes Muhammadiyah-only events PASSED
+2026-12-21T10:09:16.2126954Z 
+2026-12-21T10:09:16.2128101Z SchoolCalendarResolverTest > fixed national observances and Milad Muhammadiyah default to OPEN_WITH_NOTICE PASSED
+2026-12-21T10:09:16.2129190Z 
+2026-12-21T10:09:16.2130301Z SchoolCalendarResolverTest > legacy holidays apply when unoverridden and manual override takes precedence PASSED
+2026-12-21T10:09:16.2131390Z 
+2026-12-21T10:09:16.2132753Z SimlabSuiteIntegrityAndLocalizationTest > backupSerializer_roundTripPreservesCollections PASSED
+2026-12-21T10:09:16.2133780Z 
+2026-12-21T10:09:16.2135122Z SimlabSuiteIntegrityAndLocalizationTest > bulkImportParser_rejectsDuplicateNameBrandModelWithinSameLab PASSED
+2026-12-21T10:09:16.2136300Z 
+2026-12-21T10:09:16.2137571Z SimlabSuiteIntegrityAndLocalizationTest > dataHealthAnalyzer_detectsStockWorkstationAndOverdueMaintenanceIssues PASSED
+2026-12-21T10:09:16.2138786Z 
+2026-12-21T10:09:16.2140096Z SimlabSuiteIntegrityAndLocalizationTest > localizeConditionString_and_localizeMessage_handleMixedReturnAndAuditMessages PASSED
+2026-12-21T10:09:16.2141353Z 
+2026-12-21T10:09:16.2142768Z SimlabSuiteIntegrityAndLocalizationTest > assetTimelineAggregator_includesReturnedLoansAndLocalizesConditionAndRoleInEnglish PASSED
+2026-12-21T10:09:16.2144112Z 
+2026-12-21T10:09:16.2145696Z SimlabSuiteIntegrityAndLocalizationTest > simlabStringsLocalizeMessage_translatesRepositoryAndBackupValidationMessagesInEnglish PASSED
+2026-12-21T10:09:16.2147086Z 
+2026-12-21T10:09:16.2148457Z SimlabSuiteIntegrityAndLocalizationTest > bulkImportParser_parsesFloatEncodedWholeNumbersFromXlsxAndRejectsMalformedCells PASSED
+2026-12-21T10:09:16.2149770Z 
+2026-12-21T10:09:16.2150811Z DocumentViewerWpsEnginesTest > pdfCoordinateMapping_flipsTopDownYForDefaultAndRotatedPages PASSED
+2026-12-21T10:09:16.2152148Z 
+2026-12-21T10:09:16.2153062Z DocumentViewerWpsEnginesTest > spreadsheetCell_formatsCurrencyPercentAndNumber PASSED
+2026-12-21T10:09:16.2154006Z 
+2026-12-21T10:09:16.2155044Z DocumentViewerWpsEnginesTest > zoomController_locksMinScaleAtOneHundredPercent PASSED
+2026-12-21T10:09:16.2155974Z 
+2026-12-21T10:09:16.2157000Z DocumentViewerWpsEnginesTest > docxDocument_paginateRespectsExplicitPageBreaksAndPaperSize PASSED
+2026-12-21T10:09:16.2158048Z 
+2026-12-21T10:09:16.2158970Z DocumentViewerWpsEnginesTest > pdfViewportCrop_onlyTriggersAboveOnePointFiveZoom PASSED
+2026-12-21T10:09:16.2159931Z 
+2026-12-21T10:09:16.2186406Z DocumentViewerWpsEnginesTest > focalZoom_keepsCentroidStationaryOnZoomInAndResetsOnZoomOut PASSED
+2026-12-21T10:09:16.2235334Z 
+2026-12-21T10:09:16.2236776Z DocumentViewerWpsEnginesTest > pdfAnnotation_eraseNearRemovesClosestItemAndSupportsUndoRedo PASSED
+2026-12-21T10:09:16.2238070Z 
+2026-12-21T10:09:16.2239274Z DocumentViewerWpsEnginesTest > docxPaperSize_resolvesPortraitAndLandscapeCorrectly PASSED
+2026-12-21T10:09:16.2240533Z 
+2026-12-21T10:09:16.2241684Z DocumentViewerWpsEnginesTest > docxParagraph_withUpdatedTextPreservesMixedInlineRuns PASSED
+2026-12-21T10:09:16.4107774Z 
+2026-12-21T10:09:16.4109119Z DiagnosticGateScreensTest > logoutConfirmDialog_allowsConfirmAndDismissWhenIdle PASSED
+2026-12-21T10:09:16.5105657Z 
+2026-12-21T10:09:16.5107093Z DiagnosticGateScreensTest > authSyncDiagnosticsScreen_showsDiagnosticsAndTriggersRetryAndSignOut PASSED
+2026-12-21T10:09:16.6106422Z 
+2026-12-21T10:09:16.6108384Z DiagnosticGateScreensTest > clientUpdateRequiredScreen_showsUpdatePromptAndPolicyDetails PASSED
+2026-12-21T10:09:16.7107139Z 
+2026-12-21T10:09:16.7109815Z DiagnosticGateScreensTest > crashReportScreen_displaysCrashDetailsAndContinueWorks PASSED
+2026-12-21T10:09:16.8107016Z 
+2026-12-21T10:09:16.8116882Z DiagnosticGateScreensTest > tamperedAppScreen_showsMissingBuildCertificateReason PASSED
+2026-12-21T10:09:16.9105927Z 
+2026-12-21T10:09:16.9107621Z DiagnosticGateScreensTest > tamperedAppScreen_showsMismatchAnd12CharSha256Prefixes PASSED
+2026-12-21T10:09:16.9108941Z 
+2026-12-21T10:09:16.9110343Z DiagnosticGateScreensTest > logoutConfirmDialog_showsLoadingIndicatorAndBlocksActionsWhenSigningOut PASSED
+2026-12-21T10:09:17.0105701Z 
+2026-12-21T10:09:17.0107111Z DiagnosticGateScreensTest > authSyncDiagnosticsScreen_showsTimeoutAndOfflineExplanation PASSED
+2026-12-21T10:09:17.1106811Z 
+2026-12-21T10:09:17.1109007Z DocumentsScreenAndFilterTest > documentItemCard_showsOverdueAndProtectedBadgesAndHidesDownloadWhenExportDisabled PASSED
+2026-12-21T10:09:17.2116956Z 
+2026-12-21T10:09:17.2146504Z DocumentsScreenAndFilterTest > recordSortUtils_filtersFileTypesAndSortsDocuments PASSED
+2026-12-21T10:09:17.3115543Z 
+2026-12-21T10:09:17.3137871Z DocumentsScreenAndFilterTest > documentDetailDialog_respectsAllowExportAndOverdueReviewStatus PASSED
+2026-12-21T10:09:17.4106123Z 
+2026-12-21T10:09:17.4137126Z DocumentsScreenAndFilterTest > documentItemCard_showsDownloadWhenExportAllowed PASSED
+2026-12-21T10:09:17.7106302Z 
+2026-12-21T10:09:17.7107873Z DocumentsScreenAndFilterTest > documentsHeaderSection_triggersSortOptionAndFileTypeFilter PASSED
+2026-12-21T10:09:17.8106273Z 
+2026-12-21T10:09:17.8137608Z NotificationSettingsCardTest > notificationSettingsCard_displaysVercelPushStatusAndBatterySettingsButton PASSED
+2026-12-21T10:09:17.9106014Z 
+2026-12-21T10:09:17.9107982Z NotificationSettingsCardTest > notificationSettingsCard_displaysUnconfiguredBadgeWhenVercelUrlBlank PASSED
+2026-12-21T10:09:18.0135375Z 
+2026-12-21T10:09:18.0137137Z PendingApprovalScreenTest > formatCountdownHms_formatsHoursMinutesSecondsCorrectly PASSED
+2026-12-21T10:09:18.1118044Z 
+2026-12-21T10:09:18.1136803Z PendingApprovalScreenTest > pendingApprovalScreen_triggersAutoCleanupWhenAlreadyExpired PASSED
+2026-12-21T10:09:18.2106429Z 
+2026-12-21T10:09:18.2107971Z PendingApprovalScreenTest > pendingApprovalScreen_displaysCountdownAndTriggersActions PASSED
+2026-12-21T10:09:18.4105903Z 
+2026-12-21T10:09:18.4107050Z UniversalDocumentViewerTest > docxEditorAddsParagraphBlockInEditMode PASSED
+2026-12-21T10:09:18.7106217Z 
+2026-12-21T10:09:18.7108014Z UniversalDocumentViewerTest > spreadsheetEditorRecalculatesFormulaWhenApplied PASSED
+2026-12-21T10:09:18.8106248Z 
+2026-12-21T10:09:18.8107857Z UniversalDocumentViewerTest > docxPreviewRendersPaperContent PASSED
+2026-12-21T10:09:18.8109053Z 
+2026-12-21T10:09:18.8110255Z AppUpdaterTest > isRemoteVersionNewer_comparesSemanticVersionsAndBuildNumbers PASSED
+2026-12-21T10:09:18.9108568Z 
+2026-12-21T10:09:18.9136867Z AppUpdaterTest > appUpdateAlertDialog_rendersUpdatePromptAndDownloadProgress PASSED
+2026-12-21T10:09:19.3106001Z 
+2026-12-21T10:09:19.3122116Z AppUpdaterTest > checkForUpdateAndDownloadApk_overwritesExistingFileAndCreatesInstallIntent PASSED
+2026-12-21T10:09:19.3123540Z 
+2026-12-21T10:09:19.3124604Z AppUpdaterTest > parseLatestReleaseJson_prefersVersionedApkAssetAndSkipsDrafts PASSED
+2026-12-21T10:09:19.4107967Z 
+2026-12-21T10:09:19.4109093Z AppUpdaterTest > appUpdateAlertDialog_rendersProgressPercentDuringDownload PASSED
+2026-12-21T10:09:19.6106086Z 
+2026-12-21T10:09:19.6137364Z AppUpdaterTest > defaultConfig_pointsToMhmdfmiSimlabAndGuardRejectsBlankOrPlaceholder PASSED
+2026-12-21T10:09:19.6165499Z 
+2026-12-21T10:09:19.6196280Z AppUpdaterTest > releaseHistory_isCappedAtFiveLatestReleases PASSED
+2026-12-21T10:09:19.6198529Z 
+2026-12-21T10:09:19.6246618Z BookingSortAndLabFilterTest > sortBookings prefers labDisplayNames map override over stale booking labName PASSED
+2026-12-21T10:09:19.6248184Z 
+2026-12-21T10:09:19.6266596Z BookingSortAndLabFilterTest > sortBookings LAB_ASC and LAB_DESC sort by display name and group ALL consistently PASSED
+2026-12-21T10:09:19.7115576Z 
+2026-12-21T10:09:19.7167120Z CacheStorageManagerTest > buildDiagnosticsText includes structured error code, category, source, operation, path, and auth halt flag PASSED
+2026-12-21T10:09:19.7183747Z 
+2026-12-21T10:09:19.7185515Z CacheStorageManagerTest > scan and selective clearing removes disposable caches while preserving protected offline stores PASSED
+2026-12-21T10:09:19.7195443Z 
+2026-12-21T10:09:19.7196938Z CacheStorageManagerTest > clearSessionTemporaryCaches removes temporary session files while preserving datastore and firestore db PASSED
+2026-12-21T10:09:19.7204746Z 
+2026-12-21T10:09:19.7206385Z CrashRecorderAndIntegrityTest > appIntegrityGuard_distinguishesMissingBuildCertificateAndMismatchWithPrefixes PASSED
+2026-12-21T10:09:19.8105812Z 
+2026-12-21T10:09:19.8108024Z CrashRecorderAndIntegrityTest > startupBreadcrumbs_retainsLatest50LinesInRingBuffer PASSED
+2026-12-21T10:09:19.8108671Z 
+2026-12-21T10:09:19.8109202Z CrashRecorderAndIntegrityTest > localCrashRecorder_writesReadsAndClearsCrashFile PASSED
+2026-12-21T10:09:19.8110025Z 
+2026-12-21T10:09:19.8110551Z QrCodeAndLabelPrintUtilsTest > labelPrintHelper_paginationComputesA4PagesCorrectly PASSED
+2026-12-21T10:09:19.9105314Z 
+2026-12-21T10:09:19.9106533Z QrCodeAndLabelPrintUtilsTest > findMatchingLab_resolvesRawCodeAndAssetQrFallback PASSED
+2026-12-21T10:09:20.1105727Z 
+2026-12-21T10:09:20.1107176Z QrCodeAndLabelPrintUtilsTest > printableLabelBitmaps_renderNonEmptyForAssetsAndLabs PASSED
+2026-12-21T10:09:20.2111558Z 
+2026-12-21T10:09:20.2156761Z QrCodeAndLabelPrintUtilsTest > encodeAndParseLabQrPayload_roundTripsAndMatchesLab PASSED
+2026-12-21T10:09:20.2157890Z 
+2026-12-21T10:09:20.2159053Z ScheduleTimeUtilsTest > buildScheduleExportEntriesForDates_monthlyExportsEntireMonthNotSingleDay PASSED
+2026-12-21T10:09:20.2160181Z 
+2026-12-21T10:09:20.2161075Z ScheduleTimeUtilsTest > monthDates_returnsAll30DaysForNovember2026InOrder PASSED
+2026-12-21T10:09:20.2161985Z 
+2026-12-21T10:09:20.2162819Z ScheduleTimeUtilsTest > labBooking_isKbmSchedule_recognizesFlagOrBookingType PASSED
+2026-12-21T10:09:20.2163364Z 
+2026-12-21T10:09:20.2164131Z ScheduleTimeUtilsTest > fullDayOverride_allLabs_replacesFixedKbmCompletely PASSED
+2026-12-21T10:09:20.2164643Z 
+2026-12-21T10:09:20.2165401Z ScheduleTimeUtilsTest > operationalHoursChange_clampsFixedKbmEnd PASSED
+2026-12-21T10:09:20.2166167Z 
+2026-12-21T10:09:20.2166622Z ScheduleTimeUtilsTest > shiftMonth_handlesYearBoundariesCorrectly PASSED
+2026-12-21T10:09:20.2167090Z 
+2026-12-21T10:09:20.2167651Z ScheduleTimeUtilsTest > buildMonthGridDates_november2026StartsSundayWithSixLeadingNulls PASSED
+2026-12-21T10:09:20.2168213Z 
+2026-12-21T10:09:20.2168747Z ScheduleTimeUtilsTest > partialActivityOverride_withTransitionBuffer_startsKbmAt1100 PASSED
+2026-12-21T10:09:20.2169297Z 
+2026-12-21T10:09:20.2169765Z ScheduleTimeUtilsTest > weekDatesFromOffset_returnsMondayThroughSunday PASSED
+2026-12-21T10:09:20.2170250Z 
+2026-12-21T10:09:20.2170747Z ScheduleTimeUtilsTest > partialActivityOverride_subtractsWindowFromFixedKbm PASSED
+2026-12-21T10:09:20.2171255Z 
+2026-12-21T10:09:20.2171852Z XlsxExportWriterTest > writeXlsx_withFormulasAndCurrency_writesOoxmlFormulaElementsAndCalcPr PASSED
+2026-12-21T10:09:20.2172430Z 
+2026-12-21T10:09:20.2173008Z XlsxExportWriterTest > writeXlsx_withEmbeddedJpeg_writesDrawingsAndPreservesExactImageBytes PASSED
+2026-12-21T10:09:20.2173590Z 
+2026-12-21T10:09:20.2174192Z XlsxExportWriterTest > writeXlsx_withoutImages_createsValidStyledWorkbookWithSummaryAndEscapedXml PASSED
+2026-12-21T10:09:20.2174785Z 
+2026-12-21T10:09:20.2175444Z XlsxExportWriterTest > columnLetter_convertsZeroBasedIndicesProperly PASSED
+2026-12-21T10:09:20.2175931Z 
+2026-12-21T10:09:20.2176490Z FcmTopicSyncManagerTest > partial topic subscription failure preserves retryable pending state PASSED
+2026-12-21T10:09:20.2177052Z 
+2026-12-21T10:09:20.2177690Z FcmTopicSyncManagerTest > token rotation forces resubscription even when topic cache already lists desired topics PASSED
+2026-12-21T10:09:20.2178315Z 
+2026-12-21T10:09:20.2178922Z FcmTopicSyncManagerTest > pendingToken fallback registers token when Messaging getToken temporarily fails PASSED
+2026-12-21T10:09:20.2179628Z 
+2026-12-21T10:09:20.2180306Z LabNotificationPolicyTest > personal user administration mutations target USER_uid and creator global topic PASSED
+2026-12-21T10:09:20.2180922Z 
+2026-12-21T10:09:20.2181518Z LabNotificationPolicyTest > normalizeMutationAction handles all domain mutations and filters auth noise PASSED
+2026-12-21T10:09:20.2182107Z 
+2026-12-21T10:09:20.2182761Z LabNotificationPolicyTest > shared lab notifications resolve to canonical UMUM topic received by all assigned members PASSED
+2026-12-21T10:09:20.3105691Z 
+2026-12-21T10:09:20.3107153Z NotificationPrivacyAndWorkerTest > notification uses VISIBILITY_PRIVATE and masks sensitive details in publicVersion PASSED
+2026-12-21T10:09:20.3108270Z 
+2026-12-21T10:09:20.3108998Z PushDispatcherConfigAndClientTest > checkHealth fails fast when base url is not https PASSED
+2026-12-21T10:09:20.3109645Z 
+2026-12-21T10:09:20.3110973Z PushDispatcherConfigAndClientTest > resolveWithBuildDefault pins host to buildDefault when set and accepts valid domain when buildDefault is blank PASSED
+2026-12-21T10:09:20.3111935Z 
+2026-12-21T10:09:20.3112745Z PushDispatcherConfigAndClientTest > pushDispatcherConfig strips pasted api endpoint paths cleanly PASSED
+2026-12-21T10:09:20.3113445Z 
+2026-12-21T10:09:20.3114304Z PushDispatcherConfigAndClientTest > pushDispatcherConfig normalizes trailing slash and enforces https and enabled flag PASSED
+2026-12-21T10:09:20.9157413Z gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1797847570658.json
+2026-12-21T10:09:21.0105488Z 
+2026-12-21T10:09:21.0106736Z BUILD SUCCESSFUL in 3m 17s
+2026-12-21T10:09:21.0108322Z 31 actionable tasks: 15 executed, 16 from cache
+2026-12-21T10:09:21.0109678Z Configuration cache entry stored.
