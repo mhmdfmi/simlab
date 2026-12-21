@@ -81,6 +81,7 @@ import com.example.domain.documents.DocxEditableDocument
 import com.example.domain.documents.DocxEditableEngine
 import com.example.domain.documents.PdfAnnotationDocument
 import com.example.domain.documents.PdfAnnotationEngine
+import com.example.domain.documents.ExcelPoiHelper
 import com.example.domain.documents.SpreadsheetCodec
 import com.example.domain.documents.SpreadsheetWorkbook
 import com.example.domain.shared.MultiMajorScopePolicy
@@ -218,7 +219,7 @@ fun UniversalDocumentViewerDialog(
         try {
             when (format) {
                 DocumentFormatKind.SPREADSHEET_XLSX -> {
-                    workbook = withContext(Dispatchers.IO) { SpreadsheetCodec.readXlsxFile(file) }
+                    workbook = withContext(Dispatchers.IO) { ExcelPoiHelper.readXlsxFile(file) }
                 }
                 DocumentFormatKind.SPREADSHEET_CSV -> {
                     workbook = withContext(Dispatchers.IO) { SpreadsheetCodec.readCsvFile(file) }
@@ -294,7 +295,7 @@ fun UniversalDocumentViewerDialog(
             when (format) {
                 DocumentFormatKind.SPREADSHEET_XLSX -> {
                     val wb = workbook ?: error("Workbook belum dimuat.")
-                    SpreadsheetCodec.writeXlsxFile(wb, tempOut)
+                    ExcelPoiHelper.writeXlsxFile(wb, tempOut)
                     tempOut
                 }
                 DocumentFormatKind.SPREADSHEET_CSV -> {

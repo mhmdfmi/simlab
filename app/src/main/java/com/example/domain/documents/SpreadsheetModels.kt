@@ -70,6 +70,7 @@ data class SpreadsheetCell(
     val align: SpreadsheetCellAlign = SpreadsheetCellAlign.AUTO,
     val textColorArgb: Int? = null,
     val fillColorArgb: Int? = null,
+    val fontSizeSp: Float? = null,
     val numberFormat: SpreadsheetNumberFormat = SpreadsheetNumberFormat.GENERAL
 ) {
     val isFormula: Boolean
@@ -102,9 +103,10 @@ data class SpreadsheetCell(
 data class SpreadsheetSheet(
     val name: String,
     val columnWidths: List<Double> = emptyList(),
+    val rowHeightsDp: Map<Int, Float> = emptyMap(),
     val cells: Map<CellCoord, SpreadsheetCell> = emptyMap(),
-    val minRows: Int = 20,
-    val minCols: Int = 8
+    val minRows: Int = 40,
+    val minCols: Int = 12
 ) {
     val maxRowIndex: Int
         get() = maxOf(minRows - 1, cells.keys.maxOfOrNull { it.row } ?: 0)
@@ -201,6 +203,21 @@ data class SpreadsheetSheet(
             if (deleteAt in indices) removeAt(deleteAt)
         }
         return copy(cells = shifted, columnWidths = nextWidths, minCols = (minCols - 1).coerceAtLeast(1))
+    }
+
+    fun withColumnWidthChars(col: Int, widthChars: Double): SpreadsheetSheet {
+        if (col < 0) return this
+        val nextWidths = columnWidths.toMutableList()
+        while (nextWidths.size <= col) nextWidths.add(14.0)
+        nextWidths[col] = widthChars.coerceIn(4.0, 90.0)
+        return copy(columnWidths = nextWidths, minCols = maxOf(minCols, col + 1))
+    }
+
+    fun withRowHeightDp(row: Int, heightDp: Float): SpreadsheetSheet {
+        if (row < 0) return this
+        val nextHeights = rowHeightsDp.toMutableMap()
+        nextHeights[row] = heightDp.coerceIn(18f, 220f)
+        return copy(rowHeightsDp = nextHeights, minRows = maxOf(minRows, row + 1))
     }
 }
 

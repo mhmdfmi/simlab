@@ -1,8 +1,6 @@
 package com.example.ui.components.documents.viewer
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,16 +9,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -29,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.FormatAlignRight
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -39,8 +35,11 @@ import androidx.compose.material.icons.filled.FormatColorFill
 import androidx.compose.material.icons.filled.FormatColorText
 import androidx.compose.material.icons.filled.FormatItalic
 import androidx.compose.material.icons.filled.Functions
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -61,14 +60,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -77,18 +72,15 @@ import com.example.domain.documents.ExcelFormulaEngine
 import com.example.domain.documents.SpreadsheetCell
 import com.example.domain.documents.SpreadsheetCellAlign
 import com.example.domain.documents.SpreadsheetNumberFormat
-import com.example.domain.documents.SpreadsheetRowStyle
 import com.example.domain.documents.SpreadsheetWorkbook
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
-
-private const val ROW_HEADER_WIDTH_DP = 44
-private const val MIN_COL_WIDTH_DP = 94
-private const val MAX_COL_WIDTH_DP = 220
+import kotlin.math.roundToInt
 
 private val CellTextColorCycle = listOf(
     null,
     0xFF0F766E.toInt(),
+    0xFF4ADE80.toInt(),
     0xFFDC2626.toInt(),
     0xFF2563EB.toInt(),
     0xFFB45309.toInt()
@@ -96,7 +88,8 @@ private val CellTextColorCycle = listOf(
 
 private val CellFillColorCycle = listOf(
     null,
-    0xFFCCFBF1.toInt(),
+    0xFF99F6E4.toInt(),
+    0xFF064E3B.toInt(),
     0xFFFEF3C7.toInt(),
     0xFFDBEAFE.toInt(),
     0xFFFEE2E2.toInt()
@@ -112,24 +105,34 @@ fun SpreadsheetViewerEditor(
 ) {
     val lang = LocalAppLanguage.current
     val activeSheet = workbook.activeSheet
-    val hScroll = rememberScrollState()
+    val canvasState = remember(workbook.safeActiveIndex) { SpreadsheetCanvasState() }
 
     val undoStack = remember { mutableStateListOf<SpreadsheetWorkbook>() }
     val redoStack = remember { mutableStateListOf<SpreadsheetWorkbook>() }
 
     var selectedCoord by remember(workbook.safeActiveIndex) { mutableStateOf(CellCoord(0, 0)) }
-    var isInlineEditing by remember(workbook.safeActiveIndex, isEditMode) { mutableStateOf(false) }
     var formulaDraft by remember(workbook.safeActiveIndex, selectedCoord, workbook) {
         mutableStateOf(activeSheet.cellAt(selectedCoord.row, selectedCoord.col).rawInput)
     }
+    var showCellEditorDialog by remember { mutableStateOf(false) }
+    var dialogCellDraft by remember { mutableStateOf("") }
     var showRenameDialog by remember { mutableStateOf(false) }
     var renameText by remember { mutableStateOf("") }
     var showAddSheetDialog by remember { mutableStateOf(false) }
     var newSheetName by remember { mutableStateOf("") }
+    var showSheetMenu by remember { mutableStateOf(false) }
+
+    // Keep zoomController reset action synchronized if parent resets zoom
+    LaunchedEffect(zoomController.gestureSettledNonce) {
+        if (zoomController.gestureSettledNonce > 0 && zoomController.scale <= 1.01f) {
+            canvasState.resetView()
+        }
+    }
 
     LaunchedEffect(selectedCoord, workbook.safeActiveIndex) {
+        canvasState.selectedRow = selectedCoord.row
+        canvasState.selectedCol = selectedCoord.col
         formulaDraft = workbook.activeSheet.cellAt(selectedCoord.row, selectedCoord.col).rawInput
-        isInlineEditing = false
     }
 
     fun pushWorkbook(next: SpreadsheetWorkbook, recordUndo: Boolean = true) {
@@ -141,17 +144,17 @@ fun SpreadsheetViewerEditor(
         onWorkbookChange(next)
     }
 
-    fun commitCellDraft(draft: String = formulaDraft) {
-        val currentRaw = workbook.activeSheet.cellAt(selectedCoord.row, selectedCoord.col).rawInput
-        if (draft == currentRaw) {
-            isInlineEditing = false
-            return
-        }
+    fun commitCellValue(coord: CellCoord, draft: String) {
+        val currentRaw = workbook.activeSheet.cellAt(coord.row, coord.col).rawInput
+        if (draft == currentRaw) return
         val next = workbook.updateActiveSheet { sheet ->
-            sheet.withCell(selectedCoord.row, selectedCoord.col, draft)
+            sheet.withCell(coord.row, coord.col, draft)
         }
         pushWorkbook(ExcelFormulaEngine.recalculate(next))
-        isInlineEditing = false
+    }
+
+    fun commitCellDraft(draft: String = formulaDraft) {
+        commitCellValue(selectedCoord, draft)
     }
 
     fun updateActiveCellFormat(transform: (SpreadsheetCell) -> SpreadsheetCell) {
@@ -161,17 +164,11 @@ fun SpreadsheetViewerEditor(
         pushWorkbook(ExcelFormulaEngine.recalculate(next))
     }
 
-    val colWidthsDp = remember(activeSheet.colCount, activeSheet.columnWidths) {
-        (0 until activeSheet.colCount).map { c ->
-            val rawW = activeSheet.columnWidths.getOrNull(c) ?: 16.0
-            (rawW * 6.5).toInt().coerceIn(MIN_COL_WIDTH_DP, MAX_COL_WIDTH_DP)
-        }
-    }
-
     val selectedCell = activeSheet.cellAt(selectedCoord.row, selectedCoord.col)
+    val zoomPercent = (canvasState.zoomScale * 100f).roundToInt()
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Enhanced Formula Bar (Spreadsheets style)
+        // Formula Bar (Google Sheets / Excel style)
         Surface(
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 2.dp
@@ -180,7 +177,7 @@ fun SpreadsheetViewerEditor(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -188,7 +185,7 @@ fun SpreadsheetViewerEditor(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
                             .background(MaterialTheme.colorScheme.primaryContainer)
-                            .padding(horizontal = 9.dp, vertical = 7.dp),
+                            .padding(horizontal = 9.dp, vertical = 6.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -238,10 +235,7 @@ fun SpreadsheetViewerEditor(
                             )
                         }
                         IconButton(
-                            onClick = {
-                                formulaDraft = selectedCell.rawInput
-                                isInlineEditing = false
-                            },
+                            onClick = { formulaDraft = selectedCell.rawInput },
                             modifier = Modifier.testTag("btn_cancel_formula")
                         ) {
                             Icon(
@@ -268,6 +262,27 @@ fun SpreadsheetViewerEditor(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
+                        Surface(
+                            onClick = { canvasState.resetView() },
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("btn_sheet_zoom_reset")
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "$zoomPercent%",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
                     }
                 }
                 if (isEditMode) {
@@ -279,6 +294,10 @@ fun SpreadsheetViewerEditor(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        SpreadsheetMiniChip(
+                            label = "$zoomPercent%",
+                            tag = "btn_sheet_zoom_reset"
+                        ) { canvasState.resetView() }
                         listOf("=SUM()", "=AVERAGE()", "=IF(,,)", "=SUMIF(,,)", "=COUNT()", "=MIN()", "=MAX()", "=ROUND(,0)").forEach { tpl ->
                             val cleanTag = tpl.filter { it.isLetter() }
                             SpreadsheetMiniChip(
@@ -294,222 +313,44 @@ fun SpreadsheetViewerEditor(
             }
         }
 
-        // Main Zoomable Grid with Sticky Row Headers (left) & Sticky Column Headers (top)
-        ZoomableDocumentContainer(
-            controller = zoomController,
-            lockSingleFingerGestures = isEditMode && isInlineEditing,
+        // Fixed-Viewport 2D Canvas Spreadsheet Grid (0.35x .. 3.0x focal-point zoom)
+        Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surfaceContainerLowest),
-            contentAlignment = Alignment.TopStart
-        ) { _ ->
-            Column(modifier = Modifier.fillMaxSize()) {
-                // Sticky Top Column Header Row
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                ) {
-                    // Frozen top-left corner cell
-                    Box(
-                        modifier = Modifier
-                            .width(ROW_HEADER_WIDTH_DP.dp)
-                            .height(34.dp)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                            .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
-                    )
-                    // Horizontally synced column headers
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .horizontalScroll(hScroll)
-                    ) {
-                        for (c in 0 until activeSheet.colCount) {
-                            val isColSelected = c == selectedCoord.col
-                            Box(
-                                modifier = Modifier
-                                    .width(colWidthsDp[c].dp)
-                                    .height(34.dp)
-                                    .background(
-                                        if (isColSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
-                                        else MaterialTheme.colorScheme.surfaceContainerHigh
-                                    )
-                                    .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = CellCoord.columnIndexToLetters(c),
-                                    style = TextStyle(
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFeatureSettings = "tnum",
-                                        color = if (isColSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                )
-                            }
-                        }
+                .testTag("viewer_two_finger_zoom_box")
+        ) {
+            SpreadsheetCanvas(
+                sheet = activeSheet,
+                state = canvasState,
+                onCellSelected = { row, col ->
+                    val nextCoord = CellCoord(row, col)
+                    if (isEditMode && nextCoord != selectedCoord) {
+                        commitCellDraft()
                     }
-                }
-
-                // Body Rows: Sticky Left Row Numbers + Horizontally Scrollable Data Grid
-                LazyColumn(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .testTag("spreadsheet_grid_rows")
-                ) {
-                    items(count = activeSheet.rowCount, key = { r -> "${workbook.safeActiveIndex}_r_$r" }) { r ->
-                        val isRowSelected = r == selectedCoord.row
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            // Sticky Left Row Number Header
-                            Box(
-                                modifier = Modifier
-                                    .width(ROW_HEADER_WIDTH_DP.dp)
-                                    .height(40.dp)
-                                    .background(
-                                        if (isRowSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
-                                        else MaterialTheme.colorScheme.surfaceContainerHigh
-                                    )
-                                    .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "${r + 1}",
-                                    style = TextStyle(
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontFeatureSettings = "tnum",
-                                        color = if (isRowSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                )
-                            }
-
-                            // Synchronized Data Cells Row
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .horizontalScroll(hScroll)
-                            ) {
-                                for (c in 0 until activeSheet.colCount) {
-                                    val coord = CellCoord(r, c)
-                                    val cell = activeSheet.cellAt(r, c)
-                                    val isSelected = coord == selectedCoord
-                                    val isEditingThisCell = isEditMode && isSelected && isInlineEditing
-
-                                    val bgColor = when {
-                                        cell.fillColorArgb != null -> Color(cell.fillColorArgb)
-                                        isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
-                                        cell.errorCode != null -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
-                                        cell.style == SpreadsheetRowStyle.HEADER -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                                        cell.style == SpreadsheetRowStyle.SUMMARY -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
-                                        cell.style == SpreadsheetRowStyle.BODY_ALT -> MaterialTheme.colorScheme.surfaceContainerLow
-                                        else -> MaterialTheme.colorScheme.surface
-                                    }
-                                    val borderColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
-                                    val borderW = if (isSelected) 2.dp else 0.5.dp
-
-                                    val resolvedAlign = when (cell.align) {
-                                        SpreadsheetCellAlign.LEFT -> TextAlign.Start
-                                        SpreadsheetCellAlign.CENTER -> TextAlign.Center
-                                        SpreadsheetCellAlign.RIGHT -> TextAlign.End
-                                        SpreadsheetCellAlign.AUTO -> {
-                                            if ((cell.numericValue != null || cell.isFormula) && cell.style != SpreadsheetRowStyle.HEADER) {
-                                                TextAlign.End
-                                            } else TextAlign.Start
-                                        }
-                                    }
-                                    val boxAlign = when (resolvedAlign) {
-                                        TextAlign.Center -> Alignment.Center
-                                        TextAlign.End -> Alignment.CenterEnd
-                                        else -> Alignment.CenterStart
-                                    }
-                                    val textColor = when {
-                                        cell.errorCode != null -> MaterialTheme.colorScheme.error
-                                        cell.textColorArgb != null -> Color(cell.textColorArgb)
-                                        cell.isFormula -> MaterialTheme.colorScheme.primary
-                                        else -> MaterialTheme.colorScheme.onSurface
-                                    }
-
-                                    Box(
-                                        modifier = Modifier
-                                            .width(colWidthsDp[c].dp)
-                                            .height(40.dp)
-                                            .background(bgColor)
-                                            .border(borderW, borderColor)
-                                            .clickable {
-                                                if (isEditMode && coord == selectedCoord) {
-                                                    isInlineEditing = true
-                                                } else {
-                                                    if (isEditMode && coord != selectedCoord) {
-                                                        commitCellDraft()
-                                                    }
-                                                    selectedCoord = coord
-                                                }
-                                            }
-                                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                                        contentAlignment = boxAlign
-                                    ) {
-                                        if (isEditingThisCell) {
-                                            BasicTextField(
-                                                value = formulaDraft,
-                                                onValueChange = { formulaDraft = it },
-                                                singleLine = true,
-                                                textStyle = TextStyle(
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                    fontSize = 11.5.sp,
-                                                    fontFamily = if (formulaDraft.startsWith("=")) FontFamily.Monospace else FontFamily.Default,
-                                                    textAlign = resolvedAlign
-                                                ),
-                                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                                keyboardActions = KeyboardActions(onDone = { commitCellDraft() }),
-                                                modifier = Modifier.fillMaxWidth()
-                                            )
-                                        } else {
-                                            Text(
-                                                text = cell.displayText,
-                                                style = TextStyle(
-                                                    fontSize = if (cell.style == SpreadsheetRowStyle.TITLE) 12.5.sp else 11.5.sp,
-                                                    fontWeight = when {
-                                                        cell.bold -> FontWeight.Bold
-                                                        cell.style == SpreadsheetRowStyle.TITLE ||
-                                                            cell.style == SpreadsheetRowStyle.HEADER ||
-                                                            cell.style == SpreadsheetRowStyle.SUMMARY -> FontWeight.Bold
-                                                        cell.isFormula -> FontWeight.SemiBold
-                                                        else -> FontWeight.Normal
-                                                    },
-                                                    fontStyle = if (cell.italic) FontStyle.Italic else FontStyle.Normal,
-                                                    fontFeatureSettings = if (cell.numericValue != null || cell.isFormula) "tnum" else null,
-                                                    color = textColor,
-                                                    textAlign = resolvedAlign
-                                                ),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.fillMaxWidth()
-                                            )
-                                        }
-
-                                        // Google Sheets-like selection corner handle dot
-                                        if (isSelected && !isEditingThisCell) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .align(Alignment.BottomEnd)
-                                                    .size(7.dp)
-                                                    .clip(CircleShape)
-                                                    .background(MaterialTheme.colorScheme.primary)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                    selectedCoord = nextCoord
+                },
+                onCellDoubleTap = { row, col ->
+                    val targetCoord = CellCoord(row, col)
+                    selectedCoord = targetCoord
+                    if (isEditMode) {
+                        dialogCellDraft = workbook.activeSheet.cellAt(row, col).rawInput
+                        showCellEditorDialog = true
                     }
-                }
-            }
+                },
+                onColumnWidthCommitted = { col, widthDp ->
+                    val next = workbook.updateActiveSheet { it.withColumnWidthChars(col, colWidthDpToChars(widthDp)) }
+                    pushWorkbook(next, recordUndo = false)
+                },
+                onRowHeightCommitted = { row, heightDp ->
+                    val next = workbook.updateActiveSheet { it.withRowHeightDp(row, heightDp) }
+                    pushWorkbook(next, recordUndo = false)
+                },
+                modifier = Modifier.fillMaxSize()
+            )
         }
 
-        // Contextual Bottom Formatting Toolbar (only in Edit mode)
+        // Contextual Bottom Formatting Toolbar (Edit mode only)
         if (isEditMode) {
             Surface(
                 color = MaterialTheme.colorScheme.surface,
@@ -521,7 +362,7 @@ fun SpreadsheetViewerEditor(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -650,7 +491,7 @@ fun SpreadsheetViewerEditor(
             }
         }
 
-        // Google Sheets-style Bottom Sheet Tabs Bar
+        // Google Sheets-style Bottom Sheet Tabs Bar (menu + pill tabs + circular '+')
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             tonalElevation = 2.dp
@@ -660,65 +501,170 @@ fun SpreadsheetViewerEditor(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (isEditMode) {
+                    Box {
                         IconButton(
+                            onClick = { showSheetMenu = true },
+                            modifier = Modifier.testTag("btn_sheet_list_menu")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Menu,
+                                contentDescription = SimlabStrings.pick(lang, "Daftar Sheet", "Sheet List"),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showSheetMenu,
+                            onDismissRequest = { showSheetMenu = false }
+                        ) {
+                            workbook.sheets.forEachIndexed { idx, sheet ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = sheet.name,
+                                            fontWeight = if (idx == workbook.safeActiveIndex) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    },
+                                    onClick = {
+                                        if (isEditMode) commitCellDraft()
+                                        onWorkbookChange(workbook.copy(activeSheetIndex = idx))
+                                        showSheetMenu = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        workbook.sheets.forEachIndexed { idx, sheet ->
+                            val isSelected = idx == workbook.safeActiveIndex
+                            Surface(
+                                onClick = {
+                                    if (isSelected && isEditMode) {
+                                        renameText = sheet.name
+                                        showRenameDialog = true
+                                    } else {
+                                        if (isEditMode) commitCellDraft()
+                                        onWorkbookChange(workbook.copy(activeSheetIndex = idx))
+                                    }
+                                },
+                                shape = RoundedCornerShape(50),
+                                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("sheet_tab_$idx")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = sheet.name,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = if (isEditMode) Icons.Default.Edit else Icons.Default.ArrowDropDown,
+                                            contentDescription = if (isEditMode) {
+                                                SimlabStrings.pick(lang, "Ubah nama sheet", "Rename sheet")
+                                            } else null,
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (isEditMode) {
+                        Surface(
                             onClick = {
                                 newSheetName = "Sheet${workbook.sheets.size + 1}"
                                 showAddSheetDialog = true
                             },
-                            modifier = Modifier.testTag("btn_add_sheet")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Add,
-                                contentDescription = SimlabStrings.pick(lang, "Tambah Sheet", "Add Sheet"),
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                    workbook.sheets.forEachIndexed { idx, sheet ->
-                        val isSelected = idx == workbook.safeActiveIndex
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = {
-                                if (isEditMode) commitCellDraft()
-                                onWorkbookChange(workbook.copy(activeSheetIndex = idx))
-                            },
-                            label = {
-                                Text(
-                                    text = sheet.name,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            trailingIcon = if (isEditMode && isSelected) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Default.Edit,
-                                        contentDescription = SimlabStrings.pick(lang, "Ubah nama sheet", "Rename sheet"),
-                                        modifier = Modifier
-                                            .size(14.dp)
-                                            .clickable {
-                                                renameText = sheet.name
-                                                showRenameDialog = true
-                                            }
-                                    )
-                                }
-                            } else null,
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("sheet_tab_$idx")
-                        )
+                                .padding(end = 4.dp)
+                                .testTag("btn_add_sheet")
+                        ) {
+                            Box(
+                                modifier = Modifier.size(48.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = SimlabStrings.pick(lang, "Tambah Sheet", "Add Sheet"),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+
+    if (showCellEditorDialog) {
+        AlertDialog(
+            onDismissRequest = { showCellEditorDialog = false },
+            title = {
+                Text(
+                    text = SimlabStrings.pick(
+                        lang,
+                        "Edit Sel ${selectedCoord.toA1()}",
+                        "Edit Cell ${selectedCoord.toA1()}"
+                    )
+                )
+            },
+            text = {
+                OutlinedTextField(
+                    value = dialogCellDraft,
+                    onValueChange = { dialogCellDraft = it },
+                    singleLine = false,
+                    maxLines = 4,
+                    label = {
+                        Text(SimlabStrings.pick(lang, "Nilai atau rumus (=SUM...)", "Value or formula (=SUM...)"))
+                    },
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("dialog_cell_input")
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        formulaDraft = dialogCellDraft
+                        commitCellValue(selectedCoord, dialogCellDraft)
+                        showCellEditorDialog = false
+                    },
+                    modifier = Modifier.testTag("btn_dialog_cell_save")
+                ) {
+                    Text(SimlabStrings.save(lang))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCellEditorDialog = false }) {
+                    Text(SimlabStrings.cancel(lang))
+                }
+            }
+        )
     }
 
     if (showRenameDialog) {
