@@ -7,13 +7,19 @@ import com.example.domain.documents.SpreadsheetCellAlign
 import com.example.domain.documents.SpreadsheetNumberFormat
 import com.example.domain.documents.SpreadsheetSheet
 import com.example.domain.documents.SpreadsheetWorkbook
+import com.example.util.XlsxExportWriter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class ExcelPoiHelperTest {
 
     @Test
@@ -92,5 +98,103 @@ class ExcelPoiHelperTest {
         assertEquals("Summary", summary.name)
         assertEquals(SpreadsheetNumberFormat.CURRENCY_IDR, summary.cellAt(0, 1).numberFormat)
         assertEquals("Rp 150.000", summary.cellAt(0, 1).displayText)
+    }
+
+    @Test
+    fun readXlsx_opensXlsxExportWriterInventoryReportWithEmbeddedImage() {
+        val out = ByteArrayOutputStream()
+        val fakeJpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte())
+        XlsxExportWriter.writeXlsx(
+            outputStream = out,
+            sheetName = "Asset Inventory",
+            columnWidths = listOf(6.0, 18.0, 26.0, 14.0),
+            rows = listOf(
+                XlsxExportWriter.SheetRow(
+                    cells = listOf(XlsxExportWriter.CellValue.Text("LAPORAN INVENTARIS ASET")),
+                    style = XlsxExportWriter.RowStyle.TITLE
+                ),
+                XlsxExportWriter.SheetRow(
+                    cells = listOf(XlsxExportWriter.CellValue.Text("SMK Muhammadiyah 2 Cileungsi")),
+                    style = XlsxExportWriter.RowStyle.META
+                ),
+                XlsxExportWriter.SheetRow(
+                    cells = listOf(
+                        XlsxExportWriter.CellValue.Text("No"),
+                        XlsxExportWriter.CellValue.Text("Kode"),
+                        XlsxExportWriter.CellValue.Text("Nama"),
+                        XlsxExportWriter.CellValue.Text("Total")
+                    ),
+                    style = XlsxExportWriter.RowStyle.HEADER
+                ),
+                XlsxExportWriter.SheetRow(
+                    cells = listOf(
+                        XlsxExportWriter.CellValue.Number(1),
+                        XlsxExportWriter.CellValue.Text("AST-001"),
+                        XlsxExportWriter.CellValue.Text("Komputer Lab"),
+                        XlsxExportWriter.CellValue.Number(15.0, isCurrency = true)
+                    ),
+                    style = XlsxExportWriter.RowStyle.BODY
+                ),
+                XlsxExportWriter.SheetRow(
+                    cells = listOf(
+                        XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Text("GRAND TOTAL"),
+                        XlsxExportWriter.CellValue.Text(""),
+                        XlsxExportWriter.CellValue.Formula("SUM(D4:D4)", cachedNumericValue = 15.0, isCurrency = true)
+                    ),
+                    style = XlsxExportWriter.RowStyle.SUMMARY
+                )
+            ),
+            images = listOf(XlsxExportWriter.EmbeddedImage(colIndex = 2, rowIndex = 3, jpegBytes = fakeJpeg))
+        )
+
+        val wb = ExcelPoiHelper.readXlsx(ByteArrayInputStream(out.toByteArray()))
+        assertEquals(1, wb.sheets.size)
+        val sheet = wb.activeSheet
+        assertEquals("Asset Inventory", sheet.name)
+        assertEquals("LAPORAN INVENTARIS ASET", sheet.cellAt(0, 0).displayText)
+        assertEquals("Komputer Lab", sheet.cellAt(3, 2).displayText)
+        assertEquals("=SUM(D4:D4)", sheet.cellAt(4, 3).rawInput)
+        assertEquals("15", sheet.cellAt(4, 3).computedText)
+    }
+
+    @Test
+    fun readXlsxWithFallback_usesSpreadsheetCodecWhenPoiThrowsLinkageError() {
+        val out = ByteArrayOutputStream()
+        XlsxExportWriter.writeXlsx(
+            outputStream = out,
+            sheetName = "Asset Inventory",
+            columnWidths = listOf(8.0, 20.0),
+            rows = listOf(
+                XlsxExportWriter.SheetRow(
+                    cells = listOf(
+                        XlsxExportWriter.CellValue.Text("No"),
+                        XlsxExportWriter.CellValue.Text("Asset")
+                    ),
+                    style = XlsxExportWriter.RowStyle.HEADER
+                ),
+                XlsxExportWriter.SheetRow(
+                    cells = listOf(
+                        XlsxExportWriter.CellValue.Number(1),
+                        XlsxExportWriter.CellValue.Text("Router MikroTik")
+                    ),
+                    style = XlsxExportWriter.RowStyle.BODY
+                )
+            )
+        )
+
+        var fallbackCalled = false
+        val wb = ExcelPoiHelper.readXlsxWithFallback(
+            bytes = out.toByteArray(),
+            poiReader = { throw NoClassDefFoundError("Simulated R8 stripped XSSFWorkbook") },
+            fallbackReader = { bytes ->
+                fallbackCalled = true
+                com.example.domain.documents.SpreadsheetCodec.readXlsx(ByteArrayInputStream(bytes))
+            }
+        )
+
+        assertTrue(fallbackCalled)
+        assertEquals("Asset Inventory", wb.activeSheet.name)
+        assertEquals("Router MikroTik", wb.activeSheet.cellAt(1, 1).displayText)
     }
 }

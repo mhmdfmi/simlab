@@ -70,8 +70,13 @@
 # Apache POI (OOXML) & XMLBeans & Aalto StAX (v3.6.7)
 -keep class schemaorg_apache_xmlbeans.system.** { *; }
 -keep class org.apache.poi.xwpf.** { *; }
+-keep class org.apache.poi.xssf.** { *; }
+-keep class org.apache.poi.ss.** { *; }
+-keep class org.apache.poi.ooxml.** { *; }
 -keep class org.apache.poi.openxml4j.** { *; }
 -keep class org.openxmlformats.schemas.wordprocessingml.** { *; }
+-keep class org.openxmlformats.schemas.spreadsheetml.** { *; }
+-keep class org.openxmlformats.schemas.drawingml.** { *; }
 -keep class org.openxmlformats.schemas.officeDocument.** { *; }
 -keepclassmembers class * extends org.apache.poi.ooxml.POIXMLDocument {
     *** parse(...);

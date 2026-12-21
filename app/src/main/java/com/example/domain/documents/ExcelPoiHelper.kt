@@ -1,5 +1,7 @@
 package com.example.domain.documents
 
+import android.util.Log
+import org.apache.poi.openxml4j.util.ZipSecureFile
 import org.apache.poi.ss.usermodel.Cell
 import org.apache.poi.ss.usermodel.CellType
 import org.apache.poi.ss.usermodel.FillPatternType
@@ -7,6 +9,8 @@ import org.apache.poi.ss.usermodel.HorizontalAlignment
 import org.apache.poi.xssf.usermodel.XSSFCellStyle
 import org.apache.poi.xssf.usermodel.XSSFColor
 import org.apache.poi.xssf.usermodel.XSSFWorkbook
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -24,17 +28,49 @@ import java.io.OutputStream
  */
 object ExcelPoiHelper {
 
+    private const val TAG = "ExcelPoiHelper"
     private const val DEFAULT_FONT_SIZE_PT = 11f
     private const val MIN_COL_CHARS = 4.0
     private const val MAX_COL_CHARS = 90.0
     private const val MIN_ROW_HEIGHT_DP = 20f
     private const val MAX_ROW_HEIGHT_DP = 220f
+    private const val MAX_STREAM_BUFFER_BYTES = 32 * 1024 * 1024
 
-    fun readXlsxFile(file: File): SpreadsheetWorkbook =
-        FileInputStream(file).use { readXlsx(it) }
+    fun readXlsxFile(file: File): SpreadsheetWorkbook {
+        val poiResult = try {
+            Result.success(FileInputStream(file).use { readXlsxWithPoi(it) })
+        } catch (t: Throwable) {
+            safeLogWarn("Apache POI readXlsxFile failed for ${file.name}, falling back to SpreadsheetCodec", t)
+            Result.failure(t)
+        }
+        return poiResult.getOrElse { SpreadsheetCodec.readXlsxFile(file) }
+    }
 
     fun readXlsx(inputStream: InputStream): SpreadsheetWorkbook {
+        val rawBytes = readBytesBounded(inputStream, MAX_STREAM_BUFFER_BYTES)
+        return readXlsxWithFallback(
+            bytes = rawBytes,
+            poiReader = { bytes -> readXlsxWithPoi(ByteArrayInputStream(bytes)) },
+            fallbackReader = { bytes -> SpreadsheetCodec.readXlsx(ByteArrayInputStream(bytes)) }
+        )
+    }
+
+    internal fun readXlsxWithFallback(
+        bytes: ByteArray,
+        poiReader: (ByteArray) -> SpreadsheetWorkbook,
+        fallbackReader: (ByteArray) -> SpreadsheetWorkbook
+    ): SpreadsheetWorkbook {
+        return try {
+            poiReader(bytes)
+        } catch (t: Throwable) {
+            safeLogWarn("Apache POI XLSX read failed, falling back to SpreadsheetCodec", t)
+            fallbackReader(bytes)
+        }
+    }
+
+    private fun readXlsxWithPoi(inputStream: InputStream): SpreadsheetWorkbook {
         DocxEditableEngine.ensureAndroidStaxConfigured()
+        runCatching { ZipSecureFile.setMinInflateRatio(0.001) }
         val sheets = XSSFWorkbook(inputStream).use { xssf ->
             val count = xssf.numberOfSheets
             if (count <= 0) {
@@ -96,14 +132,28 @@ object ExcelPoiHelper {
     fun writeXlsxFile(workbook: SpreadsheetWorkbook, outputFile: File) {
         val recalc = ExcelFormulaEngine.recalculate(workbook)
         outputFile.parentFile?.mkdirs()
-        FileOutputStream(outputFile).use { fos ->
-            writeXlsx(recalc, fos)
+        try {
+            FileOutputStream(outputFile).use { fos ->
+                writeXlsxWithPoi(recalc, fos)
+            }
+        } catch (t: Throwable) {
+            safeLogWarn("Apache POI writeXlsxFile failed for ${outputFile.name}, falling back to SpreadsheetCodec", t)
+            SpreadsheetCodec.writeXlsxFile(recalc, outputFile)
         }
     }
 
     fun writeXlsx(workbook: SpreadsheetWorkbook, outputStream: OutputStream) {
-        DocxEditableEngine.ensureAndroidStaxConfigured()
         val recalc = ExcelFormulaEngine.recalculate(workbook)
+        try {
+            writeXlsxWithPoi(recalc, outputStream)
+        } catch (t: Throwable) {
+            safeLogWarn("Apache POI writeXlsx failed, falling back to SpreadsheetCodec", t)
+            SpreadsheetCodec.writeXlsx(recalc, outputStream)
+        }
+    }
+
+    private fun writeXlsxWithPoi(recalc: SpreadsheetWorkbook, outputStream: OutputStream) {
+        DocxEditableEngine.ensureAndroidStaxConfigured()
         XSSFWorkbook().use { xssf ->
             val styleCache = mutableMapOf<StyleKey, XSSFCellStyle>()
             val dataFormat = xssf.createDataFormat()
@@ -264,7 +314,9 @@ object ExcelPoiHelper {
     }
 
     private fun xssfColorToArgb(color: XSSFColor): Int? {
-        val rgb = color.rgbWithTint ?: color.rgb ?: return null
+        val rgb = runCatching { color.rgbWithTint }.getOrNull()
+            ?: runCatching { color.rgb }.getOrNull()
+            ?: return null
         return when (rgb.size) {
             3 -> (0xFF shl 24) or
                 ((rgb[0].toInt() and 0xFF) shl 16) or
@@ -276,6 +328,26 @@ object ExcelPoiHelper {
                 (rgb[3].toInt() and 0xFF)
             else -> null
         }
+    }
+
+    private fun readBytesBounded(inputStream: InputStream, maxBytes: Int): ByteArray {
+        val baos = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val read = inputStream.read(buffer)
+            if (read <= 0) break
+            total += read
+            if (total > maxBytes) {
+                throw IllegalArgumentException("Ukuran berkas XLSX melebihi batas aman pratinjau (32 MB).")
+            }
+            baos.write(buffer, 0, read)
+        }
+        return baos.toByteArray()
+    }
+
+    private fun safeLogWarn(message: String, throwable: Throwable) {
+        runCatching { Log.w(TAG, "$message (${throwable::class.java.simpleName}: ${throwable.message})", throwable) }
     }
 
     private fun argbToRgbBytes(argb: Int): ByteArray = byteArrayOf(

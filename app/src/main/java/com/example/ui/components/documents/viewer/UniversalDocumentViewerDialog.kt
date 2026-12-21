@@ -2,6 +2,7 @@ package com.example.ui.components.documents.viewer
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -263,12 +264,17 @@ fun UniversalDocumentViewerDialog(
                 DocumentFormatKind.UNSUPPORTED -> Unit
             }
         } catch (t: Throwable) {
-            loadError = SimlabStrings.localizeMessage(
+            runCatching {
+                Log.e("UniversalDocViewer", "Failed opening $format file=${request.fileName}", t)
+            }
+            val code = t::class.java.simpleName.ifBlank { "Error" }
+            val friendly = SimlabStrings.localizeMessage(
                 t.message,
                 lang,
                 "Berkas tidak dapat dibuka di viewer internal.",
                 "File cannot be opened in the internal viewer."
             )
+            loadError = if (friendly.contains(code, ignoreCase = true)) friendly else "$friendly [$code]"
         } finally {
             isLoading = false
         }
