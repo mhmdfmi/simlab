@@ -10,7 +10,7 @@ import com.example.data.model.procurement.ProcurementStageState
 import com.example.data.model.procurement.ProcurementStatus
 import com.example.data.model.access.UserRole
 import com.example.data.repository.governance.SystemGeneralInfo
-import com.example.domain.procurement.ProcurementWorkflow
+import com.example.domain.access.UserPosition
 import java.util.Locale
 import com.example.report.shared.CellAlign
 import com.example.report.shared.CellParagraph
@@ -65,7 +65,6 @@ object ProcurementReportBuilder {
         val req = input.request
         val statusEnum = req.statusEnum
         val isScreened = statusEnum == ProcurementStatus.SCREENED
-        val isFinal = statusEnum == ProcurementStatus.APPROVED || isScreened
 
         val majorCode = req.majorCode.trim().uppercase(Locale.ROOT).ifBlank { "UMUM" }
         val majorDisplay = input.majorName.trim().ifBlank { majorCode }
@@ -90,7 +89,8 @@ object ProcurementReportBuilder {
             IndonesianNumber.formatTanggalPanjang(it, tz)
         } ?: "-"
         val pemohonName = req.createdByName.trim().ifBlank { ReportPalette.EMPTY_NAME_PLACEHOLDER }
-        val pemohonText = "$pemohonName (${roleLabelId(req.createdByRole)})"
+        val pemohonPositionLabel = UserPosition.formatForReport(req.createdByPosition, majorCode)
+        val pemohonText = "$pemohonName ($pemohonPositionLabel)"
 
         val images = linkedMapOf<String, ByteArray>()
         val logoKey = if (input.schoolLogoBytes != null && input.schoolLogoBytes.isNotEmpty()) {
@@ -142,14 +142,6 @@ object ProcurementReportBuilder {
         blocks += ReportBlock.TitleBlock(
             title = "FORMULIR PENGAJUAN ALAT DAN BAHAN LABORATORIUM"
         )
-        if (!isFinal) {
-            blocks += ReportBlock.NoticeBlock(
-                text = "Dokumen ini belum final (status: ${statusLabelId(statusEnum)}).",
-                italic = true,
-                align = CellAlign.CENTER,
-                fontSizePt = 9.5f
-            )
-        }
         blocks += ReportBlock.SpacerBlock(0.25f)
 
         blocks += ReportBlock.InfoGridBlock(
@@ -175,8 +167,7 @@ object ProcurementReportBuilder {
                 ),
                 InfoGridRow(
                     listOf(
-                        InfoGridCell("Pemohon", pemohonText),
-                        InfoGridCell("Status", "${statusLabelId(statusEnum)} (${approvalModeLabelId(req.approvalModeEnum)})")
+                        InfoGridCell("Pemohon", pemohonText, valueColSpan = 3)
                     )
                 ),
                 InfoGridRow(
@@ -431,144 +422,15 @@ object ProcurementReportBuilder {
             fontSizePt = 9.5f
         )
 
-        // RIWAYAT PERSETUJUAN (kept together with SignatureBlock)
+        // Signature Block (without approval history across all approval modes)
         val sigBlock = SignerResolver.buildSignatureBlock(
             resolvedSigners = input.resolvedSigners,
             cityLine = input.generalInfo.city,
             dateLong = IndonesianNumber.formatTanggalPanjang(input.printedAtMs, tz),
             isProcurement = true
         )
-        val hasSignatureBelow = sigBlock != null
-
-        val kepalaStage = req.approvals[ProcurementWorkflow.STAGE_KEPALA_LAB] ?: ProcurementStage()
-        val kaprogStage = req.approvals[ProcurementWorkflow.STAGE_KAPROG] ?: ProcurementStage()
-        val decidedStates = setOf(
-            ProcurementStageState.APPROVED,
-            ProcurementStageState.REJECTED,
-            ProcurementStageState.REVISION
-        )
-
-        val historyRows: List<TableRow> = when (req.approvalModeEnum) {
-            ProcurementApprovalMode.NONE -> emptyList()
-            ProcurementApprovalMode.EITHER_ONE -> {
-                val decidedRows = buildList {
-                    if (kepalaStage.stageState in decidedStates) {
-                        add(
-                            stageHistoryRow(
-                                stageTitle = "ACC Kepala Lab",
-                                stage = kepalaStage,
-                                defaultNote = "-",
-                                timeZoneId = tz,
-                                keepWithNext = hasSignatureBelow
-                            )
-                        )
-                    }
-                    if (kaprogStage.stageState in decidedStates) {
-                        add(
-                            stageHistoryRow(
-                                stageTitle = "ACC Kaprog",
-                                stage = kaprogStage,
-                                defaultNote = "-",
-                                timeZoneId = tz,
-                                keepWithNext = hasSignatureBelow
-                            )
-                        )
-                    }
-                }
-                if (decidedRows.isNotEmpty()) {
-                    decidedRows
-                } else {
-                    val autoPassedRows = buildList {
-                        if (kepalaStage.stageState == ProcurementStageState.AUTO_PASSED_24H) {
-                            add(
-                                stageHistoryRow(
-                                    stageTitle = "ACC Kepala Lab",
-                                    stage = kepalaStage,
-                                    defaultNote = "-",
-                                    timeZoneId = tz,
-                                    keepWithNext = hasSignatureBelow
-                                )
-                            )
-                        }
-                        if (kaprogStage.stageState == ProcurementStageState.AUTO_PASSED_24H) {
-                            add(
-                                stageHistoryRow(
-                                    stageTitle = "ACC Kaprog",
-                                    stage = kaprogStage,
-                                    defaultNote = "-",
-                                    timeZoneId = tz,
-                                    keepWithNext = hasSignatureBelow
-                                )
-                            )
-                        }
-                    }
-                    autoPassedRows.ifEmpty {
-                        listOf(
-                            stageHistoryRow(
-                                stageTitle = "ACC Salah Satu (Kepala Lab / Kaprog)",
-                                stage = ProcurementStage(state = ProcurementStageState.PENDING.code),
-                                defaultNote = "-",
-                                timeZoneId = tz,
-                                keepWithNext = hasSignatureBelow
-                            )
-                        )
-                    }
-                }
-            }
-            ProcurementApprovalMode.REQUIRED_BOTH -> listOf(
-                stageHistoryRow(
-                    stageTitle = "ACC Kepala Lab",
-                    stage = kepalaStage,
-                    defaultNote = "-",
-                    timeZoneId = tz,
-                    keepWithNext = hasSignatureBelow
-                ),
-                stageHistoryRow(
-                    stageTitle = "ACC Kaprog",
-                    stage = kaprogStage,
-                    defaultNote = "-",
-                    timeZoneId = tz,
-                    keepWithNext = hasSignatureBelow
-                )
-            )
-        }
-
-        if (historyRows.isNotEmpty()) {
-            blocks += ReportBlock.SpacerBlock(0.4f)
-            blocks += ReportBlock.SectionTitleBlock(
-                text = "RIWAYAT PERSETUJUAN",
-                fontSizePt = 10f,
-                keepWithNext = true
-            )
-            blocks += ReportBlock.SpacerBlock(0.12f)
-
-            blocks += ReportBlock.TableBlock(
-                colWidthsCm = listOf(3.6f, 4.4f, 2.4f, 3.6f, 3.0f),
-                headerRows = listOf(
-                    TableRow(
-                        cells = listOf(
-                            ReportCell.text("Tahap", bold = true, align = CellAlign.CENTER, fillHex = ReportPalette.HEADER_FILL_HEX),
-                            ReportCell.text("Pejabat", bold = true, align = CellAlign.CENTER, fillHex = ReportPalette.HEADER_FILL_HEX),
-                            ReportCell.text("Keputusan", bold = true, align = CellAlign.CENTER, fillHex = ReportPalette.HEADER_FILL_HEX),
-                            ReportCell.text("Waktu", bold = true, align = CellAlign.CENTER, fillHex = ReportPalette.HEADER_FILL_HEX),
-                            ReportCell.text("Catatan", bold = true, align = CellAlign.CENTER, fillHex = ReportPalette.HEADER_FILL_HEX)
-                        ),
-                        cantSplit = true,
-                        keepWithNext = hasSignatureBelow
-                    )
-                ),
-                dataRows = historyRows,
-                repeatHeader = true,
-                defaultFontSizePt = 9.5f,
-                keepWithNext = hasSignatureBelow
-            )
-
-            if (sigBlock != null) {
-                blocks += ReportBlock.SpacerBlock(0.55f)
-                blocks += sigBlock
-            }
-        } else if (sigBlock != null) {
-            blocks += ReportBlock.SpacerBlock(0.4f)
+        if (sigBlock != null) {
+            blocks += ReportBlock.SpacerBlock(0.45f)
             blocks += sigBlock
         }
 
@@ -601,49 +463,6 @@ object ProcurementReportBuilder {
         )
     }
 
-    private fun stageHistoryRow(
-        stageTitle: String,
-        stage: ProcurementStage,
-        defaultNote: String,
-        timeZoneId: String,
-        keepWithNext: Boolean
-    ): TableRow {
-        val stateEnum = stage.stageState
-        val isPending = stateEnum == ProcurementStageState.PENDING
-        val officialText = if (isPending) {
-            "-"
-        } else {
-            val name = stage.byName.trim().ifBlank { "-" }
-            val role = stage.byRole.trim()
-            if (role.isNotBlank()) "$name (${roleLabelId(role)})" else name
-        }
-        val decisionText = stageStateLabelId(stateEnum)
-        val timeText = if (isPending) {
-            "-"
-        } else {
-            stage.at?.toDate()?.time?.takeIf { it > 0L }?.let {
-                IndonesianNumber.formatDateTimeWib(it, timeZoneId)
-            } ?: "-"
-        }
-        val noteText = if (isPending) {
-            "-"
-        } else {
-            stage.note.trim().ifBlank { defaultNote }
-        }
-        val boldDecision = stateEnum == ProcurementStageState.APPROVED
-
-        return TableRow(
-            cells = listOf(
-                ReportCell.text(stageTitle, align = CellAlign.LEFT),
-                ReportCell.text(officialText, align = CellAlign.LEFT),
-                ReportCell.text(decisionText, bold = boldDecision, align = CellAlign.CENTER),
-                ReportCell.text(timeText, align = CellAlign.CENTER),
-                ReportCell.text(noteText, align = CellAlign.LEFT)
-            ),
-            cantSplit = true,
-            keepWithNext = keepWithNext
-        )
-    }
 
     fun itemTypeLabelId(type: ProcurementItemType): String = when (type) {
         ProcurementItemType.EQUIPMENT -> "Alat"

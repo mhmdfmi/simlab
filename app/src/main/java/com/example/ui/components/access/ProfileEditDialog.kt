@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.access.UserProfile
 import com.example.data.repository.shared.AppLanguage
 import com.example.domain.access.ProfileValidation
+import com.example.domain.access.UserPosition
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
@@ -41,9 +42,10 @@ fun EditFullProfileDialog(
     val lang = LocalAppLanguage.current
     val isEnglish = lang == AppLanguage.ENGLISH
 
+    val canEditPosition = user.isPermanentCreatorWeb
     var name by remember { mutableStateOf(user.name) }
     var nipNim by remember { mutableStateOf(user.nipNim) }
-    var position by remember { mutableStateOf(user.position) }
+    var position by remember { mutableStateOf(UserPosition.normalizeOrBlank(user.position)) }
     var phone by remember { mutableStateOf(user.phone) }
     var address by remember { mutableStateOf(user.address) }
 
@@ -137,20 +139,19 @@ fun EditFullProfileDialog(
                         .fillMaxWidth()
                         .testTag("input_profile_whatsapp")
                 )
-                OutlinedTextField(
-                    value = position,
+                UserPositionDropdown(
+                    value = if (canEditPosition) position else user.position,
                     onValueChange = {
-                        position = it
-                        positionError = null
+                        if (canEditPosition) {
+                            position = it
+                            positionError = null
+                        }
                     },
-                    label = { Text(SimlabStrings.pick(lang, "Jabatan / Unit Kerja (Opsional)", "Position / Work Unit (Optional)")) },
-                    placeholder = { Text(SimlabStrings.pick(lang, "mis. Guru Produktif / Teknisi Lab", "e.g. Vocational Teacher / Lab Technician")) },
+                    enabled = canEditPosition,
+                    label = SimlabStrings.pick(lang, "Jabatan", "Position"),
                     isError = positionError != null,
-                    supportingText = positionError?.let { err -> { Text(err, color = MaterialTheme.colorScheme.error, fontSize = 11.sp) } },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("input_profile_position")
+                    supportingText = positionError,
+                    testTag = "input_profile_position"
                 )
                 OutlinedTextField(
                     value = address,
@@ -181,7 +182,12 @@ fun EditFullProfileDialog(
                     )) {
                         is ProfileValidation.ValidationResult.Valid -> {
                             val clean = result.profile
-                            onSubmit(clean.name, clean.phone, clean.position, clean.nipNim, user.username, clean.address)
+                            val safePosition = if (canEditPosition) {
+                                UserPosition.normalizeOrBlank(clean.position)
+                            } else {
+                                user.position
+                            }
+                            onSubmit(clean.name, clean.phone, safePosition, clean.nipNim, user.username, clean.address)
                         }
                         is ProfileValidation.ValidationResult.Invalid -> {
                             nameError = result.nameError

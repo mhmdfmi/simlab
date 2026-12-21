@@ -692,14 +692,21 @@ class AuthRepository(
             }
             val finalUsername = existingUsername.ifBlank { username.trim() }
 
+            val currentUser = auth.currentUser
+            val isPermanentCreatorCaller = currentUser != null &&
+                currentUser.isEmailVerified &&
+                UserProfile.isPermanentCreatorEmailAddress(currentUser.email)
+
             val updates = mutableMapOf<String, Any>(
                 "name" to cleanProfile.name,
                 "phone" to cleanProfile.phone,
-                "position" to cleanProfile.position,
                 "nipNim" to cleanProfile.nipNim,
                 "address" to cleanProfile.address,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
+            if (isPermanentCreatorCaller) {
+                updates["position"] = com.example.domain.access.UserPosition.normalizeOrBlank(cleanProfile.position)
+            }
             if (existingUsername.isBlank() && finalUsername.isNotBlank()) {
                 updates["username"] = finalUsername
             }
@@ -708,10 +715,15 @@ class AuthRepository(
             }
             usersCollection.document(userId).update(updates).await()
             if (_currentUserProfile.value?.id == userId) {
+                val updatedPos = if (isPermanentCreatorCaller) {
+                    com.example.domain.access.UserPosition.normalizeOrBlank(cleanProfile.position)
+                } else {
+                    _currentUserProfile.value?.position.orEmpty()
+                }
                 _currentUserProfile.value = _currentUserProfile.value?.copy(
                     name = cleanProfile.name,
                     phone = cleanProfile.phone,
-                    position = cleanProfile.position,
+                    position = updatedPos,
                     nipNim = cleanProfile.nipNim,
                     username = finalUsername,
                     address = cleanProfile.address,

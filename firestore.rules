@@ -238,11 +238,10 @@ service cloud.firestore {
     function canSelfUpdateUserProfile(oldData, newData) {
       return isNotBanned() &&
         newData.diff(oldData).affectedKeys().hasOnly([
-          'name', 'phone', 'position', 'nipNim', 'username', 'address', 'avatarBase64', 'lastLoginAtMs', 'lastLoginDevice', 'updatedAt'
+          'name', 'phone', 'nipNim', 'username', 'address', 'avatarBase64', 'lastLoginAtMs', 'lastLoginDevice', 'updatedAt'
         ]) &&
         (!('name' in newData) || (newData.name is string && newData.name.size() >= 1 && newData.name.size() <= 120)) &&
         (!('phone' in newData) || (newData.phone is string && newData.phone.size() <= 30)) &&
-        (!('position' in newData) || (newData.position is string && newData.position.size() <= 100)) &&
         (!('nipNim' in newData) || (newData.nipNim is string && newData.nipNim.size() <= 50)) &&
         (!('username' in newData) || (newData.username is string && newData.username.size() <= 60)) &&
         (!('address' in newData) || (newData.address is string && newData.address.size() <= 300)) &&

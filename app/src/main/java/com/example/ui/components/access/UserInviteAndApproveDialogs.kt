@@ -259,13 +259,12 @@ fun InviteUserDialog(
                     }
                 }
 
-                OutlinedTextField(
+                UserPositionDropdown(
                     value = positionHint,
                     onValueChange = { positionHint = it },
-                    label = { Text(SimlabStrings.pick(lang, "Jabatan / Unit Tugas (Opsional)", "Position / Unit (Optional)")) },
-                    placeholder = { Text(SimlabStrings.pick(lang, "mis. Teknisi Lab TKJ", "e.g. Network Lab Technician")) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    enabled = true,
+                    label = SimlabStrings.pick(lang, "Jabatan (Opsional)", "Position (Optional)"),
+                    testTag = "input_invite_position"
                 )
 
                 Text(

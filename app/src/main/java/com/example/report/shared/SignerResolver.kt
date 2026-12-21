@@ -8,6 +8,7 @@ import com.example.data.model.reporting.ReportSignature
 import com.example.data.model.access.UserRole
 import com.example.data.repository.governance.ReportSignatoryPerson
 import com.example.data.repository.governance.SystemReportSignatory
+import com.example.domain.access.UserPosition
 import com.example.domain.procurement.ProcurementWorkflow
 
 data class LoadedSignatureAsset(
@@ -175,14 +176,14 @@ object SignerResolver {
         val kepalaOpt = options[SignerKey.KEPALA_LAB] ?: SignerOption()
         val kaprogOpt = options[SignerKey.KAPROG] ?: SignerOption()
 
-        val requesterIsKepala = request.createdByRole.equals(UserRole.KEPALA_LAB_TIK.code, ignoreCase = true)
-        val requesterIsKaprog = request.createdByRole.equals(UserRole.KAPROG.code, ignoreCase = true)
+        val requesterIsKepala = UserPosition.isKepalaLaboratorium(request.createdByPosition)
+        val requesterIsKaprog = UserPosition.isKepalaProgram(request.createdByPosition)
 
         val duplicateReason = when {
             requesterIsKepala && kepalaOpt.enabled ->
-                "Pemohon adalah Kepala Lab; tanda tangan tercetak di kolom Kepala Lab"
+                "Pemohon adalah Kepala Laboratorium; tanda tangan tercetak di kolom Kepala Laboratorium"
             requesterIsKaprog && kaprogOpt.enabled ->
-                "Pemohon adalah Kaprog; tanda tangan tercetak di kolom Kaprog"
+                "Pemohon adalah Kepala Program; tanda tangan tercetak di kolom Kepala Program"
             else -> null
         }
 
@@ -229,7 +230,7 @@ object SignerResolver {
                 key = SignerKey.PENGELOLA,
                 option = effectivePengelolaOpt,
                 preLabel = "Pemohon,",
-                roleTitle = formatRoleTitle(request.createdByPosition.ifBlank { "Pengelola Laboratorium" }),
+                roleTitle = formatRoleTitle(UserPosition.formatForReport(request.createdByPosition, majorCode)),
                 name = request.createdByName,
                 nip = request.createdByNip,
                 uid = request.createdBy,
@@ -243,13 +244,7 @@ object SignerResolver {
                 key = SignerKey.KEPALA_LAB,
                 option = kepalaOpt,
                 preLabel = "Menyetujui,",
-                roleTitle = formatRoleTitle(
-                    if (kepalaApproved) {
-                        kepalaStage?.byPosition.orEmpty().ifBlank { signatory.headOfLabTitle.ifBlank { "Kepala Laboratorium" } }
-                    } else {
-                        signatory.headOfLabTitle.ifBlank { "Kepala Laboratorium" }
-                    }
-                ),
+                roleTitle = formatRoleTitle(UserPosition.KEPALA_LABORATORIUM),
                 name = if (kepalaApproved) {
                     kepalaStage?.byName.orEmpty().ifBlank { signatory.headOfLabName }
                 } else {
@@ -270,19 +265,7 @@ object SignerResolver {
                 key = SignerKey.KAPROG,
                 option = kaprogOpt,
                 preLabel = "Menyetujui,",
-                roleTitle = formatRoleTitle(
-                    if (kaprogApproved) {
-                        kaprogStage?.byPosition.orEmpty().ifBlank {
-                            kaprogPerson?.position.orEmpty().ifBlank {
-                                "Kepala Program Jurusan ${majorCode.ifBlank { "Lab" }}"
-                            }
-                        }
-                    } else {
-                        kaprogPerson?.position.orEmpty().ifBlank {
-                            "Kepala Program Jurusan ${majorCode.ifBlank { "Lab" }}"
-                        }
-                    }
-                ),
+                roleTitle = formatRoleTitle(UserPosition.formatForReport(UserPosition.KEPALA_PROGRAM, majorCode)),
                 name = if (kaprogApproved) {
                     kaprogStage?.byName.orEmpty().ifBlank { kaprogPerson?.name.orEmpty() }
                 } else {

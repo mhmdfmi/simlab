@@ -110,8 +110,8 @@ class ProcurementReportBuilderTest {
         assertTrue(doc.blocks.filterIsInstance<ReportBlock.NoticeBlock>().isEmpty())
 
         val tables = doc.blocks.filterIsInstance<ReportBlock.TableBlock>()
+        assertEquals(1, tables.size) // Items table only, no RIWAYAT PERSETUJUAN table
         val itemsTable = tables[0]
-        val historyTable = tables[1]
 
         assertEquals(7, itemsTable.colWidthsCm.size)
         val totalSubmittedRow = itemsTable.dataRows[itemsTable.dataRows.size - 2]
@@ -124,16 +124,16 @@ class ProcurementReportBuilderTest {
         assertEquals("Terbilang (disetujui): ", terbilangNote.boldPrefix)
         assertEquals("Delapan juta seratus empat puluh lima ribu rupiah", terbilangNote.text)
 
-        // REQUIRED_BOTH shows Kepala Lab + Kaprog and NEVER includes Penyaringan Creator
-        assertEquals(2, historyTable.dataRows.size)
-        assertEquals("ACC Kepala Lab", cellText(historyTable.dataRows[0].cells[0]))
-        assertEquals("ACC Kaprog", cellText(historyTable.dataRows[1].cells[0]))
-        assertFalse(historyTable.dataRows.any { cellText(it.cells[0]).contains("Penyaringan Creator") })
-        assertTrue(historyTable.keepWithNext)
+        val sectionTitles = doc.blocks.filterIsInstance<ReportBlock.SectionTitleBlock>().map { it.text }
+        assertFalse(sectionTitles.any { it.contains("RIWAYAT PERSETUJUAN", ignoreCase = true) })
+
+        val infoRows = doc.blocks.filterIsInstance<ReportBlock.InfoGridBlock>().first().rows.flatMap { it.items }
+        assertFalse(infoRows.any { it.label.equals("Status", ignoreCase = true) })
+        assertEquals("Staf Lab (Staff Lab)", infoRows.first { it.label == "Pemohon" }.value)
     }
 
     @Test
-    fun `submitted request has 6 columns, belum final notice, no creator screening row, and pending stages show Menunggu`() {
+    fun `submitted request has 6 columns, no status notice, no Status cell, no history table, and Pemohon uses position`() {
         val req = ProcurementRequest(
             id = "r2",
             requestNo = "PGJ-20261209-AAAA",
@@ -149,8 +149,9 @@ class ProcurementReportBuilderTest {
                 ProcurementWorkflow.STAGE_KAPROG to ProcurementStage(state = ProcurementStageState.PENDING.code)
             ),
             createdBy = "u-staf",
-            createdByName = "Staf Lab",
-            createdByRole = UserRole.STAF_LAB.code
+            createdByName = "Budi Santoso",
+            createdByRole = UserRole.STAF_LAB.code,
+            createdByPosition = "Kepala Program"
         )
 
         val resolved = SignerResolver.resolveForProcurement(req, SystemReportSignatory(), defaultSignerOptions(), emptyMap())
@@ -165,20 +166,17 @@ class ProcurementReportBuilderTest {
             )
         )
 
-        val notices = doc.blocks.filterIsInstance<ReportBlock.NoticeBlock>()
-        assertEquals(1, notices.size)
-        assertTrue(notices[0].text.contains("Dokumen ini belum final"))
-
+        assertTrue(doc.blocks.filterIsInstance<ReportBlock.NoticeBlock>().isEmpty())
         val tables = doc.blocks.filterIsInstance<ReportBlock.TableBlock>()
-        val itemsTable = tables[0]
-        val historyTable = tables[1]
+        assertEquals(1, tables.size)
+        assertEquals(6, tables[0].colWidthsCm.size)
 
-        assertEquals(6, itemsTable.colWidthsCm.size)
-        assertEquals(2, historyTable.dataRows.size)
-        assertFalse(historyTable.dataRows.any { cellText(it.cells[0]).contains("Penyaringan Creator") })
-        assertEquals("-", cellText(historyTable.dataRows[0].cells[1]))
-        assertEquals("Menunggu", cellText(historyTable.dataRows[0].cells[2]))
-        assertEquals("-", cellText(historyTable.dataRows[0].cells[3]))
+        val sectionTitles = doc.blocks.filterIsInstance<ReportBlock.SectionTitleBlock>().map { it.text }
+        assertFalse(sectionTitles.any { it.contains("RIWAYAT PERSETUJUAN", ignoreCase = true) })
+
+        val infoRows = doc.blocks.filterIsInstance<ReportBlock.InfoGridBlock>().first().rows.flatMap { it.items }
+        assertFalse(infoRows.any { it.label.equals("Status", ignoreCase = true) })
+        assertEquals("Budi Santoso (Kepala Program TKJ)", infoRows.first { it.label == "Pemohon" }.value)
     }
 
     @Test
@@ -286,14 +284,10 @@ class ProcurementReportBuilderTest {
         )
 
         val tables = doc.blocks.filterIsInstance<ReportBlock.TableBlock>()
-        assertEquals(2, tables.size)
-        val historyTable = tables[1]
-        assertEquals(1, historyTable.dataRows.size)
-        assertEquals("ACC Kaprog", cellText(historyTable.dataRows[0].cells[0]))
-        assertTrue(cellText(historyTable.dataRows[0].cells[1]).contains("Kaprog TKJ"))
-        assertEquals("Disetujui", cellText(historyTable.dataRows[0].cells[2]))
-        assertFalse(historyTable.dataRows.any { cellText(it.cells[0]).contains("Kepala Lab") })
-        assertFalse(historyTable.dataRows.any { cellText(it.cells[0]).contains("Penyaringan Creator") })
+        assertEquals(1, tables.size) // Items table only, no approval history table even in EITHER_ONE mode
+        val sectionTitles = doc.blocks.filterIsInstance<ReportBlock.SectionTitleBlock>().map { it.text }
+        assertFalse(sectionTitles.any { it.contains("RIWAYAT PERSETUJUAN", ignoreCase = true) })
+        assertTrue(doc.blocks.any { it is ReportBlock.SignatureBlock })
     }
 
     @Test

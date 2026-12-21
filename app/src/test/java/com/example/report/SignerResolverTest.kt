@@ -163,7 +163,7 @@ class SignerResolverTest {
     }
 
     @Test
-    fun `requester who is Kepala Lab is deduplicated and empty data becomes dotted placeholders`() {
+    fun `requester who is Kepala Laboratorium by position is deduplicated and titles stay canonical`() {
         val reqByKepala = ProcurementRequest(
             id = "req2",
             majorId = "tkj",
@@ -171,7 +171,8 @@ class SignerResolverTest {
             status = ProcurementStatus.APPROVED.code,
             createdBy = "uid-kepala",
             createdByName = "Budi Kepala",
-            createdByRole = UserRole.KEPALA_LAB_TIK.code,
+            createdByRole = UserRole.STAF_LAB.code, // Intentionally different role to prove position governs dedup
+            createdByPosition = "Kepala Laboratorium",
             approvals = mapOf(
                 ProcurementWorkflow.STAGE_KEPALA_LAB to ProcurementStage(
                     state = ProcurementStageState.APPROVED.code,
@@ -205,6 +206,8 @@ class SignerResolverTest {
         assertNotNull(block)
         assertEquals(2, block!!.columns.size)
         assertEquals(listOf(SignerKey.KEPALA_LAB, SignerKey.KAPROG), block.columns.map { it.key })
+        assertEquals("Kepala Laboratorium,", block.columns[0].roleTitle)
+        assertEquals("Kepala Program TKJ,", block.columns[1].roleTitle)
         assertEquals(ReportPalette.EMPTY_NAME_PLACEHOLDER, block.columns[0].nameText)
         assertEquals("NIP/NBM. ${ReportPalette.EMPTY_NIP_PLACEHOLDER}", block.columns[0].nipText)
     }

@@ -344,7 +344,7 @@ fun EditUserDetailsDialog(
     val lang = LocalAppLanguage.current
     var name by remember { mutableStateOf(user.name) }
     var phone by remember { mutableStateOf(user.phone) }
-    var position by remember { mutableStateOf(user.position) }
+    var position by remember { mutableStateOf(com.example.domain.access.UserPosition.normalizeOrBlank(user.position)) }
     var nipNim by remember { mutableStateOf(user.nipNim) }
     var username by remember { mutableStateOf(user.username) }
     var address by remember { mutableStateOf(user.address) }
@@ -360,7 +360,13 @@ fun EditUserDetailsDialog(
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(SimlabStrings.pick(lang, "Nama Lengkap", "Full Name")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = username, onValueChange = { username = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = nipNim, onValueChange = { nipNim = it }, label = { Text(SimlabStrings.pick(lang, "NIP / NIM", "Employee / Student ID")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = position, onValueChange = { position = it }, label = { Text(SimlabStrings.pick(lang, "Jabatan / Unit Tugas", "Position / Work Unit")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                UserPositionDropdown(
+                    value = position,
+                    onValueChange = { position = it },
+                    enabled = true,
+                    label = SimlabStrings.pick(lang, "Jabatan", "Position"),
+                    testTag = "input_admin_edit_position"
+                )
                 OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text(SimlabStrings.pick(lang, "Nomor WhatsApp / Kontak", "WhatsApp / Contact Number")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text(SimlabStrings.pick(lang, "Alamat", "Address")) }, modifier = Modifier.fillMaxWidth())
             }
