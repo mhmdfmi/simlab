@@ -199,10 +199,20 @@ fun DocxViewerEditor(
         DocumentReadingMode.DARK -> Color(0xFF94A3B8)
     }
 
+    val verticalScrollConsumer: ((Float) -> Float)? = if (layoutMode != DocumentLayoutMode.HORIZONTAL_PAGER) {
+        remember(listState) {
+            { deltaPx -> listState.dispatchRawDelta(deltaPx) }
+        }
+    } else {
+        null
+    }
+
     Column(modifier = modifier.fillMaxSize()) {
         ZoomableDocumentContainer(
             controller = zoomController,
-            lockSingleFingerGestures = isEditMode,
+            lockSingleFingerGestures = false,
+            allowDoubleTapZoom = !isEditMode,
+            verticalScrollConsumer = verticalScrollConsumer,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()

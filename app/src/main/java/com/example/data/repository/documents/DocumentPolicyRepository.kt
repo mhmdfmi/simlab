@@ -45,12 +45,14 @@ class DocumentPolicyRepository(private val db: FirebaseFirestore) {
             }
     }
 
-    suspend fun getUploadPolicyOnce(): DocumentUploadPolicy {
+    suspend fun getUploadPolicyOnce(forceRefresh: Boolean = false): DocumentUploadPolicy {
         return try {
-            val snap = FirestoreQueryUtils.getDocumentServerOrTransientCache(
+            val snap = FirestoreQueryUtils.getDocumentCacheFirstWithTtl(
                 docRef = policyDoc,
                 logTag = "DocPolicyRepo",
-                documentPath = "system_config/document_policy"
+                documentPath = "system_config/document_policy",
+                ttlMs = FirestoreQueryUtils.DEFAULT_POLICY_TTL_MS,
+                forceRefresh = forceRefresh
             )
             DocumentFolderPolicyHelper.parsePolicySnapshot(snap.data)
         } catch (e: CancellationException) {
@@ -92,6 +94,7 @@ class DocumentPolicyRepository(private val db: FirebaseFirestore) {
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             policyDoc.set(payload, SetOptions.merge()).await()
+            FirestoreQueryUtils.invalidateCacheKey("doc:system_config/document_policy")
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("DocPolicyRepo", "Gagal memperbarui kebijakan upload dokumen", e)

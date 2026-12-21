@@ -30,6 +30,7 @@ object FirestoreProvider {
     private const val PREFS_NAME = "simlab_firestore_prefs"
     private const val KEY_PENDING_CACHE_WIPE = "pending_firestore_cache_wipe"
     private const val KEY_LAST_REPAIRED_CRASH_STAMP = "last_repaired_sqlite_crash_stamp"
+    const val MAX_LOCAL_CACHE_BYTES = 40L * 1024L * 1024L
 
     @Volatile
     private var firestoreInstance: FirebaseFirestore? = null
@@ -50,7 +51,7 @@ object FirestoreProvider {
                         val settings = FirebaseFirestoreSettings.Builder()
                             .setLocalCacheSettings(
                                 PersistentCacheSettings.newBuilder()
-                                    .setSizeBytes(FirebaseFirestoreSettings.CACHE_SIZE_UNLIMITED)
+                                    .setSizeBytes(MAX_LOCAL_CACHE_BYTES)
                                     .build()
                             )
                             .build()

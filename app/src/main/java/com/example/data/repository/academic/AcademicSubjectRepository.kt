@@ -8,11 +8,10 @@ import com.example.data.model.shared.SchoolSubjectCode
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
-import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import com.example.data.repository.shared.FirestoreQueryUtils
 
 class AcademicSubjectRepository(private val db: FirebaseFirestore) {
 
@@ -21,18 +20,40 @@ class AcademicSubjectRepository(private val db: FirebaseFirestore) {
     private val subjectsCollection = db.collection("school_subjects")
     private val personnelCollection = db.collection("school_personnel")
 
-    fun observeSubjectCodes(): Flow<List<SchoolSubjectCode>> {
-        return subjectCodesCollection.snapshots()
-            .map { snapshot -> SchoolAcademicRepository.sortSubjectCodes(snapshot.toObjects(SchoolSubjectCode::class.java)) }
-            .catch { error ->
-                Log.w("AcademicSubjectRepo", "Gagal memantau kode mata pelajaran: ${error.message}")
-                emit(emptyList())
-            }
+    companion object {
+        const val CACHE_KEY_SUBJECT_CODES = "col:school_subject_codes"
+        const val CACHE_KEY_SUBJECTS = "col:school_subjects"
     }
 
-    suspend fun getSubjectCodesOnce(): List<SchoolSubjectCode> {
+    fun observeSubjectCodes(): Flow<List<SchoolSubjectCode>> {
+        return FirestoreQueryUtils.observeQueryCacheFirstWithTtl(
+            query = subjectCodesCollection,
+            cacheKey = CACHE_KEY_SUBJECT_CODES,
+            logTag = "AcademicSubjectRepo",
+            ttlMs = FirestoreQueryUtils.DEFAULT_STATIC_TTL_MS
+        ) { snapshot ->
+            SchoolAcademicRepository.sortSubjectCodes(snapshot.toObjects(SchoolSubjectCode::class.java))
+        }.catch { error ->
+            Log.w("AcademicSubjectRepo", "Gagal memantau kode mata pelajaran: ${error.message}")
+            emit(emptyList())
+        }
+    }
+
+    fun refreshSubjectCodes() {
+        FirestoreQueryUtils.triggerCacheRefresh(CACHE_KEY_SUBJECT_CODES)
+    }
+
+    suspend fun getSubjectCodesOnce(forceRefresh: Boolean = false): List<SchoolSubjectCode> {
         return try {
-            SchoolAcademicRepository.sortSubjectCodes(subjectCodesCollection.get().await().toObjects(SchoolSubjectCode::class.java))
+            val snap = FirestoreQueryUtils.getQueryCacheFirstWithTtl(
+                query = subjectCodesCollection,
+                cacheKey = CACHE_KEY_SUBJECT_CODES,
+                logTag = "AcademicSubjectRepo",
+                operationDesc = "getSubjectCodesOnce",
+                ttlMs = FirestoreQueryUtils.DEFAULT_STATIC_TTL_MS,
+                forceRefresh = forceRefresh
+            )
+            SchoolAcademicRepository.sortSubjectCodes(snap.toObjects(SchoolSubjectCode::class.java))
         } catch (e: Exception) {
             Log.e("AcademicSubjectRepo", "Gagal membaca kode mata pelajaran", e)
             emptyList()
@@ -61,6 +82,7 @@ class AcademicSubjectRepository(private val db: FirebaseFirestore) {
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+            refreshSubjectCodes()
             Result.success(docRef.id)
         } catch (e: Exception) {
             Log.e("AcademicSubjectRepo", "Gagal menambah kode mata pelajaran", e)
@@ -109,6 +131,8 @@ class AcademicSubjectRepository(private val db: FirebaseFirestore) {
                 }
                 batch.commit().await()
             }
+            refreshSubjectCodes()
+            refreshSubjects()
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("AcademicSubjectRepo", "Gagal memperbarui kode mata pelajaran", e)
@@ -131,6 +155,7 @@ class AcademicSubjectRepository(private val db: FirebaseFirestore) {
                 )
             }
             docRef.delete().await()
+            refreshSubjectCodes()
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("AcademicSubjectRepo", "Gagal menghapus kode mata pelajaran", e)
@@ -139,17 +164,34 @@ class AcademicSubjectRepository(private val db: FirebaseFirestore) {
     }
 
     fun observeSubjects(): Flow<List<SchoolSubject>> {
-        return subjectsCollection.snapshots()
-            .map { snapshot -> SchoolAcademicRepository.sortSubjects(snapshot.toObjects(SchoolSubject::class.java)) }
-            .catch { error ->
-                Log.w("AcademicSubjectRepo", "Gagal memantau mata pelajaran: ${error.message}")
-                emit(emptyList())
-            }
+        return FirestoreQueryUtils.observeQueryCacheFirstWithTtl(
+            query = subjectsCollection,
+            cacheKey = CACHE_KEY_SUBJECTS,
+            logTag = "AcademicSubjectRepo",
+            ttlMs = FirestoreQueryUtils.DEFAULT_STATIC_TTL_MS
+        ) { snapshot ->
+            SchoolAcademicRepository.sortSubjects(snapshot.toObjects(SchoolSubject::class.java))
+        }.catch { error ->
+            Log.w("AcademicSubjectRepo", "Gagal memantau mata pelajaran: ${error.message}")
+            emit(emptyList())
+        }
     }
 
-    suspend fun getSubjectsOnce(): List<SchoolSubject> {
+    fun refreshSubjects() {
+        FirestoreQueryUtils.triggerCacheRefresh(CACHE_KEY_SUBJECTS)
+    }
+
+    suspend fun getSubjectsOnce(forceRefresh: Boolean = false): List<SchoolSubject> {
         return try {
-            SchoolAcademicRepository.sortSubjects(subjectsCollection.get().await().toObjects(SchoolSubject::class.java))
+            val snap = FirestoreQueryUtils.getQueryCacheFirstWithTtl(
+                query = subjectsCollection,
+                cacheKey = CACHE_KEY_SUBJECTS,
+                logTag = "AcademicSubjectRepo",
+                operationDesc = "getSubjectsOnce",
+                ttlMs = FirestoreQueryUtils.DEFAULT_STATIC_TTL_MS,
+                forceRefresh = forceRefresh
+            )
+            SchoolAcademicRepository.sortSubjects(snap.toObjects(SchoolSubject::class.java))
         } catch (e: Exception) {
             Log.e("AcademicSubjectRepo", "Gagal membaca mata pelajaran", e)
             emptyList()
@@ -248,6 +290,7 @@ class AcademicSubjectRepository(private val db: FirebaseFirestore) {
             )
             val docRef = subjectsCollection.document()
             docRef.set(payload + mapOf("createdAt" to FieldValue.serverTimestamp(), "updatedAt" to FieldValue.serverTimestamp())).await()
+            refreshSubjects()
             Result.success(docRef.id)
         } catch (e: Exception) {
             Log.e("AcademicSubjectRepo", "Gagal menambah mata pelajaran", e)
@@ -285,6 +328,7 @@ class AcademicSubjectRepository(private val db: FirebaseFirestore) {
             if (newName.isNotBlank() && !current.name.equals(newName, ignoreCase = true)) {
                 syncSubjectNamesToPersonnel(subjectId, newName)
             }
+            refreshSubjects()
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("AcademicSubjectRepo", "Gagal memperbarui mata pelajaran", e)
@@ -307,6 +351,7 @@ class AcademicSubjectRepository(private val db: FirebaseFirestore) {
                 )
             }
             docRef.delete().await()
+            refreshSubjects()
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("AcademicSubjectRepo", "Gagal menghapus mata pelajaran", e)

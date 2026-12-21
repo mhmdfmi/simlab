@@ -77,12 +77,32 @@ internal fun clampZoomOffset(
     if (targetScale <= 1.01f || containerSize.width <= 0 || containerSize.height <= 0) {
         return Offset.Zero
     }
-    val maxX = (containerSize.width * (targetScale - 1f)) * 0.55f
-    val maxY = (containerSize.height * (targetScale - 1f)) * 0.55f
+    val maxX = (containerSize.width * (targetScale - 1f)) * 0.52f
+    val maxY = (containerSize.height * (targetScale - 1f)) * 0.52f
     return Offset(
         x = rawOffset.x.coerceIn(-maxX, maxX),
         y = rawOffset.y.coerceIn(-maxY, maxY)
     )
+}
+
+/**
+ * Pure vertical scroll-routing helper when a `LazyColumn` is scaled by [scale] (> 1.0).
+ *
+ * Returns the remaining screen-space delta (px) that should be absorbed by `translationY`
+ * after forwarding as much as possible to `LazyListState.dispatchRawDelta`.
+ * Sign convention:
+ * - [panDeltaY] < 0 means finger moves UP (scroll down / forward in list).
+ * - `dispatchRawDelta(delta)` expects > 0 to scroll down / forward.
+ */
+internal fun routeZoomVerticalDelta(
+    panDeltaY: Float,
+    scale: Float,
+    consumeListDelta: (unscaledDeltaPx: Float) -> Float
+): Float {
+    if (scale <= 1.01f || panDeltaY == 0f) return panDeltaY
+    val requestedListDelta = -panDeltaY / scale
+    val consumedListDelta = consumeListDelta(requestedListDelta)
+    return panDeltaY + (consumedListDelta * scale)
 }
 
 @Stable
@@ -124,8 +144,19 @@ class DocumentZoomController(
         gestureSettledNonce++
     }
 
-    internal fun applyPinch(zoomChange: Float, panChange: Offset, centroid: Offset) {
+    internal fun applyPinch(
+        zoomChange: Float,
+        panChange: Offset,
+        centroid: Offset,
+        verticalScrollConsumer: ((Float) -> Float)? = null
+    ) {
         val nextScale = (scale * zoomChange).coerceIn(minScale, maxScale)
+        val effectivePan = if (verticalScrollConsumer != null && nextScale > 1.01f && abs(panChange.y) > 0f) {
+            val remainingY = routeZoomVerticalDelta(panChange.y, nextScale, verticalScrollConsumer)
+            Offset(panChange.x, remainingY)
+        } else {
+            panChange
+        }
         val nextOffset = if (nextScale <= 1.01f) {
             Offset.Zero
         } else {
@@ -135,7 +166,7 @@ class DocumentZoomController(
                 targetScale = nextScale,
                 centroid = centroid,
                 containerSize = containerSize,
-                panDelta = panChange
+                panDelta = effectivePan
             )
         }
         scale = nextScale
@@ -143,9 +174,21 @@ class DocumentZoomController(
         interactionNonce++
     }
 
-    internal fun applySingleFingerPan(panChange: Offset) {
+    internal fun applySingleFingerPan(
+        panChange: Offset,
+        verticalScrollConsumer: ((Float) -> Float)? = null
+    ) {
         if (scale <= 1.01f) return
-        offset = clampZoomOffset(offset + panChange, scale, containerSize)
+        val remainingY = if (verticalScrollConsumer != null && abs(panChange.y) > 0f) {
+            routeZoomVerticalDelta(panChange.y, scale, verticalScrollConsumer)
+        } else {
+            panChange.y
+        }
+        offset = clampZoomOffset(
+            Offset(offset.x + panChange.x, offset.y + remainingY),
+            scale,
+            containerSize
+        )
         interactionNonce++
     }
 
@@ -182,17 +225,20 @@ fun rememberDocumentZoomController(
  * WPS-grade unified gesture container:
  * - **2-finger pinch-to-zoom** (`1.0x`–`4.0x`) anchored at the pinch centroid (`calculateCentroid()`).
  * - **Minimum zoom-out is strictly locked to `1.0x` (100% fit-to-screen/paper width).**
- * - **Double-tap** quick toggle between `1.0x` and `2.0x` at the tapped point.
- * - **1-finger pan** when `scale > 1.01f` (bounded horizontally & vertically).
+ * - **Double-tap** quick toggle between `1.0x` and `2.0x` at the tapped point (disabled during editing).
+ * - **1-finger pan + scroll-through** when `scale > 1.01f`: horizontal pan stays bounded to paper edges,
+ *   while vertical drag scrolls seamlessly across all pages via [verticalScrollConsumer] (`LazyListState.dispatchRawDelta`).
  * - **Pass-through** when `scale == 1.0f` so `LazyColumn`/`HorizontalPager` scroll normally.
  * - **Gesture isolation** (`lockSingleFingerGestures = true`) keeps canvas steady during PDF ink drawing
- *   or active DOCX text editing (only 2-finger zoom/pan remains active).
+ *   (while 2-finger zoom/pan/scroll remains active).
  */
 @Composable
 fun ZoomableDocumentContainer(
     modifier: Modifier = Modifier,
     controller: DocumentZoomController = rememberDocumentZoomController(),
     lockSingleFingerGestures: Boolean = false,
+    allowDoubleTapZoom: Boolean = !lockSingleFingerGestures,
+    verticalScrollConsumer: ((unscaledDeltaPx: Float) -> Float)? = null,
     contentAlignment: Alignment = Alignment.TopCenter,
     showZoomBadge: Boolean = true,
     onScaleChanged: ((Float) -> Unit)? = null,
@@ -214,7 +260,7 @@ fun ZoomableDocumentContainer(
             .fillMaxSize()
             .clipToBounds()
             .onSizeChanged { controller.containerSize = it }
-            .pointerInput(controller, lockSingleFingerGestures) {
+            .pointerInput(controller, lockSingleFingerGestures, allowDoubleTapZoom, verticalScrollConsumer) {
                 var lastTapTimeMs = 0L
                 var lastTapPos = Offset.Zero
                 val doubleTapTimeoutMs = viewConfiguration.doubleTapTimeoutMillis
@@ -251,7 +297,8 @@ fun ZoomableDocumentContainer(
                                 controller.applyPinch(
                                     zoomChange = zoomChange,
                                     panChange = panChange,
-                                    centroid = centroid
+                                    centroid = centroid,
+                                    verticalScrollConsumer = verticalScrollConsumer
                                 )
                                 event.changes.forEach { change ->
                                     if (change.positionChanged()) change.consume()
@@ -259,6 +306,8 @@ fun ZoomableDocumentContainer(
                             }
                         } else if (!pinchActive) {
                             val ch = pressedChanges.first()
+                            // Skip drags already claimed by child controls (e.g., text selection handles)
+                            if (ch.isConsumed && !singlePanActive) continue
                             val panDelta = ch.position - ch.previousPosition
                             totalDrag += panDelta
                             if (totalDrag.getDistance() > touchSlopPx) {
@@ -267,7 +316,10 @@ fun ZoomableDocumentContainer(
                             if (!lockSingleFingerGestures && controller.scale > 1.01f && pointerMovedBeyondSlop) {
                                 singlePanActive = true
                                 controller.isGestureActive = true
-                                controller.applySingleFingerPan(panDelta)
+                                controller.applySingleFingerPan(
+                                    panChange = panDelta,
+                                    verticalScrollConsumer = verticalScrollConsumer
+                                )
                                 ch.consume()
                             }
                         }
@@ -284,8 +336,8 @@ fun ZoomableDocumentContainer(
                         }
                     }
 
-                    // Double-tap zoom toggle when single-finger gestures are allowed
-                    if (!pinchActive && !pointerMovedBeyondSlop && !lockSingleFingerGestures) {
+                    // Double-tap zoom toggle when allowed
+                    if (!pinchActive && !pointerMovedBeyondSlop && allowDoubleTapZoom) {
                         val timeDelta = startDownTimeMs - lastTapTimeMs
                         val distDelta = (startDownPos - lastTapPos).getDistance()
                         if (timeDelta in 40L..doubleTapTimeoutMs && distDelta <= doubleTapSlopPx) {

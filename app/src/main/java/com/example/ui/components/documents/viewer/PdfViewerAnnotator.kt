@@ -343,10 +343,20 @@ fun PdfViewerAnnotator(
     }
     val colorFilter = remember(readingMode) { readingModeColorFilter(readingMode) }
 
+    val verticalScrollConsumer: ((Float) -> Float)? = if (layoutMode != DocumentLayoutMode.HORIZONTAL_PAGER) {
+        remember(listState) {
+            { deltaPx -> listState.dispatchRawDelta(deltaPx) }
+        }
+    } else {
+        null
+    }
+
     Column(modifier = modifier.fillMaxSize()) {
         ZoomableDocumentContainer(
             controller = zoomController,
             lockSingleFingerGestures = isAnnotateMode,
+            allowDoubleTapZoom = !isAnnotateMode,
+            verticalScrollConsumer = verticalScrollConsumer,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()

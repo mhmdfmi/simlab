@@ -33,6 +33,43 @@ import java.util.concurrent.atomic.AtomicLong
  * Helper akses query Firestore untuk menghindari limit 10 item pada operator `whereIn`,
  * menyelesaikan metadata jurusan, dan mengekstrak pesan error Firestore secara akurat.
  */
+internal object FirestoreTtlCache {
+    private val ttlLastFetchedMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val refreshTriggers = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.flow.MutableSharedFlow<Unit>>()
+
+    fun isFresh(
+        cacheKey: String,
+        ttlMs: Long,
+        nowMs: Long = System.currentTimeMillis()
+    ): Boolean {
+        val last = ttlLastFetchedMs[cacheKey] ?: return false
+        return (nowMs - last) in 0L until ttlMs
+    }
+
+    fun markFetched(cacheKey: String, nowMs: Long = System.currentTimeMillis()) {
+        ttlLastFetchedMs[cacheKey] = nowMs
+    }
+
+    fun invalidate(cacheKey: String) {
+        ttlLastFetchedMs.remove(cacheKey)
+        refreshTriggers[cacheKey]?.tryEmit(Unit)
+    }
+
+    fun triggerRefresh(cacheKey: String) {
+        ttlLastFetchedMs.remove(cacheKey)
+        getRefreshSignal(cacheKey).tryEmit(Unit)
+    }
+
+    fun getRefreshSignal(cacheKey: String): kotlinx.coroutines.flow.MutableSharedFlow<Unit> =
+        refreshTriggers.getOrPut(cacheKey) {
+            kotlinx.coroutines.flow.MutableSharedFlow(extraBufferCapacity = 1)
+        }
+
+    fun clearAll() {
+        ttlLastFetchedMs.clear()
+    }
+}
+
 object FirestoreQueryUtils {
 
     private val tokenRefreshMutex = Mutex()
@@ -109,6 +146,148 @@ object FirestoreQueryUtils {
     fun isTransientFirestoreError(error: Throwable): Boolean {
         val (category, _) = CloudSyncMonitor.classifyFirestoreError(error)
         return category == SyncErrorCategory.UNAVAILABLE || category == SyncErrorCategory.NETWORK
+    }
+
+
+    const val DEFAULT_STATIC_TTL_MS = 15L * 60L * 1000L
+    const val DEFAULT_POLICY_TTL_MS = 30L * 60L * 1000L
+
+    internal fun isCacheEntryFresh(
+        cacheKey: String,
+        ttlMs: Long,
+        nowMs: Long = System.currentTimeMillis()
+    ): Boolean = FirestoreTtlCache.isFresh(cacheKey, ttlMs, nowMs)
+
+    fun markCacheFetchedNow(cacheKey: String, nowMs: Long = System.currentTimeMillis()) =
+        FirestoreTtlCache.markFetched(cacheKey, nowMs)
+
+    fun invalidateCacheKey(cacheKey: String) = FirestoreTtlCache.invalidate(cacheKey)
+
+    fun triggerCacheRefresh(cacheKey: String) = FirestoreTtlCache.triggerRefresh(cacheKey)
+
+    fun getRefreshSignal(cacheKey: String): kotlinx.coroutines.flow.MutableSharedFlow<Unit> =
+        FirestoreTtlCache.getRefreshSignal(cacheKey)
+
+    fun clearAllTtlCaches() = FirestoreTtlCache.clearAll()
+
+    suspend fun getDocumentCacheFirstWithTtl(
+        docRef: com.google.firebase.firestore.DocumentReference,
+        logTag: String,
+        documentPath: String = docRef.path,
+        ttlMs: Long = DEFAULT_STATIC_TTL_MS,
+        forceRefresh: Boolean = false
+    ): com.google.firebase.firestore.DocumentSnapshot {
+        val cacheKey = "doc:$documentPath"
+        if (!forceRefresh && isCacheEntryFresh(cacheKey, ttlMs)) {
+            val cached = try {
+                docRef.get(com.google.firebase.firestore.Source.CACHE).await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (cached != null && cached.exists()) {
+                return cached
+            }
+        }
+        return try {
+            val fresh = docRef.get(com.google.firebase.firestore.Source.SERVER).await()
+            markCacheFetchedNow(cacheKey)
+            fresh
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            val (category, codeName) = CloudSyncMonitor.classifyFirestoreError(e)
+            if (isTransientFirestoreError(e)) {
+                Log.w(logTag, "Server unreachable ($codeName) membaca $documentPath, fallback ke cache lokal.")
+                docRef.get(com.google.firebase.firestore.Source.CACHE).await()
+            } else {
+                Log.w(logTag, "Gagal membaca $documentPath [code=$codeName, category=$category, op=GET]: ${e.message}")
+                throw e
+            }
+        }
+    }
+
+    suspend fun getQueryCacheFirstWithTtl(
+        query: Query,
+        cacheKey: String,
+        logTag: String,
+        operationDesc: String = "query",
+        ttlMs: Long = DEFAULT_STATIC_TTL_MS,
+        forceRefresh: Boolean = false
+    ): QuerySnapshot {
+        if (!forceRefresh && isCacheEntryFresh(cacheKey, ttlMs)) {
+            val cached = try {
+                query.get(com.google.firebase.firestore.Source.CACHE).await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (cached != null && !cached.isEmpty) {
+                return cached
+            }
+        }
+        return try {
+            val fresh = query.get(com.google.firebase.firestore.Source.SERVER).await()
+            markCacheFetchedNow(cacheKey)
+            fresh
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            val (category, codeName) = CloudSyncMonitor.classifyFirestoreError(e)
+            Log.w(
+                logTag,
+                "Server read gagal [$operationDesc, code=$codeName, cat=$category]; fallback ke cache lokal: ${e.message}"
+            )
+            query.get(com.google.firebase.firestore.Source.CACHE).await()
+        }
+    }
+
+    /**
+     * Cache-first Flow backed by a pull-to-refresh / mutation invalidation signal instead of
+     * holding open a permanent Firestore real-time snapshot listener for rarely-changing data.
+     */
+    fun <T> observeQueryCacheFirstWithTtl(
+        query: Query,
+        cacheKey: String,
+        logTag: String,
+        ttlMs: Long = DEFAULT_STATIC_TTL_MS,
+        mapper: (QuerySnapshot) -> T
+    ): Flow<T> = flow {
+        // Immediate cache emission so UI renders with zero wait and zero server read
+        val initialCache = try {
+            query.get(com.google.firebase.firestore.Source.CACHE).await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        if (initialCache != null && !initialCache.isEmpty) {
+            emit(mapper(initialCache))
+        }
+        // Fetch from server only when TTL expired or cache was empty
+        if (initialCache == null || initialCache.isEmpty || !isCacheEntryFresh(cacheKey, ttlMs)) {
+            val snap = getQueryCacheFirstWithTtl(
+                query = query,
+                cacheKey = cacheKey,
+                logTag = logTag,
+                operationDesc = cacheKey,
+                ttlMs = ttlMs,
+                forceRefresh = false
+            )
+            emit(mapper(snap))
+        }
+        // Re-fetch when explicitly invalidated (pull-to-refresh or local write)
+        getRefreshSignal(cacheKey).collect {
+            val snap = getQueryCacheFirstWithTtl(
+                query = query,
+                cacheKey = cacheKey,
+                logTag = logTag,
+                operationDesc = "$cacheKey#refresh",
+                ttlMs = ttlMs,
+                forceRefresh = true
+            )
+            emit(mapper(snap))
+        }
     }
 
     suspend fun getDocumentServerOrTransientCache(

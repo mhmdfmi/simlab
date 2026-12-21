@@ -78,13 +78,16 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
 
     suspend fun getOperationalPolicyOnce(
         context: Context? = null,
-        throwOnAuthError: Boolean = false
+        throwOnAuthError: Boolean = false,
+        forceRefresh: Boolean = false
     ): SystemOperationalPolicy {
         return try {
-            val snap = FirestoreQueryUtils.getDocumentServerOrTransientCache(
+            val snap = FirestoreQueryUtils.getDocumentCacheFirstWithTtl(
                 docRef = operationalPolicyDoc,
                 logTag = TAG,
-                documentPath = "system_config/operational_policy"
+                documentPath = "system_config/operational_policy",
+                ttlMs = FirestoreQueryUtils.DEFAULT_POLICY_TTL_MS,
+                forceRefresh = forceRefresh
             )
             val rawHolidays = (snap.get("holidays") as? List<*>)
                 ?.mapNotNull { entry ->
@@ -235,12 +238,17 @@ class SystemPoliciesRepository(private val db: FirebaseFirestore) {
             }
     }
 
-    suspend fun getNumberingQrPolicyOnce(context: Context? = null): SystemNumberingQrPolicy {
+    suspend fun getNumberingQrPolicyOnce(
+        context: Context? = null,
+        forceRefresh: Boolean = false
+    ): SystemNumberingQrPolicy {
         return runCatching {
-            val snap = FirestoreQueryUtils.getDocumentServerOrTransientCache(
+            val snap = FirestoreQueryUtils.getDocumentCacheFirstWithTtl(
                 docRef = numberingQrPolicyDoc,
                 logTag = TAG,
-                documentPath = "system_config/numbering_qr_policy"
+                documentPath = "system_config/numbering_qr_policy",
+                ttlMs = FirestoreQueryUtils.DEFAULT_POLICY_TTL_MS,
+                forceRefresh = forceRefresh
             )
             SystemNumberingQrPolicy(
                 assetCodePrefix = sanitizePrefix(snap.getString("assetCodePrefix"), "AST"),

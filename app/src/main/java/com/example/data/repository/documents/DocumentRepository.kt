@@ -313,31 +313,42 @@ class DocumentRepository(private val db: FirebaseFirestore) {
                 return@withContext Result.failure(IllegalArgumentException("Ukuran berkas melebihi batas maksimal sistem 8 MB."))
             }
 
-            val chunkCount = if (fileBytesLength > 0L) ((fileBytesLength + CHUNK_RAW_BYTES - 1L) / CHUNK_RAW_BYTES).toInt() else 0
-            val docRef = docsCollection.document()
-            val payload = DocumentRecordMapper.buildCreatePayload(
-                doc = doc,
-                majorId = resolvedMajorId,
-                majorCode = resolvedMajorCode,
-                scopeType = resolvedScope,
-                resolvedFolderName = folderMeta.name,
-                accessKeys = docAccessKeys,
-                cleanFileName = cleanFileName,
-                chunkCount = chunkCount,
-                fileBytesLength = fileBytesLength
-            )
-            docRef.set(payload).await()
-
-            if (tempFile != null && tempFile.exists() && chunkCount > 0) {
-                try {
-                    DocumentFileTransferHelper.writeFileChunks(db, docRef, doc.labId, tempFile, CHUNK_RAW_BYTES)
-                } catch (chunkErr: Throwable) {
-                    runCatching { DocumentFileTransferHelper.deleteAllChunks(db, docRef) }
-                    runCatching { docRef.delete().await() }
-                    throw chunkErr
-                }
+            val hasSourceFile = tempFile != null && tempFile.exists() && fileBytesLength > 0L
+            val (uploadFile, isTempCompressed) = if (hasSourceFile) {
+                DocumentFileTransferHelper.prepareCompressedFileForUpload(tempFile!!)
+            } else {
+                tempFile to false
             }
-            Result.success(docRef.id)
+            try {
+                val uploadBytesLength = if (uploadFile != null && uploadFile.exists()) uploadFile.length() else 0L
+                val chunkCount = if (uploadBytesLength > 0L) ((uploadBytesLength + CHUNK_RAW_BYTES - 1L) / CHUNK_RAW_BYTES).toInt() else 0
+                val docRef = docsCollection.document()
+                val payload = DocumentRecordMapper.buildCreatePayload(
+                    doc = doc,
+                    majorId = resolvedMajorId,
+                    majorCode = resolvedMajorCode,
+                    scopeType = resolvedScope,
+                    resolvedFolderName = folderMeta.name,
+                    accessKeys = docAccessKeys,
+                    cleanFileName = cleanFileName,
+                    chunkCount = chunkCount,
+                    fileBytesLength = fileBytesLength
+                )
+                docRef.set(payload).await()
+
+                if (uploadFile != null && uploadFile.exists() && chunkCount > 0) {
+                    try {
+                        DocumentFileTransferHelper.writeFileChunks(db, docRef, doc.labId, uploadFile, CHUNK_RAW_BYTES)
+                    } catch (chunkErr: Throwable) {
+                        runCatching { DocumentFileTransferHelper.deleteAllChunks(db, docRef) }
+                        runCatching { docRef.delete().await() }
+                        throw chunkErr
+                    }
+                }
+                Result.success(docRef.id)
+            } finally {
+                if (isTempCompressed) uploadFile?.delete()
+            }
         } catch (t: Throwable) {
             Log.e("DocumentRepo", "Gagal menyimpan dokumen ke Firestore", t)
             Result.failure(if (t is Exception) t else RuntimeException(t.message ?: "Terjadi kesalahan saat mengunggah.", t))
@@ -384,14 +395,20 @@ class DocumentRepository(private val db: FirebaseFirestore) {
             if (hasNewFile) {
                 val len = newTempFile!!.length()
                 validateAgainstUploadPolicy(cleanFileName, len)
-                val chunkCount = ((len + CHUNK_RAW_BYTES - 1L) / CHUNK_RAW_BYTES).toInt()
-                DocumentFileTransferHelper.deleteAllChunks(db, docRef)
-                updates["fileContentBase64"] = ""
-                updates["chunkCount"] = chunkCount
-                updates["hasFileContent"] = true
-                updates["fileSizeBytes"] = len
-                docRef.update(updates).await()
-                DocumentFileTransferHelper.writeFileChunks(db, docRef, doc.labId, newTempFile, CHUNK_RAW_BYTES)
+                val (uploadFile, isTempCompressed) = DocumentFileTransferHelper.prepareCompressedFileForUpload(newTempFile)
+                try {
+                    val uploadLen = uploadFile.length()
+                    val chunkCount = ((uploadLen + CHUNK_RAW_BYTES - 1L) / CHUNK_RAW_BYTES).toInt()
+                    DocumentFileTransferHelper.deleteAllChunks(db, docRef)
+                    updates["fileContentBase64"] = ""
+                    updates["chunkCount"] = chunkCount
+                    updates["hasFileContent"] = true
+                    updates["fileSizeBytes"] = len
+                    docRef.update(updates).await()
+                    DocumentFileTransferHelper.writeFileChunks(db, docRef, doc.labId, uploadFile, CHUNK_RAW_BYTES)
+                } finally {
+                    if (isTempCompressed) uploadFile.delete()
+                }
             } else {
                 docRef.update(updates).await()
             }

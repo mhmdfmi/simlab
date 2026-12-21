@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import android.os.Build
 import android.util.Base64
 import androidx.core.content.FileProvider
 import java.io.ByteArrayOutputStream
@@ -28,7 +29,7 @@ object ProofPhotoUtils {
         context: Context,
         uri: Uri,
         maxDimension: Int = 480,
-        jpegQuality: Int = 72
+        quality: Int = 68
     ): Result<Pair<String, String>> {
         return try {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -90,7 +91,13 @@ object ProofPhotoUtils {
             }
 
             val out = ByteArrayOutputStream()
-            scaled.compress(Bitmap.CompressFormat.JPEG, jpegQuality, out)
+            val compressFormat = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                Bitmap.CompressFormat.WEBP_LOSSY
+            } else {
+                @Suppress("DEPRECATION")
+                Bitmap.CompressFormat.WEBP
+            }
+            scaled.compress(compressFormat, quality, out)
             if (!scaled.isRecycled) scaled.recycle()
 
             val bytes = out.toByteArray()

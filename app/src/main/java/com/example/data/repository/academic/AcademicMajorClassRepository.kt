@@ -9,11 +9,10 @@ import com.example.data.model.shared.SchoolSubject
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
-import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import com.example.data.repository.shared.FirestoreQueryUtils
 
 private const val MAX_MAJOR_LOGO_BASE64_CHARS = 250_000
 
@@ -28,18 +27,41 @@ class AcademicMajorClassRepository(private val db: FirebaseFirestore) {
     private val usersCollection = db.collection("users")
     private val letterHelper = AcademicClassLetterHelper(db)
 
-    fun observeMajors(): Flow<List<SchoolMajor>> {
-        return majorsCollection.snapshots()
-            .map { snapshot -> SchoolAcademicRepository.sortMajors(snapshot.toObjects(SchoolMajor::class.java)) }
-            .catch { error ->
-                Log.w("AcademicMajorRepo", "Gagal memantau daftar jurusan: ${error.message}")
-                emit(emptyList())
-            }
+    companion object {
+        const val CACHE_KEY_MAJORS = "col:school_majors"
+        const val CACHE_KEY_CLASS_LETTERS = "col:school_class_letters"
+        const val CACHE_KEY_CLASSES = "col:school_classes"
     }
 
-    suspend fun getMajorsOnce(): List<SchoolMajor> {
+    fun observeMajors(): Flow<List<SchoolMajor>> {
+        return FirestoreQueryUtils.observeQueryCacheFirstWithTtl(
+            query = majorsCollection,
+            cacheKey = CACHE_KEY_MAJORS,
+            logTag = "AcademicMajorRepo",
+            ttlMs = FirestoreQueryUtils.DEFAULT_STATIC_TTL_MS
+        ) { snapshot ->
+            SchoolAcademicRepository.sortMajors(snapshot.toObjects(SchoolMajor::class.java))
+        }.catch { error ->
+            Log.w("AcademicMajorRepo", "Gagal memantau daftar jurusan: ${error.message}")
+            emit(emptyList())
+        }
+    }
+
+    fun refreshMajors() {
+        FirestoreQueryUtils.triggerCacheRefresh(CACHE_KEY_MAJORS)
+    }
+
+    suspend fun getMajorsOnce(forceRefresh: Boolean = false): List<SchoolMajor> {
         return try {
-            SchoolAcademicRepository.sortMajors(majorsCollection.get().await().toObjects(SchoolMajor::class.java))
+            val snap = FirestoreQueryUtils.getQueryCacheFirstWithTtl(
+                query = majorsCollection,
+                cacheKey = CACHE_KEY_MAJORS,
+                logTag = "AcademicMajorRepo",
+                operationDesc = "getMajorsOnce",
+                ttlMs = FirestoreQueryUtils.DEFAULT_STATIC_TTL_MS,
+                forceRefresh = forceRefresh
+            )
+            SchoolAcademicRepository.sortMajors(snap.toObjects(SchoolMajor::class.java))
         } catch (e: Exception) {
             Log.e("AcademicMajorRepo", "Gagal membaca daftar jurusan", e)
             emptyList()
@@ -79,6 +101,7 @@ class AcademicMajorClassRepository(private val db: FirebaseFirestore) {
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+            refreshMajors()
             Result.success(docRef.id)
         } catch (e: Exception) {
             Log.e("AcademicMajorRepo", "Gagal menambah jurusan", e)
@@ -158,6 +181,10 @@ class AcademicMajorClassRepository(private val db: FirebaseFirestore) {
                     batch.commit().await()
                 }
             }
+            refreshMajors()
+            refreshClasses()
+            FirestoreQueryUtils.triggerCacheRefresh(LabRepository.CACHE_KEY_LABS_ACTIVE)
+            FirestoreQueryUtils.triggerCacheRefresh(LabRepository.CACHE_KEY_LABS_ALL)
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("AcademicMajorRepo", "Gagal memperbarui jurusan", e)
@@ -191,6 +218,7 @@ class AcademicMajorClassRepository(private val db: FirebaseFirestore) {
                 )
             }
             docRef.delete().await()
+            refreshMajors()
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("AcademicMajorRepo", "Gagal menghapus jurusan", e)
@@ -199,38 +227,69 @@ class AcademicMajorClassRepository(private val db: FirebaseFirestore) {
     }
 
     fun observeClassLetters(): Flow<List<SchoolClassLetter>> {
-        return classLettersCollection.snapshots()
-            .map { snapshot -> SchoolAcademicRepository.sortClassLetters(snapshot.toObjects(SchoolClassLetter::class.java)) }
-            .catch { error ->
-                Log.w("AcademicMajorRepo", "Gagal memantau tingkatan letter: ${error.message}")
-                emit(emptyList())
-            }
+        return FirestoreQueryUtils.observeQueryCacheFirstWithTtl(
+            query = classLettersCollection,
+            cacheKey = CACHE_KEY_CLASS_LETTERS,
+            logTag = "AcademicMajorRepo",
+            ttlMs = FirestoreQueryUtils.DEFAULT_STATIC_TTL_MS
+        ) { snapshot ->
+            SchoolAcademicRepository.sortClassLetters(snapshot.toObjects(SchoolClassLetter::class.java))
+        }.catch { error ->
+            Log.w("AcademicMajorRepo", "Gagal memantau tingkatan letter: ${error.message}")
+            emit(emptyList())
+        }
+    }
+
+    fun refreshClassLetters() {
+        FirestoreQueryUtils.triggerCacheRefresh(CACHE_KEY_CLASS_LETTERS)
     }
 
     suspend fun getClassLettersOnce(): List<SchoolClassLetter> =
         letterHelper.getClassLettersOnce()
 
     suspend fun addClassLetter(letter: String, order: Int? = null, description: String = ""): Result<String> =
-        letterHelper.addClassLetter(letter, order, description)
+        letterHelper.addClassLetter(letter, order, description).also { if (it.isSuccess) refreshClassLetters() }
 
     suspend fun updateClassLetter(letterId: String, order: Int, description: String): Result<Unit> =
-        letterHelper.updateClassLetter(letterId, order, description)
+        letterHelper.updateClassLetter(letterId, order, description).also {
+            if (it.isSuccess) {
+                refreshClassLetters()
+                refreshClasses()
+            }
+        }
 
     suspend fun deleteClassLetter(letterId: String): Result<Unit> =
-        letterHelper.deleteClassLetter(letterId)
+        letterHelper.deleteClassLetter(letterId).also { if (it.isSuccess) refreshClassLetters() }
 
     fun observeClasses(): Flow<List<SchoolClass>> {
-        return classesCollection.snapshots()
-            .map { snapshot -> SchoolAcademicRepository.sortClasses(snapshot.toObjects(SchoolClass::class.java)) }
-            .catch { error ->
-                Log.w("AcademicMajorRepo", "Gagal memantau daftar kelas: ${error.message}")
-                emit(emptyList())
-            }
+        return FirestoreQueryUtils.observeQueryCacheFirstWithTtl(
+            query = classesCollection,
+            cacheKey = CACHE_KEY_CLASSES,
+            logTag = "AcademicMajorRepo",
+            ttlMs = FirestoreQueryUtils.DEFAULT_STATIC_TTL_MS
+        ) { snapshot ->
+            SchoolAcademicRepository.sortClasses(snapshot.toObjects(SchoolClass::class.java))
+        }.catch { error ->
+            Log.w("AcademicMajorRepo", "Gagal memantau daftar kelas: ${error.message}")
+            emit(emptyList())
+        }
     }
 
-    suspend fun getClassesOnce(): List<SchoolClass> {
+    fun refreshClasses() {
+        FirestoreQueryUtils.triggerCacheRefresh(CACHE_KEY_CLASSES)
+    }
+
+    suspend fun getClassesOnce(forceRefresh: Boolean = false): List<SchoolClass> {
         return try {
-            SchoolAcademicRepository.sortClasses(classesCollection.get().await().toObjects(SchoolClass::class.java))
+            val snap = FirestoreQueryUtils.getQueryCacheFirstWithTtl(
+                query = classesCollection,
+                cacheKey = CACHE_KEY_CLASSES,
+                logTag = "AcademicMajorRepo",
+                operationDesc = "getClassesOnce",
+                ttlMs = FirestoreQueryUtils.DEFAULT_STATIC_TTL_MS,
+                forceRefresh = forceRefresh
+            )
+            SchoolAcademicRepository.sortClasses(snap.toObjects(SchoolClass::class.java))
         } catch (e: Exception) {
             Log.e("AcademicMajorRepo", "Gagal membaca daftar kelas", e)
             emptyList()
@@ -268,6 +327,7 @@ class AcademicMajorClassRepository(private val db: FirebaseFirestore) {
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+            refreshClasses()
             Result.success(docRef.id)
         } catch (e: Exception) {
             Log.e("AcademicMajorRepo", "Gagal menambah kelas", e)
@@ -316,6 +376,7 @@ class AcademicMajorClassRepository(private val db: FirebaseFirestore) {
                 letterHelper.syncHomeroomClassNameToPersonnel(classId, newClassName)
                 letterHelper.syncTargetClassNameToSubjects(classId, newClassName)
             }
+            refreshClasses()
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("AcademicMajorRepo", "Gagal memperbarui kelas", e)
@@ -359,6 +420,7 @@ class AcademicMajorClassRepository(private val db: FirebaseFirestore) {
                 ).await()
             }
             docRef.delete().await()
+            refreshClasses()
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("AcademicMajorRepo", "Gagal menghapus kelas", e)
@@ -398,7 +460,10 @@ class AcademicMajorClassRepository(private val db: FirebaseFirestore) {
                     }
                 }
             }
-            if (addedCount > 0) batch.commit().await()
+            if (addedCount > 0) {
+                batch.commit().await()
+                refreshClasses()
+            }
             Result.success(addedCount)
         } catch (e: Exception) {
             Log.e("AcademicMajorRepo", "Gagal membuat paket kelas untuk jurusan", e)

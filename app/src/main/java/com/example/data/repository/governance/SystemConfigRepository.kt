@@ -250,12 +250,17 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun getSchoolOperationalHoursOnce(throwOnAuthError: Boolean = false): SchoolOperationalHours {
+    suspend fun getSchoolOperationalHoursOnce(
+        throwOnAuthError: Boolean = false,
+        forceRefresh: Boolean = false
+    ): SchoolOperationalHours {
         return try {
-            val snap = FirestoreQueryUtils.getDocumentServerOrTransientCache(
+            val snap = FirestoreQueryUtils.getDocumentCacheFirstWithTtl(
                 docRef = appStateDoc,
                 logTag = "SystemConfigRepo",
-                documentPath = "system_config/app_state"
+                documentPath = "system_config/app_state",
+                ttlMs = FirestoreQueryUtils.DEFAULT_STATIC_TTL_MS,
+                forceRefresh = forceRefresh
             )
             val startTime = snap.getString("schoolStartTime")?.takeIf { it.isNotBlank() } ?: "07:00"
             val endTime = snap.getString("schoolEndTime")?.takeIf { it.isNotBlank() } ?: "16:00"
@@ -465,13 +470,18 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
             }
     }
 
-    suspend fun refreshPushDispatcherConfigFromServer(context: Context): PushDispatcherConfig {
+    suspend fun refreshPushDispatcherConfigFromServer(
+        context: Context,
+        forceRefresh: Boolean = false
+    ): PushDispatcherConfig {
         val cached = getCachedPushDispatcherConfig(context)
         return try {
-            val snap = FirestoreQueryUtils.getDocumentServerOrTransientCache(
+            val snap = FirestoreQueryUtils.getDocumentCacheFirstWithTtl(
                 docRef = pushDispatcherDoc,
                 logTag = "SystemConfigRepo",
-                documentPath = "system_config/push_dispatcher"
+                documentPath = "system_config/push_dispatcher",
+                ttlMs = FirestoreQueryUtils.DEFAULT_STATIC_TTL_MS,
+                forceRefresh = forceRefresh
             )
             val cfg = PushDispatcherConfig(
                 endpointUrl = PushDispatcherConfig.resolveWithBuildDefault(
@@ -723,15 +733,18 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
 
     suspend fun fetchClientPolicyOnce(
         context: Context,
-        timeoutMs: Long = CLIENT_POLICY_TIMEOUT_MS
+        timeoutMs: Long = CLIENT_POLICY_TIMEOUT_MS,
+        forceRefresh: Boolean = false
     ): ClientVersionPolicy {
         val cached = getCachedClientPolicy(context)
         return try {
             withTimeout(timeoutMs) {
-                val snap = FirestoreQueryUtils.getDocumentServerOrTransientCache(
+                val snap = FirestoreQueryUtils.getDocumentCacheFirstWithTtl(
                     docRef = clientPolicyDoc,
                     logTag = "SystemConfigRepo",
-                    documentPath = "system_config/client_policy"
+                    documentPath = "system_config/client_policy",
+                    ttlMs = FirestoreQueryUtils.DEFAULT_POLICY_TTL_MS,
+                    forceRefresh = forceRefresh
                 )
                 val parsed = parseClientPolicySnapshot(snap, cached)
                 saveCachedClientPolicy(context, parsed)

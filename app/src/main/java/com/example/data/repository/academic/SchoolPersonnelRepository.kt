@@ -9,12 +9,11 @@ import com.example.data.model.shared.SchoolSubject
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
-import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import com.example.data.repository.shared.FirestoreProvider
+import com.example.data.repository.shared.FirestoreQueryUtils
 
 class SchoolPersonnelRepository(private val db: FirebaseFirestore) {
     constructor(context: Context) : this(FirestoreProvider.getFirestore(context))
@@ -24,6 +23,8 @@ class SchoolPersonnelRepository(private val db: FirebaseFirestore) {
     private val classesCollection = db.collection("school_classes")
 
     companion object {
+        const val CACHE_KEY_PERSONNEL = "col:school_personnel"
+
         fun sortPersonnel(items: List<SchoolPersonnel>): List<SchoolPersonnel> {
             return items.sortedWith(
                 compareBy<SchoolPersonnel>(
@@ -35,17 +36,34 @@ class SchoolPersonnelRepository(private val db: FirebaseFirestore) {
     }
 
     fun observePersonnel(): Flow<List<SchoolPersonnel>> {
-        return personnelCollection.snapshots()
-            .map { snapshot -> sortPersonnel(snapshot.toObjects(SchoolPersonnel::class.java)) }
-            .catch { error ->
-                Log.w("SchoolPersonnelRepo", "Gagal memantau daftar guru & staff: ${error.message}")
-                emit(emptyList())
-            }
+        return FirestoreQueryUtils.observeQueryCacheFirstWithTtl(
+            query = personnelCollection,
+            cacheKey = CACHE_KEY_PERSONNEL,
+            logTag = "SchoolPersonnelRepo",
+            ttlMs = FirestoreQueryUtils.DEFAULT_STATIC_TTL_MS
+        ) { snapshot ->
+            sortPersonnel(snapshot.toObjects(SchoolPersonnel::class.java))
+        }.catch { error ->
+            Log.w("SchoolPersonnelRepo", "Gagal memantau daftar guru & staff: ${error.message}")
+            emit(emptyList())
+        }
     }
 
-    suspend fun getPersonnelOnce(): List<SchoolPersonnel> {
+    fun refreshPersonnel() {
+        FirestoreQueryUtils.triggerCacheRefresh(CACHE_KEY_PERSONNEL)
+    }
+
+    suspend fun getPersonnelOnce(forceRefresh: Boolean = false): List<SchoolPersonnel> {
         return try {
-            sortPersonnel(personnelCollection.get().await().toObjects(SchoolPersonnel::class.java))
+            val snap = FirestoreQueryUtils.getQueryCacheFirstWithTtl(
+                query = personnelCollection,
+                cacheKey = CACHE_KEY_PERSONNEL,
+                logTag = "SchoolPersonnelRepo",
+                operationDesc = "getPersonnelOnce",
+                ttlMs = FirestoreQueryUtils.DEFAULT_STATIC_TTL_MS,
+                forceRefresh = forceRefresh
+            )
+            sortPersonnel(snap.toObjects(SchoolPersonnel::class.java))
         } catch (e: Exception) {
             Log.e("SchoolPersonnelRepo", "Gagal membaca daftar guru & staff", e)
             emptyList()
@@ -75,6 +93,7 @@ class SchoolPersonnelRepository(private val db: FirebaseFirestore) {
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+            refreshPersonnel()
             Result.success(docRef.id)
         } catch (e: Exception) {
             Log.e("SchoolPersonnelRepo", "Gagal menambah data guru/staff", e)
@@ -108,6 +127,7 @@ class SchoolPersonnelRepository(private val db: FirebaseFirestore) {
                 payload + mapOf("updatedAt" to FieldValue.serverTimestamp()),
                 SetOptions.merge()
             ).await()
+            refreshPersonnel()
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("SchoolPersonnelRepo", "Gagal memperbarui data guru/staff", e)
@@ -119,6 +139,7 @@ class SchoolPersonnelRepository(private val db: FirebaseFirestore) {
         return try {
             require(personnelId.isNotBlank()) { "ID guru/staff tidak valid." }
             personnelCollection.document(personnelId).delete().await()
+            refreshPersonnel()
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("SchoolPersonnelRepo", "Gagal menghapus data guru/staff", e)

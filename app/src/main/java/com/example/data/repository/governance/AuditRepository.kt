@@ -228,7 +228,42 @@ class AuditRepository(
         }
     }
 
+    /**
+     * Menghapus log audit yang lebih tua dari [retentionDays] secara bertahap (batched delete)
+     * agar kapasitas database dan biaya query tetap terkendali.
+     */
+    suspend fun purgeExpiredAuditLogs(
+        retentionDays: Int = DEFAULT_RETENTION_DAYS,
+        batchLimit: Long = CLEANUP_BATCH_LIMIT
+    ): Result<Int> {
+        return try {
+            val safeDays = retentionDays.coerceIn(7, 730)
+            val safeLimit = batchLimit.coerceIn(1L, 300L)
+            val cutoffMs = System.currentTimeMillis() - (safeDays.toLong() * 86_400_000L)
+            val cutoff = com.google.firebase.Timestamp(java.util.Date(cutoffMs))
+            val expired = auditCollection
+                .whereLessThan("createdAt", cutoff)
+                .limit(safeLimit)
+                .get()
+                .await()
+            if (expired.isEmpty) return Result.success(0)
+            val batch = db.batch()
+            for (doc in expired.documents) {
+                batch.delete(doc.reference)
+            }
+            batch.commit().await()
+            Result.success(expired.size())
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("AuditRepo", "Gagal membersihkan audit log kedaluwarsa", e)
+            Result.failure(e)
+        }
+    }
+
     companion object {
-        private const val MAX_AUDIT_LOGS = 400L
+        private const val MAX_AUDIT_LOGS = 150L
+        const val DEFAULT_RETENTION_DAYS = 90
+        const val CLEANUP_BATCH_LIMIT = 200L
     }
 }

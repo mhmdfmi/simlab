@@ -13,12 +13,11 @@ import com.example.data.repository.shared.FirestoreQueryUtils.safeFirestoreList
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
-import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import com.example.data.repository.shared.FirestoreProvider
+import com.example.data.repository.shared.FirestoreQueryUtils
 
 class LabRepository(private val db: FirebaseFirestore) {
     constructor(context: Context) : this(FirestoreProvider.getFirestore(context))
@@ -29,23 +28,36 @@ class LabRepository(private val db: FirebaseFirestore) {
     private val loansCollection = db.collection("equipment_loans")
     private val reportsCollection = db.collection("damage_reports")
 
+    companion object {
+        const val CACHE_KEY_LABS_ACTIVE = "col:labs:active"
+        const val CACHE_KEY_LABS_ALL = "col:labs:all"
+    }
+
     fun observeLabs(): Flow<List<Lab>> {
-        return labsCollection
-            .whereEqualTo("isActive", true)
-            .snapshots()
-            .map { snapshot ->
-                snapshot.toObjects(Lab::class.java).sortedBy { it.code }
-            }
-            .safeFirestoreList("LabRepo")
+        return FirestoreQueryUtils.observeQueryCacheFirstWithTtl(
+            query = labsCollection.whereEqualTo("isActive", true),
+            cacheKey = CACHE_KEY_LABS_ACTIVE,
+            logTag = "LabRepo",
+            ttlMs = FirestoreQueryUtils.DEFAULT_STATIC_TTL_MS
+        ) { snapshot ->
+            snapshot.toObjects(Lab::class.java).sortedBy { it.code }
+        }.safeFirestoreList("LabRepo")
     }
 
     fun observeAllLabs(): Flow<List<Lab>> {
-        return labsCollection
-            .snapshots()
-            .map { snapshot ->
-                snapshot.toObjects(Lab::class.java).sortedBy { it.code }
-            }
-            .safeFirestoreList("LabRepoAll")
+        return FirestoreQueryUtils.observeQueryCacheFirstWithTtl(
+            query = labsCollection,
+            cacheKey = CACHE_KEY_LABS_ALL,
+            logTag = "LabRepoAll",
+            ttlMs = FirestoreQueryUtils.DEFAULT_STATIC_TTL_MS
+        ) { snapshot ->
+            snapshot.toObjects(Lab::class.java).sortedBy { it.code }
+        }.safeFirestoreList("LabRepoAll")
+    }
+
+    fun refreshLabs() {
+        FirestoreQueryUtils.triggerCacheRefresh(CACHE_KEY_LABS_ACTIVE)
+        FirestoreQueryUtils.triggerCacheRefresh(CACHE_KEY_LABS_ALL)
     }
 
     suspend fun updateLab(
@@ -87,6 +99,7 @@ class LabRepository(private val db: FirebaseFirestore) {
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+            refreshLabs()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -114,6 +127,7 @@ class LabRepository(private val db: FirebaseFirestore) {
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+            refreshLabs()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -157,6 +171,7 @@ class LabRepository(private val db: FirebaseFirestore) {
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+            refreshLabs()
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("LabRepo", "Gagal menambah lab baru", e)
@@ -208,6 +223,7 @@ class LabRepository(private val db: FirebaseFirestore) {
             }
 
             labsCollection.document(code).delete().await()
+            refreshLabs()
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("LabRepo", "Gagal menghapus laboratorium", e)
@@ -215,9 +231,16 @@ class LabRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun getLabsOnce(): List<Lab> {
+    suspend fun getLabsOnce(forceRefresh: Boolean = false): List<Lab> {
         return try {
-            val snapshot = labsCollection.whereEqualTo("isActive", true).get().await()
+            val snapshot = FirestoreQueryUtils.getQueryCacheFirstWithTtl(
+                query = labsCollection.whereEqualTo("isActive", true),
+                cacheKey = CACHE_KEY_LABS_ACTIVE,
+                logTag = "LabRepo",
+                operationDesc = "getLabsOnce",
+                ttlMs = FirestoreQueryUtils.DEFAULT_STATIC_TTL_MS,
+                forceRefresh = forceRefresh
+            )
             snapshot.toObjects(Lab::class.java).sortedBy { it.code }
         } catch (e: Exception) {
             Log.e("LabRepo", "Gagal mengambil daftar lab", e)

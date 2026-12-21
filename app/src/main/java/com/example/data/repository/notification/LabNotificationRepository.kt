@@ -303,12 +303,47 @@ class LabNotificationRepository(
         }
     }
 
+    /**
+     * Menghapus notifikasi tim yang lebih tua dari [retentionDays] secara bertahap (batched delete)
+     * agar ruang penyimpanan Firestore Spark dan kuota baca listener tetap hemat.
+     */
+    suspend fun purgeExpiredNotifications(
+        retentionDays: Int = DEFAULT_RETENTION_DAYS,
+        batchLimit: Long = CLEANUP_BATCH_LIMIT
+    ): Result<Int> {
+        return try {
+            val safeDays = retentionDays.coerceIn(7, 365)
+            val safeLimit = batchLimit.coerceIn(1L, 300L)
+            val cutoffMs = System.currentTimeMillis() - (safeDays.toLong() * 86_400_000L)
+            val cutoff = com.google.firebase.Timestamp(java.util.Date(cutoffMs))
+            val expired = notifCollection
+                .whereLessThan("createdAt", cutoff)
+                .limit(safeLimit)
+                .get()
+                .await()
+            if (expired.isEmpty) return Result.success(0)
+            val batch = db.batch()
+            for (doc in expired.documents) {
+                batch.delete(doc.reference)
+            }
+            batch.commit().await()
+            Result.success(expired.size())
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("LabNotifRepo", "Gagal membersihkan notifikasi kedaluwarsa", e)
+            Result.failure(e)
+        }
+    }
+
     private fun sha256Hex(input: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray())
         return digest.joinToString("") { "%02x".format(it) }
     }
 
     companion object {
-        private const val MAX_VISIBLE_NOTIFICATIONS = 60
+        private const val MAX_VISIBLE_NOTIFICATIONS = 40
+        const val DEFAULT_RETENTION_DAYS = 60
+        const val CLEANUP_BATCH_LIMIT = 200L
     }
 }

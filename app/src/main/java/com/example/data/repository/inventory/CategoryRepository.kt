@@ -9,16 +9,17 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
-import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import com.example.data.repository.shared.FirestoreProvider
+import com.example.data.repository.shared.FirestoreQueryUtils
 
 class CategoryRepository(private val db: FirebaseFirestore) {
     constructor(context: Context) : this(FirestoreProvider.getFirestore(context))
 
     companion object {
+        const val CACHE_KEY_CATEGORIES = "col:asset_categories"
         val DEFAULT_INVENTORY_CATEGORIES = listOf(
             AssetCategory(
                 id = "cat_jaringan",
@@ -159,16 +160,35 @@ class CategoryRepository(private val db: FirebaseFirestore) {
     private val appStateDoc = db.collection("system_config").document("app_state")
 
     fun observeCategories(scope: CategoryScope? = null): Flow<List<AssetCategory>> {
-        return categoriesCollection.snapshots().map { snapshot ->
+        return FirestoreQueryUtils.observeQueryCacheFirstWithTtl(
+            query = categoriesCollection,
+            cacheKey = CACHE_KEY_CATEGORIES,
+            logTag = "CategoryRepo",
+            ttlMs = FirestoreQueryUtils.DEFAULT_STATIC_TTL_MS
+        ) { snapshot ->
             val all = snapshot.toObjects(AssetCategory::class.java)
             val filtered = if (scope == null) all else all.filter { it.effectiveScope() == scope }
             sortCategories(filtered)
         }.safeFirestoreList("CategoryRepo")
     }
 
-    suspend fun getCategoriesOnce(scope: CategoryScope? = null): List<AssetCategory> {
+    fun refreshCategories() {
+        FirestoreQueryUtils.triggerCacheRefresh(CACHE_KEY_CATEGORIES)
+    }
+
+    suspend fun getCategoriesOnce(
+        scope: CategoryScope? = null,
+        forceRefresh: Boolean = false
+    ): List<AssetCategory> {
         return try {
-            val snap = categoriesCollection.get().await()
+            val snap = FirestoreQueryUtils.getQueryCacheFirstWithTtl(
+                query = categoriesCollection,
+                cacheKey = CACHE_KEY_CATEGORIES,
+                logTag = "CategoryRepo",
+                operationDesc = "getCategoriesOnce",
+                ttlMs = FirestoreQueryUtils.DEFAULT_STATIC_TTL_MS,
+                forceRefresh = forceRefresh
+            )
             val all = snap.toObjects(AssetCategory::class.java)
             val filtered = if (scope == null) all else all.filter { it.effectiveScope() == scope }
             sortCategories(filtered)
@@ -208,6 +228,7 @@ class CategoryRepository(private val db: FirebaseFirestore) {
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+            FirestoreQueryUtils.triggerCacheRefresh(CACHE_KEY_CATEGORIES)
             Result.success(docRef.id)
         } catch (e: Exception) {
             Log.e("CategoryRepo", "Gagal menambah kategori", e)
@@ -303,6 +324,7 @@ class CategoryRepository(private val db: FirebaseFirestore) {
                 }
             }
 
+            FirestoreQueryUtils.triggerCacheRefresh(CACHE_KEY_CATEGORIES)
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("CategoryRepo", "Gagal memperbarui kategori", e)
@@ -363,6 +385,7 @@ class CategoryRepository(private val db: FirebaseFirestore) {
             }
 
             docRef.delete().await()
+            FirestoreQueryUtils.triggerCacheRefresh(CACHE_KEY_CATEGORIES)
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("CategoryRepo", "Gagal menghapus kategori", e)
