@@ -798,7 +798,10 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
             docRepo.observeDocumentsState(labCode).first { it.documents.any { d -> d.id == docId } }
         }
         val listedDoc = state.documents.first { it.id == docId }
-        assertEquals(3, listedDoc.chunkCount)
+        assertTrue(
+            "Expected adaptive GZIP to compress repetitive 600 KB payload below 3 chunks, got ${listedDoc.chunkCount}",
+            listedDoc.chunkCount in 1..2
+        )
         assertTrue(listedDoc.hasFileContent)
         assertEquals("", listedDoc.fileContentBase64)
 
@@ -812,8 +815,54 @@ class SimlabRulesAndIntegrityRuleTest : FirestoreEmulatorTestBase() {
             downloadTarget.delete()
         }
 
-        // Delete removes document & chunks cleanly
+        // Delete removes compressed document & chunks cleanly
         assertTrue(withTimeout(DEFAULT_TIMEOUT_MS) { docRepo.deleteDocument(docId) }.isSuccess)
+
+        // Also verify incompressible ~600 KB payload spans all 3 chunks of 240 KB and round-trips identically
+        val randomBytes = ByteArray(600 * 1024).also { java.util.Random(1234L).nextBytes(it) }
+        val multiUploadTemp = File.createTempFile("upload_multi_", ".pdf")
+        multiUploadTemp.writeBytes(randomBytes)
+        val multiDocId = try {
+            withTimeout(15_000L) {
+                docRepo.addDocumentFromFile(
+                    LabDocument(
+                        labId = labCode,
+                        title = "SOP Uji Multi Chunk $suffix",
+                        category = DocumentCategory.SOP.code,
+                        description = "Dokumen uji 3 chunk non-kompresibel",
+                        fileName = "SOP_MULTI_$suffix.pdf",
+                        fileSize = "600 KB",
+                        mimeType = "application/pdf",
+                        uploadedBy = permUid,
+                        uploadedByName = profile.name
+                    ),
+                    multiUploadTemp
+                ).getOrThrow()
+            }
+        } finally {
+            multiUploadTemp.delete()
+        }
+
+        val multiState = withTimeout(FLOW_TIMEOUT_MS) {
+            docRepo.observeDocumentsState(labCode).first { it.documents.any { d -> d.id == multiDocId } }
+        }
+        val multiListedDoc = multiState.documents.first { it.id == multiDocId }
+        assertEquals(3, multiListedDoc.chunkCount)
+        assertTrue(multiListedDoc.hasFileContent)
+        assertEquals("", multiListedDoc.fileContentBase64)
+
+        val multiDownloadTarget = File.createTempFile("download_multi_", ".pdf")
+        try {
+            withTimeout(15_000L) {
+                docRepo.downloadDocumentToFile(multiListedDoc, multiDownloadTarget).getOrThrow()
+            }
+            assertArrayEquals(randomBytes, multiDownloadTarget.readBytes())
+        } finally {
+            multiDownloadTarget.delete()
+        }
+
+        // Delete removes multi-chunk document & chunks cleanly
+        assertTrue(withTimeout(DEFAULT_TIMEOUT_MS) { docRepo.deleteDocument(multiDocId) }.isSuccess)
 
         // Unauthenticated observeDocumentsState returns errorMessage instead of crashing
         auth.signOut()
