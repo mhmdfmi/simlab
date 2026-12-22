@@ -35,10 +35,12 @@ function createMockRes() {
   };
 }
 
-test("getAppCheckMode defaults to enforce and supports monitor and off", () => {
-  assert.equal(getAppCheckMode({}), "enforce");
-  assert.equal(getAppCheckMode({ APP_CHECK_MODE: "" }), "enforce");
+test("getAppCheckMode defaults to monitor and supports enforce and off", () => {
+  assert.equal(getAppCheckMode({}), "monitor");
+  assert.equal(getAppCheckMode({ APP_CHECK_MODE: "" }), "monitor");
+  assert.equal(getAppCheckMode({ APP_CHECK_MODE: "unknown" }), "monitor");
   assert.equal(getAppCheckMode({ APP_CHECK_MODE: "enforce" }), "enforce");
+  assert.equal(getAppCheckMode({ APP_CHECK_MODE: "STRICT" }), "enforce");
   assert.equal(getAppCheckMode({ APP_CHECK_MODE: "monitor" }), "monitor");
   assert.equal(getAppCheckMode({ APP_CHECK_MODE: "WARN" }), "monitor");
   assert.equal(getAppCheckMode({ APP_CHECK_MODE: "off" }), "off");
@@ -147,7 +149,7 @@ test("verifyAppCheckRequest handles enforce, monitor, off, and missing verifier"
   assert.equal(rOff.bypassed, true);
 });
 
-test("endpoints block missing X-Firebase-AppCheck in default enforce mode, while cron GET bypasses App Check", async () => {
+test("endpoints default to monitor mode while still enforcing ID token auth, and block in explicit enforce mode with cron bypass", async () => {
   const prevCron = process.env.CRON_SECRET;
   const prevMode = process.env.APP_CHECK_MODE;
   process.env.CRON_SECRET = "cron-bypass-secret";
@@ -190,6 +192,30 @@ test("endpoints block missing X-Firebase-AppCheck in default enforce mode, while
       FieldValue: { serverTimestamp: () => "__TS__", increment: (n) => n },
     });
 
+    // Default monitor mode: missing App Check does NOT block, but missing ID token STILL returns 401
+    const monitorNoIdRes = createMockRes();
+    await createAccessRequestsHandler({ ensureAdminInitialized: fakeAdmin })(
+      { method: "POST", headers: {}, body: { action: "expire_self" } },
+      monitorNoIdRes
+    );
+    assert.equal(monitorNoIdRes.statusCode, 401);
+    assert.notEqual(monitorNoIdRes.body.code, "APP_CHECK_REQUIRED");
+
+    // Default monitor mode: missing App Check with valid Creator ID token reaches authorization handler (not APP_CHECK_REQUIRED)
+    const monitorRevokeNonCreatorRes = createMockRes();
+    await createAccessRequestsHandler({ ensureAdminInitialized: fakeAdmin })(
+      {
+        method: "POST",
+        headers: { authorization: "Bearer idtok" },
+        body: { action: "revoke_invite", inviteId: "inv1" },
+      },
+      monitorRevokeNonCreatorRes
+    );
+    assert.equal(monitorRevokeNonCreatorRes.statusCode, 403);
+
+    // Explicit enforce mode blocks missing X-Firebase-AppCheck on all non-cron routes
+    process.env.APP_CHECK_MODE = "enforce";
+
     // access-requests POST without App Check -> 401 APP_CHECK_REQUIRED
     const arRes = createMockRes();
     await createAccessRequestsHandler({ ensureAdminInitialized: fakeAdmin })(
@@ -217,7 +243,7 @@ test("endpoints block missing X-Firebase-AppCheck in default enforce mode, while
     assert.equal(dnRes.statusCode, 401);
     assert.equal(dnRes.body.code, "APP_CHECK_REQUIRED");
 
-    // cron GET on access-requests with CRON_SECRET and NO App Check header -> 200
+    // cron GET on access-requests with CRON_SECRET and NO App Check header -> 200 even in enforce mode
     const cronRes = createMockRes();
     await createAccessRequestsHandler({ ensureAdminInitialized: fakeAdmin })(
       { method: "GET", headers: { authorization: "Bearer cron-bypass-secret" } },

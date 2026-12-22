@@ -157,23 +157,26 @@ object PushDispatcherClient {
             .put("testToken", deviceFcmToken)
             .toString()
 
-        val appCheckToken = AppCheckTokenProvider.getToken(forceRefresh = false)
+        var appCheckOutcome = AppCheckTokenProvider.getTokenOutcome(forceRefresh = false)
         return@withContext try {
-            var responseResult = executeRawPost(cleanBase, payloadJson, idToken, appCheckToken)
+            var responseResult = executeRawPost(cleanBase, payloadJson, idToken, appCheckOutcome.token)
             if (responseResult.code == 401) {
                 val refreshedIdToken = runCatching { currentUser.getIdToken(true).await().token }
                     .getOrNull()
                     .orEmpty()
                     .ifBlank { idToken }
-                val refreshedAppCheck = AppCheckTokenProvider.getToken(forceRefresh = true)
+                val refreshedAppCheck = AppCheckTokenProvider.getTokenOutcome(forceRefresh = true)
                 val tokenChanged = refreshedIdToken != idToken ||
-                    (!refreshedAppCheck.isNullOrBlank() && refreshedAppCheck != appCheckToken)
+                    (!refreshedAppCheck.token.isNullOrBlank() && refreshedAppCheck.token != appCheckOutcome.token)
+                if (refreshedAppCheck.token != null || appCheckOutcome.token == null) {
+                    appCheckOutcome = refreshedAppCheck
+                }
                 if (tokenChanged) {
                     responseResult = executeRawPost(
                         cleanBase,
                         payloadJson,
                         refreshedIdToken,
-                        refreshedAppCheck ?: appCheckToken
+                        refreshedAppCheck.token ?: appCheckOutcome.token
                     )
                 }
             }
@@ -191,7 +194,12 @@ object PushDispatcherClient {
                 prefsRepo.recordPushDispatchOutcome(ok = true, detail = msg)
                 Result.success(msg)
             } else {
-                val detail = formatHttpError(responseResult.code, responseResult.errorMessage)
+                val baseDetail = formatHttpError(responseResult.code, responseResult.errorMessage)
+                val detail = AppCheckTokenProvider.enrichErrorIfAppCheck(
+                    serverCode = responseResult.errorCode,
+                    serverMessage = baseDetail,
+                    failureReason = appCheckOutcome.failureReason
+                )
                 prefsRepo.recordPushDispatchOutcome(ok = false, detail = detail)
                 Result.failure(IllegalStateException(detail))
             }
@@ -231,22 +239,22 @@ object PushDispatcherClient {
             return@withContext PushDispatchResult.RetryableFailure("Token sesi Firebase belum tersedia")
         }
 
-        val appCheckToken = AppCheckTokenProvider.getToken(forceRefresh = false)
-        val firstAttempt = executePost(config.normalizedBaseUrl, cleanNotifId, token, appCheckToken)
+        val appCheckOutcome = AppCheckTokenProvider.getTokenOutcome(forceRefresh = false)
+        val firstAttempt = executePost(config.normalizedBaseUrl, cleanNotifId, token, appCheckOutcome)
         val finalResult = if (firstAttempt is PushDispatchResult.RetryableFailure && firstAttempt.reason.contains("HTTP 401")) {
             val refreshedIdToken = runCatching { currentUser.getIdToken(true).await().token }
                 .getOrNull()
                 .orEmpty()
                 .ifBlank { token }
-            val refreshedAppCheck = AppCheckTokenProvider.getToken(forceRefresh = true)
+            val refreshedAppCheck = AppCheckTokenProvider.getTokenOutcome(forceRefresh = true)
             val tokenChanged = refreshedIdToken != token ||
-                (!refreshedAppCheck.isNullOrBlank() && refreshedAppCheck != appCheckToken)
+                (!refreshedAppCheck.token.isNullOrBlank() && refreshedAppCheck.token != appCheckOutcome.token)
             if (tokenChanged) {
                 executePost(
                     config.normalizedBaseUrl,
                     cleanNotifId,
                     refreshedIdToken,
-                    refreshedAppCheck ?: appCheckToken
+                    if (refreshedAppCheck.token != null || appCheckOutcome.token == null) refreshedAppCheck else appCheckOutcome
                 )
             } else {
                 firstAttempt
@@ -314,22 +322,22 @@ object PushDispatcherClient {
             .put("note", note.trim().take(300))
             .toString()
 
-        val appCheckToken = AppCheckTokenProvider.getToken(forceRefresh = false)
-        val firstAttempt = executeJsonDispatch(config.normalizedBaseUrl, payloadJson, token, appCheckToken)
+        val appCheckOutcome = AppCheckTokenProvider.getTokenOutcome(forceRefresh = false)
+        val firstAttempt = executeJsonDispatch(config.normalizedBaseUrl, payloadJson, token, appCheckOutcome)
         val finalResult = if (firstAttempt is PushDispatchResult.RetryableFailure && firstAttempt.reason.contains("HTTP 401")) {
             val refreshedIdToken = runCatching { currentUser.getIdToken(true).await().token }
                 .getOrNull()
                 .orEmpty()
                 .ifBlank { token }
-            val refreshedAppCheck = AppCheckTokenProvider.getToken(forceRefresh = true)
+            val refreshedAppCheck = AppCheckTokenProvider.getTokenOutcome(forceRefresh = true)
             val tokenChanged = refreshedIdToken != token ||
-                (!refreshedAppCheck.isNullOrBlank() && refreshedAppCheck != appCheckToken)
+                (!refreshedAppCheck.token.isNullOrBlank() && refreshedAppCheck.token != appCheckOutcome.token)
             if (tokenChanged) {
                 executeJsonDispatch(
                     config.normalizedBaseUrl,
                     payloadJson,
                     refreshedIdToken,
-                    refreshedAppCheck ?: appCheckToken
+                    if (refreshedAppCheck.token != null || appCheckOutcome.token == null) refreshedAppCheck else appCheckOutcome
                 )
             } else {
                 firstAttempt
@@ -360,7 +368,8 @@ object PushDispatcherClient {
         val code: Int,
         val isSuccessful: Boolean,
         val json: JSONObject?,
-        val errorMessage: String
+        val errorMessage: String,
+        val errorCode: String
     )
 
     private fun executeRawPost(
@@ -380,11 +389,13 @@ object PushDispatcherClient {
             val rawBody = response.body?.string().orEmpty()
             val json = runCatching { JSONObject(rawBody.ifBlank { "{}" }) }.getOrNull()
             val errMsg = json?.optString("error").orEmpty().ifBlank { "HTTP ${response.code}" }
+            val errCode = json?.optString("code").orEmpty()
             return RawPostOutcome(
                 code = response.code,
                 isSuccessful = response.isSuccessful,
                 json = json,
-                errorMessage = errMsg
+                errorMessage = errMsg,
+                errorCode = errCode
             )
         }
     }
@@ -405,20 +416,20 @@ object PushDispatcherClient {
         baseUrl: String,
         notifId: String,
         idToken: String,
-        appCheckToken: String?
+        appCheckOutcome: com.example.util.AppCheckTokenOutcome
     ): PushDispatchResult {
         val payloadJson = JSONObject().put("notifId", notifId).toString()
-        return executeJsonDispatch(baseUrl, payloadJson, idToken, appCheckToken)
+        return executeJsonDispatch(baseUrl, payloadJson, idToken, appCheckOutcome)
     }
 
     private fun executeJsonDispatch(
         baseUrl: String,
         payloadJson: String,
         idToken: String,
-        appCheckToken: String?
+        appCheckOutcome: com.example.util.AppCheckTokenOutcome
     ): PushDispatchResult {
         return try {
-            val outcome = executeRawPost(baseUrl, payloadJson, idToken, appCheckToken)
+            val outcome = executeRawPost(baseUrl, payloadJson, idToken, appCheckOutcome.token)
             when {
                 outcome.isSuccessful -> {
                     val status = outcome.json?.optString("status", "dispatched").orEmpty()
@@ -426,7 +437,12 @@ object PushDispatcherClient {
                     PushDispatchResult.Success(status = status, sentCount = count)
                 }
                 outcome.code == 401 -> {
-                    PushDispatchResult.RetryableFailure("HTTP 401: ${outcome.errorMessage}")
+                    val enriched = AppCheckTokenProvider.enrichErrorIfAppCheck(
+                        serverCode = outcome.errorCode,
+                        serverMessage = "HTTP 401: ${outcome.errorMessage}",
+                        failureReason = appCheckOutcome.failureReason
+                    )
+                    PushDispatchResult.RetryableFailure(enriched)
                 }
                 outcome.code in 400..499 -> {
                     val formatted = formatHttpError(outcome.code, outcome.errorMessage)

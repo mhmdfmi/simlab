@@ -130,7 +130,7 @@ class HolidayCacheRepository(
             ""
         }
 
-        val appCheckToken = AppCheckTokenProvider.getToken(forceRefresh = false)
+        var appCheckOutcome = AppCheckTokenProvider.getTokenOutcome(forceRefresh = false)
 
         fun buildRequest(activeIdToken: String, activeAppCheckToken: String?): Request {
             val builder = Request.Builder()
@@ -158,7 +158,7 @@ class HolidayCacheRepository(
             var responseCode: Int
             var rawBody: String
             var isSuccessful: Boolean
-            httpClient.newCall(buildRequest(idToken, appCheckToken)).execute().use { response ->
+            httpClient.newCall(buildRequest(idToken, appCheckOutcome.token)).execute().use { response ->
                 responseCode = response.code
                 isSuccessful = response.isSuccessful
                 rawBody = response.body?.string().orEmpty()
@@ -176,11 +176,14 @@ class HolidayCacheRepository(
                 } else {
                     ""
                 }
-                val refreshedAppCheck = AppCheckTokenProvider.getToken(forceRefresh = true)
+                val refreshedAppCheck = AppCheckTokenProvider.getTokenOutcome(forceRefresh = true)
                 val tokenChanged = (forceRefresh && refreshedIdToken != idToken) ||
-                    (!refreshedAppCheck.isNullOrBlank() && refreshedAppCheck != appCheckToken)
+                    (!refreshedAppCheck.token.isNullOrBlank() && refreshedAppCheck.token != appCheckOutcome.token)
+                if (refreshedAppCheck.token != null || appCheckOutcome.token == null) {
+                    appCheckOutcome = refreshedAppCheck
+                }
                 if (tokenChanged) {
-                    httpClient.newCall(buildRequest(refreshedIdToken, refreshedAppCheck ?: appCheckToken)).execute().use { response ->
+                    httpClient.newCall(buildRequest(refreshedIdToken, refreshedAppCheck.token ?: appCheckOutcome.token)).execute().use { response ->
                         responseCode = response.code
                         isSuccessful = response.isSuccessful
                         rawBody = response.body?.string().orEmpty()
@@ -190,9 +193,14 @@ class HolidayCacheRepository(
 
             val json = runCatching { JSONObject(rawBody.ifBlank { "{}" }) }.getOrElse { JSONObject() }
             if (!isSuccessful || !json.optBoolean("ok", false)) {
-                val serverMsg = json.optString("error", "").ifBlank {
+                val baseMsg = json.optString("error", "").ifBlank {
                     "Server mengembalikan HTTP $responseCode."
                 }
+                val serverMsg = AppCheckTokenProvider.enrichErrorIfAppCheck(
+                    serverCode = json.optString("code", ""),
+                    serverMessage = baseMsg,
+                    failureReason = appCheckOutcome.failureReason
+                )
                 return@withContext Result.failure(IllegalStateException(serverMsg))
             }
             val doc = parseServerJson(json, year)

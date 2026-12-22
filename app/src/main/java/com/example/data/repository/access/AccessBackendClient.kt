@@ -279,32 +279,40 @@ object AccessBackendClient {
         if (token.isBlank()) {
             return@withContext Result.failure(IllegalStateException("Token autentikasi Firebase tidak tersedia."))
         }
-        val appCheckToken = AppCheckTokenProvider.getToken(forceRefresh = false)
+        var appCheckOutcome = AppCheckTokenProvider.getTokenOutcome(forceRefresh = false)
 
         return@withContext try {
-            var response = executePost("$baseUrl$path", payload.toString(), token, appCheckToken)
+            var response = executePost("$baseUrl$path", payload.toString(), token, appCheckOutcome.token)
             if (response.code == 401) {
                 val refreshedIdToken = runCatching { currentUser.getIdToken(true).await().token }
                     .getOrNull()
                     .orEmpty()
                     .ifBlank { token }
-                val refreshedAppCheckToken = AppCheckTokenProvider.getToken(forceRefresh = true)
+                val refreshedAppCheck = AppCheckTokenProvider.getTokenOutcome(forceRefresh = true)
                 val tokenChanged = refreshedIdToken != token ||
-                    (!refreshedAppCheckToken.isNullOrBlank() && refreshedAppCheckToken != appCheckToken)
+                    (!refreshedAppCheck.token.isNullOrBlank() && refreshedAppCheck.token != appCheckOutcome.token)
+                if (refreshedAppCheck.token != null || appCheckOutcome.token == null) {
+                    appCheckOutcome = refreshedAppCheck
+                }
                 if (tokenChanged) {
                     response = executePost(
                         "$baseUrl$path",
                         payload.toString(),
                         refreshedIdToken,
-                        refreshedAppCheckToken ?: appCheckToken
+                        refreshedAppCheck.token ?: appCheckOutcome.token
                     )
                 }
             }
             if (response.isSuccessful) {
                 Result.success(response.json ?: JSONObject())
             } else {
-                val message = response.errorMessage.ifBlank { "HTTP ${response.code}" }
-                Log.w(TAG, "Request $path gagal (${response.code}): $message")
+                val baseMessage = response.errorMessage.ifBlank { "HTTP ${response.code}" }
+                val message = AppCheckTokenProvider.enrichErrorIfAppCheck(
+                    serverCode = response.errorCode,
+                    serverMessage = baseMessage,
+                    failureReason = appCheckOutcome.failureReason
+                )
+                Log.w(TAG, "Request $path gagal (${response.code}/${response.errorCode}): $message")
                 Result.failure(IllegalStateException(message))
             }
         } catch (e: Exception) {
@@ -319,7 +327,8 @@ object AccessBackendClient {
         val code: Int,
         val isSuccessful: Boolean,
         val json: JSONObject?,
-        val errorMessage: String
+        val errorMessage: String,
+        val errorCode: String
     )
 
     private fun executePost(
@@ -341,11 +350,13 @@ object AccessBackendClient {
             val raw = response.body?.string().orEmpty()
             val json = runCatching { JSONObject(raw.ifBlank { "{}" }) }.getOrNull()
             val err = json?.optString("error").orEmpty().ifBlank { "HTTP ${response.code}" }
+            val errCode = json?.optString("code").orEmpty()
             return HttpOutcome(
                 code = response.code,
                 isSuccessful = response.isSuccessful,
                 json = json,
-                errorMessage = err
+                errorMessage = err,
+                errorCode = errCode
             )
         }
     }

@@ -223,10 +223,11 @@ function extractBearerToken(req) {
 }
 
 function getAppCheckMode(env = process.env) {
-  const raw = String((env && env.APP_CHECK_MODE) || "enforce").trim().toLowerCase();
+  const raw = String((env && env.APP_CHECK_MODE) || "monitor").trim().toLowerCase();
   if (raw === "off" || raw === "disabled" || raw === "false") return "off";
+  if (raw === "enforce" || raw === "strict" || raw === "true") return "enforce";
   if (raw === "monitor" || raw === "log" || raw === "warn") return "monitor";
-  return "enforce";
+  return "monitor";
 }
 
 function parseRecaptchaConfigFromEnv(env = process.env) {
