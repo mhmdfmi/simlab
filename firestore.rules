@@ -235,16 +235,40 @@ service cloud.firestore {
         newData.get('assignedLabIds', []) == leg.get('assignedLabIds', []);
     }
 
+    function isValidAddressDetail(d) {
+      return d is map &&
+        d.keys().hasOnly([
+          'provinceId', 'provinceName', 'regencyId', 'regencyName',
+          'districtId', 'districtName', 'villageId', 'villageName',
+          'postalCode', 'street', 'houseNumber', 'rt', 'rw', 'notes'
+        ]) &&
+        d.get('provinceId', '') is string && d.get('provinceId', '').size() >= 1 && d.get('provinceId', '').size() <= 20 &&
+        d.get('provinceName', '') is string && d.get('provinceName', '').size() >= 1 && d.get('provinceName', '').size() <= 80 &&
+        d.get('regencyId', '') is string && d.get('regencyId', '').size() >= 1 && d.get('regencyId', '').size() <= 20 &&
+        d.get('regencyName', '') is string && d.get('regencyName', '').size() >= 1 && d.get('regencyName', '').size() <= 100 &&
+        d.get('districtId', '') is string && d.get('districtId', '').size() >= 1 && d.get('districtId', '').size() <= 20 &&
+        d.get('districtName', '') is string && d.get('districtName', '').size() >= 1 && d.get('districtName', '').size() <= 100 &&
+        d.get('villageId', '') is string && d.get('villageId', '').size() >= 1 && d.get('villageId', '').size() <= 20 &&
+        d.get('villageName', '') is string && d.get('villageName', '').size() >= 1 && d.get('villageName', '').size() <= 100 &&
+        d.get('postalCode', '') is string && d.get('postalCode', '').size() == 5 &&
+        d.get('street', '') is string && d.get('street', '').size() >= 2 && d.get('street', '').size() <= 140 &&
+        d.get('houseNumber', '') is string && d.get('houseNumber', '').size() <= 40 &&
+        d.get('rt', '') is string && d.get('rt', '').size() >= 1 && d.get('rt', '').size() <= 3 &&
+        d.get('rw', '') is string && d.get('rw', '').size() >= 1 && d.get('rw', '').size() <= 3 &&
+        d.get('notes', '') is string && d.get('notes', '').size() <= 160;
+    }
+
     function canSelfUpdateUserProfile(oldData, newData) {
       return isNotBanned() &&
         newData.diff(oldData).affectedKeys().hasOnly([
-          'name', 'phone', 'nipNim', 'username', 'address', 'avatarBase64', 'lastLoginAtMs', 'lastLoginDevice', 'updatedAt'
+          'name', 'phone', 'nipNim', 'username', 'address', 'addressDetail', 'avatarBase64', 'lastLoginAtMs', 'lastLoginDevice', 'updatedAt'
         ]) &&
         (!('name' in newData) || (newData.name is string && newData.name.size() >= 1 && newData.name.size() <= 120)) &&
         (!('phone' in newData) || (newData.phone is string && newData.phone.size() <= 30)) &&
         (!('nipNim' in newData) || (newData.nipNim is string && newData.nipNim.size() <= 50)) &&
         (!('username' in newData) || (newData.username is string && newData.username.size() <= 60)) &&
-        (!('address' in newData) || (newData.address is string && newData.address.size() <= 300)) &&
+        (!('address' in newData) || (newData.address is string && newData.address.size() <= 400)) &&
+        (!('addressDetail' in newData) || isValidAddressDetail(newData.addressDetail)) &&
         (!('avatarBase64' in newData) || (newData.avatarBase64 is string && newData.avatarBase64.size() <= 60000)) &&
         (!('lastLoginAtMs' in newData) || newData.lastLoginAtMs is int) &&
         (!('lastLoginDevice' in newData) || (newData.lastLoginDevice is string && newData.lastLoginDevice.size() <= 160));

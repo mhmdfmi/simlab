@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import com.example.data.model.access.AccessRequest
+import com.example.data.model.access.AddressDetail
 import com.example.data.model.access.UserInvitation
 import com.example.data.model.access.UserProfile
 import com.example.data.repository.shared.FirestoreQueryUtils.safeFirestoreList
@@ -21,6 +22,7 @@ import kotlinx.coroutines.tasks.await
 import java.net.URI
 import com.example.data.repository.governance.PushDispatcherConfig
 import com.example.data.repository.shared.FirestoreProvider
+import com.example.domain.access.ProfileValidation
 import com.example.domain.access.UserPosition
 
 class UserRepository(
@@ -337,7 +339,7 @@ class UserRepository(
         position: String,
         nipNim: String = "",
         username: String = "",
-        address: String = ""
+        addressDetail: AddressDetail? = null
     ): Result<Unit> {
         return try {
             if (targetUser.isPermanentCreatorWeb && operatorUserId != targetUser.id) {
@@ -347,14 +349,29 @@ class UserRepository(
                 verifyPermanentCreatorOperator(operatorUserId, "mengubah profil pengguna lain")
                     .onFailure { return Result.failure(it) }
             }
+            val validation = ProfileValidation.validateProfile(
+                name = name,
+                phone = phone,
+                nipNim = nipNim,
+                position = position,
+                addressDetail = addressDetail,
+                isEnglish = false
+            )
+            val clean = when (validation) {
+                is ProfileValidation.ValidationResult.Valid -> validation.profile
+                is ProfileValidation.ValidationResult.Invalid -> {
+                    return Result.failure(IllegalArgumentException(validation.firstError))
+                }
+            }
             usersCollection.document(targetUser.id).update(
                 mapOf(
-                    "name" to name.trim(),
-                    "phone" to phone.trim(),
-                    "position" to position.trim(),
-                    "nipNim" to nipNim.trim(),
+                    "name" to clean.name,
+                    "phone" to clean.phone,
+                    "position" to UserPosition.normalizeOrBlank(clean.position),
+                    "nipNim" to clean.nipNim,
                     "username" to username.trim(),
-                    "address" to address.trim(),
+                    "address" to clean.address,
+                    "addressDetail" to clean.addressDetail.toFirestoreMap(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()

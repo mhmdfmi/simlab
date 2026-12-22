@@ -1,5 +1,7 @@
 package com.example.domain.access
 
+import com.example.data.model.access.AddressDetail
+
 /**
  * Shared profile validation & input sanitization rules mirrored strictly on
  * vercel-push-backend/lib/profile-validation.js.
@@ -10,24 +12,75 @@ object ProfileValidation {
     const val MAX_NAME_LENGTH = 120
     const val MIN_PHONE_DIGITS = 10
     const val MAX_PHONE_DIGITS = 15
-    const val MIN_NIP_DIGITS = 5
+    const val MIN_NIP_DIGITS = 4
     const val MAX_NIP_LENGTH = 30
     const val MAX_POSITION_LENGTH = 100
-    const val MAX_ADDRESS_LENGTH = 240
+    const val MAX_ADDRESS_LENGTH = 400
+    const val MAX_REGION_NAME_LENGTH = 100
+    const val MAX_PROVINCE_NAME_LENGTH = 80
+    const val MAX_STREET_LENGTH = 140
+    const val MAX_HOUSE_NUMBER_LENGTH = 40
+    const val MAX_ADDRESS_NOTES_LENGTH = 160
 
     private val AUTO_USERNAME_REGEX = Regex("^SLB-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$")
     private val DANGEROUS_CHARS_REGEX = Regex("[<>\\{\\};\\u0000-\\u001F\\u007F]")
     private val VALID_NAME_REGEX = Regex("^[\\p{L}][\\p{L}\\s.'\\-,]*$")
     private val VALID_NIP_REGEX = Regex("^[0-9][0-9\\s.\\-]*$")
+    private val REGION_ID_REGEX = Regex("^[0-9.]{1,20}$")
+    private val POSTAL_CODE_REGEX = Regex("^[0-9]{5}$")
+    private val RT_RW_REGEX = Regex("^[0-9]{1,3}$")
     private val WHITESPACE_REGEX = Regex("\\s+")
     private val PHONE_ALLOWED_STRIP_REGEX = Regex("[\\s\\-.()]")
+
+    data class AddressFieldErrors(
+        val provinceError: String? = null,
+        val regencyError: String? = null,
+        val districtError: String? = null,
+        val villageError: String? = null,
+        val postalCodeError: String? = null,
+        val streetError: String? = null,
+        val houseNumberError: String? = null,
+        val rtError: String? = null,
+        val rwError: String? = null,
+        val notesError: String? = null
+    ) {
+        val firstError: String?
+            get() = provinceError
+                ?: regencyError
+                ?: districtError
+                ?: villageError
+                ?: postalCodeError
+                ?: streetError
+                ?: houseNumberError
+                ?: rtError
+                ?: rwError
+                ?: notesError
+
+        val hasError: Boolean
+            get() = firstError != null
+    }
+
+    sealed class AddressValidationResult {
+        data class Valid(
+            val addressDetail: AddressDetail,
+            val formattedAddress: String
+        ) : AddressValidationResult()
+
+        data class Invalid(
+            val fieldErrors: AddressFieldErrors
+        ) : AddressValidationResult() {
+            val firstError: String
+                get() = fieldErrors.firstError ?: "Alamat lengkap tidak valid."
+        }
+    }
 
     data class SanitizedProfile(
         val name: String,
         val phone: String,
         val nipNim: String,
         val position: String,
-        val address: String
+        val address: String,
+        val addressDetail: AddressDetail
     )
 
     sealed class ValidationResult {
@@ -37,10 +90,16 @@ object ProfileValidation {
             val phoneError: String? = null,
             val nipNimError: String? = null,
             val positionError: String? = null,
-            val addressError: String? = null
+            val addressError: String? = null,
+            val addressFieldErrors: AddressFieldErrors = AddressFieldErrors()
         ) : ValidationResult() {
             val firstError: String
-                get() = nameError ?: phoneError ?: nipNimError ?: positionError ?: addressError
+                get() = nameError
+                    ?: phoneError
+                    ?: nipNimError
+                    ?: positionError
+                    ?: addressError
+                    ?: addressFieldErrors.firstError
                     ?: "Data profil tidak valid."
         }
     }
@@ -167,28 +226,183 @@ object ProfileValidation {
         return sanitizePlainText(source, maxLen) to null
     }
 
+    fun validateAddressDetail(
+        detail: AddressDetail?,
+        isEnglish: Boolean = false
+    ): AddressValidationResult {
+        if (detail == null) {
+            val msg = if (isEnglish) {
+                "Full address (Province through RT/RW) is required."
+            } else {
+                "Alamat lengkap (Provinsi hingga RT/RW) wajib diisi."
+            }
+            return AddressValidationResult.Invalid(
+                AddressFieldErrors(provinceError = msg)
+            )
+        }
+
+        fun checkText(
+            raw: String,
+            labelId: String,
+            labelEn: String,
+            minLen: Int,
+            maxLen: Int,
+            required: Boolean
+        ): Pair<String, String?> {
+            if (containsDangerousInput(raw)) {
+                return "" to if (isEnglish) {
+                    "$labelEn contains disallowed characters."
+                } else {
+                    "$labelId mengandung karakter yang tidak diizinkan."
+                }
+            }
+            val clean = sanitizePlainText(raw, maxLen)
+            if (required && clean.length < minLen) {
+                return clean to if (isEnglish) {
+                    if (minLen > 1) "$labelEn is required (at least $minLen characters)." else "$labelEn is required."
+                } else {
+                    if (minLen > 1) "$labelId wajib diisi (minimal $minLen karakter)." else "$labelId wajib dipilih/diisi."
+                }
+            }
+            return clean to null
+        }
+
+        fun checkRegion(idRaw: String, nameRaw: String, labelId: String, labelEn: String, maxLen: Int): Triple<String, String, String?> {
+            val id = idRaw.trim()
+            if (id.isEmpty() || !REGION_ID_REGEX.matches(id)) {
+                return Triple(
+                    "",
+                    "",
+                    if (isEnglish) "$labelEn must be selected from the region list."
+                    else "$labelId wajib dipilih dari daftar wilayah Kemendagri."
+                )
+            }
+            val (name, err) = checkText(nameRaw, labelId, labelEn, 1, maxLen, required = true)
+            return Triple(id, name, err)
+        }
+
+        val (provId, provName, provErr) = checkRegion(detail.provinceId, detail.provinceName, "Provinsi", "Province", MAX_PROVINCE_NAME_LENGTH)
+        val (regId, regName, regErr) = checkRegion(detail.regencyId, detail.regencyName, "Kabupaten / Kota", "Regency / City", MAX_REGION_NAME_LENGTH)
+        val (distId, distName, distErr) = checkRegion(detail.districtId, detail.districtName, "Kecamatan", "District", MAX_REGION_NAME_LENGTH)
+        val (villId, villName, villErr) = checkRegion(detail.villageId, detail.villageName, "Kelurahan / Desa", "Village", MAX_REGION_NAME_LENGTH)
+
+        val rawPostal = detail.postalCode.trim()
+        val postalErr = if (!POSTAL_CODE_REGEX.matches(rawPostal)) {
+            if (isEnglish) "Postal code must be exactly 5 digits."
+            else "Kode Pos wajib diisi tepat 5 digit angka."
+        } else null
+
+        val (street, streetErr) = checkText(
+            detail.street,
+            "Nama Jalan / Perumahan / Kampung",
+            "Street / Housing / Area",
+            minLen = 2,
+            maxLen = MAX_STREET_LENGTH,
+            required = true
+        )
+
+        val (houseNumber, houseErr) = checkText(
+            detail.houseNumber,
+            "Nomor Rumah / Blok",
+            "House Number / Block",
+            minLen = 0,
+            maxLen = MAX_HOUSE_NUMBER_LENGTH,
+            required = false
+        )
+
+        val rawRt = detail.rt.trim()
+        val rtErr = if (!RT_RW_REGEX.matches(rawRt)) {
+            if (isEnglish) "RT must be 1–3 digits (e.g. 004)."
+            else "RT wajib diisi angka (maksimal 3 digit, contoh: 004)."
+        } else null
+        val rt = if (rtErr == null) rawRt.padStart(3, '0') else rawRt
+
+        val rawRw = detail.rw.trim()
+        val rwErr = if (!RT_RW_REGEX.matches(rawRw)) {
+            if (isEnglish) "RW must be 1–3 digits (e.g. 012)."
+            else "RW wajib diisi angka (maksimal 3 digit, contoh: 012)."
+        } else null
+        val rw = if (rwErr == null) rawRw.padStart(3, '0') else rawRw
+
+        val (notes, notesErr) = checkText(
+            detail.notes,
+            "Catatan / Patokan",
+            "Notes / Landmark",
+            minLen = 0,
+            maxLen = MAX_ADDRESS_NOTES_LENGTH,
+            required = false
+        )
+
+        val errors = AddressFieldErrors(
+            provinceError = provErr,
+            regencyError = regErr,
+            districtError = distErr,
+            villageError = villErr,
+            postalCodeError = postalErr,
+            streetError = streetErr,
+            houseNumberError = houseErr,
+            rtError = rtErr,
+            rwError = rwErr,
+            notesError = notesErr
+        )
+        if (errors.hasError) {
+            return AddressValidationResult.Invalid(errors)
+        }
+
+        val cleanDetail = AddressDetail(
+            provinceId = provId,
+            provinceName = provName,
+            regencyId = regId,
+            regencyName = regName,
+            districtId = distId,
+            districtName = distName,
+            villageId = villId,
+            villageName = villName,
+            postalCode = rawPostal,
+            street = street,
+            houseNumber = houseNumber,
+            rt = rt,
+            rw = rw,
+            notes = notes
+        )
+        return AddressValidationResult.Valid(
+            addressDetail = cleanDetail,
+            formattedAddress = cleanDetail.toFormattedAddress(MAX_ADDRESS_LENGTH)
+        )
+    }
+
     fun validateProfile(
         name: String?,
         phone: String?,
         nipNim: String?,
         position: String?,
-        address: String?,
+        addressDetail: AddressDetail?,
         isEnglish: Boolean = false
     ): ValidationResult {
         val (cleanName, nameErr) = validateName(name, isEnglish)
         val (cleanPhone, phoneErr) = validateWhatsApp(phone, isEnglish)
         val (cleanNip, nipErr) = validateNipNbm(nipNim, isEnglish)
         val (cleanPos, posErr) = validateOptionalField(position, MAX_POSITION_LENGTH, "Jabatan", "Position", isEnglish)
-        val (cleanAddr, addrErr) = validateOptionalField(address, MAX_ADDRESS_LENGTH, "Alamat", "Address", isEnglish)
+        val addrResult = validateAddressDetail(addressDetail, isEnglish)
 
-        return if (nameErr == null && phoneErr == null && nipErr == null && posErr == null && addrErr == null) {
+        val addrErr = (addrResult as? AddressValidationResult.Invalid)?.firstError
+        val addrFieldErrors = (addrResult as? AddressValidationResult.Invalid)?.fieldErrors ?: AddressFieldErrors()
+
+        return if (
+            nameErr == null &&
+            phoneErr == null &&
+            nipErr == null &&
+            posErr == null &&
+            addrResult is AddressValidationResult.Valid
+        ) {
             ValidationResult.Valid(
                 SanitizedProfile(
                     name = cleanName,
                     phone = cleanPhone,
                     nipNim = cleanNip,
                     position = cleanPos,
-                    address = cleanAddr
+                    address = addrResult.formattedAddress,
+                    addressDetail = addrResult.addressDetail
                 )
             )
         } else {
@@ -197,7 +411,8 @@ object ProfileValidation {
                 phoneError = phoneErr,
                 nipNimError = nipErr,
                 positionError = posErr,
-                addressError = addrErr
+                addressError = addrErr,
+                addressFieldErrors = addrFieldErrors
             )
         }
     }

@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.access.AddressDetail
 import com.example.data.model.access.UserProfile
 import com.example.data.repository.shared.AppLanguage
 import com.example.domain.access.ProfileValidation
@@ -37,7 +38,14 @@ import com.example.ui.theme.TealDark
 fun EditFullProfileDialog(
     user: UserProfile,
     onDismiss: () -> Unit,
-    onSubmit: (name: String, phone: String, position: String, nipNim: String, username: String, address: String) -> Unit
+    onSubmit: (
+        name: String,
+        phone: String,
+        position: String,
+        nipNim: String,
+        username: String,
+        addressDetail: AddressDetail
+    ) -> Unit
 ) {
     val lang = LocalAppLanguage.current
     val isEnglish = lang == AppLanguage.ENGLISH
@@ -47,13 +55,13 @@ fun EditFullProfileDialog(
     var nipNim by remember { mutableStateOf(user.nipNim) }
     var position by remember { mutableStateOf(UserPosition.normalizeOrBlank(user.position)) }
     var phone by remember { mutableStateOf(user.phone) }
-    var address by remember { mutableStateOf(user.address) }
+    var addressDetail by remember { mutableStateOf(user.addressDetail ?: AddressDetail()) }
 
     var nameError by remember { mutableStateOf<String?>(null) }
     var nipError by remember { mutableStateOf<String?>(null) }
     var positionError by remember { mutableStateOf<String?>(null) }
     var phoneError by remember { mutableStateOf<String?>(null) }
-    var addressError by remember { mutableStateOf<String?>(null) }
+    var addressErrors by remember { mutableStateOf(ProfileValidation.AddressFieldErrors()) }
 
     val displayUsername = user.username.ifBlank {
         SimlabStrings.pick(lang, "Dibuat otomatis saat registrasi (SLB-XXXXXX)", "Auto-generated on registration (SLB-XXXXXX)")
@@ -115,9 +123,19 @@ fun EditFullProfileDialog(
                         nipError = null
                     },
                     label = { Text(SimlabStrings.pick(lang, "NIP / NBM *", "NIP / NBM *")) },
-                    placeholder = { Text(SimlabStrings.pick(lang, "mis. 19850110 201101 1 002", "e.g. 19850110 201101 1 002")) },
+                    placeholder = { Text(SimlabStrings.pick(lang, "mis. 1234 atau 19850110 201101 1 002", "e.g. 1234 or 19850110 201101 1 002")) },
                     isError = nipError != null,
-                    supportingText = nipError?.let { err -> { Text(err, color = MaterialTheme.colorScheme.error, fontSize = 11.sp) } },
+                    supportingText = {
+                        Text(
+                            text = nipError ?: SimlabStrings.pick(
+                                lang,
+                                "Minimal 4 digit angka (hanya angka, spasi, titik, atau strip).",
+                                "At least 4 digits (numbers, spaces, dots, or hyphens)."
+                            ),
+                            color = if (nipError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 11.sp
+                        )
+                    },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -153,19 +171,14 @@ fun EditFullProfileDialog(
                     supportingText = positionError,
                     testTag = "input_profile_position"
                 )
-                OutlinedTextField(
-                    value = address,
+                StructuredAddressForm(
+                    value = addressDetail,
                     onValueChange = {
-                        address = it
-                        addressError = null
+                        addressDetail = it
+                        addressErrors = ProfileValidation.AddressFieldErrors()
                     },
-                    label = { Text(SimlabStrings.pick(lang, "Alamat Lengkap (Opsional)", "Full Address (Optional)")) },
-                    placeholder = { Text(SimlabStrings.pick(lang, "mis. Cileungsi, Bogor", "e.g. Cileungsi, Bogor")) },
-                    isError = addressError != null,
-                    supportingText = addressError?.let { err -> { Text(err, color = MaterialTheme.colorScheme.error, fontSize = 11.sp) } },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("input_profile_address")
+                    errors = addressErrors,
+                    legacyAddressReference = if (user.addressDetail == null) user.address else ""
                 )
             }
         },
@@ -177,7 +190,7 @@ fun EditFullProfileDialog(
                         phone = phone,
                         nipNim = nipNim,
                         position = position,
-                        address = address,
+                        addressDetail = addressDetail,
                         isEnglish = isEnglish
                     )) {
                         is ProfileValidation.ValidationResult.Valid -> {
@@ -187,14 +200,14 @@ fun EditFullProfileDialog(
                             } else {
                                 user.position
                             }
-                            onSubmit(clean.name, clean.phone, safePosition, clean.nipNim, user.username, clean.address)
+                            onSubmit(clean.name, clean.phone, safePosition, clean.nipNim, user.username, clean.addressDetail)
                         }
                         is ProfileValidation.ValidationResult.Invalid -> {
                             nameError = result.nameError
                             nipError = result.nipNimError
                             phoneError = result.phoneError
                             positionError = result.positionError
-                            addressError = result.addressError
+                            addressErrors = result.addressFieldErrors
                         }
                     }
                 },

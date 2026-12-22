@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -54,10 +55,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.access.AccessRequest
+import com.example.data.model.access.AddressDetail
 import com.example.data.model.shared.Lab
 import com.example.data.model.shared.SchoolMajor
 import com.example.data.model.access.UserProfile
 import com.example.data.model.access.UserRole
+import com.example.data.repository.shared.AppLanguage
+import com.example.domain.access.ProfileValidation
 import com.example.domain.shared.MultiMajorScopePolicy
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
@@ -339,15 +343,28 @@ fun AddUserDialog(
 fun EditUserDetailsDialog(
     user: UserProfile,
     onDismiss: () -> Unit,
-    onSubmit: (name: String, phone: String, position: String, nipNim: String, username: String, address: String) -> Unit
+    onSubmit: (
+        name: String,
+        phone: String,
+        position: String,
+        nipNim: String,
+        username: String,
+        addressDetail: AddressDetail
+    ) -> Unit
 ) {
     val lang = LocalAppLanguage.current
+    val isEnglish = lang == AppLanguage.ENGLISH
     var name by remember { mutableStateOf(user.name) }
     var phone by remember { mutableStateOf(user.phone) }
     var position by remember { mutableStateOf(com.example.domain.access.UserPosition.normalizeOrBlank(user.position)) }
     var nipNim by remember { mutableStateOf(user.nipNim) }
     var username by remember { mutableStateOf(user.username) }
-    var address by remember { mutableStateOf(user.address) }
+    var addressDetail by remember { mutableStateOf(user.addressDetail ?: AddressDetail()) }
+
+    var nameError by remember { mutableStateOf<String?>(null) }
+    var phoneError by remember { mutableStateOf<String?>(null) }
+    var nipError by remember { mutableStateOf<String?>(null) }
+    var addressErrors by remember { mutableStateOf(ProfileValidation.AddressFieldErrors()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -357,9 +374,48 @@ fun EditUserDetailsDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(SimlabStrings.pick(lang, "Nama Lengkap", "Full Name")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = username, onValueChange = { username = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = nipNim, onValueChange = { nipNim = it }, label = { Text(SimlabStrings.pick(lang, "NIP / NIM", "Employee / Student ID")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = {
+                        name = it
+                        nameError = null
+                    },
+                    label = { Text(SimlabStrings.pick(lang, "Nama Lengkap *", "Full Name *")) },
+                    isError = nameError != null,
+                    supportingText = nameError?.let { err -> { Text(err, color = MaterialTheme.colorScheme.error, fontSize = 11.sp) } },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("input_admin_edit_name")
+                )
+                OutlinedTextField(
+                    value = username,
+                    onValueChange = { username = it },
+                    label = { Text("Username") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("input_admin_edit_username")
+                )
+                OutlinedTextField(
+                    value = nipNim,
+                    onValueChange = {
+                        nipNim = it
+                        nipError = null
+                    },
+                    label = { Text(SimlabStrings.pick(lang, "NIP / NBM *", "NIP / NBM *")) },
+                    placeholder = { Text(SimlabStrings.pick(lang, "mis. 1234 atau 19850110 201101 1 002", "e.g. 1234 or 19850110 201101 1 002")) },
+                    isError = nipError != null,
+                    supportingText = {
+                        Text(
+                            text = nipError ?: SimlabStrings.pick(
+                                lang,
+                                "Minimal 4 digit angka (hanya angka, spasi, titik, atau strip).",
+                                "At least 4 digits (numbers, spaces, dots, or hyphens)."
+                            ),
+                            color = if (nipError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 11.sp
+                        )
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("input_admin_edit_nip")
+                )
                 UserPositionDropdown(
                     value = position,
                     onValueChange = { position = it },
@@ -367,21 +423,66 @@ fun EditUserDetailsDialog(
                     label = SimlabStrings.pick(lang, "Jabatan", "Position"),
                     testTag = "input_admin_edit_position"
                 )
-                OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text(SimlabStrings.pick(lang, "Nomor WhatsApp / Kontak", "WhatsApp / Contact Number")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text(SimlabStrings.pick(lang, "Alamat", "Address")) }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = {
+                        phone = it
+                        phoneError = null
+                    },
+                    label = { Text(SimlabStrings.pick(lang, "Nomor WhatsApp / Kontak *", "WhatsApp / Contact Number *")) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    isError = phoneError != null,
+                    supportingText = phoneError?.let { err -> { Text(err, color = MaterialTheme.colorScheme.error, fontSize = 11.sp) } },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("input_admin_edit_phone")
+                )
+                StructuredAddressForm(
+                    value = addressDetail,
+                    onValueChange = {
+                        addressDetail = it
+                        addressErrors = ProfileValidation.AddressFieldErrors()
+                    },
+                    errors = addressErrors,
+                    legacyAddressReference = if (user.addressDetail == null) user.address else ""
+                )
             }
         },
         confirmButton = {
             Button(
-                onClick = { onSubmit(name, phone, position, nipNim, username, address) },
-                enabled = name.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = TealDark)
+                onClick = {
+                    when (val result = ProfileValidation.validateProfile(
+                        name = name,
+                        phone = phone,
+                        nipNim = nipNim,
+                        position = position,
+                        addressDetail = addressDetail,
+                        isEnglish = isEnglish
+                    )) {
+                        is ProfileValidation.ValidationResult.Valid -> {
+                            val clean = result.profile
+                            onSubmit(clean.name, clean.phone, clean.position, clean.nipNim, username, clean.addressDetail)
+                        }
+                        is ProfileValidation.ValidationResult.Invalid -> {
+                            nameError = result.nameError
+                            phoneError = result.phoneError
+                            nipError = result.nipNimError
+                            addressErrors = result.addressFieldErrors
+                        }
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = TealDark),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("btn_admin_save_user_details")
             ) {
                 Text(SimlabStrings.pick(lang, "Simpan Perubahan", "Save Changes"))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(SimlabStrings.cancel(lang)) }
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text(SimlabStrings.cancel(lang))
+            }
         }
     )
 }

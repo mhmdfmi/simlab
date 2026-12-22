@@ -8,6 +8,23 @@ const createCompleteInviteHandler = (deps = {}) =>
 const createAccessRequestsHandler = (deps = {}) =>
   rawCreateAccessRequestsHandler({ appCheckMode: "off", ...deps });
 
+const SAMPLE_ADDRESS_DETAIL = {
+  provinceId: "32",
+  provinceName: "JAWA BARAT",
+  regencyId: "32.01",
+  regencyName: "KAB. BOGOR",
+  districtId: "32.01.07",
+  districtName: "CILEUNGSI",
+  villageId: "32.01.07.2001",
+  villageName: "CILEUNGSI KIDUL",
+  postalCode: "16820",
+  street: "Jl. Raya Cileungsi - Jonggol",
+  houseNumber: "12",
+  rt: "4",
+  rw: "12",
+  notes: "Dekat gerbang utama",
+};
+
 function createMockRes() {
   return {
     statusCode: 200,
@@ -236,10 +253,10 @@ test("complete-invite activates user profile with Creator-locked scope and block
       body: {
         inviteId: "inv1",
         name: "Budi Santoso",
-        nipNim: "19880101",
+        nipNim: "1234",
         username: "budi_tkj",
         phone: "08123456789",
-        address: "Cileungsi",
+        addressDetail: SAMPLE_ADDRESS_DETAIL,
         role: "creator_web",
         assignedMajorId: "ALL",
       },
@@ -254,9 +271,14 @@ test("complete-invite activates user profile with Creator-locked scope and block
   const savedUser = db._store.get("users").get("uid_budi");
   assert.equal(savedUser.status, "ACTIVE");
   assert.equal(savedUser.role, "staf_lab");
+  assert.equal(savedUser.nipNim, "1234");
   assert.equal(savedUser.assignedMajorId, "major_tkj");
   assert.deepEqual(savedUser.assignedLabIds, ["TKJ1"]);
   assert.equal(savedUser.position, "Staff Lab");
+  assert.equal(savedUser.addressDetail.rt, "004");
+  assert.equal(savedUser.addressDetail.rw, "012");
+  assert.equal(savedUser.addressDetail.postalCode, "16820");
+  assert.match(savedUser.address, /RT 004\/RW 012/);
   assert.equal(savedUser.isSystemOwner, false);
   assert.match(savedUser.username, /^SLB-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/);
   assert.notEqual(savedUser.username, "budi_tkj");
@@ -860,6 +882,7 @@ test("complete-invite rejects unverified email tokens and downgrades creator_web
         name: "Staf Baru",
         phone: "081298765432",
         nipNim: "19900101 202001 1 001",
+        addressDetail: SAMPLE_ADDRESS_DETAIL,
       },
     },
     postRes
@@ -1199,6 +1222,7 @@ test("revoke_invite deletes Firebase Auth account created during email-link veri
         name: "User Telat",
         phone: "081234567899",
         nipNim: "19910202 202101 1 009",
+        addressDetail: SAMPLE_ADDRESS_DETAIL,
       },
     },
     postCompleteRes
@@ -1636,6 +1660,7 @@ test("complete-invite enforces claimedUid binding and server-locked canonical po
         nipNim: "19800101 200501 1 001",
         phone: "081234567890",
         position: "Staff Lab",
+        addressDetail: SAMPLE_ADDRESS_DETAIL,
       },
     },
     okRes
@@ -1676,6 +1701,16 @@ test("invite-page serves watchdog timeout, retry button, Firebase 13.5.1, securi
   assert.match(html, /<option value="Staff Lab">Staff Lab<\/option>/);
   assert.match(html, /<option value="Kepala Laboratorium">Kepala Laboratorium<\/option>/);
   assert.match(html, /<option value="Kepala Program">Kepala Program<\/option>/);
+  assert.match(html, /emsifa\.com\/api-wilayah-indonesia\/v2/);
+  assert.match(html, /id="field-nip"[^>]*minlength="4"/);
+  assert.match(html, /id="addr-province"/);
+  assert.match(html, /id="addr-regency"/);
+  assert.match(html, /id="addr-district"/);
+  assert.match(html, /id="addr-village"/);
+  assert.match(html, /id="addr-postal"/);
+  assert.match(html, /id="addr-street"/);
+  assert.match(html, /id="addr-rt"/);
+  assert.match(html, /id="addr-rw"/);
 });
 
 

@@ -388,7 +388,7 @@ internal fun UserManagementDialogsHost(
         EditUserDetailsDialog(
             user = targetUser,
             onDismiss = onClearUserForEditDetails,
-            onSubmit = { name, phone, position, nipNim, username, address ->
+            onSubmit = { name, phone, position, nipNim, username, addressDetail ->
                 coroutineScope.launch {
                     val res = userRepository.updateUserDetails(
                         operatorUserId = currentUserProfile?.id ?: "",
@@ -398,7 +398,7 @@ internal fun UserManagementDialogsHost(
                         position = position,
                         nipNim = nipNim,
                         username = username,
-                        address = address
+                        addressDetail = addressDetail
                     )
                     if (res.isSuccess) {
                         auditRepository.logActivity(

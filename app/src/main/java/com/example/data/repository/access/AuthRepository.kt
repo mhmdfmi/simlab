@@ -12,6 +12,7 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
+import com.example.data.model.access.AddressDetail
 import com.example.data.model.access.UserProfile
 import com.example.data.model.access.UserRole
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -653,6 +654,30 @@ class AuthRepository(
         }
     }
 
+    suspend fun updateUserAvatar(
+        userId: String,
+        avatarBase64: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            if (avatarBase64.isBlank()) {
+                return@withContext Result.failure(IllegalArgumentException("Data foto profil kosong."))
+            }
+            usersCollection.document(userId).update(
+                mapOf(
+                    "avatarBase64" to avatarBase64,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            if (_currentUserProfile.value?.id == userId) {
+                _currentUserProfile.value = _currentUserProfile.value?.copy(avatarBase64 = avatarBase64)
+            }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e("AuthRepo", "Gagal memperbarui foto profil pengguna", e)
+            Result.failure(e)
+        }
+    }
+
     suspend fun updateUserProfile(
         userId: String,
         name: String,
@@ -660,7 +685,7 @@ class AuthRepository(
         position: String,
         nipNim: String = "",
         username: String = "",
-        address: String = "",
+        addressDetail: AddressDetail? = null,
         avatarBase64: String = ""
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
@@ -669,7 +694,7 @@ class AuthRepository(
                 phone = phone,
                 nipNim = nipNim,
                 position = position,
-                address = address,
+                addressDetail = addressDetail,
                 isEnglish = false
             )
             val cleanProfile = when (validation) {
@@ -702,6 +727,7 @@ class AuthRepository(
                 "phone" to cleanProfile.phone,
                 "nipNim" to cleanProfile.nipNim,
                 "address" to cleanProfile.address,
+                "addressDetail" to cleanProfile.addressDetail.toFirestoreMap(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             if (isPermanentCreatorCaller) {
@@ -727,6 +753,7 @@ class AuthRepository(
                     nipNim = cleanProfile.nipNim,
                     username = finalUsername,
                     address = cleanProfile.address,
+                    addressDetail = cleanProfile.addressDetail,
                     avatarBase64 = if (avatarBase64.isNotBlank()) avatarBase64 else (_currentUserProfile.value?.avatarBase64 ?: "")
                 )
             }

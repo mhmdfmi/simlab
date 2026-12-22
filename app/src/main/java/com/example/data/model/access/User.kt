@@ -22,6 +22,96 @@ enum class UserRole(val code: String, val displayName: String, val shortName: St
 }
 
 @IgnoreExtraProperties
+data class AddressDetail(
+    val provinceId: String = "",
+    val provinceName: String = "",
+    val regencyId: String = "",
+    val regencyName: String = "",
+    val districtId: String = "",
+    val districtName: String = "",
+    val villageId: String = "",
+    val villageName: String = "",
+    val postalCode: String = "",
+    val street: String = "",
+    val houseNumber: String = "",
+    val rt: String = "",
+    val rw: String = "",
+    val notes: String = ""
+) {
+    val hasAnyContent: Boolean
+        get() = listOf(
+            provinceId, provinceName, regencyId, regencyName,
+            districtId, districtName, villageId, villageName,
+            postalCode, street, houseNumber, rt, rw, notes
+        ).any { it.isNotBlank() }
+
+    val isComplete: Boolean
+        get() = provinceId.isNotBlank() &&
+            provinceName.isNotBlank() &&
+            regencyId.isNotBlank() &&
+            regencyName.isNotBlank() &&
+            districtId.isNotBlank() &&
+            districtName.isNotBlank() &&
+            villageId.isNotBlank() &&
+            villageName.isNotBlank() &&
+            postalCode.trim().matches(Regex("^[0-9]{5}$")) &&
+            street.trim().length >= 2 &&
+            rt.trim().matches(Regex("^[0-9]{1,3}$")) &&
+            rw.trim().matches(Regex("^[0-9]{1,3}$"))
+
+    fun toFormattedAddress(maxLength: Int = 400): String {
+        val cleanStreet = street.trim()
+        val cleanHouse = houseNumber.trim()
+        val streetPart = when {
+            cleanStreet.isNotBlank() && cleanHouse.isNotBlank() -> "$cleanStreet No. $cleanHouse"
+            cleanStreet.isNotBlank() -> cleanStreet
+            else -> ""
+        }
+        val rtClean = rt.trim().filter { it.isDigit() }.take(3).let { if (it.isNotEmpty()) it.padStart(3, '0') else "" }
+        val rwClean = rw.trim().filter { it.isDigit() }.take(3).let { if (it.isNotEmpty()) it.padStart(3, '0') else "" }
+        val rtRwPart = if (rtClean.isNotEmpty() || rwClean.isNotEmpty()) {
+            "RT ${rtClean.ifEmpty { "-" }}/RW ${rwClean.ifEmpty { "-" }}"
+        } else {
+            ""
+        }
+        val provPostalPart = listOf(provinceName.trim(), postalCode.trim())
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+        val parts = listOf(
+            streetPart,
+            rtRwPart,
+            villageName.trim().takeIf { it.isNotBlank() }?.let { "Kel. $it" }.orEmpty(),
+            districtName.trim().takeIf { it.isNotBlank() }?.let { "Kec. $it" }.orEmpty(),
+            regencyName.trim(),
+            provPostalPart
+        ).filter { it.isNotBlank() }
+        var formatted = parts.joinToString(", ")
+        val cleanNotes = notes.trim()
+        if (cleanNotes.isNotBlank()) {
+            formatted += " (Patokan: $cleanNotes)"
+        }
+        return formatted.take(maxLength)
+    }
+
+    fun toFirestoreMap(): Map<String, String> = mapOf(
+        "provinceId" to provinceId.trim(),
+        "provinceName" to provinceName.trim(),
+        "regencyId" to regencyId.trim(),
+        "regencyName" to regencyName.trim(),
+        "districtId" to districtId.trim(),
+        "districtName" to districtName.trim(),
+        "villageId" to villageId.trim(),
+        "villageName" to villageName.trim(),
+        "postalCode" to postalCode.trim(),
+        "street" to street.trim(),
+        "houseNumber" to houseNumber.trim(),
+        "rt" to rt.trim().let { if (it.isNotEmpty()) it.padStart(3, '0') else "" },
+        "rw" to rw.trim().let { if (it.isNotEmpty()) it.padStart(3, '0') else "" },
+        "notes" to notes.trim()
+    )
+}
+
+@IgnoreExtraProperties
 data class UserProfile(
     @DocumentId val id: String = "",
     val email: String = "",
@@ -40,6 +130,7 @@ data class UserProfile(
     val nipNim: String = "",
     val username: String = "",
     val address: String = "",
+    val addressDetail: AddressDetail? = null,
     val avatarBase64: String = "",
     val banned: Boolean = false,
     @get:PropertyName("isSystemOwner") @field:PropertyName("isSystemOwner") val isSystemOwner: Boolean = false,

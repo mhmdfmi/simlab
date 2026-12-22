@@ -298,6 +298,70 @@ module.exports = async function handler(req, res) {
       min-height: 70px;
       resize: vertical;
     }
+    .field-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .address-section {
+      border: 1px solid var(--border);
+      background: rgba(13, 23, 28, 0.45);
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 14px;
+    }
+    .address-section-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--teal-light);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      margin: 0 0 10px;
+    }
+    .address-preview {
+      margin-top: 8px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--card-elevated);
+      border: 1px dashed #2A4652;
+      font-size: 12px;
+      line-height: 1.45;
+      color: #CBD5E1;
+      word-break: break-word;
+    }
+    .address-preview-label {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      margin-bottom: 4px;
+    }
+    .region-status {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      margin-bottom: 10px;
+      font-size: 11.5px;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #FCA5A5;
+    }
+    .btn-link-inline {
+      background: transparent;
+      border: 1px solid rgba(252, 165, 165, 0.5);
+      color: #FEE2E2;
+      border-radius: 8px;
+      padding: 6px 10px;
+      min-height: 36px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
     .btn {
       width: 100%;
       min-height: 48px;
@@ -415,7 +479,8 @@ module.exports = async function handler(req, res) {
           </div>
           <div class="field">
             <label for="field-nip">NIP / NBM *</label>
-            <input id="field-nip" type="text" required minlength="5" maxlength="30" placeholder="mis. 19850110 201101 1 002" />
+            <input id="field-nip" type="text" required minlength="4" maxlength="30" placeholder="mis. 1234 atau 19850110 201101 1 002" />
+            <div class="field-hint">Minimal 4 digit angka (hanya angka, spasi, titik, atau strip).</div>
           </div>
           <div class="field">
             <label for="field-phone">Nomor WhatsApp / Kontak *</label>
@@ -431,10 +496,71 @@ module.exports = async function handler(req, res) {
             </select>
             <div class="field-hint">Hanya Creator Permanen yang dapat mengubah jabatan.</div>
           </div>
-          <div class="field">
-            <label for="field-address">Alamat (Opsional)</label>
-            <textarea id="field-address" maxlength="240" placeholder="Opsional"></textarea>
+
+          <div class="address-section">
+            <div class="address-section-title">Alamat Lengkap (Wajib • Data Kemendagri)</div>
+            <div id="addr-legacy-hint" class="alert alert-warning hidden" style="margin-bottom:10px;font-size:11.5px;"></div>
+            <div id="addr-region-error" class="region-status hidden" role="status">
+              <span id="addr-region-error-text">Gagal memuat data wilayah.</span>
+              <button type="button" class="btn-link-inline" id="btn-retry-regions">Coba Lagi</button>
+            </div>
+            <div class="field">
+              <label for="addr-province">Provinsi *</label>
+              <select id="addr-province" required>
+                <option value="">Memuat provinsi...</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="addr-regency">Kabupaten / Kota *</label>
+              <select id="addr-regency" required disabled>
+                <option value="">Pilih provinsi dahulu</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="addr-district">Kecamatan *</label>
+              <select id="addr-district" required disabled>
+                <option value="">Pilih kabupaten/kota dahulu</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="addr-village">Kelurahan / Desa *</label>
+              <select id="addr-village" required disabled>
+                <option value="">Pilih kecamatan dahulu</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="addr-postal">Kode Pos *</label>
+              <input id="addr-postal" type="text" inputmode="numeric" required maxlength="5" pattern="[0-9]{5}" placeholder="Otomatis dari kelurahan / 5 digit" />
+              <div class="field-hint" id="addr-postal-hint">Terisi otomatis bila tersedia di data wilayah, tetap dapat diubah manual (5 digit).</div>
+            </div>
+            <div class="field">
+              <label for="addr-street">Nama Jalan / Perumahan / Kampung *</label>
+              <input id="addr-street" type="text" required minlength="2" maxlength="140" placeholder="mis. Jl. Raya Cileungsi - Jonggol" />
+            </div>
+            <div class="field">
+              <label for="addr-house">Nomor Rumah / Blok (Opsional)</label>
+              <input id="addr-house" type="text" maxlength="40" placeholder="mis. No. 12 / Blok B4" />
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="addr-rt">RT *</label>
+                <input id="addr-rt" type="text" inputmode="numeric" required maxlength="3" pattern="[0-9]{1,3}" placeholder="004" />
+              </div>
+              <div class="field">
+                <label for="addr-rw">RW *</label>
+                <input id="addr-rw" type="text" inputmode="numeric" required maxlength="3" pattern="[0-9]{1,3}" placeholder="012" />
+              </div>
+            </div>
+            <div class="field" style="margin-bottom:4px;">
+              <label for="addr-notes">Catatan / Patokan (Opsional)</label>
+              <input id="addr-notes" type="text" maxlength="160" placeholder="mis. Depan gerbang utama / samping mushola" />
+            </div>
+            <div class="address-preview hidden" id="addr-preview">
+              <div class="address-preview-label">Pratinjau Alamat</div>
+              <div id="addr-preview-text"></div>
+            </div>
           </div>
+
           <button type="submit" class="btn btn-primary" id="btn-submit-profile">Simpan Profil &amp; Aktifkan Akun</button>
         </form>
       </div>
@@ -551,6 +677,7 @@ module.exports = async function handler(req, res) {
     const FIREBASE_APP_URL = "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
     const FIREBASE_AUTH_URL = "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
     const FIREBASE_APP_CHECK_URL = "https://www.gstatic.com/firebasejs/13.5.1/firebase-app-check.js";
+    const EMSIFA_BASE_URL = "https://www.emsifa.com/api-wilayah-indonesia/v2";
 
     const cfg = JSON.parse(document.getElementById("simlab-invite-config").textContent);
     const params = new URLSearchParams(window.location.search);
@@ -573,6 +700,33 @@ module.exports = async function handler(req, res) {
     const step1 = document.getElementById("step-1");
     const step2 = document.getElementById("step-2");
     const step3 = document.getElementById("step-3");
+
+    const addrProvinceEl = document.getElementById("addr-province");
+    const addrRegencyEl = document.getElementById("addr-regency");
+    const addrDistrictEl = document.getElementById("addr-district");
+    const addrVillageEl = document.getElementById("addr-village");
+    const addrPostalEl = document.getElementById("addr-postal");
+    const addrPostalHintEl = document.getElementById("addr-postal-hint");
+    const addrStreetEl = document.getElementById("addr-street");
+    const addrHouseEl = document.getElementById("addr-house");
+    const addrRtEl = document.getElementById("addr-rt");
+    const addrRwEl = document.getElementById("addr-rw");
+    const addrNotesEl = document.getElementById("addr-notes");
+    const addrLegacyHintEl = document.getElementById("addr-legacy-hint");
+    const addrRegionErrorEl = document.getElementById("addr-region-error");
+    const addrRegionErrorTextEl = document.getElementById("addr-region-error-text");
+    const btnRetryRegions = document.getElementById("btn-retry-regions");
+    const addrPreviewEl = document.getElementById("addr-preview");
+    const addrPreviewTextEl = document.getElementById("addr-preview-text");
+
+    const regionCache = {
+      provinces: null,
+      regencies: new Map(),
+      districts: new Map(),
+      villages: new Map(),
+    };
+    let lastRegionRetryFn = null;
+    let activeVillageItems = [];
 
     let activeIdToken = "";
     let auth = null;
@@ -966,7 +1120,7 @@ module.exports = async function handler(req, res) {
         posSelect.value = lockedPosition;
 
         document.getElementById("field-phone").value = existing.phone || "";
-        document.getElementById("field-address").value = existing.address || "";
+        await hydrateAddressForm(existing);
         showInfo("Tautan undangan berhasil diverifikasi. Lengkapi profil di bawah untuk mengaktifkan akun.");
         showStage("profile");
       } catch (err) {
@@ -974,6 +1128,340 @@ module.exports = async function handler(req, res) {
         showFailurePanel(mapped);
       }
     }
+
+    function showRegionError(msg, retryFn) {
+      lastRegionRetryFn = typeof retryFn === "function" ? retryFn : null;
+      addrRegionErrorTextEl.textContent = msg;
+      addrRegionErrorEl.classList.remove("hidden");
+    }
+
+    function hideRegionError() {
+      lastRegionRetryFn = null;
+      addrRegionErrorEl.classList.add("hidden");
+    }
+
+    function populateSelectOptions(selectEl, items, placeholder, selectedId = "") {
+      selectEl.textContent = "";
+      const defaultOpt = document.createElement("option");
+      defaultOpt.value = "";
+      defaultOpt.textContent = placeholder;
+      selectEl.appendChild(defaultOpt);
+      for (const item of items) {
+        const opt = document.createElement("option");
+        opt.value = String(item.id);
+        opt.textContent = String(item.name);
+        if (item.postal_code) {
+          opt.dataset.postalCode = String(item.postal_code);
+        }
+        if (selectedId && String(item.id) === String(selectedId)) {
+          opt.selected = true;
+        }
+        selectEl.appendChild(opt);
+      }
+    }
+
+    function resetSelect(selectEl, placeholder, disabled = true) {
+      populateSelectOptions(selectEl, [], placeholder, "");
+      selectEl.disabled = disabled;
+    }
+
+    async function fetchRegionList(path) {
+      const resp = await fetchWithTimeout(EMSIFA_BASE_URL + path, { method: "GET" }, 12000);
+      if (!resp.ok) {
+        throw new Error("HTTP " + resp.status);
+      }
+      const payload = await resp.json();
+      const rawList = Array.isArray(payload) ? payload : (payload && Array.isArray(payload.data) ? payload.data : []);
+      return rawList
+        .filter((it) => it && it.id && it.name)
+        .map((it) => ({
+          id: String(it.id).trim(),
+          name: String(it.name).trim(),
+          postal_code: it.postal_code ? String(it.postal_code).replace(/[^0-9]/g, "").slice(0, 5) : "",
+        }));
+    }
+
+    async function loadProvinces(selectedId = "") {
+      hideRegionError();
+      if (regionCache.provinces) {
+        populateSelectOptions(addrProvinceEl, regionCache.provinces, "Pilih Provinsi", selectedId);
+        addrProvinceEl.disabled = false;
+        return regionCache.provinces;
+      }
+      resetSelect(addrProvinceEl, "Memuat provinsi...", true);
+      try {
+        const items = await fetchRegionList("/provinces.json");
+        regionCache.provinces = items;
+        populateSelectOptions(addrProvinceEl, items, "Pilih Provinsi", selectedId);
+        addrProvinceEl.disabled = false;
+        return items;
+      } catch {
+        resetSelect(addrProvinceEl, "Gagal memuat provinsi", true);
+        showRegionError("Gagal memuat daftar provinsi dari server wilayah.", () => loadProvinces(selectedId));
+        return [];
+      }
+    }
+
+    async function loadRegencies(provinceId, selectedId = "") {
+      hideRegionError();
+      if (!provinceId) {
+        resetSelect(addrRegencyEl, "Pilih provinsi dahulu", true);
+        return [];
+      }
+      if (regionCache.regencies.has(provinceId)) {
+        const cached = regionCache.regencies.get(provinceId);
+        populateSelectOptions(addrRegencyEl, cached, "Pilih Kabupaten / Kota", selectedId);
+        addrRegencyEl.disabled = false;
+        return cached;
+      }
+      resetSelect(addrRegencyEl, "Memuat kabupaten/kota...", true);
+      try {
+        const items = await fetchRegionList("/regencies/" + encodeURIComponent(provinceId) + ".json");
+        regionCache.regencies.set(provinceId, items);
+        populateSelectOptions(addrRegencyEl, items, "Pilih Kabupaten / Kota", selectedId);
+        addrRegencyEl.disabled = false;
+        return items;
+      } catch {
+        resetSelect(addrRegencyEl, "Gagal memuat kabupaten/kota", true);
+        showRegionError("Gagal memuat daftar kabupaten/kota.", () => loadRegencies(provinceId, selectedId));
+        return [];
+      }
+    }
+
+    async function loadDistricts(regencyId, selectedId = "") {
+      hideRegionError();
+      if (!regencyId) {
+        resetSelect(addrDistrictEl, "Pilih kabupaten/kota dahulu", true);
+        return [];
+      }
+      if (regionCache.districts.has(regencyId)) {
+        const cached = regionCache.districts.get(regencyId);
+        populateSelectOptions(addrDistrictEl, cached, "Pilih Kecamatan", selectedId);
+        addrDistrictEl.disabled = false;
+        return cached;
+      }
+      resetSelect(addrDistrictEl, "Memuat kecamatan...", true);
+      try {
+        const items = await fetchRegionList("/districts/" + encodeURIComponent(regencyId) + ".json");
+        regionCache.districts.set(regencyId, items);
+        populateSelectOptions(addrDistrictEl, items, "Pilih Kecamatan", selectedId);
+        addrDistrictEl.disabled = false;
+        return items;
+      } catch {
+        resetSelect(addrDistrictEl, "Gagal memuat kecamatan", true);
+        showRegionError("Gagal memuat daftar kecamatan.", () => loadDistricts(regencyId, selectedId));
+        return [];
+      }
+    }
+
+    async function loadVillages(districtId, selectedId = "") {
+      hideRegionError();
+      if (!districtId) {
+        activeVillageItems = [];
+        resetSelect(addrVillageEl, "Pilih kecamatan dahulu", true);
+        return [];
+      }
+      if (regionCache.villages.has(districtId)) {
+        const cached = regionCache.villages.get(districtId);
+        activeVillageItems = cached;
+        populateSelectOptions(addrVillageEl, cached, "Pilih Kelurahan / Desa", selectedId);
+        addrVillageEl.disabled = false;
+        return cached;
+      }
+      resetSelect(addrVillageEl, "Memuat kelurahan/desa...", true);
+      try {
+        const items = await fetchRegionList("/villages/" + encodeURIComponent(districtId) + ".json");
+        regionCache.villages.set(districtId, items);
+        activeVillageItems = items;
+        populateSelectOptions(addrVillageEl, items, "Pilih Kelurahan / Desa", selectedId);
+        addrVillageEl.disabled = false;
+        return items;
+      } catch {
+        activeVillageItems = [];
+        resetSelect(addrVillageEl, "Gagal memuat kelurahan/desa", true);
+        showRegionError("Gagal memuat daftar kelurahan/desa.", () => loadVillages(districtId, selectedId));
+        return [];
+      }
+    }
+
+    function getSelectedOptionLabel(selectEl) {
+      if (!selectEl || !selectEl.value) return "";
+      const opt = selectEl.options[selectEl.selectedIndex];
+      return opt ? String(opt.textContent || "").trim() : "";
+    }
+
+    function sanitizeClientText(v, maxLen) {
+      return String(v || "").replace(/[<>{};\\u0000-\\u001F\\u007F]/g, "").replace(/\\s+/g, " ").trim().slice(0, maxLen);
+    }
+
+    function buildFormattedAddress(detail) {
+      const streetPart = detail.houseNumber
+        ? detail.street + " No. " + detail.houseNumber
+        : detail.street;
+      const parts = [
+        streetPart,
+        detail.rt || detail.rw ? "RT " + (detail.rt || "-") + "/RW " + (detail.rw || "-") : "",
+        detail.villageName ? "Kel. " + detail.villageName : "",
+        detail.districtName ? "Kec. " + detail.districtName : "",
+        detail.regencyName || "",
+        (detail.provinceName || detail.postalCode)
+          ? [detail.provinceName, detail.postalCode].filter(Boolean).join(" ")
+          : "",
+      ].filter(Boolean);
+      let formatted = parts.join(", ");
+      if (detail.notes) {
+        formatted += " (Patokan: " + detail.notes + ")";
+      }
+      return formatted.slice(0, 400);
+    }
+
+    function collectAddressDetail() {
+      const rawRt = String(addrRtEl.value || "").replace(/[^0-9]/g, "").slice(0, 3);
+      const rawRw = String(addrRwEl.value || "").replace(/[^0-9]/g, "").slice(0, 3);
+      return {
+        provinceId: String(addrProvinceEl.value || "").trim(),
+        provinceName: sanitizeClientText(getSelectedOptionLabel(addrProvinceEl), 80),
+        regencyId: String(addrRegencyEl.value || "").trim(),
+        regencyName: sanitizeClientText(getSelectedOptionLabel(addrRegencyEl), 100),
+        districtId: String(addrDistrictEl.value || "").trim(),
+        districtName: sanitizeClientText(getSelectedOptionLabel(addrDistrictEl), 100),
+        villageId: String(addrVillageEl.value || "").trim(),
+        villageName: sanitizeClientText(getSelectedOptionLabel(addrVillageEl), 100),
+        postalCode: String(addrPostalEl.value || "").replace(/[^0-9]/g, "").slice(0, 5),
+        street: sanitizeClientText(addrStreetEl.value, 140),
+        houseNumber: sanitizeClientText(addrHouseEl.value, 40),
+        rt: rawRt ? rawRt.padStart(3, "0") : "",
+        rw: rawRw ? rawRw.padStart(3, "0") : "",
+        notes: sanitizeClientText(addrNotesEl.value, 160),
+      };
+    }
+
+    function refreshAddressPreview() {
+      const detail = collectAddressDetail();
+      const hasAny = detail.street || detail.provinceName || detail.regencyName || detail.districtName || detail.villageName || detail.postalCode || detail.rt || detail.rw;
+      if (!hasAny) {
+        addrPreviewEl.classList.add("hidden");
+        addrPreviewTextEl.textContent = "";
+        return;
+      }
+      addrPreviewTextEl.textContent = buildFormattedAddress(detail);
+      addrPreviewEl.classList.remove("hidden");
+    }
+
+    async function hydrateAddressForm(existing) {
+      const detail = existing && existing.addressDetail && typeof existing.addressDetail === "object"
+        ? existing.addressDetail
+        : null;
+      const legacyText = existing && existing.address ? String(existing.address).trim() : "";
+
+      if (legacyText && !detail) {
+        addrLegacyHintEl.textContent = "Alamat lama Anda: " + legacyText + " — mohon lengkapi kembali dalam format wilayah Kemendagri di bawah.";
+        addrLegacyHintEl.classList.remove("hidden");
+      } else {
+        addrLegacyHintEl.classList.add("hidden");
+      }
+
+      addrStreetEl.value = detail && detail.street ? String(detail.street) : "";
+      addrHouseEl.value = detail && detail.houseNumber ? String(detail.houseNumber) : "";
+      addrRtEl.value = detail && detail.rt ? String(detail.rt) : "";
+      addrRwEl.value = detail && detail.rw ? String(detail.rw) : "";
+      addrNotesEl.value = detail && detail.notes ? String(detail.notes) : "";
+      addrPostalEl.value = detail && detail.postalCode ? String(detail.postalCode) : "";
+
+      await loadProvinces(detail ? detail.provinceId : "");
+      if (detail && detail.provinceId) {
+        await loadRegencies(detail.provinceId, detail.regencyId || "");
+      } else {
+        resetSelect(addrRegencyEl, "Pilih provinsi dahulu", true);
+      }
+      if (detail && detail.regencyId) {
+        await loadDistricts(detail.regencyId, detail.districtId || "");
+      } else {
+        resetSelect(addrDistrictEl, "Pilih kabupaten/kota dahulu", true);
+      }
+      if (detail && detail.districtId) {
+        await loadVillages(detail.districtId, detail.villageId || "");
+      } else {
+        activeVillageItems = [];
+        resetSelect(addrVillageEl, "Pilih kecamatan dahulu", true);
+      }
+      refreshAddressPreview();
+    }
+
+    btnRetryRegions.addEventListener("click", () => {
+      if (typeof lastRegionRetryFn === "function") {
+        lastRegionRetryFn();
+      } else {
+        loadProvinces(addrProvinceEl.value || "");
+      }
+    });
+
+    addrProvinceEl.addEventListener("change", async () => {
+      resetSelect(addrDistrictEl, "Pilih kabupaten/kota dahulu", true);
+      activeVillageItems = [];
+      resetSelect(addrVillageEl, "Pilih kecamatan dahulu", true);
+      addrPostalEl.value = "";
+      addrPostalHintEl.textContent = "Terisi otomatis bila tersedia di data wilayah, tetap dapat diubah manual (5 digit).";
+      refreshAddressPreview();
+      if (addrProvinceEl.value) {
+        await loadRegencies(addrProvinceEl.value, "");
+      } else {
+        resetSelect(addrRegencyEl, "Pilih provinsi dahulu", true);
+      }
+      refreshAddressPreview();
+    });
+
+    addrRegencyEl.addEventListener("change", async () => {
+      activeVillageItems = [];
+      resetSelect(addrVillageEl, "Pilih kecamatan dahulu", true);
+      addrPostalEl.value = "";
+      addrPostalHintEl.textContent = "Terisi otomatis bila tersedia di data wilayah, tetap dapat diubah manual (5 digit).";
+      refreshAddressPreview();
+      if (addrRegencyEl.value) {
+        await loadDistricts(addrRegencyEl.value, "");
+      } else {
+        resetSelect(addrDistrictEl, "Pilih kabupaten/kota dahulu", true);
+      }
+      refreshAddressPreview();
+    });
+
+    addrDistrictEl.addEventListener("change", async () => {
+      addrPostalEl.value = "";
+      addrPostalHintEl.textContent = "Terisi otomatis bila tersedia di data wilayah, tetap dapat diubah manual (5 digit).";
+      refreshAddressPreview();
+      if (addrDistrictEl.value) {
+        await loadVillages(addrDistrictEl.value, "");
+      } else {
+        activeVillageItems = [];
+        resetSelect(addrVillageEl, "Pilih kecamatan dahulu", true);
+      }
+      refreshAddressPreview();
+    });
+
+    addrVillageEl.addEventListener("change", () => {
+      const selectedId = addrVillageEl.value;
+      const found = activeVillageItems.find((it) => String(it.id) === String(selectedId));
+      if (found && found.postal_code && /^[0-9]{5}$/.test(found.postal_code)) {
+        addrPostalEl.value = found.postal_code;
+        addrPostalHintEl.textContent = "Kode pos terisi otomatis dari data kelurahan (" + found.postal_code + "), tetap dapat diubah manual.";
+      } else {
+        addrPostalHintEl.textContent = "Kode pos tidak tersedia di API untuk kelurahan ini — silakan isi manual (5 digit angka).";
+      }
+      refreshAddressPreview();
+    });
+
+    [addrPostalEl, addrRtEl, addrRwEl].forEach((inputEl) => {
+      inputEl.addEventListener("input", () => {
+        const maxLen = inputEl === addrPostalEl ? 5 : 3;
+        const cleaned = String(inputEl.value || "").replace(/[^0-9]/g, "").slice(0, maxLen);
+        if (inputEl.value !== cleaned) inputEl.value = cleaned;
+        refreshAddressPreview();
+      });
+    });
+
+    [addrStreetEl, addrHouseEl, addrNotesEl].forEach((inputEl) => {
+      inputEl.addEventListener("input", refreshAddressPreview);
+    });
 
     async function boot() {
       window.__simlabVerificationFinished = false;
@@ -1084,26 +1572,60 @@ module.exports = async function handler(req, res) {
       e.preventDefault();
       clearAlerts();
 
-      const stripUnsafe = (v) => String(v || "").replace(/[<>{};\\u0000-\\u001F\\u007F]/g, "").replace(/\\s+/g, " ").trim();
-      const nameVal = stripUnsafe(document.getElementById("field-name").value).slice(0, 120);
-      const nipVal = stripUnsafe(document.getElementById("field-nip").value).slice(0, 30);
+      const nameVal = sanitizeClientText(document.getElementById("field-name").value, 120);
+      const nipVal = sanitizeClientText(document.getElementById("field-nip").value, 30);
       const rawPhone = String(document.getElementById("field-phone").value || "");
       const phoneClean = rawPhone.replace(/[\\s\\-.()]/g, "").trim();
       const phoneDigits = phoneClean.startsWith("+") ? phoneClean.slice(1) : phoneClean;
-      const addrVal = stripUnsafe(document.getElementById("field-address").value).slice(0, 240);
+      const addressDetail = collectAddressDetail();
+      const rawRtVal = String(addrRtEl.value || "").trim();
+      const rawRwVal = String(addrRwEl.value || "").trim();
 
       if (nameVal.length < 3) {
         showError("Nama lengkap wajib diisi (minimal 3 karakter).");
         return;
       }
-      if (!/^[0-9][0-9\\s.\\-]*$/.test(nipVal) || (nipVal.match(/[0-9]/g) || []).length < 5) {
-        showError("NIP / NBM wajib diisi (minimal 5 digit angka).");
+      if (!/^[0-9][0-9\\s.\\-]*$/.test(nipVal) || (nipVal.match(/[0-9]/g) || []).length < 4) {
+        showError("NIP / NBM wajib diisi (minimal 4 digit angka).");
         return;
       }
       if (!/^[0-9]{10,15}$/.test(phoneDigits)) {
         showError("Nomor WhatsApp wajib diisi dan valid (10–15 digit).");
         return;
       }
+      if (!addressDetail.provinceId || !addressDetail.provinceName) {
+        showError("Provinsi wajib dipilih dari daftar wilayah.");
+        return;
+      }
+      if (!addressDetail.regencyId || !addressDetail.regencyName) {
+        showError("Kabupaten / Kota wajib dipilih dari daftar wilayah.");
+        return;
+      }
+      if (!addressDetail.districtId || !addressDetail.districtName) {
+        showError("Kecamatan wajib dipilih dari daftar wilayah.");
+        return;
+      }
+      if (!addressDetail.villageId || !addressDetail.villageName) {
+        showError("Kelurahan / Desa wajib dipilih dari daftar wilayah.");
+        return;
+      }
+      if (!/^[0-9]{5}$/.test(addressDetail.postalCode)) {
+        showError("Kode Pos wajib diisi tepat 5 digit angka.");
+        return;
+      }
+      if (addressDetail.street.length < 2) {
+        showError("Nama Jalan / Perumahan / Kampung wajib diisi (minimal 2 karakter).");
+        return;
+      }
+      if (!/^[0-9]{1,3}$/.test(rawRtVal)) {
+        showError("RT wajib diisi angka (maksimal 3 digit, contoh: 004).");
+        return;
+      }
+      if (!/^[0-9]{1,3}$/.test(rawRwVal)) {
+        showError("RW wajib diisi angka (maksimal 3 digit, contoh: 012).");
+        return;
+      }
+      const formattedAddress = buildFormattedAddress(addressDetail);
 
       const btn = document.getElementById("btn-submit-profile");
       btn.disabled = true;
@@ -1129,7 +1651,8 @@ module.exports = async function handler(req, res) {
                 name: nameVal,
                 nipNim: nipVal,
                 phone: phoneClean,
-                address: addrVal,
+                address: formattedAddress,
+                addressDetail,
               }),
             },
             VERIFY_TIMEOUT_MS

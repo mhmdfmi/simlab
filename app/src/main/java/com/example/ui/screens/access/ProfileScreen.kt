@@ -216,14 +216,8 @@ fun ProfileScreen(
                         ).show()
                         return@launch
                     }
-                    val res = authRepository.updateUserProfile(
+                    val res = authRepository.updateUserAvatar(
                         userId = userProfile.id,
-                        name = userProfile.name,
-                        phone = userProfile.phone,
-                        position = userProfile.position,
-                        nipNim = userProfile.nipNim,
-                        username = userProfile.username,
-                        address = userProfile.address,
                         avatarBase64 = base64String
                     )
                     if (res.isSuccess) {
@@ -883,9 +877,17 @@ fun ProfileScreen(
         EditFullProfileDialog(
             user = userProfile,
             onDismiss = { showEditProfileDialog = false },
-            onSubmit = { name, phone, position, nipNim, username, address ->
+            onSubmit = { name, phone, position, nipNim, username, addressDetail ->
                 coroutineScope.launch {
-                    val res = authRepository.updateUserProfile(userProfile.id, name, phone, position, nipNim, username, address)
+                    val res = authRepository.updateUserProfile(
+                        userId = userProfile.id,
+                        name = name,
+                        phone = phone,
+                        position = position,
+                        nipNim = nipNim,
+                        username = username,
+                        addressDetail = addressDetail
+                    )
                     if (res.isSuccess) {
                         auditRepository.logActivity(
                             actorId = userProfile.id,

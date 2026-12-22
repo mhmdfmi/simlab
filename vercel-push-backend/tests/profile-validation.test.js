@@ -2,11 +2,31 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
   AUTO_USERNAME_REGEX,
+  MIN_NIP_DIGITS,
   isValidAutoUsername,
   generateAutoUsernameCandidate,
   generateUniqueUsername,
+  formatStructuredAddress,
+  validateAndSanitizeAddressDetail,
   validateAndSanitizeProfileInput,
 } = require("../lib/profile-validation");
+
+const VALID_ADDRESS_DETAIL = {
+  provinceId: "32",
+  provinceName: "JAWA BARAT",
+  regencyId: "32.01",
+  regencyName: "KAB. BOGOR",
+  districtId: "32.01.07",
+  districtName: "CILEUNGSI",
+  villageId: "32.01.07.2001",
+  villageName: "CILEUNGSI KIDUL",
+  postalCode: "16820",
+  street: "Jl. Raya Cileungsi - Jonggol",
+  houseNumber: "12A",
+  rt: "4",
+  rw: "12",
+  notes: "Depan gerbang utama",
+};
 
 test("generateAutoUsernameCandidate emits valid SLB-XXXXXX safe code", () => {
   const code = generateAutoUsernameCandidate();
@@ -50,40 +70,78 @@ test("generateUniqueUsername retries when Firestore reports collision", async ()
   assert.equal(idx, 2);
 });
 
-test("validateAndSanitizeProfileInput validates required fields and allows optional blanks", () => {
+test("validateAndSanitizeProfileInput enforces 4-digit minimum NIP and required 10-field structured address", () => {
+  assert.equal(MIN_NIP_DIGITS, 4);
+
   const ok = validateAndSanitizeProfileInput({
     name: "  Rina   Wijaya, S.Kom. ",
     phone: "62 812-3456-7890",
-    nipNim: "19920101 202201 2 003",
+    nipNim: "1234",
     position: "",
-    address: "   ",
+    addressDetail: VALID_ADDRESS_DETAIL,
   });
   assert.equal(ok.ok, true);
   assert.deepEqual(ok.profile, {
     name: "Rina Wijaya, S.Kom.",
     phone: "+6281234567890",
-    nipNim: "19920101 202201 2 003",
+    nipNim: "1234",
     position: "",
-    address: "",
+    address:
+      "Jl. Raya Cileungsi - Jonggol No. 12A, RT 004/RW 012, Kel. CILEUNGSI KIDUL, Kec. CILEUNGSI, KAB. BOGOR, JAWA BARAT 16820 (Patokan: Depan gerbang utama)",
+    addressDetail: {
+      ...VALID_ADDRESS_DETAIL,
+      rt: "004",
+      rw: "012",
+    },
   });
 
+  // Optional houseNumber & notes omitted
+  const okMinimal = validateAndSanitizeAddressDetail({
+    ...VALID_ADDRESS_DETAIL,
+    houseNumber: "  ",
+    notes: "",
+  });
+  assert.equal(okMinimal.ok, true);
   assert.equal(
-    validateAndSanitizeProfileInput({ name: "Al", phone: "081234567890", nipNim: "12345" }).field,
+    okMinimal.formattedAddress,
+    formatStructuredAddress(okMinimal.addressDetail)
+  );
+  assert.equal(okMinimal.formattedAddress.includes("No."), false);
+  assert.equal(okMinimal.formattedAddress.includes("Patokan"), false);
+
+  assert.equal(
+    validateAndSanitizeProfileInput({
+      name: "Al",
+      phone: "081234567890",
+      nipNim: "1234",
+      addressDetail: VALID_ADDRESS_DETAIL,
+    }).field,
     "name"
   );
   assert.equal(
-    validateAndSanitizeProfileInput({ name: "Budi", phone: "", nipNim: "12345" }).field,
+    validateAndSanitizeProfileInput({
+      name: "Budi",
+      phone: "",
+      nipNim: "1234",
+      addressDetail: VALID_ADDRESS_DETAIL,
+    }).field,
     "phone"
   );
   assert.equal(
-    validateAndSanitizeProfileInput({ name: "Budi", phone: "081234567890", nipNim: "12" }).field,
+    validateAndSanitizeProfileInput({
+      name: "Budi",
+      phone: "081234567890",
+      nipNim: "123",
+      addressDetail: VALID_ADDRESS_DETAIL,
+    }).field,
     "nipNim"
   );
   assert.equal(
     validateAndSanitizeProfileInput({
       name: "<script>alert(1)</script>",
       phone: "081234567890",
-      nipNim: "12345",
+      nipNim: "1234",
+      addressDetail: VALID_ADDRESS_DETAIL,
     }).ok,
     false
   );
@@ -91,8 +149,9 @@ test("validateAndSanitizeProfileInput validates required fields and allows optio
     validateAndSanitizeProfileInput({
       name: "Budi Santoso",
       phone: "081234567890",
-      nipNim: "12345",
+      nipNim: "1234",
       position: "Guru {admin}",
+      addressDetail: VALID_ADDRESS_DETAIL,
     }).field,
     "position"
   );
@@ -100,9 +159,24 @@ test("validateAndSanitizeProfileInput validates required fields and allows optio
     validateAndSanitizeProfileInput({
       name: "Budi Santoso",
       phone: "081234567890",
-      nipNim: "12345",
-      address: "Jl. Raya; rm -rf",
+      nipNim: "1234",
     }).field,
-    "address"
+    "addressDetail"
+  );
+  assert.equal(
+    validateAndSanitizeAddressDetail({ ...VALID_ADDRESS_DETAIL, postalCode: "1682" }).field,
+    "addressDetail.postalCode"
+  );
+  assert.equal(
+    validateAndSanitizeAddressDetail({ ...VALID_ADDRESS_DETAIL, rt: "1234" }).field,
+    "addressDetail.rt"
+  );
+  assert.equal(
+    validateAndSanitizeAddressDetail({ ...VALID_ADDRESS_DETAIL, rw: "AB" }).field,
+    "addressDetail.rw"
+  );
+  assert.equal(
+    validateAndSanitizeAddressDetail({ ...VALID_ADDRESS_DETAIL, street: "Jl. Raya; rm -rf" }).field,
+    "addressDetail.street"
   );
 });

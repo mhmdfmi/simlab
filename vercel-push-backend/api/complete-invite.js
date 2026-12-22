@@ -101,6 +101,10 @@ async function handleGetInvite({ decodedToken, req, admin, res }) {
           phone: String(existingProfile.phone || ""),
           position: String(existingProfile.position || ""),
           address: String(existingProfile.address || ""),
+          addressDetail:
+            existingProfile.addressDetail && typeof existingProfile.addressDetail === "object"
+              ? existingProfile.addressDetail
+              : null,
           status: String(existingProfile.status || ""),
         }
       : null,
@@ -218,7 +222,10 @@ async function handleClaimByEmail({ decodedToken, admin, deps, res }) {
       position: sanitizePlainText(sourceProfile.position || "", 100),
       nipNim: sanitizePlainText(sourceProfile.nipNim || "", 30),
       username: resolvedUsername,
-      address: sanitizePlainText(sourceProfile.address || "", 240),
+      address: sanitizePlainText(sourceProfile.address || "", 400),
+      ...(sourceProfile.addressDetail && typeof sourceProfile.addressDetail === "object"
+        ? { addressDetail: sourceProfile.addressDetail }
+        : {}),
       avatarBase64: String(sourceProfile.avatarBase64 || ""),
       banned: false,
       isSystemOwner: false,
@@ -266,11 +273,12 @@ async function handleCompleteInvite({ decodedToken, body, admin, deps, res }) {
     nipNim: body.nipNim,
     position: "",
     address: body.address,
+    addressDetail: body.addressDetail,
   });
   if (!validation.ok) {
     return res.status(400).json({ ok: false, field: validation.field, error: validation.error });
   }
-  const { name, phone, nipNim, address } = validation.profile;
+  const { name, phone, nipNim, address, addressDetail } = validation.profile;
 
   const db = admin.db;
   const fieldValue = getFieldValue(admin, deps);
@@ -362,6 +370,7 @@ async function handleCompleteInvite({ decodedToken, body, admin, deps, res }) {
       nipNim,
       username: finalUsername,
       address,
+      addressDetail,
       avatarBase64: String(existingData.avatarBase64 || ""),
       banned: false,
       isSystemOwner: false,
