@@ -15,9 +15,12 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+import com.example.data.model.access.UserInvitation
 import com.example.data.repository.governance.PushDispatcherConfig
 import com.example.data.repository.shared.FirestoreProvider
 import com.example.data.repository.governance.SystemConfigRepository
+import com.example.util.AppCheckTokenProvider
+import com.example.util.AppCheckTokenProvider.withAppCheckHeader
 
 object AccessBackendClient {
 
@@ -165,6 +168,79 @@ object AccessBackendClient {
         ).map { Unit }
     }
 
+    suspend fun createAndSendInvitation(
+        context: Context,
+        db: FirebaseFirestore = FirestoreProvider.getFirestore(context),
+        email: String,
+        role: String,
+        assignedMajorId: String,
+        assignedMajorCode: String,
+        assignedLabIds: List<String>,
+        positionHint: String,
+        operatorName: String,
+        baseUrl: String
+    ): Result<UserInvitation> {
+        val body = JSONObject()
+            .put("action", "create_and_send_invite")
+            .put("email", email.trim().lowercase())
+            .put("role", role.trim().lowercase())
+            .put("assignedMajorId", assignedMajorId.trim())
+            .put("assignedMajorCode", assignedMajorCode.trim().uppercase())
+            .put("assignedLabIds", JSONArray(assignedLabIds))
+            .put("positionHint", positionHint.trim())
+            .put("operatorName", operatorName.trim())
+            .put("baseUrl", baseUrl.trim())
+        return postAuthenticatedJson(
+            context = context,
+            db = db,
+            path = "/api/access-requests",
+            payload = body
+        ).map { json ->
+            val inv = json.optJSONObject("invitation")
+                ?: throw IllegalStateException("Respons undangan dari server tidak lengkap.")
+            val labsArr = inv.optJSONArray("assignedLabIds")
+            val parsedLabs = buildList {
+                if (labsArr != null) {
+                    for (i in 0 until labsArr.length()) {
+                        val item = labsArr.optString(i).trim()
+                        if (item.isNotBlank()) add(item)
+                    }
+                }
+            }
+            UserInvitation(
+                id = inv.optString("id"),
+                email = inv.optString("email"),
+                role = inv.optString("role"),
+                assignedMajorId = inv.optString("assignedMajorId"),
+                assignedMajorCode = inv.optString("assignedMajorCode"),
+                assignedLabIds = parsedLabs,
+                positionHint = inv.optString("positionHint"),
+                status = inv.optString("status", UserInvitation.STATUS_INVITED),
+                invitedByUid = inv.optString("invitedByUid"),
+                invitedByName = inv.optString("invitedByName"),
+                inviteUrl = inv.optString("inviteUrl"),
+                claimedUid = inv.optString("claimedUid"),
+                expiresAtMs = inv.optLong("expiresAtMs", 0L)
+            )
+        }
+    }
+
+    suspend fun resendInvitation(
+        context: Context,
+        db: FirebaseFirestore = FirestoreProvider.getFirestore(context),
+        inviteId: String
+    ): Result<Unit> {
+        val body = JSONObject()
+            .put("action", "resend_invite")
+            .put("inviteId", inviteId.trim())
+        return postAuthenticatedJson(
+            context = context,
+            db = db,
+            path = "/api/access-requests",
+            payload = body
+        ).map { Unit }
+    }
+
     suspend fun revokeInvitation(
         context: Context,
         db: FirebaseFirestore = FirestoreProvider.getFirestore(context),
@@ -203,13 +279,25 @@ object AccessBackendClient {
         if (token.isBlank()) {
             return@withContext Result.failure(IllegalStateException("Token autentikasi Firebase tidak tersedia."))
         }
+        val appCheckToken = AppCheckTokenProvider.getToken(forceRefresh = false)
 
         return@withContext try {
-            var response = executePost("$baseUrl$path", payload.toString(), token)
+            var response = executePost("$baseUrl$path", payload.toString(), token, appCheckToken)
             if (response.code == 401) {
-                val refreshed = runCatching { currentUser.getIdToken(true).await().token }.getOrNull().orEmpty()
-                if (refreshed.isNotBlank() && refreshed != token) {
-                    response = executePost("$baseUrl$path", payload.toString(), refreshed)
+                val refreshedIdToken = runCatching { currentUser.getIdToken(true).await().token }
+                    .getOrNull()
+                    .orEmpty()
+                    .ifBlank { token }
+                val refreshedAppCheckToken = AppCheckTokenProvider.getToken(forceRefresh = true)
+                val tokenChanged = refreshedIdToken != token ||
+                    (!refreshedAppCheckToken.isNullOrBlank() && refreshedAppCheckToken != appCheckToken)
+                if (tokenChanged) {
+                    response = executePost(
+                        "$baseUrl$path",
+                        payload.toString(),
+                        refreshedIdToken,
+                        refreshedAppCheckToken ?: appCheckToken
+                    )
                 }
             }
             if (response.isSuccessful) {
@@ -234,11 +322,17 @@ object AccessBackendClient {
         val errorMessage: String
     )
 
-    private fun executePost(url: String, jsonBody: String, idToken: String): HttpOutcome {
+    private fun executePost(
+        url: String,
+        jsonBody: String,
+        idToken: String,
+        appCheckToken: String?
+    ): HttpOutcome {
         val request = Request.Builder()
             .url(url)
             .post(jsonBody.toRequestBody(JSON_MEDIA_TYPE))
             .header("Authorization", "Bearer $idToken")
+            .withAppCheckHeader(appCheckToken)
             .header("Content-Type", "application/json")
             .header("Accept", "application/json")
             .build()

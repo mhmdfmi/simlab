@@ -5,10 +5,12 @@ const {
   isPermanentCreatorEmail,
   normalizeEmail,
   parseJsonBody,
+  verifyAppCheckRequest,
 } = require("../lib/firebase-admin");
 const {
   generateUniqueUsername,
   isValidAutoUsername,
+  normalizeCanonicalPosition,
   sanitizePlainText,
   validateAndSanitizeProfileInput,
 } = require("../lib/profile-validation");
@@ -61,6 +63,13 @@ async function handleGetInvite({ decodedToken, req, admin, res }) {
   if (inv.status === "REVOKED") {
     return res.status(410).json({ ok: false, error: "Undangan ini telah dicabut oleh Creator Web." });
   }
+  const boundUid = cleanText(inv.claimedUid, 128);
+  if (boundUid && boundUid !== cleanText(decodedToken.uid, 128)) {
+    return res.status(403).json({
+      ok: false,
+      error: "Identitas akun Firebase tidak cocok dengan tiket undangan ini.",
+    });
+  }
   const expiresAtMs = Number(inv.expiresAtMs || 0);
   if (inv.status === "EXPIRED" || (inv.status === "INVITED" && expiresAtMs > 0 && Date.now() > expiresAtMs)) {
     return res.status(410).json({ ok: false, error: "Tautan undangan telah kedaluwarsa. Minta Creator mengirim ulang." });
@@ -68,6 +77,7 @@ async function handleGetInvite({ decodedToken, req, admin, res }) {
 
   const existingUserSnap = await admin.db.collection("users").doc(decodedToken.uid).get().catch(() => null);
   const existingProfile = existingUserSnap && existingUserSnap.exists ? existingUserSnap.data() : null;
+  const lockedPosition = normalizeCanonicalPosition(inv.positionHint);
 
   return res.status(200).json({
     ok: true,
@@ -78,7 +88,7 @@ async function handleGetInvite({ decodedToken, req, admin, res }) {
       assignedMajorId: String(inv.assignedMajorId || ""),
       assignedMajorCode: String(inv.assignedMajorCode || ""),
       assignedLabIds: Array.isArray(inv.assignedLabIds) ? inv.assignedLabIds : [],
-      positionHint: String(inv.positionHint || ""),
+      positionHint: lockedPosition,
       status: String(inv.status || "INVITED"),
       invitedByName: String(inv.invitedByName || "Creator Web"),
       expiresAtMs,
@@ -254,13 +264,13 @@ async function handleCompleteInvite({ decodedToken, body, admin, deps, res }) {
     name: body.name,
     phone: body.phone,
     nipNim: body.nipNim,
-    position: body.position,
+    position: "",
     address: body.address,
   });
   if (!validation.ok) {
     return res.status(400).json({ ok: false, field: validation.field, error: validation.error });
   }
-  const { name, phone, nipNim, position, address } = validation.profile;
+  const { name, phone, nipNim, address } = validation.profile;
 
   const db = admin.db;
   const fieldValue = getFieldValue(admin, deps);
@@ -301,6 +311,14 @@ async function handleCompleteInvite({ decodedToken, body, admin, deps, res }) {
       outcomeError = { status: 409, message: "Undangan ini sudah digunakan oleh akun lain." };
       return;
     }
+    const boundUid = cleanText(inv.claimedUid, 128);
+    if (boundUid && boundUid !== callerUid) {
+      outcomeError = {
+        status: 403,
+        message: "Identitas akun Firebase tidak cocok dengan tiket undangan ini.",
+      };
+      return;
+    }
 
     const role = VALID_ASSIGNABLE_ROLES.has(String(inv.role || "").toLowerCase())
       ? String(inv.role).toLowerCase()
@@ -328,7 +346,7 @@ async function handleCompleteInvite({ decodedToken, body, admin, deps, res }) {
       ? existingUsername.toUpperCase()
       : existingUsername || preGeneratedUsername;
 
-    const finalPosition = position || sanitizePlainText(inv.positionHint, 100);
+    const finalPosition = normalizeCanonicalPosition(inv.positionHint);
     const userPayload = {
       email: callerEmail,
       name,
@@ -362,7 +380,7 @@ async function handleCompleteInvite({ decodedToken, body, admin, deps, res }) {
     });
     tx.delete(requestRef);
 
-    assignedSummary = { role, majorId, majorCode, labIds, username: finalUsername };
+    assignedSummary = { role, majorId, majorCode, labIds, username: finalUsername, position: finalPosition };
   });
 
   if (outcomeError) {
@@ -415,6 +433,17 @@ function createHandler(deps = {}) {
       return res.status(503).json({ ok: false, error: err.message });
     }
 
+    const appCheckResult = await verifyAppCheckRequest({
+      req,
+      admin,
+      mode: deps.appCheckMode,
+      res,
+      routeLabel: "complete-invite",
+    });
+    if (!appCheckResult.ok) {
+      return;
+    }
+
     const token = extractBearerToken(req);
     if (!token) {
       return res.status(401).json({ ok: false, error: "Missing Firebase ID Token" });
@@ -422,9 +451,9 @@ function createHandler(deps = {}) {
 
     let decodedToken;
     try {
-      decodedToken = await admin.auth.verifyIdToken(token);
+      decodedToken = await admin.auth.verifyIdToken(token, true);
     } catch {
-      return res.status(401).json({ ok: false, error: "Token autentikasi Firebase tidak valid atau kedaluwarsa." });
+      return res.status(401).json({ ok: false, error: "Token autentikasi Firebase tidak valid, dicabut, atau kedaluwarsa." });
     }
 
     try {

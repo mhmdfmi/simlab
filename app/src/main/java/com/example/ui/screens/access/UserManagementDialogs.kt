@@ -126,25 +126,12 @@ internal fun UserManagementDialogsHost(
                     )
                     onSetSubmittingInvite(false)
                     if (res.isSuccess) {
-                        val inv = res.getOrNull()
-                        auditRepository.logActivity(
-                            actorId = currentUserProfile?.id ?: "",
-                            actorName = currentUserProfile?.name ?: "Creator Web",
-                            actorRole = currentUserProfile?.role ?: "creator_web",
-                            action = "INVITE_USER",
-                            entityType = "USER_INVITATION",
-                            entityId = inv?.id ?: email.trim().lowercase(),
-                            labId = "GLOBAL",
-                            majorId = majorId,
-                            majorCode = majorCode,
-                            details = "Mengirim undangan Firebase Auth ke ${email.trim().lowercase()} sebagai $role • Jurusan $majorCode"
-                        )
                         Toast.makeText(
                             context,
                             SimlabStrings.pick(
                                 lang,
-                                "Tautan undangan terkirim ke ${email.trim().lowercase()}!",
-                                "Invitation link sent to ${email.trim().lowercase()}!"
+                                "Akun Auth dibuat & tautan undangan terkirim ke ${email.trim().lowercase()}!",
+                                "Auth account created & invitation link sent to ${email.trim().lowercase()}!"
                             ),
                             Toast.LENGTH_LONG
                         ).show()

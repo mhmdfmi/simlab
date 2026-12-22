@@ -5,6 +5,8 @@ import com.example.domain.shared.CachedHolidayDocument
 import com.example.domain.shared.CachedHolidayEntry
 import com.example.domain.shared.GlobalHolidayCacheStore
 import com.example.domain.shared.SchoolCalendarYearBounds
+import com.example.util.AppCheckTokenProvider
+import com.example.util.AppCheckTokenProvider.withAppCheckHeader
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentSnapshot
@@ -110,10 +112,7 @@ class HolidayCacheRepository(
             )
         }
 
-        val requestBuilder = Request.Builder()
-            .header("Accept", "application/json")
-
-        if (forceRefresh) {
+        val idToken = if (forceRefresh) {
             val token = try {
                 Firebase.auth.currentUser?.getIdToken(false)?.await()?.token.orEmpty()
             } catch (e: CancellationException) {
@@ -126,37 +125,82 @@ class HolidayCacheRepository(
                     IllegalStateException("Sesi login diperlukan untuk menyegarkan kalender dari API.")
                 )
             }
-            val payload = JSONObject()
-                .put("year", year)
-                .put("refresh", true)
-                .toString()
-            requestBuilder
-                .url("$cleanBase/api/holidays")
-                .header("Authorization", "Bearer $token")
-                .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+            token
         } else {
-            requestBuilder
-                .url("$cleanBase/api/holidays?year=$year")
-                .get()
+            ""
+        }
+
+        val appCheckToken = AppCheckTokenProvider.getToken(forceRefresh = false)
+
+        fun buildRequest(activeIdToken: String, activeAppCheckToken: String?): Request {
+            val builder = Request.Builder()
+                .header("Accept", "application/json")
+                .withAppCheckHeader(activeAppCheckToken)
+            return if (forceRefresh) {
+                val payload = JSONObject()
+                    .put("year", year)
+                    .put("refresh", true)
+                    .toString()
+                builder
+                    .url("$cleanBase/api/holidays")
+                    .header("Authorization", "Bearer $activeIdToken")
+                    .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+                    .build()
+            } else {
+                builder
+                    .url("$cleanBase/api/holidays?year=$year")
+                    .get()
+                    .build()
+            }
         }
 
         return@withContext try {
-            httpClient.newCall(requestBuilder.build()).execute().use { response ->
-                val rawBody = response.body?.string().orEmpty()
-                val json = runCatching { JSONObject(rawBody.ifBlank { "{}" }) }.getOrElse { JSONObject() }
-                if (!response.isSuccessful || !json.optBoolean("ok", false)) {
-                    val serverMsg = json.optString("error", "").ifBlank {
-                        "Server mengembalikan HTTP ${response.code}."
-                    }
-                    return@withContext Result.failure(IllegalStateException(serverMsg))
-                }
-                val doc = parseServerJson(json, year)
-                    ?: return@withContext Result.failure(
-                        IllegalStateException("Format respons server /api/holidays tidak dikenali.")
-                    )
-                GlobalHolidayCacheStore.upsert(doc)
-                Result.success(doc)
+            var responseCode: Int
+            var rawBody: String
+            var isSuccessful: Boolean
+            httpClient.newCall(buildRequest(idToken, appCheckToken)).execute().use { response ->
+                responseCode = response.code
+                isSuccessful = response.isSuccessful
+                rawBody = response.body?.string().orEmpty()
             }
+
+            if (responseCode == 401) {
+                val refreshedIdToken = if (forceRefresh) {
+                    try {
+                        Firebase.auth.currentUser?.getIdToken(true)?.await()?.token.orEmpty().ifBlank { idToken }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        idToken
+                    }
+                } else {
+                    ""
+                }
+                val refreshedAppCheck = AppCheckTokenProvider.getToken(forceRefresh = true)
+                val tokenChanged = (forceRefresh && refreshedIdToken != idToken) ||
+                    (!refreshedAppCheck.isNullOrBlank() && refreshedAppCheck != appCheckToken)
+                if (tokenChanged) {
+                    httpClient.newCall(buildRequest(refreshedIdToken, refreshedAppCheck ?: appCheckToken)).execute().use { response ->
+                        responseCode = response.code
+                        isSuccessful = response.isSuccessful
+                        rawBody = response.body?.string().orEmpty()
+                    }
+                }
+            }
+
+            val json = runCatching { JSONObject(rawBody.ifBlank { "{}" }) }.getOrElse { JSONObject() }
+            if (!isSuccessful || !json.optBoolean("ok", false)) {
+                val serverMsg = json.optString("error", "").ifBlank {
+                    "Server mengembalikan HTTP $responseCode."
+                }
+                return@withContext Result.failure(IllegalStateException(serverMsg))
+            }
+            val doc = parseServerJson(json, year)
+                ?: return@withContext Result.failure(
+                    IllegalStateException("Format respons server /api/holidays tidak dikenali.")
+                )
+            GlobalHolidayCacheStore.upsert(doc)
+            Result.success(doc)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

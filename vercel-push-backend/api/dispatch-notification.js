@@ -6,6 +6,7 @@ const {
   isPermanentCreatorEmail,
   resolveServerNotificationTargets,
   sanitizeTopicSegment,
+  verifyAppCheckRequest,
 } = require("../lib/firebase-admin");
 const {
   PROCUREMENT_EVENTS,
@@ -206,6 +207,17 @@ function createHandler(deps = {}) {
       admin = initAdmin();
     } catch {
       return res.status(503).json({ ok: false, error: "Push service unavailable" });
+    }
+
+    const appCheckResult = await verifyAppCheckRequest({
+      req,
+      admin,
+      mode: deps.appCheckMode,
+      res,
+      routeLabel: "dispatch-notification",
+    });
+    if (!appCheckResult.ok) {
+      return;
     }
 
     const authHeader = String(req.headers.authorization || "");

@@ -168,6 +168,7 @@ function ensureAdminInitialized(env = process.env) {
     throw new Error(parsed.error);
   }
   const { getApp, getApps, initializeApp, cert } = require("firebase-admin/app");
+  const { getAppCheck } = require("firebase-admin/app-check");
   const { getAuth } = require("firebase-admin/auth");
   const { FieldValue, getFirestore } = require("firebase-admin/firestore");
   const { getMessaging } = require("firebase-admin/messaging");
@@ -182,6 +183,7 @@ function ensureAdminInitialized(env = process.env) {
     app,
     projectId: parsed.projectId,
     databaseId: DATABASE_ID,
+    appCheck: getAppCheck(app),
     auth: getAuth(app),
     db: getFirestore(app, DATABASE_ID),
     messaging: getMessaging(app),
@@ -218,6 +220,82 @@ function extractBearerToken(req) {
   const authHeader = String((req && req.headers && req.headers.authorization) || "");
   const match = authHeader.match(/^Bearer\s+(.+)$/i);
   return match && match[1] ? match[1].trim() : "";
+}
+
+function getAppCheckMode(env = process.env) {
+  const raw = String((env && env.APP_CHECK_MODE) || "enforce").trim().toLowerCase();
+  if (raw === "off" || raw === "disabled" || raw === "false") return "off";
+  if (raw === "monitor" || raw === "log" || raw === "warn") return "monitor";
+  return "enforce";
+}
+
+function parseRecaptchaConfigFromEnv(env = process.env) {
+  const siteKey = String((env && env.RECAPTCHA_SITE_KEY) || "").trim();
+  return {
+    configured: Boolean(siteKey),
+    siteKey,
+  };
+}
+
+function extractAppCheckToken(req) {
+  const headers = (req && req.headers) || {};
+  const direct = headers["x-firebase-appcheck"] || headers["X-Firebase-AppCheck"];
+  if (direct) return String(direct).trim();
+  for (const [key, value] of Object.entries(headers)) {
+    if (String(key).toLowerCase() === "x-firebase-appcheck" && value) {
+      return String(value).trim();
+    }
+  }
+  return "";
+}
+
+async function verifyAppCheckRequest({ req, admin, mode = getAppCheckMode(), res, routeLabel = "api" }) {
+  if (mode === "off") {
+    return { ok: true, bypassed: true, mode };
+  }
+
+  const token = extractAppCheckToken(req);
+  if (!token) {
+    if (mode === "monitor") {
+      console.warn(`[AppCheck:${routeLabel}] Header X-Firebase-AppCheck tidak ada (mode monitor).`);
+      return { ok: true, monitored: true, reason: "missing_token", mode };
+    }
+    res.status(401).json({
+      ok: false,
+      code: "APP_CHECK_REQUIRED",
+      error: "Token keamanan App Check tidak ditemukan. Perbarui aplikasi atau muat ulang halaman.",
+    });
+    return { ok: false, reason: "missing_token", mode };
+  }
+
+  if (!admin || !admin.appCheck || typeof admin.appCheck.verifyToken !== "function") {
+    if (mode === "monitor") {
+      console.warn(`[AppCheck:${routeLabel}] Verifier App Check belum tersedia (mode monitor).`);
+      return { ok: true, monitored: true, reason: "verifier_unavailable", mode };
+    }
+    res.status(503).json({
+      ok: false,
+      code: "APP_CHECK_UNAVAILABLE",
+      error: "Layanan verifikasi App Check belum siap.",
+    });
+    return { ok: false, reason: "verifier_unavailable", mode };
+  }
+
+  try {
+    const claims = await admin.appCheck.verifyToken(token);
+    return { ok: true, claims, mode };
+  } catch {
+    if (mode === "monitor") {
+      console.warn(`[AppCheck:${routeLabel}] Token App Check tidak valid (mode monitor).`);
+      return { ok: true, monitored: true, reason: "invalid_token", mode };
+    }
+    res.status(401).json({
+      ok: false,
+      code: "APP_CHECK_INVALID",
+      error: "Verifikasi keamanan App Check gagal atau token sudah kedaluwarsa.",
+    });
+    return { ok: false, reason: "invalid_token", mode };
+  }
 }
 
 function parseJsonBody(rawBody) {
@@ -434,6 +512,10 @@ module.exports = {
   normalizeEmail,
   isPermanentCreatorEmail,
   extractBearerToken,
+  getAppCheckMode,
+  parseRecaptchaConfigFromEnv,
+  extractAppCheckToken,
+  verifyAppCheckRequest,
   parseJsonBody,
   verifyPermanentCreatorCaller,
   normalizePrivateKey,

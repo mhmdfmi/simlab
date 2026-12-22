@@ -15,6 +15,42 @@ const MIN_NIP_DIGITS = 5;
 const MAX_NIP_LENGTH = 30;
 const MAX_POSITION_LENGTH = 100;
 const MAX_ADDRESS_LENGTH = 240;
+const CANONICAL_POSITIONS = [
+  "Staff Lab",
+  "Kepala Laboratorium",
+  "Kepala Program",
+];
+
+function normalizeCanonicalPosition(raw) {
+  const clean = sanitizePlainText(raw, MAX_POSITION_LENGTH);
+  if (!clean) return "";
+  const lower = clean.toLowerCase();
+  if (
+    lower === "staff lab" ||
+    lower === "staf lab" ||
+    lower.includes("staff lab") ||
+    lower.includes("staf lab") ||
+    lower.includes("pengelola lab") ||
+    lower.includes("teknisi lab")
+  ) {
+    return "Staff Lab";
+  }
+  if (
+    lower === "kepala laboratorium" ||
+    lower.includes("kepala lab") ||
+    lower === "kalab"
+  ) {
+    return "Kepala Laboratorium";
+  }
+  if (
+    lower === "kepala program" ||
+    lower.includes("kaprog") ||
+    lower.includes("kepala program")
+  ) {
+    return "Kepala Program";
+  }
+  return "";
+}
 
 function hasDangerousChars(raw) {
   DANGEROUS_CHARS_REGEX.lastIndex = 0;
@@ -138,6 +174,8 @@ function validateAndSanitizeProfileInput(input = {}) {
 
 module.exports = {
   AUTO_USERNAME_REGEX,
+  CANONICAL_POSITIONS,
+  normalizeCanonicalPosition,
   isValidAutoUsername,
   sanitizePlainText,
   generateAutoUsernameCandidate,

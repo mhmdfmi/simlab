@@ -1,7 +1,12 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createHandler: createCompleteInviteHandler } = require("../api/complete-invite");
-const { createHandler: createAccessRequestsHandler } = require("../api/access-requests");
+const { createHandler: rawCreateCompleteInviteHandler } = require("../api/complete-invite");
+const { createHandler: rawCreateAccessRequestsHandler } = require("../api/access-requests");
+
+const createCompleteInviteHandler = (deps = {}) =>
+  rawCreateCompleteInviteHandler({ appCheckMode: "off", ...deps });
+const createAccessRequestsHandler = (deps = {}) =>
+  rawCreateAccessRequestsHandler({ appCheckMode: "off", ...deps });
 
 function createMockRes() {
   return {
@@ -251,7 +256,7 @@ test("complete-invite activates user profile with Creator-locked scope and block
   assert.equal(savedUser.role, "staf_lab");
   assert.equal(savedUser.assignedMajorId, "major_tkj");
   assert.deepEqual(savedUser.assignedLabIds, ["TKJ1"]);
-  assert.equal(savedUser.position, "Teknisi Lab");
+  assert.equal(savedUser.position, "Staff Lab");
   assert.equal(savedUser.isSystemOwner, false);
   assert.match(savedUser.username, /^SLB-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/);
   assert.notEqual(savedUser.username, "budi_tkj");
@@ -1281,6 +1286,396 @@ test("revoke_invite cleans up expired invite idempotently when Auth user is abse
     db._store.get("user_invitations").get("inv_auth_error"),
     "Invitation doc must NOT be deleted when Firebase Auth deletion fails"
   );
+});
+
+test("create_and_send_invite provisions Firebase Auth user immediately, binds claimedUid, rejects creator_web/untrusted host, and rolls back on send failure", async () => {
+  const prevApiKey = process.env.FIREBASE_WEB_API_KEY;
+  process.env.FIREBASE_WEB_API_KEY = "AIzaSyTestWebKey123";
+  try {
+    const createdUsers = [];
+    const deletedUsers = [];
+    const db = createInMemoryFirestore({
+      users: {
+        uid_active: {
+          email: "active@gmail.com",
+          role: "staf_lab",
+          status: "ACTIVE",
+        },
+      },
+    });
+
+    const makeAdmin = (authOverrides = {}) => () => ({
+      db,
+      projectId: "demo-project",
+      FieldValue: fakeFieldValue,
+      auth: {
+        verifyIdToken: async (tok, checkRevoked) => {
+          assert.equal(checkRevoked, true);
+          return {
+            uid: "uid_creator",
+            email: "muhamadfahmi3240@gmail.com",
+            email_verified: true,
+            name: "Creator Web",
+          };
+        },
+        getUserByEmail: async (em) => {
+          if (em === "pending.existing@gmail.com") return { uid: "uid_existing_pending", disabled: false };
+          const err = new Error("not found");
+          err.code = "auth/user-not-found";
+          throw err;
+        },
+        createUser: async (payload) => {
+          const uid = `uid_created_${createdUsers.length + 1}`;
+          createdUsers.push({ uid, ...payload });
+          return { uid, ...payload };
+        },
+        deleteUser: async (uid) => {
+          deletedUsers.push(uid);
+        },
+        ...authOverrides,
+      },
+    });
+
+    // Reject creator_web role
+    const badRoleRes = createMockRes();
+    await createAccessRequestsHandler({
+      FieldValue: fakeFieldValue,
+      fetch: async () => ({ ok: true, status: 200, json: async () => ({}) }),
+      ensureAdminInitialized: makeAdmin(),
+    })(
+      {
+        method: "POST",
+        headers: { authorization: "Bearer tok" },
+        body: {
+          action: "create_and_send_invite",
+          email: "new1@gmail.com",
+          role: "creator_web",
+          assignedMajorId: "major_tkj",
+          assignedMajorCode: "TKJ",
+          assignedLabIds: ["TKJ1"],
+          positionHint: "Staff Lab",
+          baseUrl: "https://simlab-vercel-push-backend.vercel.app",
+        },
+      },
+      badRoleRes
+    );
+    assert.equal(badRoleRes.statusCode, 400);
+    assert.equal(createdUsers.length, 0);
+
+    // Reject untrusted baseUrl host
+    const badHostRes = createMockRes();
+    await createAccessRequestsHandler({
+      FieldValue: fakeFieldValue,
+      fetch: async () => ({ ok: true, status: 200, json: async () => ({}) }),
+      ensureAdminInitialized: makeAdmin(),
+    })(
+      {
+        method: "POST",
+        headers: { authorization: "Bearer tok" },
+        body: {
+          action: "create_and_send_invite",
+          email: "new1@gmail.com",
+          role: "staf_lab",
+          assignedMajorId: "major_tkj",
+          assignedMajorCode: "TKJ",
+          assignedLabIds: ["TKJ1"],
+          positionHint: "Staff Lab",
+          baseUrl: "https://evil.example.com",
+        },
+      },
+      badHostRes
+    );
+    assert.equal(badHostRes.statusCode, 400);
+
+    // Reject already ACTIVE email
+    const activeRes = createMockRes();
+    await createAccessRequestsHandler({
+      FieldValue: fakeFieldValue,
+      fetch: async () => ({ ok: true, status: 200, json: async () => ({}) }),
+      ensureAdminInitialized: makeAdmin(),
+    })(
+      {
+        method: "POST",
+        headers: { authorization: "Bearer tok" },
+        body: {
+          action: "create_and_send_invite",
+          email: "active@gmail.com",
+          role: "staf_lab",
+          assignedMajorId: "major_tkj",
+          assignedMajorCode: "TKJ",
+          assignedLabIds: ["TKJ1"],
+          positionHint: "Staff Lab",
+          baseUrl: "https://simlab-vercel-push-backend.vercel.app",
+        },
+      },
+      activeRes
+    );
+    assert.equal(activeRes.statusCode, 409);
+
+    // Happy path creates Auth user + invite bound to claimedUid + audit log
+    const okRes = createMockRes();
+    await createAccessRequestsHandler({
+      FieldValue: fakeFieldValue,
+      fetch: async () => ({ ok: true, status: 200, json: async () => ({}) }),
+      ensureAdminInitialized: makeAdmin(),
+    })(
+      {
+        method: "POST",
+        headers: { authorization: "Bearer tok" },
+        body: {
+          action: "create_and_send_invite",
+          email: "new.guru@gmail.com",
+          role: "kaprog",
+          assignedMajorId: "major_tkj",
+          assignedMajorCode: "TKJ",
+          assignedLabIds: ["TKJ1"],
+          positionHint: "Kepala Program",
+          baseUrl: "https://simlab-vercel-push-backend.vercel.app",
+        },
+      },
+      okRes
+    );
+    assert.equal(okRes.statusCode, 200);
+    assert.equal(okRes.body.authUserCreated, true);
+    assert.equal(okRes.body.invitation.claimedUid, "uid_created_1");
+    assert.equal(okRes.body.invitation.positionHint, "Kepala Program");
+    const savedInv = db._store.get("user_invitations").get(okRes.body.invitation.id);
+    assert.equal(savedInv.claimedUid, "uid_created_1");
+
+    // Rollback deletes newly created Auth user and invite doc when sendOobCode fails
+    const failSendRes = createMockRes();
+    await createAccessRequestsHandler({
+      FieldValue: fakeFieldValue,
+      fetch: async () => ({
+        ok: false,
+        status: 400,
+        json: async () => ({ error: { message: "UNAUTHORIZED_DOMAIN" } }),
+      }),
+      ensureAdminInitialized: makeAdmin(),
+    })(
+      {
+        method: "POST",
+        headers: { authorization: "Bearer tok" },
+        body: {
+          action: "create_and_send_invite",
+          email: "rollback.user@gmail.com",
+          role: "staf_lab",
+          assignedMajorId: "major_tkj",
+          assignedMajorCode: "TKJ",
+          assignedLabIds: ["TKJ1"],
+          positionHint: "Staff Lab",
+          baseUrl: "https://simlab-vercel-push-backend.vercel.app",
+        },
+      },
+      failSendRes
+    );
+    assert.equal(failSendRes.statusCode, 400);
+    assert.deepEqual(deletedUsers, ["uid_created_2"]);
+    assert.equal(db._store.get("user_invitations").size, 1);
+
+    // Existing pending Auth user is reused and NOT deleted when email fails
+    const reuseFailRes = createMockRes();
+    await createAccessRequestsHandler({
+      FieldValue: fakeFieldValue,
+      fetch: async () => ({
+        ok: false,
+        status: 400,
+        json: async () => ({ error: { message: "TOO_MANY_ATTEMPTS_TRY_LATER" } }),
+      }),
+      ensureAdminInitialized: makeAdmin(),
+    })(
+      {
+        method: "POST",
+        headers: { authorization: "Bearer tok" },
+        body: {
+          action: "create_and_send_invite",
+          email: "pending.existing@gmail.com",
+          role: "staf_lab",
+          assignedMajorId: "major_tkj",
+          assignedMajorCode: "TKJ",
+          assignedLabIds: ["TKJ1"],
+          positionHint: "Staff Lab",
+          baseUrl: "https://simlab-vercel-push-backend.vercel.app",
+        },
+      },
+      reuseFailRes
+    );
+    assert.equal(reuseFailRes.statusCode, 400);
+    assert.deepEqual(deletedUsers, ["uid_created_2"]);
+  } finally {
+    if (prevApiKey === undefined) delete process.env.FIREBASE_WEB_API_KEY;
+    else process.env.FIREBASE_WEB_API_KEY = prevApiKey;
+  }
+});
+
+test("resend_invite recreates missing Auth user and refreshes claimedUid and expiry", async () => {
+  const prevApiKey = process.env.FIREBASE_WEB_API_KEY;
+  process.env.FIREBASE_WEB_API_KEY = "AIzaSyTestWebKey123";
+  try {
+    const db = createInMemoryFirestore({
+      user_invitations: {
+        inv_resend: {
+          email: "resend.target@gmail.com",
+          role: "staf_lab",
+          assignedMajorId: "major_tkj",
+          assignedMajorCode: "TKJ",
+          assignedLabIds: ["TKJ1"],
+          positionHint: "Staff Lab",
+          status: "INVITED",
+          inviteUrl: "https://simlab-vercel-push-backend.vercel.app/invite?inviteId=inv_resend&email=resend.target%40gmail.com",
+          claimedUid: "",
+          expiresAtMs: 1_000,
+        },
+      },
+    });
+    const res = createMockRes();
+    await createAccessRequestsHandler({
+      FieldValue: fakeFieldValue,
+      nowMs: () => 5_000_000,
+      fetch: async () => ({ ok: true, status: 200, json: async () => ({}) }),
+      ensureAdminInitialized: () => ({
+        db,
+        projectId: "demo-project",
+        FieldValue: fakeFieldValue,
+        auth: {
+          verifyIdToken: async () => ({
+            uid: "uid_creator",
+            email: "muhamadfahmi3240@gmail.com",
+            email_verified: true,
+          }),
+          getUserByEmail: async () => {
+            const err = new Error("not found");
+            err.code = "auth/user-not-found";
+            throw err;
+          },
+          createUser: async (payload) => ({ uid: "uid_recreated", ...payload }),
+        },
+      }),
+    })(
+      {
+        method: "POST",
+        headers: { authorization: "Bearer tok" },
+        body: { action: "resend_invite", inviteId: "inv_resend" },
+      },
+      res
+    );
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.authUserCreated, true);
+    assert.equal(res.body.claimedUid, "uid_recreated");
+    const updated = db._store.get("user_invitations").get("inv_resend");
+    assert.equal(updated.claimedUid, "uid_recreated");
+    assert.ok(updated.expiresAtMs > 5_000_000);
+  } finally {
+    if (prevApiKey === undefined) delete process.env.FIREBASE_WEB_API_KEY;
+    else process.env.FIREBASE_WEB_API_KEY = prevApiKey;
+  }
+});
+
+test("complete-invite enforces claimedUid binding and server-locked canonical position", async () => {
+  const db = createInMemoryFirestore({
+    user_invitations: {
+      inv_bound: {
+        email: "kaprog.tkj@gmail.com",
+        role: "kaprog",
+        assignedMajorId: "major_tkj",
+        assignedMajorCode: "TKJ",
+        assignedLabIds: ["TKJ1"],
+        positionHint: "Kepala Program",
+        claimedUid: "uid_expected",
+        status: "INVITED",
+        expiresAtMs: Date.now() + 60_000,
+      },
+    },
+  });
+
+  const mismatchRes = createMockRes();
+  await createCompleteInviteHandler({
+    FieldValue: fakeFieldValue,
+    ensureAdminInitialized: () => ({
+      db,
+      FieldValue: fakeFieldValue,
+      auth: {
+        verifyIdToken: async () => ({
+          uid: "uid_attacker",
+          email: "kaprog.tkj@gmail.com",
+          email_verified: true,
+        }),
+      },
+    }),
+  })(
+    {
+      method: "GET",
+      headers: { authorization: "Bearer tok" },
+      query: { inviteId: "inv_bound" },
+    },
+    mismatchRes
+  );
+  assert.equal(mismatchRes.statusCode, 403);
+
+  const okRes = createMockRes();
+  await createCompleteInviteHandler({
+    FieldValue: fakeFieldValue,
+    ensureAdminInitialized: () => ({
+      db,
+      FieldValue: fakeFieldValue,
+      auth: {
+        verifyIdToken: async () => ({
+          uid: "uid_expected",
+          email: "kaprog.tkj@gmail.com",
+          email_verified: true,
+        }),
+      },
+    }),
+  })(
+    {
+      method: "POST",
+      headers: { authorization: "Bearer tok" },
+      body: {
+        inviteId: "inv_bound",
+        name: "Hendra Wijaya",
+        nipNim: "19800101 200501 1 001",
+        phone: "081234567890",
+        position: "Staff Lab",
+      },
+    },
+    okRes
+  );
+  assert.equal(okRes.statusCode, 200);
+  const savedUser = db._store.get("users").get("uid_expected");
+  assert.equal(savedUser.position, "Kepala Program");
+});
+
+test("invite-page serves watchdog timeout, retry button, Firebase 13.5.1, security headers, and locked canonical Jabatan dropdown", async () => {
+  const invitePageHandler = require("../api/invite-page");
+  let html = "";
+  const headers = {};
+  const res = {
+    statusCode: 200,
+    setHeader(k, v) {
+      headers[k.toLowerCase()] = v;
+    },
+    status(c) {
+      this.statusCode = c;
+      return this;
+    },
+    send(body) {
+      html = body;
+      return this;
+    },
+  };
+  await invitePageHandler({}, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(headers["x-content-type-options"], "nosniff");
+  assert.equal(headers["referrer-policy"], "no-referrer");
+  assert.equal(headers["x-frame-options"], "DENY");
+  assert.match(html, /firebasejs\/13\.5\.1\/firebase-auth\.js/);
+  assert.match(html, /btn-retry-verify/);
+  assert.match(html, /__simlabWatchdogTimer/);
+  assert.match(html, /15000/);
+  assert.match(html, /<select id="field-position" disabled>/);
+  assert.match(html, /<option value="Staff Lab">Staff Lab<\/option>/);
+  assert.match(html, /<option value="Kepala Laboratorium">Kepala Laboratorium<\/option>/);
+  assert.match(html, /<option value="Kepala Program">Kepala Program<\/option>/);
 });
 
 

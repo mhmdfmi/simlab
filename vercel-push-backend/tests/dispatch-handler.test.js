@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createHandler } = require("../api/dispatch-notification");
+const { createHandler: rawCreateHandler } = require("../api/dispatch-notification");
+const createHandler = (deps = {}) => rawCreateHandler({ appCheckMode: "off", ...deps });
 
 function createMockRes() {
   return {

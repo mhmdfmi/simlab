@@ -316,6 +316,7 @@ test("dispatch-notification procurement_event writes bucket docs and sends tailo
   });
 
   const handler = createHandler({
+    appCheckMode: "off",
     FieldValue: {
       serverTimestamp: () => "TS",
       increment: (n) => n,
@@ -379,6 +380,7 @@ test("dispatch-notification procurement_event rejects non-approver calling APPRO
     requests: { req_e2e: BASE_REQUEST },
   });
   const handler = createHandler({
+    appCheckMode: "off",
     ensureAdminInitialized: () => ({
       auth: {
         verifyIdToken: async () => ({ uid: "staff_1", email: "staff1@example.com" }),

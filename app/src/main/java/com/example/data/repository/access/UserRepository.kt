@@ -21,6 +21,7 @@ import kotlinx.coroutines.tasks.await
 import java.net.URI
 import com.example.data.repository.governance.PushDispatcherConfig
 import com.example.data.repository.shared.FirestoreProvider
+import com.example.domain.access.UserPosition
 
 class UserRepository(
     private val db: FirebaseFirestore,
@@ -423,6 +424,31 @@ class UserRepository(
                 .map { it.trim().uppercase() }
                 .filter { it.isNotBlank() && it != "ALL" }
                 .distinct()
+            val normalizedPosition = UserPosition.normalizeOrBlank(positionHint)
+            if (positionHint.isNotBlank() && normalizedPosition !in UserPosition.ALL_OPTIONS) {
+                return Result.failure(
+                    IllegalArgumentException("Jabatan tidak valid. Pilih Staff Lab, Kepala Laboratorium, atau Kepala Program.")
+                )
+            }
+
+            if (sendEmailViaFirebase) {
+                val ctx = appContext
+                    ?: return Result.failure(
+                        IllegalStateException("Konteks aplikasi tidak tersedia untuk menghubungi server undangan Vercel.")
+                    )
+                return AccessBackendClient.createAndSendInvitation(
+                    context = ctx,
+                    db = db,
+                    email = trimmedEmail,
+                    role = role,
+                    assignedMajorId = cleanMajorId,
+                    assignedMajorCode = cleanMajorCode,
+                    assignedLabIds = cleanLabs,
+                    positionHint = normalizedPosition,
+                    operatorName = operatorName.ifBlank { "Creator Web" },
+                    baseUrl = cleanBase
+                )
+            }
 
             val existingUserSnap = usersCollection.whereEqualTo("email", trimmedEmail).limit(1).get().await()
             val existingUser = existingUserSnap.documents.firstOrNull()?.toObject(UserProfile::class.java)
@@ -454,7 +480,7 @@ class UserRepository(
                 assignedMajorId = cleanMajorId,
                 assignedMajorCode = cleanMajorCode,
                 assignedLabIds = cleanLabs,
-                positionHint = positionHint.trim(),
+                positionHint = normalizedPosition,
                 status = UserInvitation.STATUS_INVITED,
                 invitedByUid = operatorUserId,
                 invitedByName = operatorName.ifBlank { "Creator Web" },
@@ -480,18 +506,6 @@ class UserRepository(
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             inviteDocRef.set(payload).await()
-
-            if (sendEmailViaFirebase) {
-                val sendRes = dispatchInviteEmail(trimmedEmail, inviteUrl)
-                if (sendRes.isFailure) {
-                    runCatching { inviteDocRef.delete().await() }
-                    return Result.failure(
-                        sendRes.exceptionOrNull()
-                            ?: IllegalStateException("Gagal mengirim email undangan via Firebase Authentication.")
-                    )
-                }
-            }
-
             Result.success(invitation)
         } catch (e: Exception) {
             Log.e("UserRepo", "Gagal membuat undangan pengguna", e)
@@ -513,22 +527,15 @@ class UserRepository(
                 return Result.failure(IllegalStateException("Tautan undangan tidak valid."))
             }
 
-            val newExpiresAtMs = System.currentTimeMillis() + UserInvitation.INVITE_VALIDITY_MS
-            val sendRes = dispatchInviteEmail(invitation.email.trim().lowercase(), invitation.inviteUrl)
-            if (sendRes.isFailure) {
-                return Result.failure(
-                    sendRes.exceptionOrNull()
-                        ?: IllegalStateException("Gagal mengirim ulang tautan undangan via Firebase Authentication.")
+            val ctx = appContext
+                ?: return Result.failure(
+                    IllegalStateException("Konteks aplikasi tidak tersedia untuk menghubungi server undangan Vercel.")
                 )
-            }
-
-            invitationsCollection.document(invitation.id).update(
-                mapOf(
-                    "expiresAtMs" to newExpiresAtMs,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-            Result.success(Unit)
+            AccessBackendClient.resendInvitation(
+                context = ctx,
+                db = db,
+                inviteId = invitation.id
+            )
         } catch (e: Exception) {
             Log.e("UserRepo", "Gagal mengirim ulang email undangan", e)
             Result.failure(

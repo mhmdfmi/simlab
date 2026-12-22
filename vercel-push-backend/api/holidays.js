@@ -2,6 +2,7 @@ const {
   ensureAdminInitialized,
   extractBearerToken,
   parseJsonBody,
+  verifyAppCheckRequest,
   verifyPermanentCreatorCaller,
 } = require("../lib/firebase-admin");
 const {
@@ -67,6 +68,16 @@ module.exports = async function handler(req, res) {
       ok: false,
       error: err && err.message ? err.message : "Konfigurasi Firebase Admin belum lengkap.",
     });
+  }
+
+  const appCheckResult = await verifyAppCheckRequest({
+    req,
+    admin,
+    res,
+    routeLabel: "holidays",
+  });
+  if (!appCheckResult.ok) {
+    return;
   }
 
   // Untuk force refresh, wajibkan token Firebase ID Creator Web Permanen agar kuota API terlindungi

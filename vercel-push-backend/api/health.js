@@ -1,6 +1,8 @@
 const {
   DATABASE_ID,
   ensureAdminInitialized,
+  getAppCheckMode,
+  parseRecaptchaConfigFromEnv,
   parseServiceAccountFromEnv,
   parseWebClientConfigFromEnv,
   probeFirestoreAccess,
@@ -14,6 +16,8 @@ module.exports = async function handler(req, res) {
 
   const check = parseServiceAccountFromEnv();
   const webConfig = parseWebClientConfigFromEnv(process.env, check.projectId || "");
+  const recaptchaConfig = parseRecaptchaConfigFromEnv(process.env);
+  const appCheckMode = getAppCheckMode(process.env);
   const cronSecretConfigured = Boolean(String(process.env.CRON_SECRET || "").trim());
 
   if (!check.configured) {
@@ -23,6 +27,8 @@ module.exports = async function handler(req, res) {
       databaseId: DATABASE_ID,
       adminConfigured: false,
       webConfigConfigured: webConfig.configured,
+      recaptchaConfigured: recaptchaConfig.configured,
+      appCheckMode,
       cronSecretConfigured,
       firestoreOk: false,
       projectId: "",
@@ -48,6 +54,8 @@ module.exports = async function handler(req, res) {
     databaseId: DATABASE_ID,
     adminConfigured: true,
     webConfigConfigured: webConfig.configured,
+    recaptchaConfigured: recaptchaConfig.configured,
+    appCheckMode,
     cronSecretConfigured,
     firestoreOk,
     firestoreError,
