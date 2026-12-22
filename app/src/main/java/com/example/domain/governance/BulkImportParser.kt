@@ -1,9 +1,12 @@
 package com.example.domain.governance
 
+import com.example.data.model.inventory.AssetCategory
 import com.example.data.model.inventory.AssetCondition
 import com.example.data.model.inventory.AssetStatus
+import com.example.data.model.inventory.CategoryScope
 import com.example.data.model.shared.Lab
 import com.example.data.repository.shared.AppLanguage
+import com.example.domain.shared.HierarchyReferenceResolver
 import com.example.ui.theme.SimlabStrings
 import com.example.util.XlsxExportWriter
 import org.xmlpull.v1.XmlPullParser
@@ -39,6 +42,7 @@ data class ParsedImportAssetRow(
     val majorId: String,
     val majorCode: String,
     val categoryName: String,
+    val categoryId: String = "",
     val brand: String,
     val model: String,
     val goodCount: Int,
@@ -332,7 +336,8 @@ object BulkImportParser {
         rawMatrix: List<List<String>>,
         labs: List<Lab>,
         existingAssetCodes: Set<String>,
-        existingAssetIdentitiesByLab: Set<String> = emptySet()
+        existingAssetIdentitiesByLab: Set<String> = emptySet(),
+        categories: List<AssetCategory> = emptyList()
     ): BulkImportPreview<ParsedImportAssetRow> {
         val headerIdx = rawMatrix.indexOfFirst { row ->
             val joined = row.joinToString("|").lowercase()
@@ -355,8 +360,9 @@ object BulkImportParser {
         }
         val headers = rawMatrix[headerIdx].map { normalizeHeader(it) }
         val labsByCode = labs.associateBy { it.code.trim().uppercase() }
+        val categoryIndex = HierarchyReferenceResolver.indexCategories(categories)
         val seenCodes = existingAssetCodes.map { it.trim().uppercase() }.toMutableSet()
-        val seenIdentities = existingAssetIdentitiesByLab.toMutableSet()
+        val seenIdentities = existingIdentitiesNormalize(existingAssetIdentitiesByLab)
         val valid = mutableListOf<ParsedImportAssetRow>()
         val errors = mutableListOf<ImportRowError>()
         val dataRows = rawMatrix.drop(headerIdx + 1)
@@ -439,6 +445,13 @@ object BulkImportParser {
                         val status = if (usable > 0) AssetStatus.AVAILABLE.code else AssetStatus.DISPOSED.code
                         seenCodes.add(code)
                         seenIdentities.add(rowIdentityKey)
+                        val matchedCat = categoryIndex.resolve(
+                            categoryId = null,
+                            categoryName = category,
+                            preferredScope = CategoryScope.INVENTORY
+                        )
+                        val resolvedCategoryId = matchedCat?.id.orEmpty()
+                        val resolvedCategoryName = matchedCat?.name ?: category.trim().uppercase()
                         valid.add(
                             ParsedImportAssetRow(
                                 rowNumber = rowNum,
@@ -447,7 +460,8 @@ object BulkImportParser {
                                 labId = lab.code,
                                 majorId = lab.effectiveMajorId(),
                                 majorCode = lab.effectiveMajorCode(),
-                                categoryName = category,
+                                categoryName = resolvedCategoryName,
+                                categoryId = resolvedCategoryId,
                                 brand = brand,
                                 model = model,
                                 goodCount = effGood,
@@ -623,6 +637,12 @@ object BulkImportParser {
 
     private fun Map<String, String>.pick(vararg keys: String): String =
         keys.firstNotNullOfOrNull { k -> this[k]?.takeIf { it.isNotBlank() } } ?: ""
+
+    private fun existingIdentitiesNormalize(raw: Set<String>): MutableSet<String> =
+        raw.mapNotNull { key ->
+            val clean = key.trim()
+            if (clean.isEmpty()) null else clean.replaceFirst(clean.substringBefore('|'), clean.substringBefore('|').uppercase())
+        }.toMutableSet()
 
     internal fun parseWholeIntCell(raw: String): Int? {
         val clean = raw.trim()

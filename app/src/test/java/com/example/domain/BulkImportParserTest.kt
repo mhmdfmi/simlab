@@ -12,8 +12,14 @@ import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import com.example.data.model.inventory.AssetCategory
+import com.example.data.model.inventory.AssetCondition
+import com.example.data.model.inventory.AssetStatus
+import com.example.data.model.inventory.CategoryScope
 import com.example.domain.governance.BulkImportParser
 import com.example.domain.governance.BulkImportType
+import com.example.domain.inventory.AssetStockPolicy
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -73,5 +79,88 @@ class BulkImportParserTest {
             zip.closeEntry()
         }
         BulkImportParser.parseXlsxMatrix(ByteArrayInputStream(baos.toByteArray()))
+    }
+
+    @Test
+    fun validateAssetsMatrix_resolvesCategoryIdAndSkipsDuplicates() {
+        val categories = listOf(
+            AssetCategory(id = "cat_komputer", name = "KOMPUTER", scope = CategoryScope.INVENTORY.code),
+            AssetCategory(id = "cat_jaringan", name = "JARINGAN", scope = CategoryScope.INVENTORY.code),
+            AssetCategory(id = "cat_lainnya", name = "LAINNYA", scope = CategoryScope.INVENTORY.code)
+        )
+        val labs = listOf(Lab(id = "LAB-TIK", code = "LAB-TIK", name = "Lab TIK", majorId = "m_tik", majorCode = "TIK"))
+        val existingCodes = setOf("AST-LAB-TIK-016")
+        val existingIdentities = setOf(
+            "lab-tik|${AssetStockPolicy.assetIdentityKey("MONITOR", "", "")}"
+        )
+        val csv = """
+            code,name,labId,categoryName,brand,model,goodCount,minorDamageCount,heavyDamageCount,lostCount,notes
+            AST-LAB-TIK-016,PC,LAB-TIK,komputer,,,30,0,1,0,Duplikat kode
+            AST-LAB-TIK-018,MONITOR,LAB-TIK,KOMPUTER,,,31,0,0,0,Duplikat identitas
+            AST-LAB-TIK-030,KABEL VGA,LAB-TIK,komputer,,,0,12,0,0,"RUSAK (TERKADANG BISA)"
+            AST-LAB-TIK-021,SWITCH,LAB-TIK,jaringan,,,4,0,0,0,
+            AST-LAB-TIK-032,"KABEL USB A ( MALE & FEMALE )",LAB-TIK,KOMPUTER,,,0,0,1,0,RUSAK
+        """.trimIndent()
+        val matrix = BulkImportParser.parseCsvMatrix(csv)
+        val preview = BulkImportParser.validateAssetsMatrix(
+            rawMatrix = matrix,
+            labs = labs,
+            existingAssetCodes = existingCodes,
+            existingAssetIdentitiesByLab = existingIdentities,
+            categories = categories
+        )
+        assertEquals(2, preview.errors.size)
+        assertEquals(3, preview.validRows.size)
+
+        val vga = preview.validRows.first { it.code == "AST-LAB-TIK-030" }
+        assertEquals("cat_komputer", vga.categoryId)
+        assertEquals("KOMPUTER", vga.categoryName)
+        assertEquals(12, vga.totalStock)
+        assertEquals(12, vga.availableStock)
+        assertEquals(AssetCondition.MINOR_DAMAGE.code, vga.condition)
+        assertEquals(AssetStatus.AVAILABLE.code, vga.status)
+
+        val sw = preview.validRows.first { it.code == "AST-LAB-TIK-021" }
+        assertEquals("cat_jaringan", sw.categoryId)
+        assertEquals("JARINGAN", sw.categoryName)
+
+        val usb = preview.validRows.first { it.code == "AST-LAB-TIK-032" }
+        assertEquals("KABEL USB A ( MALE & FEMALE )", usb.name)
+        assertEquals(0, usb.availableStock)
+        assertEquals(AssetCondition.HEAVY_DAMAGE.code, usb.condition)
+        assertEquals(AssetStatus.DISPOSED.code, usb.status)
+    }
+
+    @Test
+    fun labTikBulkImportCsv_parsesAll26RowsStartingAt016() {
+        val candidates = listOf(
+            File("../docs/inventaris_lab_tik_bulk_import.csv"),
+            File("docs/inventaris_lab_tik_bulk_import.csv")
+        )
+        val csvFile = candidates.firstOrNull { it.exists() } ?: return
+        val matrix = BulkImportParser.parseCsvMatrix(csvFile.readText(Charsets.UTF_8))
+        val categories = listOf(
+            AssetCategory(id = "cat_komputer", name = "KOMPUTER", scope = CategoryScope.INVENTORY.code),
+            AssetCategory(id = "cat_jaringan", name = "JARINGAN", scope = CategoryScope.INVENTORY.code),
+            AssetCategory(id = "cat_lainnya", name = "LAINNYA", scope = CategoryScope.INVENTORY.code)
+        )
+        val labs = listOf(Lab(id = "TIK", code = "TIK", name = "Lab TIK Bersama", majorId = Lab.SHARED_MAJOR_ID, majorCode = Lab.SHARED_MAJOR_CODE, isSharedRoom = true))
+        val preview = BulkImportParser.validateAssetsMatrix(
+            rawMatrix = matrix,
+            labs = labs,
+            existingAssetCodes = emptySet(),
+            existingAssetIdentitiesByLab = emptySet(),
+            categories = categories
+        )
+        assertTrue("Errors: ${preview.errors}", preview.errors.isEmpty())
+        assertEquals(26, preview.validRows.size)
+        assertEquals("AST-TIK-016", preview.validRows.first().code)
+        assertEquals("AST-TIK-041", preview.validRows.last().code)
+        assertEquals(367, preview.validRows.sumOf { it.totalStock })
+        assertEquals(323, preview.validRows.sumOf { it.goodCount })
+        assertEquals(12, preview.validRows.sumOf { it.minorDamageCount })
+        assertEquals(32, preview.validRows.sumOf { it.heavyDamageCount })
+        assertEquals(0, preview.validRows.sumOf { it.lostCount })
+        assertTrue(preview.validRows.all { it.categoryId.isNotBlank() && it.labId == "TIK" })
     }
 }

@@ -153,7 +153,7 @@ class DataGovernanceRepository(private val db: FirebaseFirestore) {
                             "labId" to row.labId,
                             "majorId" to row.majorId,
                             "majorCode" to row.majorCode,
-                            "categoryId" to "",
+                            "categoryId" to row.categoryId,
                             "categoryName" to row.categoryName,
                             "code" to row.code,
                             "name" to row.name,

@@ -721,6 +721,7 @@ fun SimlabNavRouter(
                 currentUserProfile = userProfile,
                 labs = uiState.allLabs,
                 existingAssets = uiState.sharedAssets,
+                categories = uiState.categories,
                 dataGovernanceRepository = repositories.dataGovernanceRepository,
                 auditRepository = repositories.auditRepository
             )

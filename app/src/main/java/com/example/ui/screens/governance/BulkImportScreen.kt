@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.inventory.Asset
+import com.example.data.model.inventory.AssetCategory
 import com.example.data.model.shared.Lab
 import com.example.data.model.access.UserProfile
 import com.example.data.repository.governance.AuditRepository
@@ -84,6 +85,7 @@ fun BulkImportScreen(
     currentUserProfile: UserProfile?,
     labs: List<Lab>,
     existingAssets: List<Asset>,
+    categories: List<AssetCategory> = emptyList(),
     dataGovernanceRepository: DataGovernanceRepository,
     auditRepository: AuditRepository
 ) {
@@ -194,7 +196,8 @@ fun BulkImportScreen(
                         rawMatrix = matrix,
                         labs = labs,
                         existingAssetCodes = existingCodes,
-                        existingAssetIdentitiesByLab = existingIdentities
+                        existingAssetIdentitiesByLab = existingIdentities,
+                        categories = categories
                     )
                     schedulePreview = null
                 } else {
