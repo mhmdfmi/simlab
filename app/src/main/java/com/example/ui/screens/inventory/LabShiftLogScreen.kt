@@ -53,6 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,10 +76,12 @@ import com.example.data.repository.governance.AuditRepository
 import com.example.data.repository.shared.DefaultListViewMode
 import com.example.data.repository.inventory.LabShiftLogRepository
 import com.example.domain.shared.AccessPolicy
+import com.example.domain.shared.LocalLabFilterHelper
 import com.example.domain.shared.MultiMajorScopePolicy
 import com.example.domain.shared.AcademicSemesterCalendar
 import com.example.ui.components.shared.BadgeVariant
 import com.example.ui.components.shared.ConditionFilterChip
+import com.example.ui.components.shared.LocalLabFilterChips
 import com.example.ui.components.shared.MaterialCalendarDatePickerModal
 import com.example.ui.components.inventory.LabShiftLogDataTable
 import com.example.ui.components.shared.SimlabConfirmDialog
@@ -126,14 +129,28 @@ fun LabShiftLogScreen(
     val scopedLabs = remember(labs, userProfile) {
         MultiMajorScopePolicy.scopedLabsForUser(userProfile, labs)
     }
+    val showMultiLabControls = remember(scopedLabs, selectedLabId) {
+        LocalLabFilterHelper.shouldShowMultiLabFilter(scopedLabs, selectedLabId)
+    }
+    var selectedLocalLabFilter by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(showMultiLabControls, selectedLabId, scopedLabs) {
+        val normalized = LocalLabFilterHelper.normalizeSelection(
+            currentSelection = selectedLocalLabFilter,
+            showMultiLabControls = showMultiLabControls,
+            scopedLabs = scopedLabs
+        )
+        if (normalized != selectedLocalLabFilter) {
+            selectedLocalLabFilter = normalized
+        }
+    }
     val allowedLabSet = remember(scopedLabs) {
         scopedLabs.map { it.code.uppercase() }.toSet()
     }
-    val scopedLogs = remember(shiftLogs, selectedLabId, userProfile, allowedLabSet) {
+    val scopedLogs = remember(shiftLogs, selectedLabId, selectedLocalLabFilter, userProfile, allowedLabSet) {
         shiftLogs.filter { log ->
             val inLab = selectedLabId.isBlank() || selectedLabId == "ALL" || log.labId.equals(selectedLabId, ignoreCase = true)
             val inScope = userProfile?.hasGlobalLabAccess == true || log.labId.uppercase() in allowedLabSet
-            inLab && inScope
+            inLab && inScope && LocalLabFilterHelper.matchesLab(log.labId, selectedLocalLabFilter)
         }
     }
 
@@ -205,6 +222,13 @@ fun LabShiftLogScreen(
                     onClick = { shiftFilter = if (shiftFilter == sp.code) null else sp.code }
                 )
             }
+            LocalLabFilterChips(
+                scopedLabs = scopedLabs,
+                selectedLabCode = selectedLocalLabFilter,
+                showControls = showMultiLabControls,
+                onSelectLab = { selectedLocalLabFilter = it },
+                testTagPrefix = "chip_shift_log"
+            )
         },
         countText = localizedText("${filteredLogs.size} Log Shift", "${filteredLogs.size} Shift Logs"),
         sortContent = {
@@ -229,7 +253,7 @@ fun LabShiftLogScreen(
                         val res = ExcelExportHelper.exportShiftLogs(
                             context = context,
                             logs = filteredLogs,
-                            labFilter = selectedLabId,
+                            labFilter = LocalLabFilterHelper.effectiveExportLabFilter(selectedLabId, selectedLocalLabFilter),
                             actorName = userProfile?.name ?: SimlabStrings.pick(lang, "Staf Lab", "Lab Staff"),
                             language = lang
                         )
@@ -349,6 +373,13 @@ fun LabShiftLogScreen(
                         onClick = { shiftFilter = if (shiftFilter == sp.code) null else sp.code }
                     )
                 }
+                LocalLabFilterChips(
+                    scopedLabs = scopedLabs,
+                    selectedLabCode = selectedLocalLabFilter,
+                    showControls = showMultiLabControls,
+                    onSelectLab = { selectedLocalLabFilter = it },
+                    testTagPrefix = "chip_shift_log_focus"
+                )
             },
             sortContent = {
                 SimlabSortMenuChip(

@@ -60,6 +60,7 @@ import com.example.data.model.shared.Lab
 import com.example.data.model.shared.SchoolMajor
 import com.example.data.repository.shared.AppLanguage
 import com.example.ui.components.procurement.formatRupiah
+import com.example.ui.components.shared.LocalLabFilterChips
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.StatusRedBg
 import com.example.ui.theme.StatusRedText
@@ -82,16 +83,21 @@ internal fun ProcurementRequestsFilterSection(
     lang: AppLanguage,
     statusFilter: ProcurementStatus?,
     priorityFilter: ProcurementPriority?,
+    scopedLabs: List<Lab>,
+    selectedLocalLabFilter: String?,
+    showMultiLabControls: Boolean,
     canExport: Boolean,
     onStatusFilterChange: (ProcurementStatus?) -> Unit,
     onPriorityFilterChange: (ProcurementPriority?) -> Unit,
+    onLocalLabFilterChange: (String?) -> Unit,
     onExportClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         FilterChip(
             selected = statusFilter == null,
@@ -105,6 +111,13 @@ internal fun ProcurementRequestsFilterSection(
                 label = { Text(st.labelFor(lang), fontSize = 11.5.sp) }
             )
         }
+        LocalLabFilterChips(
+            scopedLabs = scopedLabs,
+            selectedLabCode = selectedLocalLabFilter,
+            showControls = showMultiLabControls,
+            onSelectLab = onLocalLabFilterChange,
+            testTagPrefix = "chip_procurement"
+        )
     }
     Row(
         modifier = Modifier
@@ -130,10 +143,31 @@ internal fun ProcurementRequestsFilterSection(
 @Composable
 internal fun ProcurementApprovalExportRow(
     lang: AppLanguage,
+    scopedLabs: List<Lab>,
+    selectedLocalLabFilter: String?,
+    showMultiLabControls: Boolean,
     canExport: Boolean,
+    onLocalLabFilterChange: (String?) -> Unit,
     onExportClick: () -> Unit
 ) {
     // Export Excel actions are now grouped in the upward Speed Dial FAB.
+    if (showMultiLabControls) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            LocalLabFilterChips(
+                scopedLabs = scopedLabs,
+                selectedLabCode = selectedLocalLabFilter,
+                showControls = showMultiLabControls,
+                onSelectLab = onLocalLabFilterChange,
+                testTagPrefix = "chip_procurement_approval"
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -251,17 +285,19 @@ internal fun ProcurementCreatorQueueFilterSection(
                     )
                 }
             }
-            FilterChip(
-                selected = creatorLabFilter == "ALL",
-                onClick = { onLabChange("ALL") },
-                label = { Text(SimlabStrings.pick(lang, "Semua Lab", "All Labs"), fontSize = 11.sp) }
-            )
-            labs.forEach { lab ->
+            if (labs.size > 1) {
                 FilterChip(
-                    selected = creatorLabFilter == lab.code,
-                    onClick = { onLabChange(if (creatorLabFilter == lab.code) "ALL" else lab.code) },
-                    label = { Text(lab.code, fontSize = 11.sp) }
+                    selected = creatorLabFilter == "ALL",
+                    onClick = { onLabChange("ALL") },
+                    label = { Text(SimlabStrings.pick(lang, "Semua Lab", "All Labs"), fontSize = 11.sp) }
                 )
+                labs.forEach { lab ->
+                    FilterChip(
+                        selected = creatorLabFilter == lab.code,
+                        onClick = { onLabChange(if (creatorLabFilter == lab.code) "ALL" else lab.code) },
+                        label = { Text(lab.code, fontSize = 11.sp) }
+                    )
+                }
             }
         }
 

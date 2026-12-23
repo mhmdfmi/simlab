@@ -41,6 +41,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -69,9 +70,11 @@ import com.example.data.repository.shared.DefaultListViewMode
 import com.example.data.repository.inventory.InventoryRepository
 import com.example.data.repository.inventory.StockOpnameRepository
 import com.example.domain.shared.AccessPolicy
+import com.example.domain.shared.LocalLabFilterHelper
 import com.example.domain.shared.MultiMajorScopePolicy
 import com.example.ui.components.shared.BadgeVariant
 import com.example.ui.components.shared.ConditionFilterChip
+import com.example.ui.components.shared.LocalLabFilterChips
 import com.example.ui.components.inventory.CreateOpnameSessionDialog
 import com.example.ui.components.inventory.OpnameChecklistItemCard
 import com.example.ui.components.inventory.OpnameItemCheckDialog
@@ -123,6 +126,20 @@ fun StockOpnameScreen(
     val scopedLabs = remember(labs, userProfile) {
         MultiMajorScopePolicy.scopedLabsForUser(userProfile, labs)
     }
+    val showMultiLabControls = remember(scopedLabs, selectedLabId) {
+        LocalLabFilterHelper.shouldShowMultiLabFilter(scopedLabs, selectedLabId)
+    }
+    var selectedLocalLabFilter by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(showMultiLabControls, selectedLabId, scopedLabs) {
+        val normalized = LocalLabFilterHelper.normalizeSelection(
+            currentSelection = selectedLocalLabFilter,
+            showMultiLabControls = showMultiLabControls,
+            scopedLabs = scopedLabs
+        )
+        if (normalized != selectedLocalLabFilter) {
+            selectedLocalLabFilter = normalized
+        }
+    }
     val allowedLabIds = remember(userProfile, labs) {
         MultiMajorScopePolicy.scopedLabCodesForUser(userProfile, labs)
     }
@@ -141,20 +158,23 @@ fun StockOpnameScreen(
     val observedSessions by sessionsFallbackFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val observedAssets by assetsFallbackFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 
-    val sessions = remember(useSharedSessions, sharedOpnameSessions, observedSessions, selectedLabId, userProfile, labs) {
+    val allScopedSessions = remember(useSharedSessions, sharedOpnameSessions, observedSessions, selectedLabId, userProfile, labs) {
         val base = if (useSharedSessions) {
             if (selectedLabId.isBlank() || selectedLabId == "ALL") sharedOpnameSessions
             else sharedOpnameSessions.filter { it.labId.equals(selectedLabId, ignoreCase = true) }
         } else observedSessions
         MultiMajorScopePolicy.filterScopedOpnameSessions(base, userProfile, labs)
     }
+    val sessions = remember(allScopedSessions, selectedLocalLabFilter) {
+        allScopedSessions.filter { LocalLabFilterHelper.matchesLab(it.labId, selectedLocalLabFilter) }
+    }
     val allScopedAssets = remember(sharedAssets, observedAssets, userProfile, labs) {
         MultiMajorScopePolicy.filterScopedAssets(sharedAssets ?: observedAssets, userProfile, labs)
     }
 
     var selectedSessionId by remember { mutableStateOf<String?>(null) }
-    val selectedSession = remember(sessions, selectedSessionId) {
-        sessions.firstOrNull { it.id == selectedSessionId }
+    val selectedSession = remember(allScopedSessions, selectedSessionId) {
+        allScopedSessions.firstOrNull { it.id == selectedSessionId }
     }
 
     var searchQuery by remember { mutableStateOf("") }
@@ -245,6 +265,13 @@ fun StockOpnameScreen(
                 ConditionFilterChip(label = SimlabStrings.all(lang), count = sessions.size, isSelected = sessionStatusFilter == null, onClick = { sessionStatusFilter = null })
                 ConditionFilterChip(label = SimlabStrings.pick(lang, "Draft", "Draft"), count = draftCount, isSelected = sessionStatusFilter == OpnameSessionStatus.DRAFT.code, onClick = { sessionStatusFilter = OpnameSessionStatus.DRAFT.code })
                 ConditionFilterChip(label = SimlabStrings.pick(lang, "Selesai", "Finalized"), count = finalCount, isSelected = sessionStatusFilter == OpnameSessionStatus.FINALIZED.code, onClick = { sessionStatusFilter = OpnameSessionStatus.FINALIZED.code })
+                LocalLabFilterChips(
+                    scopedLabs = scopedLabs,
+                    selectedLabCode = selectedLocalLabFilter,
+                    showControls = showMultiLabControls,
+                    onSelectLab = { selectedLocalLabFilter = it },
+                    testTagPrefix = "chip_opname"
+                )
             },
             countText = SimlabStrings.pick(lang, "${filteredSessions.size} Sesi", "${filteredSessions.size} Sessions"),
             sortContent = {
@@ -272,7 +299,7 @@ fun StockOpnameScreen(
                     cardTag = "btn_opname_sessions_view_card"
                 )
             },
-            bottomFooter = if (sessions.size >= sessionLimit) {
+            bottomFooter = if (allScopedSessions.size >= sessionLimit) {
                 {
                     OutlinedButton(
                         onClick = { sessionLimit += StockOpnameRepository.DEFAULT_SESSIONS_LIMIT },
@@ -836,6 +863,13 @@ fun StockOpnameScreen(
                 ConditionFilterChip(label = SimlabStrings.all(lang), count = sessions.size, isSelected = sessionStatusFilter == null, onClick = { sessionStatusFilter = null })
                 ConditionFilterChip(label = SimlabStrings.pick(lang, "Draft", "Draft"), count = draftCount, isSelected = sessionStatusFilter == OpnameSessionStatus.DRAFT.code, onClick = { sessionStatusFilter = OpnameSessionStatus.DRAFT.code })
                 ConditionFilterChip(label = SimlabStrings.pick(lang, "Selesai", "Finalized"), count = finalCount, isSelected = sessionStatusFilter == OpnameSessionStatus.FINALIZED.code, onClick = { sessionStatusFilter = OpnameSessionStatus.FINALIZED.code })
+                LocalLabFilterChips(
+                    scopedLabs = scopedLabs,
+                    selectedLabCode = selectedLocalLabFilter,
+                    showControls = showMultiLabControls,
+                    onSelectLab = { selectedLocalLabFilter = it },
+                    testTagPrefix = "chip_opname_focus"
+                )
             },
             sortContent = {
                 SimlabSortMenuChip(

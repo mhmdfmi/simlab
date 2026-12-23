@@ -72,8 +72,10 @@ import com.example.data.repository.inventory.DamageReportRepository
 import com.example.data.repository.shared.DefaultListViewMode
 import com.example.domain.shared.AccessAction
 import com.example.domain.shared.AccessPolicy
+import com.example.domain.shared.LocalLabFilterHelper
 import com.example.domain.shared.MultiMajorScopePolicy
 import com.example.ui.components.shared.ConditionFilterChip
+import com.example.ui.components.shared.LocalLabFilterChips
 import com.example.ui.components.inventory.DamageReportDialogHost
 import com.example.ui.components.inventory.DamageReportItemCard
 import com.example.ui.components.inventory.ReportDataTable
@@ -126,6 +128,20 @@ fun DamageReportScreen(
     val scopedLabs = remember(labs, userProfile) {
         MultiMajorScopePolicy.scopedLabsForUser(userProfile, labs)
     }
+    val showMultiLabControls = remember(scopedLabs, selectedLabId) {
+        LocalLabFilterHelper.shouldShowMultiLabFilter(scopedLabs, selectedLabId)
+    }
+    var selectedLocalLabFilter by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(showMultiLabControls, selectedLabId, scopedLabs) {
+        val normalized = LocalLabFilterHelper.normalizeSelection(
+            currentSelection = selectedLocalLabFilter,
+            showMultiLabControls = showMultiLabControls,
+            scopedLabs = scopedLabs
+        )
+        if (normalized != selectedLocalLabFilter) {
+            selectedLocalLabFilter = normalized
+        }
+    }
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedStatusFilter by remember { mutableStateOf<String?>(null) }
@@ -159,12 +175,13 @@ fun DamageReportScreen(
         if (sharedReports != null) emptyFlow() else damageReportRepository.observeReports(selectedLabId, allowedLabIds)
     }
     val observedReports by reportsFallbackFlow.collectAsStateWithLifecycle(initialValue = emptyList())
-    val reports = remember(sharedReports, observedReports, selectedLabId, userProfile, labs) {
+    val reports = remember(sharedReports, observedReports, selectedLabId, selectedLocalLabFilter, userProfile, labs) {
         val base = if (sharedReports != null) {
             if (selectedLabId.isBlank() || selectedLabId == "ALL") sharedReports
             else sharedReports.filter { it.labId.equals(selectedLabId, ignoreCase = true) }
         } else observedReports
         MultiMajorScopePolicy.filterScopedReports(base, userProfile, labs)
+            .filter { LocalLabFilterHelper.matchesLab(it.labId, selectedLocalLabFilter) }
     }
     val scopedAssets = remember(sharedAssets, userProfile, labs) {
         sharedAssets?.let { MultiMajorScopePolicy.filterScopedAssets(it, userProfile, labs) } ?: emptyList()
@@ -248,6 +265,13 @@ fun DamageReportScreen(
                 count = rejectedCount,
                 isSelected = selectedStatusFilter == DamageReportStatus.REJECTED.code,
                 onClick = { selectedStatusFilter = if (selectedStatusFilter == DamageReportStatus.REJECTED.code) null else DamageReportStatus.REJECTED.code }
+            )
+            LocalLabFilterChips(
+                scopedLabs = scopedLabs,
+                selectedLabCode = selectedLocalLabFilter,
+                showControls = showMultiLabControls,
+                onSelectLab = { selectedLocalLabFilter = it },
+                testTagPrefix = "chip_damage"
             )
         },
         countText = SimlabStrings.pick(lang, "${filteredReports.size} Laporan", "${filteredReports.size} Reports"),
@@ -461,6 +485,13 @@ fun DamageReportScreen(
                     count = rejectedCount,
                     isSelected = selectedStatusFilter == DamageReportStatus.REJECTED.code,
                     onClick = { selectedStatusFilter = if (selectedStatusFilter == DamageReportStatus.REJECTED.code) null else DamageReportStatus.REJECTED.code }
+                )
+                LocalLabFilterChips(
+                    scopedLabs = scopedLabs,
+                    selectedLabCode = selectedLocalLabFilter,
+                    showControls = showMultiLabControls,
+                    onSelectLab = { selectedLocalLabFilter = it },
+                    testTagPrefix = "chip_damage_focus"
                 )
             },
             sortContent = {

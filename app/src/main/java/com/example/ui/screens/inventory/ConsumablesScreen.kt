@@ -48,6 +48,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -76,9 +77,11 @@ import com.example.data.repository.governance.AuditRepository
 import com.example.data.repository.inventory.ConsumableRepository
 import com.example.data.repository.shared.DefaultListViewMode
 import com.example.domain.shared.AccessPolicy
+import com.example.domain.shared.LocalLabFilterHelper
 import com.example.domain.shared.MultiMajorScopePolicy
 import com.example.ui.components.shared.BadgeVariant
 import com.example.ui.components.shared.ConditionFilterChip
+import com.example.ui.components.shared.LocalLabFilterChips
 import com.example.ui.components.inventory.ConsumableDataTable
 import com.example.ui.components.inventory.ConsumableFormDialog
 import com.example.ui.components.inventory.ConsumableTransactionDialog
@@ -136,22 +139,36 @@ fun ConsumablesScreen(
     val scopedLabs = remember(labs, userProfile) {
         MultiMajorScopePolicy.scopedLabsForUser(userProfile, labs)
     }
+    val showMultiLabControls = remember(scopedLabs, selectedLabId) {
+        LocalLabFilterHelper.shouldShowMultiLabFilter(scopedLabs, selectedLabId)
+    }
+    var selectedLocalLabFilter by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(showMultiLabControls, selectedLabId, scopedLabs) {
+        val normalized = LocalLabFilterHelper.normalizeSelection(
+            currentSelection = selectedLocalLabFilter,
+            showMultiLabControls = showMultiLabControls,
+            scopedLabs = scopedLabs
+        )
+        if (normalized != selectedLocalLabFilter) {
+            selectedLocalLabFilter = normalized
+        }
+    }
     val allowedLabSet = remember(scopedLabs) {
         scopedLabs.map { it.code.uppercase() }.toSet()
     }
 
-    val scopedItems = remember(consumables, selectedLabId, userProfile, allowedLabSet) {
+    val scopedItems = remember(consumables, selectedLabId, selectedLocalLabFilter, userProfile, allowedLabSet) {
         consumables.filter { item ->
             val inLab = selectedLabId.isBlank() || selectedLabId == "ALL" || item.labId.equals(selectedLabId, ignoreCase = true)
             val inScope = userProfile?.hasGlobalLabAccess == true || item.labId.uppercase() in allowedLabSet
-            inLab && inScope
+            inLab && inScope && LocalLabFilterHelper.matchesLab(item.labId, selectedLocalLabFilter)
         }
     }
-    val scopedLogs = remember(consumableLogs, selectedLabId, userProfile, allowedLabSet) {
+    val scopedLogs = remember(consumableLogs, selectedLabId, selectedLocalLabFilter, userProfile, allowedLabSet) {
         consumableLogs.filter { log ->
             val inLab = selectedLabId.isBlank() || selectedLabId == "ALL" || log.labId.equals(selectedLabId, ignoreCase = true)
             val inScope = userProfile?.hasGlobalLabAccess == true || log.labId.uppercase() in allowedLabSet
-            inLab && inScope
+            inLab && inScope && LocalLabFilterHelper.matchesLab(log.labId, selectedLocalLabFilter)
         }
     }
 
@@ -214,7 +231,7 @@ fun ConsumablesScreen(
         ExcelExportHelper.exportConsumables(
             context = context,
             items = filteredItems,
-            labFilter = selectedLabId,
+            labFilter = LocalLabFilterHelper.effectiveExportLabFilter(selectedLabId, selectedLocalLabFilter),
             actorName = userProfile?.name ?: "Staf Lab",
             language = lang
         ).onFailure { err ->
@@ -276,6 +293,23 @@ fun ConsumablesScreen(
                     count = outCount,
                     isSelected = stockFilter == "OUT",
                     onClick = { stockFilter = if (stockFilter == "OUT") null else "OUT" }
+                )
+                LocalLabFilterChips(
+                    scopedLabs = scopedLabs,
+                    selectedLabCode = selectedLocalLabFilter,
+                    showControls = showMultiLabControls,
+                    onSelectLab = { selectedLocalLabFilter = it },
+                    testTagPrefix = "chip_consumable"
+                )
+            }
+        } else if (showMultiLabControls) {
+            {
+                LocalLabFilterChips(
+                    scopedLabs = scopedLabs,
+                    selectedLabCode = selectedLocalLabFilter,
+                    showControls = showMultiLabControls,
+                    onSelectLab = { selectedLocalLabFilter = it },
+                    testTagPrefix = "chip_consumable_log"
                 )
             }
         } else null,
@@ -496,6 +530,13 @@ fun ConsumablesScreen(
                     count = outCount,
                     isSelected = stockFilter == "OUT",
                     onClick = { stockFilter = if (stockFilter == "OUT") null else "OUT" }
+                )
+                LocalLabFilterChips(
+                    scopedLabs = scopedLabs,
+                    selectedLabCode = selectedLocalLabFilter,
+                    showControls = showMultiLabControls,
+                    onSelectLab = { selectedLocalLabFilter = it },
+                    testTagPrefix = "chip_consumable_focus"
                 )
             },
             sortContent = {

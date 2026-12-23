@@ -95,10 +95,12 @@ import com.example.data.repository.inventory.WorkstationRepository
 import com.example.domain.shared.AccessAction
 import com.example.domain.shared.AccessPolicy
 import com.example.domain.inventory.AssetStockPolicy
+import com.example.domain.shared.LocalLabFilterHelper
 import com.example.domain.shared.MultiMajorScopePolicy
 import com.example.report.shared.ReportType
 import com.example.ui.components.inventory.AssetItemCardWithActions
 import com.example.ui.components.shared.ConditionFilterChip
+import com.example.ui.components.shared.LocalLabFilterChips
 import com.example.ui.components.inventory.InventoryDataTable
 import com.example.ui.components.inventory.InventoryDialogHost
 import com.example.ui.components.reporting.PrintReportDialog
@@ -173,6 +175,20 @@ fun InventoryScreen(
     val scopedLabs = remember(labs, userProfile) {
         MultiMajorScopePolicy.scopedLabsForUser(userProfile, labs)
     }
+    val showMultiLabControls = remember(scopedLabs, selectedLabId) {
+        LocalLabFilterHelper.shouldShowMultiLabFilter(scopedLabs, selectedLabId)
+    }
+    var selectedLocalLabFilter by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(showMultiLabControls, selectedLabId, scopedLabs) {
+        val normalized = LocalLabFilterHelper.normalizeSelection(
+            currentSelection = selectedLocalLabFilter,
+            showMultiLabControls = showMultiLabControls,
+            scopedLabs = scopedLabs
+        )
+        if (normalized != selectedLocalLabFilter) {
+            selectedLocalLabFilter = normalized
+        }
+    }
 
     val assetsFallbackFlow = remember(sharedAssets == null, selectedLabId, allowedLabIds, inventoryRepository) {
         if (sharedAssets != null) emptyFlow() else inventoryRepository.observeAssets(selectedLabId, allowedLabIds)
@@ -189,19 +205,21 @@ fun InventoryScreen(
     val observedLoans by loansFallbackFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val observedCategories by categoriesFallbackFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 
-    val assets = remember(sharedAssets, observedAssets, selectedLabId, userProfile, labs) {
+    val assets = remember(sharedAssets, observedAssets, selectedLabId, selectedLocalLabFilter, userProfile, labs) {
         val base = if (sharedAssets != null) {
             if (selectedLabId.isBlank() || selectedLabId == "ALL") sharedAssets
             else sharedAssets.filter { it.labId.equals(selectedLabId, ignoreCase = true) }
         } else observedAssets
         MultiMajorScopePolicy.filterScopedAssets(base, userProfile, labs)
+            .filter { LocalLabFilterHelper.matchesLab(it.labId, selectedLocalLabFilter) }
     }
-    val allScopedLoans = remember(sharedLoans, observedLoans, selectedLabId, userProfile, labs) {
+    val allScopedLoans = remember(sharedLoans, observedLoans, selectedLabId, selectedLocalLabFilter, userProfile, labs) {
         val base = if (sharedLoans != null) {
             if (selectedLabId.isBlank() || selectedLabId == "ALL") sharedLoans
             else sharedLoans.filter { it.labId.equals(selectedLabId, ignoreCase = true) }
         } else observedLoans
         MultiMajorScopePolicy.filterScopedLoans(base, userProfile, labs)
+            .filter { LocalLabFilterHelper.matchesLab(it.labId, selectedLocalLabFilter) }
     }
     val activeLoans = remember(allScopedLoans) {
         allScopedLoans.filter { l ->
@@ -495,6 +513,13 @@ fun InventoryScreen(
                 },
                 modifier = Modifier.testTag("chip_filter_available")
             )
+            LocalLabFilterChips(
+                scopedLabs = scopedLabs,
+                selectedLabCode = selectedLocalLabFilter,
+                showControls = showMultiLabControls,
+                onSelectLab = { selectedLocalLabFilter = it },
+                testTagPrefix = "chip_inventory"
+            )
         },
         extraHeaderBanner = if (conditionSummaryBanner != null) {
             {
@@ -779,6 +804,13 @@ fun InventoryScreen(
                     onClick = {
                         selectedStatusFilter = if (selectedStatusFilter == AssetStatus.AVAILABLE.code) null else AssetStatus.AVAILABLE.code
                     }
+                )
+                LocalLabFilterChips(
+                    scopedLabs = scopedLabs,
+                    selectedLabCode = selectedLocalLabFilter,
+                    showControls = showMultiLabControls,
+                    onSelectLab = { selectedLocalLabFilter = it },
+                    testTagPrefix = "chip_inventory_focus"
                 )
             },
             sortContent = {

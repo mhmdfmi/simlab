@@ -75,8 +75,10 @@ import com.example.data.repository.inventory.LoanRepository
 import com.example.data.repository.governance.SystemOperationalPolicy
 import com.example.domain.inventory.AssetStockPolicy
 import com.example.domain.shared.HistoryDeduplicator
+import com.example.domain.shared.LocalLabFilterHelper
 import com.example.domain.shared.MultiMajorScopePolicy
 import com.example.ui.components.shared.ConditionFilterChip
+import com.example.ui.components.shared.LocalLabFilterChips
 import com.example.ui.components.inventory.EquipmentLoanDialogHost
 import com.example.ui.components.inventory.LoanDataTable
 import com.example.ui.components.inventory.LoanItemCard
@@ -134,6 +136,20 @@ fun EquipmentLoanScreen(
     val scopedLabs = remember(labs, userProfile) {
         MultiMajorScopePolicy.scopedLabsForUser(userProfile, labs)
     }
+    val showMultiLabControls = remember(scopedLabs, selectedLabId) {
+        LocalLabFilterHelper.shouldShowMultiLabFilter(scopedLabs, selectedLabId)
+    }
+    var selectedLocalLabFilter by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(showMultiLabControls, selectedLabId, scopedLabs) {
+        val normalized = LocalLabFilterHelper.normalizeSelection(
+            currentSelection = selectedLocalLabFilter,
+            showMultiLabControls = showMultiLabControls,
+            scopedLabs = scopedLabs
+        )
+        if (normalized != selectedLocalLabFilter) {
+            selectedLocalLabFilter = normalized
+        }
+    }
     val allowedLabIds = remember(userProfile, labs) {
         MultiMajorScopePolicy.scopedLabCodesForUser(userProfile, labs)
     }
@@ -187,7 +203,7 @@ fun EquipmentLoanScreen(
         val raw = sharedAssets ?: observedAssets
         MultiMajorScopePolicy.filterScopedAssets(raw, userProfile, labs)
     }
-    val allLoans = remember(sharedLoans, activeLoans, archivedLoans, selectedLabId, userProfile, labs) {
+    val allScopedLoans = remember(sharedLoans, activeLoans, archivedLoans, selectedLabId, userProfile, labs) {
         val merged = if (sharedLoans != null) {
             val filteredByLab = if (selectedLabId.isBlank() || selectedLabId == "ALL") {
                 sharedLoans
@@ -199,6 +215,9 @@ fun EquipmentLoanScreen(
             HistoryDeduplicator.deduplicateAndSortLoans(activeLoans + archivedLoans, RecordSortOrder.NEWEST)
         }
         MultiMajorScopePolicy.filterScopedLoans(merged, userProfile, labs)
+    }
+    val allLoans = remember(allScopedLoans, selectedLocalLabFilter) {
+        allScopedLoans.filter { LocalLabFilterHelper.matchesLab(it.labId, selectedLocalLabFilter) }
     }
 
     val filteredLoans = remember(allLoans, searchQuery, selectedStatusFilter, sortOption) {
@@ -309,6 +328,13 @@ fun EquipmentLoanScreen(
                 localizedText("Kembali ($returnedCount)", "Returned ($returnedCount)"),
                 isSelected = selectedStatusFilter == LoanStatus.RETURNED.code,
                 onClick = { selectedStatusFilter = if (selectedStatusFilter == LoanStatus.RETURNED.code) null else LoanStatus.RETURNED.code }
+            )
+            LocalLabFilterChips(
+                scopedLabs = scopedLabs,
+                selectedLabCode = selectedLocalLabFilter,
+                showControls = showMultiLabControls,
+                onSelectLab = { selectedLocalLabFilter = it },
+                testTagPrefix = "chip_loan"
             )
         },
         countText = localizedText("${filteredLoans.size} Transaksi", "${filteredLoans.size} Loans"),
@@ -468,7 +494,7 @@ fun EquipmentLoanScreen(
             onDismiss = { showQrScanner = false },
             onAssetFound = { asset, _ ->
                 showQrScanner = false
-                if (AssetStockPolicy.isActuallyAvailable(asset, allLoans)) {
+                if (AssetStockPolicy.isActuallyAvailable(asset, allScopedLoans)) {
                     pendingCreateAsset = asset
                     showCreateDialog = true
                 } else {
@@ -550,6 +576,13 @@ fun EquipmentLoanScreen(
                     localizedText("Kembali ($returnedCount)", "Returned ($returnedCount)"),
                     isSelected = selectedStatusFilter == LoanStatus.RETURNED.code,
                     onClick = { selectedStatusFilter = if (selectedStatusFilter == LoanStatus.RETURNED.code) null else LoanStatus.RETURNED.code }
+                )
+                LocalLabFilterChips(
+                    scopedLabs = scopedLabs,
+                    selectedLabCode = selectedLocalLabFilter,
+                    showControls = showMultiLabControls,
+                    onSelectLab = { selectedLocalLabFilter = it },
+                    testTagPrefix = "chip_loan_focus"
                 )
             },
             sortContent = {

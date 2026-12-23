@@ -68,10 +68,12 @@ import com.example.data.repository.governance.SystemReportSignatory
 import com.example.data.repository.inventory.WorkstationRepository
 import com.example.domain.shared.AccessAction
 import com.example.domain.shared.AccessPolicy
+import com.example.domain.shared.LocalLabFilterHelper
 import com.example.domain.shared.MultiMajorScopePolicy
 import com.example.report.shared.ReportType
 import com.example.ui.components.inventory.CompleteMaintenanceDialog
 import com.example.ui.components.shared.ConditionFilterChip
+import com.example.ui.components.shared.LocalLabFilterChips
 import com.example.ui.components.inventory.CreateOrEditMaintenanceDialog
 import com.example.ui.components.inventory.MaintenanceDataTable
 import com.example.ui.components.inventory.MaintenanceTaskCard
@@ -139,6 +141,20 @@ fun MaintenanceScreen(
     val scopedLabs = remember(labs, userProfile) {
         MultiMajorScopePolicy.scopedLabsForUser(userProfile, labs)
     }
+    val showMultiLabControls = remember(scopedLabs, selectedLabId) {
+        LocalLabFilterHelper.shouldShowMultiLabFilter(scopedLabs, selectedLabId)
+    }
+    var selectedLocalLabFilter by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(showMultiLabControls, selectedLabId, scopedLabs) {
+        val normalized = LocalLabFilterHelper.normalizeSelection(
+            currentSelection = selectedLocalLabFilter,
+            showMultiLabControls = showMultiLabControls,
+            scopedLabs = scopedLabs
+        )
+        if (normalized != selectedLocalLabFilter) {
+            selectedLocalLabFilter = normalized
+        }
+    }
     val allowedLabIds = remember(userProfile, labs) {
         MultiMajorScopePolicy.scopedLabCodesForUser(userProfile, labs)
     }
@@ -157,12 +173,13 @@ fun MaintenanceScreen(
     val observedTasks by tasksFallbackFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val observedAssets by assetsFallbackFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 
-    val tasks = remember(useSharedTasks, sharedMaintenanceTasks, observedTasks, selectedLabId, userProfile, labs) {
+    val tasks = remember(useSharedTasks, sharedMaintenanceTasks, observedTasks, selectedLabId, selectedLocalLabFilter, userProfile, labs) {
         val base = if (useSharedTasks) {
             if (selectedLabId.isBlank() || selectedLabId == "ALL") sharedMaintenanceTasks
             else sharedMaintenanceTasks.filter { it.labId.equals(selectedLabId, ignoreCase = true) }
         } else observedTasks
         MultiMajorScopePolicy.filterScopedMaintenanceTasks(base, userProfile, labs)
+            .filter { LocalLabFilterHelper.matchesLab(it.labId, selectedLocalLabFilter) }
     }
     val assets = remember(sharedAssets, observedAssets, userProfile, labs) {
         MultiMajorScopePolicy.filterScopedAssets(sharedAssets ?: observedAssets, userProfile, labs)
@@ -280,6 +297,13 @@ fun MaintenanceScreen(
             ConditionFilterChip(label = localizedText("Seluruh Lab", "Lab-Wide"), isSelected = activeFilter == MaintenanceScope.LAB_WIDE.code, onClick = { activeFilter = MaintenanceScope.LAB_WIDE.code })
             ConditionFilterChip(label = MaintenanceStatus.OVERDUE.labelFor(lang), count = overdueCount, isSelected = activeFilter == FILTER_OVERDUE, onClick = { activeFilter = FILTER_OVERDUE })
             ConditionFilterChip(label = MaintenanceStatus.COMPLETED.labelFor(lang), count = completedCount, isSelected = activeFilter == FILTER_COMPLETED, onClick = { activeFilter = FILTER_COMPLETED })
+            LocalLabFilterChips(
+                scopedLabs = scopedLabs,
+                selectedLabCode = selectedLocalLabFilter,
+                showControls = showMultiLabControls,
+                onSelectLab = { selectedLocalLabFilter = it },
+                testTagPrefix = "chip_maintenance"
+            )
         },
         countText = localizedText("${filteredTasks.size} Jadwal", "${filteredTasks.size} Tasks"),
         sortContent = {
@@ -304,7 +328,7 @@ fun MaintenanceScreen(
                         val res = ExcelExportHelper.exportMaintenanceTasks(
                             context = context,
                             tasks = filteredTasks,
-                            labFilter = selectedLabId,
+                            labFilter = LocalLabFilterHelper.effectiveExportLabFilter(selectedLabId, selectedLocalLabFilter),
                             actorName = userProfile?.name ?: SimlabStrings.pick(lang, "Pengelola Lab", "Lab Manager"),
                             language = lang
                         )
@@ -633,6 +657,13 @@ fun MaintenanceScreen(
                 ConditionFilterChip(label = localizedText("Seluruh Lab", "Lab-Wide"), isSelected = activeFilter == MaintenanceScope.LAB_WIDE.code, onClick = { activeFilter = MaintenanceScope.LAB_WIDE.code })
                 ConditionFilterChip(label = MaintenanceStatus.OVERDUE.labelFor(lang), count = overdueCount, isSelected = activeFilter == FILTER_OVERDUE, onClick = { activeFilter = FILTER_OVERDUE })
                 ConditionFilterChip(label = MaintenanceStatus.COMPLETED.labelFor(lang), count = completedCount, isSelected = activeFilter == FILTER_COMPLETED, onClick = { activeFilter = FILTER_COMPLETED })
+                LocalLabFilterChips(
+                    scopedLabs = scopedLabs,
+                    selectedLabCode = selectedLocalLabFilter,
+                    showControls = showMultiLabControls,
+                    onSelectLab = { selectedLocalLabFilter = it },
+                    testTagPrefix = "chip_maintenance_focus"
+                )
             },
             sortContent = {
                 SimlabSortMenuChip(

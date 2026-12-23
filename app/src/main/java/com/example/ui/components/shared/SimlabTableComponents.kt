@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.data.model.shared.Lab
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.labelFor
@@ -112,6 +113,38 @@ fun ConditionFilterChip(
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
             softWrap = false
+        )
+    }
+}
+
+@Composable
+fun LocalLabFilterChips(
+    scopedLabs: List<Lab>,
+    selectedLabCode: String?,
+    showControls: Boolean,
+    onSelectLab: (String?) -> Unit,
+    testTagPrefix: String
+) {
+    if (!showControls) return
+    val lang = LocalAppLanguage.current
+    ConditionFilterChip(
+        label = SimlabStrings.pick(lang, "Semua Lab", "All Labs"),
+        isSelected = selectedLabCode == null,
+        onClick = { onSelectLab(null) },
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .testTag("${testTagPrefix}_lab_all")
+    )
+    scopedLabs.forEach { lab ->
+        val isLabSelected = selectedLabCode.equals(lab.code, ignoreCase = true)
+        val tagCode = lab.code.trim().lowercase().replace(Regex("[^a-z0-9]+"), "_").ifBlank { "lab" }
+        ConditionFilterChip(
+            label = lab.code.ifBlank { lab.name },
+            isSelected = isLabSelected,
+            onClick = { onSelectLab(if (isLabSelected) null else lab.code) },
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag("${testTagPrefix}_lab_$tagCode")
         )
     }
 }

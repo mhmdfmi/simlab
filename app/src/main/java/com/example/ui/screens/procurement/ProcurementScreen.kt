@@ -60,6 +60,7 @@ import com.example.data.repository.shared.CloudSyncMonitor
 import com.example.domain.procurement.ProcurementWorkflow
 import com.example.domain.shared.AccessAction
 import com.example.domain.shared.AccessPolicy
+import com.example.domain.shared.LocalLabFilterHelper
 import com.example.domain.shared.MultiMajorScopePolicy
 import com.example.ui.components.procurement.ProcurementRequestCard
 import com.example.ui.components.shared.SimlabEmptyState
@@ -115,6 +116,20 @@ fun ProcurementScreen(
     val scopedLabs = remember(userProfile, labs) {
         MultiMajorScopePolicy.scopedLabsForUser(userProfile, labs)
     }
+    val showMultiLabControls = remember(scopedLabs, selectedLabId) {
+        LocalLabFilterHelper.shouldShowMultiLabFilter(scopedLabs, selectedLabId)
+    }
+    var selectedLocalLabFilter by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(showMultiLabControls, selectedLabId, scopedLabs) {
+        val normalized = LocalLabFilterHelper.normalizeSelection(
+            currentSelection = selectedLocalLabFilter,
+            showMultiLabControls = showMultiLabControls,
+            scopedLabs = scopedLabs
+        )
+        if (normalized != selectedLocalLabFilter) {
+            selectedLocalLabFilter = normalized
+        }
+    }
 
     val fallbackFlow = remember(sharedProcurementRequests == null, userProfile, allowedLabIds, selectedLabId, procurementRepository) {
         if (sharedProcurementRequests != null) {
@@ -130,13 +145,20 @@ fun ProcurementScreen(
     val fallbackList by fallbackFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val allRequests = sharedProcurementRequests ?: fallbackList
 
-    val scopedRequests = remember(allRequests, selectedLabId, allowedLabIds, isCreator) {
+    val scopedRequests = remember(allRequests, selectedLabId, selectedLocalLabFilter, allowedLabIds, scopedLabs, isCreator) {
         allRequests.filter { req ->
             val inUserScope = isCreator || allowedLabIds.any { it.equals(req.labId, ignoreCase = true) }
             val matchesSelected = selectedLabId.isBlank() ||
                 selectedLabId.equals("ALL", ignoreCase = true) ||
                 req.labId.equals(selectedLabId, ignoreCase = true)
-            inUserScope && matchesSelected
+            val matchesLocalLab = LocalLabFilterHelper.matchesProcurementLabOrMajor(
+                recordLabId = req.labId,
+                recordMajorId = req.majorId,
+                recordMajorCode = req.majorCode,
+                selectedLocalLab = selectedLocalLabFilter,
+                scopedLabs = scopedLabs
+            )
+            inUserScope && matchesSelected && matchesLocalLab
         }
     }
 
@@ -179,6 +201,11 @@ fun ProcurementScreen(
     var priorityFilter by remember { mutableStateOf<ProcurementPriority?>(null) }
 
     var creatorLabFilter by remember { mutableStateOf("ALL") }
+    LaunchedEffect(labs) {
+        if (labs.size <= 1 || (creatorLabFilter != "ALL" && labs.none { it.code.equals(creatorLabFilter, ignoreCase = true) })) {
+            creatorLabFilter = "ALL"
+        }
+    }
     var creatorMajorFilter by remember { mutableStateOf("ALL") }
     var creatorPriorityFilter by remember { mutableStateOf<ProcurementPriority?>(null) }
     var creatorItemTypeFilter by remember { mutableStateOf<ProcurementItemType?>(null) }
@@ -239,13 +266,20 @@ fun ProcurementScreen(
         creatorItemTypeFilter,
         creatorDateRange,
         creatorStatusFilter,
+        labs,
         searchQuery
     ) {
         val nowMs = System.currentTimeMillis()
         val cutoffMs = creatorDateRange.days?.let { nowMs - it * 86_400_000L }
         val q = searchQuery.trim().lowercase()
         creatorQueueBase.filter { req ->
-            val matchLab = creatorLabFilter == "ALL" || req.labId.equals(creatorLabFilter, ignoreCase = true)
+            val matchLab = creatorLabFilter == "ALL" || LocalLabFilterHelper.matchesProcurementLabOrMajor(
+                recordLabId = req.labId,
+                recordMajorId = req.majorId,
+                recordMajorCode = req.majorCode,
+                selectedLocalLab = creatorLabFilter,
+                scopedLabs = labs
+            )
             val matchMajor = creatorMajorFilter == "ALL" || req.majorCode.equals(creatorMajorFilter, ignoreCase = true)
             val matchPriority = creatorPriorityFilter == null || req.priorityEnum == creatorPriorityFilter
             val matchStatus = creatorStatusFilter == null || req.statusEnum == creatorStatusFilter
@@ -295,7 +329,7 @@ fun ProcurementScreen(
         ExcelExportHelper.exportProcurementRequests(
             context = context,
             requests = targetRequests,
-            labFilter = selectedLabId,
+            labFilter = LocalLabFilterHelper.effectiveExportLabFilter(selectedLabId, selectedLocalLabFilter),
             priorityFilter = priorityFilter?.code ?: "ALL",
             actorName = userProfile?.name.orEmpty().ifBlank { userProfile?.email.orEmpty().ifBlank { "Lab Manager" } },
             language = lang
@@ -482,14 +516,22 @@ fun ProcurementScreen(
                                 lang = lang,
                                 statusFilter = statusFilter,
                                 priorityFilter = priorityFilter,
+                                scopedLabs = scopedLabs,
+                                selectedLocalLabFilter = selectedLocalLabFilter,
+                                showMultiLabControls = showMultiLabControls,
                                 canExport = displayedRequests.isNotEmpty() && !isMutating,
                                 onStatusFilterChange = { statusFilter = it },
                                 onPriorityFilterChange = { priorityFilter = it },
+                                onLocalLabFilterChange = { selectedLocalLabFilter = it },
                                 onExportClick = ::exportStandardList
                             )
                             ProcurementTab.APPROVAL_QUEUE -> ProcurementApprovalExportRow(
                                 lang = lang,
+                                scopedLabs = scopedLabs,
+                                selectedLocalLabFilter = selectedLocalLabFilter,
+                                showMultiLabControls = showMultiLabControls,
                                 canExport = displayedRequests.isNotEmpty() && !isMutating,
+                                onLocalLabFilterChange = { selectedLocalLabFilter = it },
                                 onExportClick = ::exportStandardList
                             )
                             ProcurementTab.CREATOR_QUEUE -> ProcurementCreatorQueueFilterSection(
