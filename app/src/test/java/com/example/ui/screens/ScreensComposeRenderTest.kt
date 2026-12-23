@@ -117,6 +117,7 @@ import com.example.ui.components.inventory.AssetQuickActionSheet
 import com.example.ui.components.inventory.QrScannerDialog
 import com.example.ui.components.access.UserCardItem
 import com.example.util.QrCodeUtils
+import com.example.util.ScheduleTimeUtils
 import com.example.worker.LabReminderNotificationDispatcher
 import com.example.data.model.access.AccessRequest
 import com.example.data.model.access.UserInvitation
@@ -1472,6 +1473,7 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
         val bookingRepo = BookingRepository(firestore)
         val sysRepo = SystemConfigRepository(firestore)
         val auditRepo = AuditRepository(firestore)
+        val todayIso = ScheduleTimeUtils.todayIsoDate()
         val sampleBookings = listOf(
             LabBooking(
                 id = "bk-lab-1",
@@ -1479,7 +1481,7 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
                 labName = "Lab TKJ 1",
                 borrowerName = "Andi TKJ1",
                 purpose = "Rakit PC",
-                dateString = "2026-06-02",
+                dateString = todayIso,
                 lessonHour = "08:00 - 10:00",
                 status = BookingStatus.APPROVED.code
             ),
@@ -1489,7 +1491,7 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
                 labName = "Lab TKJ 2",
                 borrowerName = "Citra TKJ2",
                 purpose = "Routing Cisco",
-                dateString = "2026-06-02",
+                dateString = todayIso,
                 lessonHour = "10:00 - 12:00",
                 status = BookingStatus.APPROVED.code
             ),
@@ -1499,7 +1501,7 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
                 applyToAllLabs = true,
                 borrowerName = "Panitia Ujian",
                 purpose = "Simulasi ANBK",
-                dateString = "2026-06-03",
+                dateString = todayIso,
                 lessonHour = "07:30 - 12:00",
                 status = BookingStatus.APPROVED.code
             )

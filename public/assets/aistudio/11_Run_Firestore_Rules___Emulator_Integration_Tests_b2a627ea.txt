@@ -1,0 +1,503 @@
+﻿2026-12-23T18:11:42.2685943Z ##[group***Run RULES_TOOLS_DIR="$RUNNER_TEMP/firebase-rules-tools"
+2026-12-23T18:11:42.2686833Z [36;1mRULES_TOOLS_DIR="$RUNNER_TEMP/firebase-rules-tools"[0m
+2026-12-23T18:11:42.2687617Z [36;1mnpm install --prefix "$RULES_TOOLS_DIR" --no-save --no-audit --no-fund firebase-tools@15.40.0 @firebase/rules-unit-testing[0m
+2026-12-23T18:11:42.2688551Z [36;1mexport NODE_PATH="$RULES_TOOLS_DIR/node_modules"[0m
+2026-12-23T18:11:42.2689189Z [36;1mrm -f firestore-debug.log auth-debug.log ui-debug.log firebase-debug.log[0m
+2026-12-23T18:11:42.2689844Z [36;1m"$RULES_TOOLS_DIR/node_modules/.bin/firebase" emulators:exec \[0m
+2026-12-23T18:11:42.2690397Z [36;1m  --project demo-no-project \[0m
+2026-12-23T18:11:42.2690874Z [36;1m  --only auth,firestore \[0m
+2026-12-23T18:11:42.2691837Z [36;1m  "node --test firestore.test.js && gradle :app:testDebugUnitTest --no-daemon --tests 'com.example.ui.screens.ScreensComposeRenderTest' --tests 'com.example.data.repository.SimlabRulesAndIntegrityRuleTest'"[0m
+2026-12-23T18:11:42.2692989Z [36;1mif [ -f firestore-debug.log *** && grep -q "maximum of 1000 expressions" firestore-debug.log; then[0m
+2026-12-23T18:11:42.2693820Z [36;1m  echo "::error::Firestore Security Rules melebihi batas evaluasi 1000 ekspresi pada firestore-debug.log!"[0m
+2026-12-23T18:11:42.2694592Z [36;1m  grep -n "maximum of 1000 expressions" firestore-debug.log | head -n 20[0m
+2026-12-23T18:11:42.2695155Z [36;1m  exit 1[0m
+2026-12-23T18:11:42.2695567Z [36;1mfi[0m
+2026-12-23T18:11:42.2729757Z shell: /usr/bin/bash -e ***0***
+2026-12-23T18:11:42.2730220Z env:
+2026-12-23T18:11:42.2730722Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-23T18:11:42.2731386Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-23T18:11:42.2731989Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-12-23T18:11:42.2732495Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-12-23T18:11:42.2732979Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-12-23T18:11:42.2733481Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-12-23T18:11:42.2734093Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-12-23T18:11:42.2734735Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-12-23T18:11:42.2735263Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-12-23T18:11:42.2735823Z   KEYSTORE_PATH: /home/runner/work/_temp/simlab-release-upload.jks
+2026-12-23T18:11:42.2736593Z   ACTIVE_STORE_PASS: ***
+2026-12-23T18:11:42.2737081Z   ACTIVE_KEY_PASS: ***
+2026-12-23T18:11:42.2737591Z   CERT_SHA1_COLON: 52:72:DF:89:95:C9:9C:F6:54:0A:98:0F:42:C8:2D:57:A2:4A:EA:35
+2026-12-23T18:11:42.2738261Z   CERT_SHA256_COLON: C6:59:E4:49:8D:A9:BF:63:AC:76:D0:7F:48:EB:0C:98:B4:57:7B:4A:16:96:64:B7:46:A6:25:F0:EA:60:D4:FC
+2026-12-23T18:11:42.2738997Z   RELEASE_CERT_SHA256: c659e4498da9bf63ac76d07f48eb0c98b4577b4a169664b746a625f0ea60d4fc
+2026-12-23T18:11:42.2739590Z ##[endgroup***
+2026-12-23T18:11:56.9123836Z npm warn deprecated node-domexception@1.0.0: Use your platform's native DOMException instead
+2026-12-23T18:11:57.6711659Z npm warn deprecated json-ptr@3.1.1: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.
+2026-12-23T18:11:58.1024778Z npm warn deprecated uuid@9.0.1: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
+2026-12-23T18:11:58.3519993Z npm warn deprecated glob@10.5.0: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+2026-12-23T18:11:58.3586429Z npm warn deprecated glob@10.5.0: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+2026-12-23T18:11:58.3594545Z npm warn deprecated glob@10.5.0: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+2026-12-23T18:12:03.0136418Z 
+2026-12-23T18:12:03.0137310Z added 723 packages in 21s
+2026-12-23T18:12:03.0145616Z npm warn install-scripts 3 packages have install scripts not yet covered by allowScripts:
+2026-12-23T18:12:03.0147138Z npm warn install-scripts   @firebase/util@1.15.4 (postinstall: node ./postinstall.js)
+2026-12-23T18:12:03.0148429Z npm warn install-scripts   protobufjs@7.6.6 (postinstall: node scripts/postinstall)
+2026-12-23T18:12:03.0150815Z npm warn install-scripts   re2@1.27.3 (install: install-from-cache --artifact build/Release/re2.node --host-var RE2_DOWNLOAD_MIRROR --skip-path-var RE2_DOWNLOAD_SKIP_PATH --skip-ver-var RE2_DOWNLOAD_SKIP_VER --force-build-var RE2_DOWNLOAD_FORCE_BUILD || node-gyp -j max rebuild)
+2026-12-23T18:12:03.0152731Z npm warn install-scripts
+2026-12-23T18:12:03.0153909Z npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+2026-12-23T18:12:04.5539381Z [31m[1m⬢  emulators:[22m[39m firebase-tools will drop support for Java version < 25 soon in firebase-tools@16. Please install a JDK at version 25 or above to get a compatible runtime.
+2026-12-23T18:12:04.5540985Z [36m[1mi  emulators:[22m[39m Starting emulators: auth, firestore
+2026-12-23T18:12:04.5542426Z [36m[1mi  emulators:[22m[39m Detected demo project ID "demo-no-project", emulated services will use a demo configuration and attempts to access non-emulated services for this project will fail.
+2026-12-23T18:12:04.5723811Z [36m[1mi  firestore:[22m[39m Firestore Emulator logging to [1mfirestore-debug.log[22m
+2026-12-23T18:12:05.7818291Z [32m[1m✔  firestore:[22m[39m Firestore Emulator was started in standard edition.
+2026-12-23T18:12:05.7819487Z [32m[1m✔  firestore:[22m[39m Firestore Emulator UI websocket is running on 9150.
+2026-12-23T18:12:06.0623475Z [36m[1mi [22m[39m Running script: [1mnode --test firestore.test.js && gradle :app:testDebugUnitTest --no-daemon --tests 'com.example.ui.screens.ScreensComposeRenderTest' --tests 'com.example.data.repository.SimlabRulesAndIntegrityRuleTest'[22m
+2026-12-23T18:12:12.5079221Z ✔ Unauthenticated user: denied across all protected collections (6263.533319ms)
+2026-12-23T18:12:12.6783505Z [2026-12-23T18:12:12.676Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b05 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:12.6785305Z false for 'create' @ L5, evaluation error at L289:24 for 'create' @ L289, false for 'update' @ L5, evaluation error at L329:24 for 'update' @ L329, false for 'create' @ L5, false for 'create' @ L289
+2026-12-23T18:12:12.7238682Z [2026-12-23T18:12:12.720Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b06 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:12.7247786Z false for 'create' @ L5, false for 'create' @ L289, false for 'update' @ L5, evaluation error at L329:24 for 'update' @ L329, false for 'create' @ L5, false for 'create' @ L289
+2026-12-23T18:12:12.7367966Z [2026-12-23T18:12:12.734Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b07 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:12.7375191Z false for 'create' @ L5, false for 'create' @ L498, false for 'update' @ L5, false for 'update' @ L503
+2026-12-23T18:12:12.7377467Z ✔ Stranger self-registration: cannot assign staf_lab or ACTIVE or labs or >24h window (229.034367ms)
+2026-12-23T18:12:12.9354596Z [2026-12-23T18:12:12.934Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b09 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:12.9356854Z false for 'update' @ L5, evaluation error at L329:24 for 'update' @ L329, false for 'update' @ L5, false for 'update' @ L329
+2026-12-23T18:12:12.9558536Z [2026-12-23T18:12:12.952Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b0b error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:12.9561083Z false for 'update' @ L5, evaluation error at L329:24 for 'update' @ L329, false for 'update' @ L5, false for 'update' @ L329
+2026-12-23T18:12:12.9618235Z [2026-12-23T18:12:12.961Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b0c error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:12.9621117Z false for 'update' @ L5, false for 'update' @ L503
+2026-12-23T18:12:12.9782227Z [2026-12-23T18:12:12.977Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b0d error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:12.9786211Z false for 'create' @ L5, evaluation error at L367:34 for 'create' @ L367, false for 'update' @ L5, evaluation error at L367:34 for 'update' @ L367, false for 'create' @ L5, false for 'create' @ L367
+2026-12-23T18:12:12.9799832Z ✔ Stranger 24h queue: valid locked PENDING_APPROVAL creation succeeds, but all operational reads/writes are blocked (243.67135ms)
+2026-12-23T18:12:13.0679035Z [2026-12-23T18:12:13.067Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b10 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:13.0695025Z false for 'create' @ L5, false for 'create' @ L459, false for 'update' @ L5, false for 'update' @ L465
+2026-12-23T18:12:13.0699483Z ✔ Email spoofing test: unverified Creator email is denied privileged operations (89.551773ms)
+2026-12-23T18:12:13.2218527Z ✔ Verified Permanent Creator: can manage invitations and read access requests (149.417109ms)
+2026-12-23T18:12:13.3338279Z [2026-12-23T18:12:13.332Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b16 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:13.3357725Z false for 'update' @ L5, evaluation error at L329:24 for 'update' @ L329, false for 'update' @ L5, false for 'update' @ L329
+2026-12-23T18:12:13.3998700Z ✔ Active approved & legacy users: retain scoped lab access while blocked from privilege escalation (179.699833ms)
+2026-12-23T18:12:13.5583964Z [2026-12-23T18:12:13.556Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b1b error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:13.5606155Z false for 'create' @ L5, false for 'create' @ L409, false for 'update' @ L5, false for 'update' @ L409
+2026-12-23T18:12:13.5632749Z ✔ Security subcollections: user can manage own login_history and sessions but is isolated from other users (159.102919ms)
+2026-12-23T18:12:13.6824732Z [2026-12-23T18:12:13.678Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b20 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:13.6826750Z false for 'create' @ L5, false for 'create' @ L511, false for 'update' @ L5, false for 'update' @ L511
+2026-12-23T18:12:13.6828557Z ✔ System General Info: readable for branding/info, writable only by Permanent Creator (122.061751ms)
+2026-12-23T18:12:13.7613527Z [2026-12-23T18:12:13.759Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b22 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:13.7620657Z false for 'create' @ L5, evaluation error at L2026:24 for 'create' @ L2026, false for 'update' @ L5, evaluation error at L2030:24 for 'update' @ L2030, false for 'create' @ L5, false for 'create' @ L2026
+2026-12-23T18:12:13.7910394Z [2026-12-23T18:12:13.790Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b23 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:13.7913764Z false for 'update' @ L5, evaluation error at L2030:24 for 'update' @ L2030, false for 'update' @ L5, false for 'update' @ L2030
+2026-12-23T18:12:13.8003568Z [2026-12-23T18:12:13.799Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b24 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:13.8006477Z false for 'update' @ L5, evaluation error at L2044:26 for 'update' @ L2044, false for 'update' @ L5, false for 'update' @ L2044
+2026-12-23T18:12:13.8101739Z [2026-12-23T18:12:13.808Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b25 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:13.8108028Z false for 'delete' @ L5, evaluation error at L2035:24 for 'delete' @ L2035, false for 'delete' @ L5, false for 'delete' @ L2035
+2026-12-23T18:12:13.8110597Z ✔ Stock Opname: staf scoped to assigned lab can create/check/finalize, finalized session is immutable, cross-lab denied (129.811307ms)
+2026-12-23T18:12:13.8647370Z [2026-12-23T18:12:13.862Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b27 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:13.8649413Z false for 'create' @ L5, false for 'create' @ L2076, false for 'update' @ L5, false for 'update' @ L2079
+2026-12-23T18:12:13.8895521Z [2026-12-23T18:12:13.886Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b28 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:13.8899001Z false for 'create' @ L5, evaluation error at L2076:24 for 'create' @ L2076, false for 'update' @ L5, evaluation error at L2079:24 for 'update' @ L2079, false for 'create' @ L5, false for 'create' @ L2076
+2026-12-23T18:12:13.8901899Z ✔ Maintenance Tasks: enforces lab scope and requires unit labels when scopeType is SPECIFIC_UNITS (77.942678ms)
+2026-12-23T18:12:13.9649339Z [2026-12-23T18:12:13.963Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b2a error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:13.9653215Z false for 'create' @ L5, evaluation error at L2116:24 for 'create' @ L2116, false for 'update' @ L5, evaluation error at L2120:24 for 'update' @ L2120, false for 'create' @ L5, false for 'create' @ L2116
+2026-12-23T18:12:13.9881031Z [2026-12-23T18:12:13.987Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b2b error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:13.9883294Z false for 'update' @ L5, false for 'update' @ L2219
+2026-12-23T18:12:14.0087092Z [2026-12-23T18:12:14.008Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b2c error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:14.0100736Z false for 'create' @ L5, evaluation error at L2258:24 for 'create' @ L2258, false for 'update' @ L5, evaluation error at L2262:24 for 'update' @ L2262, false for 'create' @ L5, false for 'create' @ L2258
+2026-12-23T18:12:14.0103722Z ✔ Workstations, Consumables, Consumable Logs, and Shift Logs enforce lab scope and ledger immutability (121.685414ms)
+2026-12-23T18:12:14.1179392Z [2026-12-23T18:12:14.117Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b30 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:14.1183150Z false for 'create' @ L5, false for 'create' @ L2302, false for 'update' @ L5, false for 'update' @ L2307
+2026-12-23T18:12:14.1187491Z ✔ Global Announcements: writable only by Permanent Creator, active announcements readable by approved users (108.852447ms)
+2026-12-23T18:12:14.1750384Z [2026-12-23T18:12:14.174Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b32 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:14.1758697Z false for 'create' @ L5, false for 'create' @ L511, false for 'update' @ L5, false for 'update' @ L511
+2026-12-23T18:12:14.1881990Z [2026-12-23T18:12:14.187Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b33 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:14.1886089Z false for 'create' @ L5, false for 'create' @ L511, false for 'update' @ L5, false for 'update' @ L511
+2026-12-23T18:12:14.2520928Z [2026-12-23T18:12:14.242Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b35 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:14.2523728Z false for 'create' @ L5, false for 'create' @ L511, false for 'update' @ L5, false for 'update' @ L511
+2026-12-23T18:12:14.2708911Z [2026-12-23T18:12:14.270Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b37 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:14.2727717Z false for 'create' @ L5, false for 'create' @ L511, false for 'update' @ L5, false for 'update' @ L511
+2026-12-23T18:12:14.2735383Z ✔ System Policies (Creator Web): operational_policy, numbering_qr_policy, maintenance_mode, report_signatory enforce schema and Creator-only writes (152.897207ms)
+2026-12-23T18:12:14.3464036Z [2026-12-23T18:12:14.345Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b3b error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:14.3474583Z false for 'update' @ L5, evaluation error at L329:24 for 'update' @ L329, false for 'update' @ L5, false for 'update' @ L329
+2026-12-23T18:12:14.3628246Z [2026-12-23T18:12:14.361Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b3c error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:14.3634058Z false for 'create' @ L5, false for 'create' @ L910, false for 'update' @ L5, false for 'update' @ L912
+2026-12-23T18:12:14.3793108Z [2026-12-23T18:12:14.378Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b3d error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:14.3796091Z false for 'create' @ L5, false for 'create' @ L1883, false for 'update' @ L5, false for 'update' @ L1884
+2026-12-23T18:12:14.3865115Z [2026-12-23T18:12:14.386Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b3e error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:14.3870780Z false for 'create' @ L5, false for 'create' @ L1883, false for 'update' @ L5, false for 'update' @ L1884
+2026-12-23T18:12:14.4415017Z [2026-12-23T18:12:14.441Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b3f error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:14.4423279Z false for 'create' @ L5, evaluation error at L1948:24 for 'create' @ L1948, false for 'update' @ L5, false for 'update' @ L1949, false for 'create' @ L5, false for 'create' @ L1948
+2026-12-23T18:12:14.4580713Z [2026-12-23T18:12:14.456Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b41 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:14.4585789Z false for 'create' @ L5, evaluation error at L910:24 for 'create' @ L910, false for 'update' @ L5, evaluation error at L912:24 for 'update' @ L912, false for 'create' @ L5, false for 'create' @ L910
+2026-12-23T18:12:14.4634258Z ✔ Audit V2 Hardening (S-01..S-06, T-02): field validators, maintenance lock, users list/avatar cap, per-lab audit, notif target lock (191.680799ms)
+2026-12-23T18:12:14.5746948Z [2026-12-23T18:12:14.574Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b45 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:14.5749384Z false for 'create' @ L5, false for 'create' @ L511, false for 'update' @ L5, false for 'update' @ L511
+2026-12-23T18:12:14.5797921Z [2026-12-23T18:12:14.579Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b43 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:14.5807069Z false for 'create' @ L5, false for 'create' @ L511, false for 'update' @ L5, false for 'update' @ L511
+2026-12-23T18:12:14.5866232Z [2026-12-23T18:12:14.586Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b46 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:14.5869354Z false for 'create' @ L5, false for 'create' @ L511, false for 'update' @ L5, false for 'update' @ L511
+2026-12-23T18:12:14.5929749Z [2026-12-23T18:12:14.592Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b47 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:14.5936485Z false for 'create' @ L5, false for 'create' @ L511, false for 'update' @ L5, false for 'update' @ L511
+2026-12-23T18:12:14.5993512Z [2026-12-23T18:12:14.599Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b48 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:14.5997146Z false for 'create' @ L5, false for 'create' @ L511, false for 'update' @ L5, false for 'update' @ L511
+2026-12-23T18:12:14.6004705Z ✔ Client Version Policy (system_config/client_policy): unauthenticated get allowed, general_info stays protected, Creator-only strict write (137.06873ms)
+2026-12-23T18:12:14.6820392Z [2026-12-23T18:12:14.681Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b4b error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:14.6836485Z false for 'create' @ L5, evaluation error at L1030:24 for 'create' @ L1030, false for 'update' @ L5, evaluation error at L1032:24 for 'update' @ L1032, false for 'create' @ L5, false for 'create' @ L1030
+2026-12-23T18:12:14.6843646Z ✔ v3.4 Rules Compatibility: existing scoped staf_lab & creator_web workflows remain functional (81.880296ms)
+2026-12-23T18:12:14.8502462Z [2026-12-23T18:12:14.848Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b4e error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:14.8504468Z false for 'update' @ L5, evaluation error at L2030:24 for 'update' @ L2030, false for 'update' @ L5, false for 'update' @ L2030
+2026-12-23T18:12:14.8556573Z [2026-12-23T18:12:14.855Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b4f error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:14.8558696Z false for 'delete' @ L5, evaluation error at L2035:24 for 'delete' @ L2035, false for 'delete' @ L5, false for 'delete' @ L2035
+2026-12-23T18:12:14.8621107Z [2026-12-23T18:12:14.861Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b50 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:14.8623187Z false for 'delete' @ L5, evaluation error at L2047:26 for 'delete' @ L2047, false for 'delete' @ L5, false for 'delete' @ L2047
+2026-12-23T18:12:14.8737906Z [2026-12-23T18:12:14.873Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b51 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:14.8740199Z false for 'delete' @ L5, evaluation error at L2082:24 for 'delete' @ L2082, false for 'delete' @ L5, false for 'delete' @ L2082
+2026-12-23T18:12:14.8819726Z [2026-12-23T18:12:14.881Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b52 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:14.8822856Z false for 'delete' @ L5, evaluation error at L1068:24 for 'delete' @ L1068, false for 'delete' @ L5, false for 'delete' @ L1068
+2026-12-23T18:12:14.8878293Z [2026-12-23T18:12:14.887Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b53 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:14.8881141Z false for 'create' @ L5, false for 'create' @ L775, false for 'update' @ L5, false for 'update' @ L775
+2026-12-23T18:12:14.8954576Z [2026-12-23T18:12:14.895Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b54 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:14.8957815Z false for 'delete' @ L5, evaluation error at L2220:24 for 'delete' @ L2220, false for 'delete' @ L5, false for 'delete' @ L2220
+2026-12-23T18:12:14.9024818Z [2026-12-23T18:12:14.901Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b55 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:14.9027163Z false for 'delete' @ L5, evaluation error at L915:24 for 'delete' @ L915, false for 'delete' @ L5, false for 'delete' @ L915
+2026-12-23T18:12:14.9447368Z [2026-12-23T18:12:14.943Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b57 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:14.9460023Z false for 'create' @ L5, evaluation error at L1030:24 for 'create' @ L1030, false for 'update' @ L5, evaluation error at L1032:24 for 'update' @ L1032, false for 'create' @ L5, false for 'create' @ L1030
+2026-12-23T18:12:14.9468301Z ✔ v3.4.3 Staf CRUD (live rules): scoped 9-module CRUD allowed, guards & unrelated collections stay strict (261.992819ms)
+2026-12-23T18:12:15.1029027Z [2026-12-23T18:12:15.100Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b5a error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:15.1048284Z false for 'create' @ L5, evaluation error at L2570:24 for 'create' @ L2570, false for 'update' @ L5, evaluation error at L2575:24 for 'update' @ L2575, false for 'create' @ L5, false for 'create' @ L2570
+2026-12-23T18:12:15.1366743Z [2026-12-23T18:12:15.136Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b5f error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:15.1370832Z false for 'create' @ L5, evaluation error at L2570:24 for 'create' @ L2570, false for 'update' @ L5, evaluation error at L2575:24 for 'update' @ L2575, false for 'create' @ L5, false for 'create' @ L2570
+2026-12-23T18:12:15.1434029Z [2026-12-23T18:12:15.143Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b5d error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:15.1437901Z false for 'create' @ L5, false for 'create' @ L2570, false for 'update' @ L5, false for 'update' @ L2575
+2026-12-23T18:12:15.1548062Z [2026-12-23T18:12:15.153Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b60 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:15.1549481Z false for 'update' @ L5, evaluation error at L2575:24 for 'update' @ L2575, false for 'update' @ L5, false for 'update' @ L2575
+2026-12-23T18:12:15.1648117Z [2026-12-23T18:12:15.163Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b61 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:15.1687580Z false for 'update' @ L5, evaluation error at L2575:24 for 'update' @ L2575, false for 'update' @ L5, false for 'update' @ L2575
+2026-12-23T18:12:15.1728853Z [2026-12-23T18:12:15.171Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b5b error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:15.1741198Z false for 'update' @ L5, evaluation error at L2575:24 for 'update' @ L2575, false for 'update' @ L5, false for 'update' @ L2575
+2026-12-23T18:12:15.1833695Z [2026-12-23T18:12:15.182Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b62 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:15.1845196Z false for 'update' @ L5, evaluation error at L2575:24 for 'update' @ L2575, false for 'update' @ L5, false for 'update' @ L2575
+2026-12-23T18:12:15.1955040Z [2026-12-23T18:12:15.194Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b63 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:15.1991471Z false for 'update' @ L5, evaluation error at L2575:24 for 'update' @ L2575, false for 'update' @ L5, false for 'update' @ L2575
+2026-12-23T18:12:15.2176171Z [2026-12-23T18:12:15.216Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b65 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:15.2178501Z false for 'update' @ L5, evaluation error at L2575:24 for 'update' @ L2575, false for 'update' @ L5, false for 'update' @ L2575
+2026-12-23T18:12:15.2266919Z [2026-12-23T18:12:15.226Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b66 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:15.2269921Z false for 'update' @ L5, evaluation error at L2575:24 for 'update' @ L2575, false for 'update' @ L5, false for 'update' @ L2575
+2026-12-23T18:12:15.2469684Z [2026-12-23T18:12:15.246Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b67 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:15.2472297Z false for 'update' @ L5, evaluation error at L2575:24 for 'update' @ L2575, false for 'update' @ L5, false for 'update' @ L2575
+2026-12-23T18:12:15.2603763Z [2026-12-23T18:12:15.256Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b68 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:15.2611284Z false for 'update' @ L5, evaluation error at L2575:24 for 'update' @ L2575, false for 'update' @ L5, false for 'update' @ L2575
+2026-12-23T18:12:15.2730566Z [2026-12-23T18:12:15.272Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b69 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:15.2735291Z false for 'update' @ L5, evaluation error at L2575:24 for 'update' @ L2575, false for 'update' @ L5, false for 'update' @ L2575
+2026-12-23T18:12:15.2828157Z [2026-12-23T18:12:15.281Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b6a error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:15.2830245Z false for 'update' @ L5, evaluation error at L2575:24 for 'update' @ L2575, false for 'update' @ L5, false for 'update' @ L2575
+2026-12-23T18:12:15.3323431Z [2026-12-23T18:12:15.331Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b64 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:15.3335181Z false for 'update' @ L5, evaluation error at L2575:24 for 'update' @ L2575, false for 'update' @ L5, false for 'update' @ L2575
+2026-12-23T18:12:15.3479197Z [2026-12-23T18:12:15.347Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b6d error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:15.3493037Z false for 'delete' @ L5, evaluation error at L2580:24 for 'delete' @ L2580, false for 'delete' @ L5, false for 'delete' @ L2580
+2026-12-23T18:12:15.3527567Z [2026-12-23T18:12:15.352Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b6c error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:15.3529260Z false for 'delete' @ L5, evaluation error at L2580:24 for 'delete' @ L2580, false for 'delete' @ L5, false for 'delete' @ L2580
+2026-12-23T18:12:15.3916063Z [2026-12-23T18:12:15.388Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b6e error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:15.3928319Z false for 'create' @ L5, evaluation error at L2570:24 for 'create' @ L2570, false for 'update' @ L5, evaluation error at L2575:24 for 'update' @ L2575, false for 'create' @ L5, false for 'create' @ L2570
+2026-12-23T18:12:15.3984623Z ✔ Procurement requests (live rules): lifecycle, dual parallel approval, creator screening & guards (a-i) (452.33898ms)
+2026-12-23T18:12:15.5866537Z [2026-12-23T18:12:15.586Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b75 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:15.5868104Z false for 'update' @ L5, evaluation error at L2575:24 for 'update' @ L2575, false for 'update' @ L5, false for 'update' @ L2575
+2026-12-23T18:12:15.5936145Z [2026-12-23T18:12:15.593Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b76 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:15.5938023Z false for 'update' @ L5, evaluation error at L2575:24 for 'update' @ L2575, false for 'update' @ L5, false for 'update' @ L2575
+2026-12-23T18:12:15.6005972Z [2026-12-23T18:12:15.600Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b77 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:15.6007871Z false for 'update' @ L5, evaluation error at L2575:24 for 'update' @ L2575, false for 'update' @ L5, false for 'update' @ L2575
+2026-12-23T18:12:15.6067581Z [2026-12-23T18:12:15.606Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b78 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:15.6069767Z false for 'update' @ L5, evaluation error at L2575:24 for 'update' @ L2575, false for 'update' @ L5, false for 'update' @ L2575
+2026-12-23T18:12:15.6131150Z [2026-12-23T18:12:15.612Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b79 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:15.6133196Z false for 'update' @ L5, evaluation error at L2575:24 for 'update' @ L2575, false for 'update' @ L5, false for 'update' @ L2575
+2026-12-23T18:12:15.6219273Z [2026-12-23T18:12:15.621Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b7a error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:15.6221699Z false for 'update' @ L5, evaluation error at L2575:24 for 'update' @ L2575, false for 'update' @ L5, false for 'update' @ L2575
+2026-12-23T18:12:15.6300056Z [2026-12-23T18:12:15.629Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b7b error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:15.6339160Z false for 'update' @ L5, evaluation error at L2575:24 for 'update' @ L2575, false for 'update' @ L5, false for 'update' @ L2575
+2026-12-23T18:12:15.6378913Z [2026-12-23T18:12:15.636Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b72 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:15.6383898Z false for 'update' @ L5, evaluation error at L2575:24 for 'update' @ L2575, false for 'update' @ L5, false for 'update' @ L2575
+2026-12-23T18:12:15.6671936Z ✔ Procurement requests (live rules): creator bypass & screening metadata guards (269.810768ms)
+2026-12-23T18:12:16.0097922Z ✔ Procurement requests (live rules): read authorization & query scope matrix (9 scenarios) (342.834191ms)
+2026-12-23T18:12:16.0953844Z [2026-12-23T18:12:16.094Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b8c error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.0958357Z false for 'create' @ L5, false for 'create' @ L694, false for 'update' @ L5, false for 'update' @ L694
+2026-12-23T18:12:16.1148626Z [2026-12-23T18:12:16.113Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b8d error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.1153925Z false for 'create' @ L5, false for 'create' @ L694, false for 'update' @ L5, false for 'update' @ L694
+2026-12-23T18:12:16.1210209Z [2026-12-23T18:12:16.119Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b8e error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.1227376Z false for 'create' @ L5, false for 'create' @ L694, false for 'update' @ L5, false for 'update' @ L694
+2026-12-23T18:12:16.1969884Z [2026-12-23T18:12:16.196Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b94 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.1972408Z false for 'create' @ L5, evaluation error at L694:32 for 'create' @ L694, false for 'update' @ L5, evaluation error at L694:32 for 'update' @ L694, false for 'create' @ L5, false for 'create' @ L694
+2026-12-23T18:12:16.2069769Z [2026-12-23T18:12:16.205Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b95 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.2075723Z false for 'create' @ L5, evaluation error at L694:32 for 'create' @ L694, false for 'update' @ L5, evaluation error at L694:32 for 'update' @ L694, false for 'create' @ L5, false for 'create' @ L694
+2026-12-23T18:12:16.2153633Z [2026-12-23T18:12:16.215Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b96 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.2167056Z false for 'create' @ L5, evaluation error at L694:32 for 'create' @ L694, false for 'update' @ L5, evaluation error at L694:32 for 'update' @ L694, false for 'create' @ L5, false for 'create' @ L694
+2026-12-23T18:12:16.2375358Z [2026-12-23T18:12:16.237Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b98 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.2377078Z false for 'create' @ L5, false for 'create' @ L694, false for 'update' @ L5, false for 'update' @ L694
+2026-12-23T18:12:16.2428999Z [2026-12-23T18:12:16.242Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b99 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.2430209Z false for 'create' @ L5, false for 'create' @ L694, false for 'update' @ L5, false for 'update' @ L694
+2026-12-23T18:12:16.2482088Z [2026-12-23T18:12:16.247Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b9a error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.2484186Z false for 'create' @ L5, false for 'create' @ L694, false for 'update' @ L5, false for 'update' @ L694
+2026-12-23T18:12:16.2538068Z [2026-12-23T18:12:16.253Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b9b error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.2542408Z false for 'create' @ L5, false for 'create' @ L694, false for 'update' @ L5, false for 'update' @ L694
+2026-12-23T18:12:16.2676825Z [2026-12-23T18:12:16.262Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57b9c error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.2679843Z false for 'delete' @ L5, false for 'delete' @ L702
+2026-12-23T18:12:16.2720556Z ✔ Report Signatures (live rules v3.5.0): opt-in owner write, operator-only get, no list, payload/key/uid guards (262.085209ms)
+2026-12-23T18:12:16.3433757Z [2026-12-23T18:12:16.342Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57ba0 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.3435951Z false for 'create' @ L5, false for 'create' @ L731, false for 'update' @ L5, false for 'update' @ L731
+2026-12-23T18:12:16.3649659Z [2026-12-23T18:12:16.364Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57ba1 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.3664512Z false for 'create' @ L5, false for 'create' @ L731, false for 'update' @ L5, false for 'update' @ L731
+2026-12-23T18:12:16.3849836Z [2026-12-23T18:12:16.384Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57ba2 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.3852694Z false for 'create' @ L5, false for 'create' @ L2698, false for 'update' @ L5, false for 'update' @ L2705
+2026-12-23T18:12:16.3913319Z [2026-12-23T18:12:16.391Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57ba4 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.3915886Z false for 'create' @ L5, false for 'create' @ L2698, false for 'update' @ L5, false for 'update' @ L2705
+2026-12-23T18:12:16.3968742Z [2026-12-23T18:12:16.396Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57ba5 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.3971316Z false for 'create' @ L5, false for 'create' @ L2698, false for 'update' @ L5, false for 'update' @ L2705
+2026-12-23T18:12:16.4027778Z [2026-12-23T18:12:16.402Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57ba6 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.4030426Z false for 'create' @ L5, false for 'create' @ L2698, false for 'update' @ L5, false for 'update' @ L2705
+2026-12-23T18:12:16.4272765Z [2026-12-23T18:12:16.426Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57ba7 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.4276084Z false for 'create' @ L5, evaluation error at L2698:24 for 'create' @ L2698, false for 'update' @ L5, false for 'update' @ L2705, false for 'create' @ L5, false for 'create' @ L2698
+2026-12-23T18:12:16.4622650Z [2026-12-23T18:12:16.461Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57ba8 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.4626454Z false for 'create' @ L5, evaluation error at L2698:24 for 'create' @ L2698, false for 'update' @ L5, false for 'update' @ L2705, false for 'create' @ L5, false for 'create' @ L2698
+2026-12-23T18:12:16.4856691Z [2026-12-23T18:12:16.485Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57ba9 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.4860772Z false for 'create' @ L5, evaluation error at L2698:24 for 'create' @ L2698, false for 'update' @ L5, false for 'update' @ L2705, false for 'create' @ L5, false for 'create' @ L2698
+2026-12-23T18:12:16.5251507Z [2026-12-23T18:12:16.524Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57ba3 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.5252717Z false for 'update' @ L5, evaluation error at L2705:24 for 'update' @ L2705, false for 'update' @ L5, false for 'update' @ L2705
+2026-12-23T18:12:16.5328292Z [2026-12-23T18:12:16.530Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57bae error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.5330149Z false for 'update' @ L5, evaluation error at L2705:24 for 'update' @ L2705, false for 'update' @ L5, false for 'update' @ L2705
+2026-12-23T18:12:16.5374427Z [2026-12-23T18:12:16.537Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57baf error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.5386774Z false for 'create' @ L5, evaluation error at L2698:24 for 'create' @ L2698, false for 'update' @ L5, false for 'update' @ L2705, false for 'update' @ L5, false for 'update' @ L2705
+2026-12-23T18:12:16.5427373Z [2026-12-23T18:12:16.542Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57bb0 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.5429159Z false for 'delete' @ L5, evaluation error at L2713:24 for 'delete' @ L2713, false for 'delete' @ L5, false for 'delete' @ L2713
+2026-12-23T18:12:16.5515649Z [2026-12-23T18:12:16.551Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57bb2 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.5517509Z false for 'create' @ L5, false for 'create' @ L2698, false for 'update' @ L5, false for 'update' @ L2705
+2026-12-23T18:12:16.5550472Z [2026-12-23T18:12:16.554Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57bb3 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.5551576Z false for 'create' @ L5, false for 'create' @ L2698, false for 'update' @ L5, false for 'update' @ L2705
+2026-12-23T18:12:16.5600180Z [2026-12-23T18:12:16.559Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57bb4 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.5602178Z false for 'create' @ L5, false for 'create' @ L2698, false for 'update' @ L5, false for 'update' @ L2705
+2026-12-23T18:12:16.5784137Z [2026-12-23T18:12:16.577Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57bb6 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.5792329Z false for 'delete' @ L5, evaluation error at L2713:24 for 'delete' @ L2713, false for 'delete' @ L5, false for 'delete' @ L2713
+2026-12-23T18:12:16.5868053Z [2026-12-23T18:12:16.586Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57bb5 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.5869945Z false for 'update' @ L5, evaluation error at L2705:24 for 'update' @ L2705, false for 'update' @ L5, false for 'update' @ L2705
+2026-12-23T18:12:16.5983085Z [2026-12-23T18:12:16.597Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57bb7 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.5986435Z false for 'update' @ L5, evaluation error at L2705:24 for 'update' @ L2705, false for 'update' @ L5, false for 'update' @ L2705
+2026-12-23T18:12:16.6068474Z [2026-12-23T18:12:16.604Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57bb8 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.6071374Z false for 'update' @ L5, evaluation error at L2705:24 for 'update' @ L2705, false for 'update' @ L5, false for 'update' @ L2705
+2026-12-23T18:12:16.6149456Z [2026-12-23T18:12:16.614Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57bb9 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:16.6151557Z false for 'delete' @ L5, evaluation error at L2713:24 for 'delete' @ L2713, false for 'delete' @ L5, false for 'delete' @ L2713
+2026-12-23T18:12:16.6202544Z ✔ School Majors Logo & Report Verifications (live rules): logo limit, immutable code ledger, bounded list (345.898665ms)
+2026-12-23T18:12:20.0551767Z [2026-12-23T18:12:20.054Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57bbe error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:20.0553406Z false for 'create' @ L5, false for 'create' @ L632, false for 'update' @ L5, false for 'update' @ L632
+2026-12-23T18:12:20.0751730Z ▶ FASE B Hardened Rules (firestore.rules.next)
+2026-12-23T18:12:20.0753011Z   ✔ S-01 + S-12: sysadmin custom claim grants admin without hardcoded email; creator_web without claim cannot list/read user PII (89.306851ms)
+2026-12-23T18:12:20.1336935Z [2026-12-23T18:12:20.133Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57bc1 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:20.1339020Z false for 'create' @ L5, false for 'create' @ L1587, false for 'update' @ L5, false for 'update' @ L1589
+2026-12-23T18:12:20.1468219Z [2026-12-23T18:12:20.146Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57bc2 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:20.1469924Z false for 'create' @ L5, false for 'create' @ L1587, false for 'update' @ L5, false for 'update' @ L1589
+2026-12-23T18:12:20.1474050Z   ✔ S-03 + D-04 + D-08: documents enforce allowed extensions & allow reviewDueAtMs / folder allowExport (72.229311ms)
+2026-12-23T18:12:20.2390427Z [2026-12-23T18:12:20.237Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57bc7 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:20.2392605Z false for 'create' @ L5, false for 'create' @ L1877, false for 'update' @ L5, false for 'update' @ L1878
+2026-12-23T18:12:20.2431085Z [2026-12-23T18:12:20.242Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57bc8 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:20.2432226Z false for 'create' @ L5, false for 'create' @ L1877, false for 'update' @ L5, false for 'update' @ L1878
+2026-12-23T18:12:20.2437376Z   ✔ S-10 + S-11: audit_logs isolate staf reads to own logs and reject forged GLOBAL/sysadmin actions (96.38689ms)
+2026-12-23T18:12:20.3101857Z [2026-12-23T18:12:20.307Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57bca error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:20.3104397Z false for 'create' @ L5, evaluation error at L852:24 for 'create' @ L852, false for 'update' @ L5, evaluation error at L855:24 for 'update' @ L855, false for 'create' @ L5, false for 'create' @ L852
+2026-12-23T18:12:20.3271589Z [2026-12-23T18:12:20.326Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57bcc error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:20.3273739Z false for 'delete' @ L5, evaluation error at L1021:24 for 'delete' @ L1021, false for 'delete' @ L5, false for 'delete' @ L1021
+2026-12-23T18:12:20.3481617Z   ✔ v3.4.3 S-02 reconciled (.next): staf operator parity across scoped lab CRUD while cross-lab & guards stay strict (103.980792ms)
+2026-12-23T18:12:20.4108958Z   ✔ S-13: global_announcements enforce targetScope isolation on reads (62.861447ms)
+2026-12-23T18:12:20.4828710Z [2026-12-23T18:12:20.482Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57bd3 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:20.4831961Z false for 'create' @ L5, evaluation error at L2492:24 for 'create' @ L2492, false for 'update' @ L5, evaluation error at L2497:24 for 'update' @ L2497, false for 'create' @ L5, false for 'create' @ L2492
+2026-12-23T18:12:20.4911562Z [2026-12-23T18:12:20.490Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57bd4 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:20.4914203Z false for 'update' @ L5, evaluation error at L2497:24 for 'update' @ L2497, false for 'update' @ L5, false for 'update' @ L2497
+2026-12-23T18:12:20.5093072Z [2026-12-23T18:12:20.508Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57bd5 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:20.5094298Z false for 'update' @ L5, evaluation error at L2497:24 for 'update' @ L2497, false for 'update' @ L5, false for 'update' @ L2497
+2026-12-23T18:12:20.5434870Z [2026-12-23T18:12:20.543Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57bd8 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:20.5436134Z false for 'update' @ L5, evaluation error at L2497:24 for 'update' @ L2497, false for 'update' @ L5, false for 'update' @ L2497
+2026-12-23T18:12:20.5604381Z [2026-12-23T18:12:20.559Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57bd9 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:20.5606172Z false for 'update' @ L5, evaluation error at L2497:24 for 'update' @ L2497, false for 'update' @ L5, false for 'update' @ L2497
+2026-12-23T18:12:20.5792617Z [2026-12-23T18:12:20.578Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57bdb error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:20.5794027Z false for 'delete' @ L5, evaluation error at L2502:24 for 'delete' @ L2502, false for 'delete' @ L5, false for 'delete' @ L2502
+2026-12-23T18:12:20.5970394Z [2026-12-23T18:12:20.596Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57bda error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:20.5972651Z false for 'update' @ L5, evaluation error at L2497:24 for 'update' @ L2497, false for 'update' @ L5, false for 'update' @ L2497
+2026-12-23T18:12:20.6098303Z [2026-12-23T18:12:20.608Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57bdd error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:20.6147638Z false for 'update' @ L5, evaluation error at L2497:24 for 'update' @ L2497, false for 'update' @ L5, false for 'update' @ L2497
+2026-12-23T18:12:20.6184424Z [2026-12-23T18:12:20.618Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57bde error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:20.6198239Z false for 'update' @ L5, evaluation error at L2497:24 for 'update' @ L2497, false for 'update' @ L5, false for 'update' @ L2497
+2026-12-23T18:12:20.6311349Z   ✔ Procurement requests (.next rules): sysadmin screening, dual approval & strict guards (a-i) (217.855108ms)
+2026-12-23T18:12:20.6315118Z ✔ FASE B Hardened Rules (firestore.rules.next) (4012.680989ms)
+2026-12-23T18:12:20.7242907Z [2026-12-23T18:12:20.723Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57be5 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:20.7244539Z false for 'create' @ L5, false for 'create' @ L2726, false for 'update' @ L5, false for 'update' @ L2726
+2026-12-23T18:12:20.7296417Z [2026-12-23T18:12:20.728Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57be6 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:20.7306663Z false for 'create' @ L5, false for 'create' @ L2726, false for 'update' @ L5, false for 'update' @ L2726
+2026-12-23T18:12:20.7339959Z [2026-12-23T18:12:20.733Z***  @firebase/firestore: Firestore (13.5.0): GrpcConnection RPC 'Write' stream 0x6bd57be7 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+2026-12-23T18:12:20.7348094Z false for 'delete' @ L5, false for 'delete' @ L2726
+2026-12-23T18:12:20.7389715Z ✔ holidays_cache: active authenticated users can read 4-digit year docs, all client writes denied (103.192736ms)
+2026-12-23T18:12:20.7814726Z ℹ tests 29
+2026-12-23T18:12:20.7815470Z ℹ suites 1
+2026-12-23T18:12:20.7816058Z ℹ pass 29
+2026-12-23T18:12:20.7816871Z ℹ fail 0
+2026-12-23T18:12:20.7817436Z ℹ cancelled 0
+2026-12-23T18:12:20.7818041Z ℹ skipped 0
+2026-12-23T18:12:20.7818653Z ℹ todo 0
+2026-12-23T18:12:20.7819331Z ℹ duration_ms 14691.877904
+2026-12-23T18:12:21.4186706Z To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.3.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+2026-12-23T18:12:22.3168863Z Daemon will be stopped at the end of the build 
+2026-12-23T18:12:23.4183777Z Calculating task graph as no cached configuration is available for tasks: :app:testDebugUnitTest --tests com.example.ui.screens.ScreensComposeRenderTest --tests com.example.data.repository.SimlabRulesAndIntegrityRuleTest
+2026-12-23T18:12:30.6181990Z > Task :app:preBuild UP-TO-DATE
+2026-12-23T18:12:30.6189533Z > Task :app:generateDebugAssets UP-TO-DATE
+2026-12-23T18:12:30.6214902Z > Task :app:preDebugBuild UP-TO-DATE
+2026-12-23T18:12:30.7218336Z > Task :app:processDebugGoogleServices UP-TO-DATE
+2026-12-23T18:12:30.7247693Z > Task :app:generateDebugResources UP-TO-DATE
+2026-12-23T18:12:30.7277361Z > Task :app:javaPreCompileDebug UP-TO-DATE
+2026-12-23T18:12:30.7309953Z > Task :app:packageDebugResources UP-TO-DATE
+2026-12-23T18:12:30.7327698Z > Task :app:generateDebugBuildConfig FROM-CACHE
+2026-12-23T18:12:30.7347257Z > Task :app:mapDebugSourceSetPaths UP-TO-DATE
+2026-12-23T18:12:30.8227989Z > Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
+2026-12-23T18:12:30.8241556Z > Task :app:extractDeepLinksDebug UP-TO-DATE
+2026-12-23T18:12:31.3173630Z > Task :app:mergeDebugResources UP-TO-DATE
+2026-12-23T18:12:31.3198160Z > Task :app:preDebugUnitTestBuild UP-TO-DATE
+2026-12-23T18:12:31.3223614Z > Task :app:processDebugNavigationResources UP-TO-DATE
+2026-12-23T18:12:31.3224351Z > Task :app:checkDebugAarMetadata UP-TO-DATE
+2026-12-23T18:12:31.3224969Z > Task :app:compileDebugNavigationResources UP-TO-DATE
+2026-12-23T18:12:31.3225561Z > Task :app:javaPreCompileDebugUnitTest UP-TO-DATE
+2026-12-23T18:12:31.3226141Z > Task :app:parseDebugLocalResources UP-TO-DATE
+2026-12-23T18:12:31.3227199Z > Task :app:generateDebugRFile UP-TO-DATE
+2026-12-23T18:12:31.9175586Z > Task :app:mergeDebugAssets UP-TO-DATE
+2026-12-23T18:12:31.9178349Z > Task :app:processDebugMainManifest UP-TO-DATE
+2026-12-23T18:12:31.9179852Z > Task :app:processDebugManifest UP-TO-DATE
+2026-12-23T18:12:31.9181554Z > Task :app:processDebugManifestForPackage UP-TO-DATE
+2026-12-23T18:12:32.1173055Z > Task :app:processDebugResources UP-TO-DATE
+2026-12-23T18:12:32.1175718Z > Task :app:packageDebugUnitTestForUnitTest UP-TO-DATE
+2026-12-23T18:12:32.1176852Z > Task :app:processDebugUnitTestManifest UP-TO-DATE
+2026-12-23T18:12:32.1177792Z > Task :app:generateDebugUnitTestConfig UP-TO-DATE
+2026-12-23T18:12:33.1169163Z > Task :app:compileDebugKotlin FROM-CACHE
+2026-12-23T18:12:33.1170804Z > Task :app:processDebugJavaRes UP-TO-DATE
+2026-12-23T18:12:33.2183265Z > Task :app:compileDebugJavaWithJavac FROM-CACHE
+2026-12-23T18:12:33.6168247Z > Task :app:bundleDebugClassesToRuntimeJar
+2026-12-23T18:12:33.6207678Z > Task :app:bundleDebugClassesToCompileJar
+2026-12-23T18:12:33.9169431Z > Task :app:compileDebugUnitTestKotlin FROM-CACHE
+2026-12-23T18:12:33.9171198Z > Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+2026-12-23T18:12:33.9172876Z > Task :app:processDebugUnitTestJavaRes UP-TO-DATE
+2026-12-23T18:12:41.1187412Z 
+2026-12-23T18:12:41.1217616Z > Task :app:testDebugUnitTest
+2026-12-23T18:12:41.1246995Z 
+2026-12-23T18:12:41.1248124Z SimlabRulesAndIntegrityRuleTest > documentFolderAcl_extensionPolicy_and_max8MbEnforcement PASSED
+2026-12-23T18:12:41.6166857Z 
+2026-12-23T18:12:41.6169434Z SimlabRulesAndIntegrityRuleTest > kaprogWithoutAssignedLabIds_isBlockedFromUnassignedLabAssetsAndPrivateFolders PASSED
+2026-12-23T18:12:42.0176922Z 
+2026-12-23T18:12:42.0208269Z SimlabRulesAndIntegrityRuleTest > nonPermanentUsers_singleFieldAccessKeysIsolatedFromRestrictedFoldersAndMigratedV3 PASSED
+2026-12-23T18:12:42.7166848Z 
+2026-12-23T18:12:42.7168502Z SimlabRulesAndIntegrityRuleTest > labNotification_scopedByLabAndMajor_and_excludesSelfActorAndCrossLabMembers PASSED
+2026-12-23T18:12:43.7166766Z 
+2026-12-23T18:12:43.7168347Z SimlabRulesAndIntegrityRuleTest > academicMasterData_relationsAndRules_enforcedEndToEnd PASSED
+2026-12-23T18:12:44.4166215Z 
+2026-12-23T18:12:44.4168025Z SimlabRulesAndIntegrityRuleTest > autoIncrementAssetCodePerLab_categoryCrud_and_creatorOnlyCategoryAcl PASSED
+2026-12-23T18:12:44.7166987Z 
+2026-12-23T18:12:44.7168423Z SimlabRulesAndIntegrityRuleTest > nonPermanentCreatorWeb_readsAccessibleFoldersAndDocumentsWithoutPermissionError PASSED
+2026-12-23T18:12:45.0168301Z 
+2026-12-23T18:12:45.0169681Z SimlabRulesAndIntegrityRuleTest > deleteAsset_keepsPermanentAssetCodesAndAdvancesNextCode PASSED
+2026-12-23T18:12:45.4168483Z 
+2026-12-23T18:12:45.4169598Z SimlabRulesAndIntegrityRuleTest > document_chunkedUploadDownloadDelete_and_safeObserveState PASSED
+2026-12-23T18:12:46.1169666Z 
+2026-12-23T18:12:46.1171036Z SimlabRulesAndIntegrityRuleTest > schoolBranding_creatorOnlyWrite_and_nonCreatorDenied PASSED
+2026-12-23T18:12:46.6226840Z 
+2026-12-23T18:12:46.6258057Z SimlabRulesAndIntegrityRuleTest > permanentCreatorProtected_and_staffLabScopeEnforced PASSED
+2026-12-23T18:12:46.7166931Z 
+2026-12-23T18:12:46.7168124Z SimlabRulesAndIntegrityRuleTest > unauthenticatedCaller_observeAssets_failsWithPermissionDenied PASSED
+2026-12-23T18:12:47.3166760Z 
+2026-12-23T18:12:47.3168410Z SimlabRulesAndIntegrityRuleTest > damageReport_loanReturn_duplicateGuards_and_referenceSync_relationalAuditLifecycle PASSED
+2026-12-23T18:12:47.7167591Z 
+2026-12-23T18:12:47.7169443Z SimlabRulesAndIntegrityRuleTest > kbmTetapBooking_roundTripsIsRecurringKbmThroughFirestore PASSED
+2026-12-23T18:12:47.9180181Z 
+2026-12-23T18:12:47.9209014Z SimlabRulesAndIntegrityRuleTest > creatorWeb_relationalIntegrity_loanStockBookingConflictAndAuditLifecycle PASSED
+2026-12-23T18:12:50.4165858Z 
+2026-12-23T18:12:50.4167149Z SimlabRulesAndIntegrityRuleTest > labIsolation_auditPrivacy_classSwap_and_permanentProofPhotoPreservation PASSED
+2026-12-23T18:12:52.2166209Z 
+2026-12-23T18:12:52.2168167Z SimlabRulesAndIntegrityRuleTest > nonCreatorScopedFolderAndFileCrud_ownerOnlyUpdateDelete PASSED
+2026-12-23T18:12:52.4206700Z 
+2026-12-23T18:12:52.4231770Z SimlabRulesAndIntegrityRuleTest > creatorWeb_operationalHours_dummyAssetCleanup_and_kbmOverrideBooking PASSED
+2026-12-23T18:12:55.6196937Z 
+2026-12-23T18:12:55.6217822Z ScreensComposeRenderTest > maintenanceScreen_speedDial_movesMonthlyReportAboveMainFab PASSED
+2026-12-23T18:12:55.8183647Z 
+2026-12-23T18:12:55.8198137Z ScreensComposeRenderTest > schoolPersonnelManagementScreen_statCardsHaveEqualHeightAndUnclippedNonGuruLabel PASSED
+2026-12-23T18:12:56.0166194Z 
+2026-12-23T18:12:56.0169470Z ScreensComposeRenderTest > procurementScreen_accessDenied_showsWarningBannerAndHidesEmptyState PASSED
+2026-12-23T18:12:56.2166485Z 
+2026-12-23T18:12:56.2168512Z ScreensComposeRenderTest > accessibleFolderCard_and_DocumentItemCard_insideIntrinsicMinGrid_renderAcrossPhoneAndTablet PASSED
+2026-12-23T18:12:56.5166570Z 
+2026-12-23T18:12:56.5169875Z ScreensComposeRenderTest > scheduleScreen_fabAndSpeedDial_rendersExportAndCreatorHoursCorrectly PASSED
+2026-12-23T18:12:56.6180230Z 
+2026-12-23T18:12:56.6203327Z ScreensComposeRenderTest > consumablesScreen_cardModeLongUnit_keepsDeleteAndEditButtonsVisibleAt360dp PASSED
+2026-12-23T18:12:56.9166655Z 
+2026-12-23T18:12:56.9178963Z ScreensComposeRenderTest > inventoryScreen_filtersMinorDamageAsPerluPerbaikanAndHeavyDamageAsNonActive PASSED
+2026-12-23T18:12:57.4180220Z 
+2026-12-23T18:12:57.4207549Z ScreensComposeRenderTest > labBookingScreen_scanQrLabel_autoOpensBookingDialogWithMatchedLabSelected PASSED
+2026-12-23T18:12:57.8176895Z 
+2026-12-23T18:12:57.8204710Z ScreensComposeRenderTest > stockOpnameAndMaintenanceScreens_renderSessionsChecklistAndPerUnitPcTasks PASSED
+2026-12-23T18:12:57.9176974Z 
+2026-12-23T18:12:57.9191136Z ScreensComposeRenderTest > maintenanceScreen_placesSortDropdownRightAndFocusAndViewModeBelow PASSED
+2026-12-23T18:12:58.0166801Z 
+2026-12-23T18:12:58.0169075Z ScreensComposeRenderTest > inventoryScreen_narrow360dpAndReadOnly_keepsToolbarSingleRowAndSpeedDialAccessible PASSED
+2026-12-23T18:12:58.2166872Z 
+2026-12-23T18:12:58.2178094Z ScreensComposeRenderTest > inventoryScreen_printLabelsButton_opensBatchAndFilteredPrintDialog PASSED
+2026-12-23T18:12:58.3166174Z 
+2026-12-23T18:12:58.3168284Z ScreensComposeRenderTest > analyticsScreen_rendersKpiCardsAndCharts_cleanly PASSED
+2026-12-23T18:12:59.3187275Z 
+2026-12-23T18:12:59.3189080Z ScreensComposeRenderTest > dashboardScreen_showsSystemDeviceAndCloudSyncMonitor_forAllRolesEvenWhenOnlineSynced PASSED
+2026-12-23T18:12:59.5168038Z 
+2026-12-23T18:12:59.5198166Z ScreensComposeRenderTest > storageAndOfflineSyncScreen_rendersStructuredPermissionDeniedDiagnostics PASSED
+2026-12-23T18:12:59.7179707Z 
+2026-12-23T18:12:59.7181470Z ScreensComposeRenderTest > fullScreens_documents_subjects_and_documentManagement_composeCleanly PASSED
+2026-12-23T18:12:59.8166103Z 
+2026-12-23T18:12:59.8168673Z ScreensComposeRenderTest > accessRequestQueueCard_displaysBothApproveAndRejectButtonsWithoutClipping_onPhoneAndTablet PASSED
+2026-12-23T18:12:59.9198345Z 
+2026-12-23T18:12:59.9228560Z ScreensComposeRenderTest > userManagementCard_displaysAvatarImageAndInitialsFallbackAndActionGrid PASSED
+2026-12-23T18:13:00.2170628Z 
+2026-12-23T18:13:00.2178368Z ScreensComposeRenderTest > procurementScreen_emptyState_and_populatedCreatorQueueDefaultTab_renderCleanly PASSED
+2026-12-23T18:13:00.3167572Z 
+2026-12-23T18:13:00.3208041Z ScreensComposeRenderTest > notificationCenter_and_topBarBell_renderAndRespond PASSED
+2026-12-23T18:13:00.4176780Z 
+2026-12-23T18:13:00.4208177Z ScreensComposeRenderTest > notificationSubScreens_soundDiagnosticsAndRoleFiltering_renderAndEnforceCreatorAccess PASSED
+2026-12-23T18:13:00.5176691Z 
+2026-12-23T18:13:00.5199783Z ScreensComposeRenderTest > subjectCards_and_codeCards_insideIntrinsicMinGrid_renderAcrossPhoneAndTablet PASSED
+2026-12-23T18:13:01.2166022Z 
+2026-12-23T18:13:01.2168751Z ScreensComposeRenderTest > nonPermanentCreatorWeb_canTapAndStayInsideFolderInDocumentsScreen PASSED
+2026-12-23T18:13:01.3166635Z 
+2026-12-23T18:13:01.3188013Z ScreensComposeRenderTest > settingsScreen_rendersMenuHubAndNavigatesToSubMenus PASSED
+2026-12-23T18:13:01.5166152Z 
+2026-12-23T18:13:01.5177934Z ScreensComposeRenderTest > labBookingScreen_speedDial_containsSemesterHistoryAndTanpaKbmActions PASSED
+2026-12-23T18:13:01.6166229Z 
+2026-12-23T18:13:01.6168036Z ScreensComposeRenderTest > qrScannerDialog_manualCodeLookup_opensAssetQuickActionSheet PASSED
+2026-12-23T18:13:01.8216961Z 
+2026-12-23T18:13:01.8218760Z ScreensComposeRenderTest > userManagementScreen_invitationsTab_hidesRevoked_rendersExpiredCleanup_andFailsFastWithoutBackend PASSED
+2026-12-23T18:13:01.9166944Z 
+2026-12-23T18:13:01.9217521Z ScreensComposeRenderTest > documentsScreen_scrollsSmoothlyOnCompactPhoneHeight PASSED
+2026-12-23T18:13:02.0165706Z 
+2026-12-23T18:13:02.0167617Z ScreensComposeRenderTest > labBookingScreen_multiLabUser_showsLabFilterAndSortAndPreservesAllLabsBookings FAILED
+2026-12-23T18:13:02.0168678Z     java.lang.AssertionError at ScreensComposeRenderTest.kt:1528
+2026-12-23T18:13:02.5166572Z 
+2026-12-23T18:13:02.5168651Z ScreensComposeRenderTest > labBookingScreen_singleLabUser_hidesLabFilterAndSortOptions SKIPPED
+2026-12-23T18:13:02.6166494Z 
+2026-12-23T18:13:02.6167460Z 48 tests completed, 1 failed, 1 skipped
+2026-12-23T18:13:02.7186092Z 
+2026-12-23T18:13:02.7187940Z > Task :app:testDebugUnitTest FAILED
+2026-12-23T18:13:02.8176785Z gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_4-1798049544122.json
+2026-12-23T18:13:02.8178037Z 
+2026-12-23T18:13:02.8246467Z FAILURE: Build failed with an exception.
+2026-12-23T18:13:02.8247517Z 31 actionable tasks: 3 executed, 4 from cache, 24 up-to-date
+2026-12-23T18:13:02.8290183Z 
+2026-12-23T18:13:02.8290663Z Configuration cache entry stored.
+2026-12-23T18:13:02.8391250Z * What went wrong:
+2026-12-23T18:13:02.8417154Z Execution failed for task ':app:testDebugUnitTest'.
+2026-12-23T18:13:02.8437725Z > There were failing tests. See the report at: file:///home/runner/work/simlab/simlab/app/build/reports/tests/testDebugUnitTest/index.html
+2026-12-23T18:13:02.8446650Z 
+2026-12-23T18:13:02.8476959Z * Try:
+2026-12-23T18:13:02.8509357Z > Run with --scan to get full insights from a Build Scan (powered by Develocity).
+2026-12-23T18:13:02.8531218Z 
+2026-12-23T18:13:02.8531816Z BUILD FAILED in 41s
+2026-12-23T18:13:02.9946690Z [33m[1m⚠ [22m[39m Script exited unsuccessfully (code 1)
+2026-12-23T18:13:03.4949855Z [36m[1mi  emulators:[22m[39m Shutting down emulators.
+2026-12-23T18:13:03.4952525Z [36m[1mi  firestore:[22m[39m Stopping Firestore Emulator
+2026-12-23T18:13:03.8953080Z [36m[1mi  auth:[22m[39m Stopping Authentication Emulator
+2026-12-23T18:13:03.8955672Z [36m[1mi  hub:[22m[39m Stopping emulator hub
+2026-12-23T18:13:03.8958871Z [36m[1mi  logging:[22m[39m Stopping Logging Emulator
+2026-12-23T18:13:03.8993518Z [33m[1m⚠  emulators:[22m[39m firebase-tools will drop support for Java version < 25 soon in firebase-tools@16. Please install a JDK at version 25 or above to get a compatible runtime.
+2026-12-23T18:13:03.8995692Z 
+2026-12-23T18:13:03.8997575Z [1m[31mError:[39m[22m Script "[1mnode --test firestore.test.js && gradle :app:testDebugUnitTest --no-daemon --tests 'com.example.ui.screens.ScreensComposeRenderTest' --tests 'com.example.data.repository.SimlabRulesAndIntegrityRuleTest'[22m" exited with code 1
+2026-12-23T18:13:04.1949604Z ##[error***Process completed with exit code 1.
