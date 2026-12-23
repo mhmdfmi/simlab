@@ -2,7 +2,6 @@ package com.example.ui.components.reporting
 
 import android.util.Base64
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -43,7 +42,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -268,7 +266,6 @@ fun PrintReportDialog(
     var isHandlingExit by remember { mutableStateOf(false) }
     var showExitConfirmDialog by remember { mutableStateOf(false) }
     var pendingExitAction by remember { mutableStateOf(PostReportExitAction.CLOSE_DIALOG) }
-    var lastBackPressMs by remember { mutableLongStateOf(0L) }
     var activeDeliveryPrompt by remember { mutableStateOf<PendingDeliveryPrompt?>(null) }
 
     val saveReportLauncher = rememberLauncherForActivityResult(
@@ -345,21 +342,6 @@ fun PrintReportDialog(
             lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
         ) {
             activeDeliveryPrompt = pending
-        }
-    }
-
-    BackHandler(enabled = generatedArtifact != null && !showInAppViewer && !isGenerating) {
-        val now = System.currentTimeMillis()
-        if (now - lastBackPressMs <= 2000L) {
-            lastBackPressMs = 0L
-            requestPostReportExit(PostReportExitAction.CLOSE_DIALOG)
-        } else {
-            lastBackPressMs = now
-            Toast.makeText(
-                context,
-                SimlabStrings.pick(lang, "Tekan kembali sekali lagi untuk keluar", "Press back again to exit"),
-                Toast.LENGTH_SHORT
-            ).show()
         }
     }
 
@@ -603,7 +585,7 @@ fun PrintReportDialog(
             }
         },
         properties = DialogProperties(
-            dismissOnBackPress = !isGenerating && generatedArtifact == null,
+            dismissOnBackPress = !isGenerating && !isSavingArtifact && !isHandlingExit,
             dismissOnClickOutside = !isGenerating && generatedArtifact == null,
             usePlatformDefaultWidth = false
         ),

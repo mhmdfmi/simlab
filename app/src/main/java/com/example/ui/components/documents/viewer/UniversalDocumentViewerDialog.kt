@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Log
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -56,7 +55,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -165,7 +163,6 @@ fun UniversalDocumentViewerDialog(
 
     var isDirty by remember(request.id) { mutableStateOf(false) }
     var hasSavedOrConfirmedDevice by remember(request.id) { mutableStateOf(!request.needsDeviceSave) }
-    var lastBackPressMs by remember(request.id) { mutableLongStateOf(0L) }
     var showViewSettingsSheet by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showSaveOptionsDialog by remember { mutableStateOf(false) }
@@ -411,31 +408,15 @@ fun UniversalDocumentViewerDialog(
     }
 
     fun requestCloseFromButton() {
+        if (isSaving || isHandlingExit) return
         showExitDialog = true
     }
-
-    fun handleBackPress() {
-        val now = System.currentTimeMillis()
-        if (now - lastBackPressMs <= 2000L) {
-            lastBackPressMs = 0L
-            showExitDialog = true
-        } else {
-            lastBackPressMs = now
-            Toast.makeText(
-                context,
-                SimlabStrings.pick(lang, "Tekan kembali sekali lagi untuk keluar", "Press back again to exit"),
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-    }
-
-    BackHandler(enabled = true) { handleBackPress() }
 
     Dialog(
         onDismissRequest = { requestCloseFromButton() },
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
-            dismissOnBackPress = false,
+            dismissOnBackPress = !isSaving && !isHandlingExit,
             dismissOnClickOutside = false
         )
     ) {

@@ -48,6 +48,7 @@ import com.example.data.model.shared.Lab
 import com.example.data.model.booking.LabBooking
 import com.example.data.model.access.UserProfile
 import com.example.data.repository.shared.AppLanguage
+import com.example.domain.booking.LabBookingDayDisplayInfo
 import com.example.domain.shared.MultiMajorScopePolicy
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
@@ -120,6 +121,7 @@ fun BookingDataTable(
     modifier: Modifier = Modifier,
     isWideMode: Boolean = false,
     isFocusMode: Boolean = false,
+    displayInfoByBookingId: Map<String, LabBookingDayDisplayInfo> = emptyMap(),
     onViewDetail: (LabBooking) -> Unit,
     onEdit: (LabBooking) -> Unit,
     onDelete: (LabBooking) -> Unit,
@@ -232,14 +234,40 @@ fun BookingDataTable(
                             Text("${booking.borrowerTypeEnum.labelFor(lang)} • ${booking.borrowerClass}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
 
+                        val info = displayInfoByBookingId[booking.id]
                         Column(modifier = Modifier.width(colTime).padding(end = 8.dp)) {
-                            Text(booking.dateString.ifBlank { startDayStr }, color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text(booking.lessonHour.ifBlank { "$startTimeStr - $endTimeStr WIB" }, color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                text = info?.displayDateLabel ?: booking.dateString.ifBlank { startDayStr },
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = info?.effectiveTimeLabel?.ifBlank { null }
+                                    ?: booking.lessonHour.ifBlank { "$startTimeStr - $endTimeStr WIB" },
+                                color = MaterialTheme.colorScheme.primary,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
 
                         Column(modifier = Modifier.width(colPurpose).padding(end = 10.dp)) {
                             Text(booking.purpose, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = if (isWideMode) 3 else 2, overflow = TextOverflow.Ellipsis)
-                            if (booking.isFullDay) {
+                            if (booking.isKbmSchedule()) {
+                                Text(
+                                    text = if (info?.wasAdjusted == true) {
+                                        localizedText("KBM Tetap • Disesuaikan", "Fixed KBM • Adjusted")
+                                    } else {
+                                        localizedText("KBM Tetap", "Fixed KBM")
+                                    },
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (info?.wasAdjusted == true) Color(0xFFD97706) else Color(0xFF0284C7)
+                                )
+                            } else if (booking.isFullDay) {
                                 Text(localizedText("Sehari Penuh • Gantikan KBM", "Full Day • Replaces Class"), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
                             } else if (booking.overrideKbm) {
                                 Text(localizedText("Kurangi KBM Tetap", "Adjusts Regular Class"), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706))

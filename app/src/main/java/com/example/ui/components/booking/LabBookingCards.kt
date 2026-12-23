@@ -43,6 +43,7 @@ import com.example.data.model.shared.Lab
 import com.example.data.model.booking.LabBooking
 import com.example.data.model.access.UserProfile
 import com.example.data.repository.shared.AppLanguage
+import com.example.domain.booking.LabBookingDayDisplayInfo
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
@@ -62,6 +63,7 @@ fun BookingItemCard(
     labs: List<Lab> = emptyList(),
     userProfile: UserProfile?,
     isCompact: Boolean = false,
+    displayInfo: LabBookingDayDisplayInfo? = null,
     onApprove: () -> Unit,
     onReject: () -> Unit,
     onComplete: () -> Unit,
@@ -121,6 +123,9 @@ fun BookingItemCard(
                         }
                         Text(labLabel, color = TealLight, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
+                    if (booking.isKbmSchedule()) {
+                        SimlabStatusBadge(text = localizedText("KBM Tetap", "Fixed KBM"), variant = BadgeVariant.INFO)
+                    }
                     if (booking.isFullDay) {
                         SimlabStatusBadge(text = localizedText("Sehari Penuh", "Full Day"), variant = BadgeVariant.DANGER)
                     } else if (booking.overrideKbm) {
@@ -151,18 +156,32 @@ fun BookingItemCard(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                Text(
-                    text = if (booking.dateString.isNotBlank() && booking.lessonHour.isNotBlank()) {
+                val scheduleLine = when {
+                    displayInfo != null && displayInfo.effectiveTimeLabel.isNotBlank() ->
+                        "${displayInfo.displayDateLabel} • ${displayInfo.effectiveTimeLabel}"
+                    displayInfo != null -> displayInfo.displayDateLabel
+                    booking.dateString.isNotBlank() && booking.lessonHour.isNotBlank() ->
                         "${booking.dateString} • ${booking.lessonHour} WIB"
-                    } else {
-                        "$startStr - $endStr WIB"
-                    },
+                    else -> "$startStr - $endStr WIB"
+                }
+                Text(
+                    text = scheduleLine,
                     color = MaterialTheme.colorScheme.primary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (displayInfo?.wasAdjusted == true && displayInfo.adjustmentNote.isNotBlank()) {
+                    Text(
+                        text = displayInfo.adjustmentNote,
+                        color = Color(0xFFD97706),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
 
                 if (booking.decidedByName.isNotBlank()) {
                     Text(
