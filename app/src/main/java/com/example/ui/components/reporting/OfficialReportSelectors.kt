@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.WarningAmber
@@ -657,10 +658,23 @@ internal fun GeneratedReportResultView(
     artifact: GeneratedReportArtifact,
     context: Context,
     lang: AppLanguage,
-    onOpenInAppViewer: () -> Unit
+    onOpenInAppViewer: () -> Unit,
+    onSaveToDevice: () -> Unit,
+    isBusy: Boolean = false
 ) {
     val externalViewers = remember(artifact.file.absolutePath, artifact.format) {
         ReportFileHelper.detectInstalledViewers(context, artifact.format, artifact.file)
+    }
+    val requestTag = remember(artifact.verificationCode, artifact.file.name) {
+        if (artifact.verificationCode.isNotBlank()) "print_${artifact.verificationCode}" else "print_${artifact.file.name}"
+    }
+    val isActive = artifact.isConfirmedActive
+    val proofSummary = remember(artifact, lang) {
+        buildList {
+            if (artifact.savedToDevice) add(SimlabStrings.pick(lang, "Tersimpan di perangkat", "Saved to device"))
+            if (artifact.sharedConfirmed) add(SimlabStrings.pick(lang, "Terkonfirmasi dikirim", "Confirmed sent"))
+            if (artifact.openedExternally) add(SimlabStrings.pick(lang, "Dibuka di aplikasi lain", "Opened externally"))
+        }.joinToString(" • ")
     }
     Column(
         modifier = Modifier
@@ -670,13 +684,17 @@ internal fun GeneratedReportResultView(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Icon(
-            imageVector = Icons.Default.CheckCircle,
+            imageVector = if (isActive) Icons.Default.CheckCircle else Icons.Default.WarningAmber,
             contentDescription = null,
-            tint = StatusGreenText,
+            tint = if (isActive) StatusGreenText else StatusAmberText,
             modifier = Modifier.size(48.dp)
         )
         Text(
-            text = SimlabStrings.pick(lang, "Laporan Siap Dibaca & Dibagikan", "Report Ready to Read & Share"),
+            text = if (isActive) {
+                SimlabStrings.pick(lang, "Laporan Aktif & Terkonfirmasi", "Report Active & Confirmed")
+            } else {
+                SimlabStrings.pick(lang, "Laporan Siap (Menunggu Simpan / Kirim)", "Report Ready (Pending Save / Send)")
+            },
             fontWeight = FontWeight.Bold,
             fontSize = 16.sp,
             textAlign = TextAlign.Center
@@ -699,14 +717,16 @@ internal fun GeneratedReportResultView(
             textAlign = TextAlign.Center
         )
         if (artifact.verificationCode.isNotBlank()) {
+            val boxBg = if (artifact.verificationRegistered && isActive) StatusGreenBg else StatusAmberBg
+            val boxAccent = if (artifact.verificationRegistered && isActive) StatusGreenText else StatusAmberText
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(if (artifact.verificationRegistered) StatusGreenBg else StatusAmberBg)
+                    .background(boxBg)
                     .border(
                         1.dp,
-                        (if (artifact.verificationRegistered) StatusGreenText else StatusAmberText).copy(alpha = 0.45f),
+                        boxAccent.copy(alpha = 0.45f),
                         RoundedCornerShape(12.dp)
                     )
                     .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -723,16 +743,17 @@ internal fun GeneratedReportResultView(
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(
-                            imageVector = if (artifact.verificationRegistered) Icons.Default.VerifiedUser else Icons.Default.WarningAmber,
+                            imageVector = if (artifact.verificationRegistered && isActive) Icons.Default.VerifiedUser else Icons.Default.WarningAmber,
                             contentDescription = null,
-                            tint = if (artifact.verificationRegistered) StatusGreenText else StatusAmberText,
+                            tint = boxAccent,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "Kode Verifikasi: ${artifact.verificationCode}",
+                            text = "${if (isActive) "ACTIVE" else "PENDING"} • ${artifact.verificationCode}",
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
+                            color = boxAccent,
                             modifier = Modifier.testTag("txt_generated_verification_code")
                         )
                     }
@@ -758,15 +779,29 @@ internal fun GeneratedReportResultView(
                 }
                 Text(
                     text = when {
-                        artifact.verificationRegistered -> SimlabStrings.pick(
-                            lang,
-                            "Kode & QR verifikasi terdaftar pada server verifikasi dokumen SIMLAB.",
-                            "Verification code & QR registered in SIMLAB document ledger."
-                        )
                         artifact.verificationError != null -> SimlabStrings.pick(
                             lang,
                             "Gagal mendaftarkan verifikasi ke server: ${artifact.verificationError}",
                             "Failed to register verification on server: ${artifact.verificationError}"
+                        )
+                        artifact.verificationRegistered && isActive -> buildString {
+                            append(
+                                SimlabStrings.pick(
+                                    lang,
+                                    "Kode verifikasi sudah AKTIF dan sah dipindai QR.",
+                                    "Verification code is ACTIVE and valid for QR scanning."
+                                )
+                            )
+                            if (proofSummary.isNotBlank()) {
+                                append(" ($proofSummary")
+                                if (artifact.deliveryTarget.isNotBlank()) append(" • ${artifact.deliveryTarget}")
+                                append(")")
+                            }
+                        }
+                        artifact.verificationRegistered && !isActive -> SimlabStrings.pick(
+                            lang,
+                            "Status masih PENDING. Simpan ke perangkat atau konfirmasi kirim/buka di aplikasi lain agar kode aktif. Jika keluar tanpa menyimpan, kode akan dihapus otomatis.",
+                            "Status is PENDING. Save to device or confirm send/external open to activate this code. Exiting without saving deletes it."
                         )
                         else -> SimlabStrings.pick(
                             lang,
@@ -800,11 +835,31 @@ internal fun GeneratedReportResultView(
             textAlign = TextAlign.Center,
             modifier = Modifier.testTag("txt_detected_external_viewers")
         )
+        Button(
+            enabled = !isBusy,
+            onClick = onSaveToDevice,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("btn_save_generated_report")
+        ) {
+            Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.size(6.dp))
+            Text(
+                text = if (artifact.savedToDevice) {
+                    SimlabStrings.pick(lang, "Simpan Ulang ke Perangkat", "Save Copy to Device")
+                } else {
+                    SimlabStrings.pick(lang, "Simpan ke Perangkat", "Save to Device")
+                },
+                fontWeight = FontWeight.Bold
+            )
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Button(
+            OutlinedButton(
+                enabled = !isBusy,
                 onClick = onOpenInAppViewer,
                 modifier = Modifier
                     .weight(1f)
@@ -816,11 +871,19 @@ internal fun GeneratedReportResultView(
                 Text(SimlabStrings.pick(lang, "Buka", "Open"), fontWeight = FontWeight.Bold)
             }
             OutlinedButton(
+                enabled = !isBusy,
                 onClick = {
-                    ReportFileHelper.shareReport(context, artifact.file, artifact.format, artifact.docNo, lang)
-                        .onFailure { err ->
-                            Toast.makeText(context, err.message ?: "Error", Toast.LENGTH_LONG).show()
-                        }
+                    ReportFileHelper.shareReport(
+                        context = context,
+                        file = artifact.file,
+                        format = artifact.format,
+                        subject = artifact.docNo,
+                        language = lang,
+                        verificationCode = artifact.verificationCode,
+                        requestTag = requestTag
+                    ).onFailure { err ->
+                        Toast.makeText(context, err.message ?: "Error", Toast.LENGTH_LONG).show()
+                    }
                 },
                 modifier = Modifier
                     .weight(1f)
@@ -834,11 +897,19 @@ internal fun GeneratedReportResultView(
         }
         if (externalViewers.isNotEmpty()) {
             OutlinedButton(
+                enabled = !isBusy,
                 onClick = {
-                    ReportFileHelper.openInExternalViewer(context, artifact.file, artifact.format, null, lang)
-                        .onFailure { err ->
-                            Toast.makeText(context, err.message ?: "Error", Toast.LENGTH_LONG).show()
-                        }
+                    ReportFileHelper.openInExternalViewer(
+                        context = context,
+                        file = artifact.file,
+                        format = artifact.format,
+                        targetPackageName = null,
+                        language = lang,
+                        verificationCode = artifact.verificationCode,
+                        requestTag = requestTag
+                    ).onFailure { err ->
+                        Toast.makeText(context, err.message ?: "Error", Toast.LENGTH_LONG).show()
+                    }
                 },
                 modifier = Modifier
                     .fillMaxWidth()

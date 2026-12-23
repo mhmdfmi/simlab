@@ -2395,14 +2395,102 @@ test("School Majors Logo & Report Verifications (live rules): logo limit, immuta
   await assertFails(bannedDb.collection("report_verifications").doc(CODE_1).get());
   await assertFails(strangerDb.collection("report_verifications").doc(CODE_1).get());
 
-  // Immutable: nobody (even Creator) can update an existing verification record
+  // Core metadata immutable: nobody (even Creator) can tamper with title/sha256/docNo
   await assertFails(creatorDb.collection("report_verifications").doc(CODE_1).update({ title: "Tampered Title" }));
+  await assertFails(creatorDb.collection("report_verifications").doc(CODE_1).update({ fileSha256: "b".repeat(64) }));
   await assertFails(stafDb.collection("report_verifications").doc(CODE_1).set(validVerification(CODE_1, STAF_UID)));
 
-  // Delete restricted to Permanent Creator Web only
+  // Legacy record (no verificationStatus field) defaults to ACTIVE -> non-creator cannot delete
   await assertFails(stafDb.collection("report_verifications").doc(CODE_1).delete());
   await assertSucceeds(creatorDb.collection("report_verifications").doc(CODE_1).delete());
   await assertSucceeds(creatorDb.collection("report_verifications").doc(CODE_2).delete());
+
+  // 3. PENDING -> ACTIVE lifecycle tests
+  const CODE_PEND_DEL = "SLV-P9K2M4N8";
+  const CODE_PEND_ACT = "SLV-Q7R3T5V9";
+  const pendingPayload = (code, uid) => ({
+    ...validVerification(code, uid, "INV/TKJ1/20261223-0900"),
+    verificationStatus: "PENDING",
+    savedToDevice: false,
+    sharedConfirmed: false,
+    openedExternally: false,
+    deliveryTarget: "",
+    deliveryConfirmedAtMs: 0,
+  });
+
+  // Cannot create PENDING with pre-confirmed delivery flags or non-zero timestamp
+  await assertFails(
+    stafDb.collection("report_verifications").doc("SLV-BADPEND1").set({
+      ...pendingPayload("SLV-BADPEND1", STAF_UID),
+      savedToDevice: true,
+    })
+  );
+  await assertFails(
+    stafDb.collection("report_verifications").doc("SLV-BADPEND2").set({
+      ...pendingPayload("SLV-BADPEND2", STAF_UID),
+      deliveryConfirmedAtMs: Date.now(),
+    })
+  );
+  // Cannot create explicitly ACTIVE without any delivery proof flag
+  await assertFails(
+    stafDb.collection("report_verifications").doc("SLV-BADACT01").set({
+      ...pendingPayload("SLV-BADACT01", STAF_UID),
+      verificationStatus: "ACTIVE",
+    })
+  );
+
+  // Valid PENDING create succeeds
+  await assertSucceeds(stafDb.collection("report_verifications").doc(CODE_PEND_DEL).set(pendingPayload(CODE_PEND_DEL, STAF_UID)));
+  await assertSucceeds(stafDb.collection("report_verifications").doc(CODE_PEND_ACT).set(pendingPayload(CODE_PEND_ACT, STAF_UID)));
+
+  // Another non-creator operator cannot update or delete creator's PENDING doc
+  await assertFails(
+    pendingDb.collection("report_verifications").doc(CODE_PEND_DEL).delete()
+  );
+  // Creator (owner) CAN delete own PENDING record
+  await assertSucceeds(stafDb.collection("report_verifications").doc(CODE_PEND_DEL).delete());
+
+  // Cannot flip PENDING -> ACTIVE without at least one delivery proof flag
+  await assertFails(
+    stafDb.collection("report_verifications").doc(CODE_PEND_ACT).update({
+      verificationStatus: "ACTIVE",
+      deliveryConfirmedAtMs: Date.now(),
+    })
+  );
+  // Owner can activate PENDING -> ACTIVE when savedToDevice is true
+  await assertSucceeds(
+    stafDb.collection("report_verifications").doc(CODE_PEND_ACT).update({
+      verificationStatus: "ACTIVE",
+      savedToDevice: true,
+      deliveryTarget: "Penyimpanan Perangkat",
+      deliveryConfirmedAtMs: Date.now(),
+    })
+  );
+  // Cannot downgrade ACTIVE -> PENDING or flip monotonic proof flags back to false
+  await assertFails(
+    stafDb.collection("report_verifications").doc(CODE_PEND_ACT).update({
+      verificationStatus: "PENDING",
+    })
+  );
+  await assertFails(
+    stafDb.collection("report_verifications").doc(CODE_PEND_ACT).update({
+      verificationStatus: "ACTIVE",
+      savedToDevice: false,
+      sharedConfirmed: true,
+    })
+  );
+  // Owner can add secondary proof (sharedConfirmed) while keeping savedToDevice true
+  await assertSucceeds(
+    stafDb.collection("report_verifications").doc(CODE_PEND_ACT).update({
+      verificationStatus: "ACTIVE",
+      sharedConfirmed: true,
+      deliveryTarget: "WhatsApp (com.whatsapp)",
+      deliveryConfirmedAtMs: Date.now(),
+    })
+  );
+  // Owner CANNOT delete once ACTIVE; Permanent Creator Web CAN delete
+  await assertFails(stafDb.collection("report_verifications").doc(CODE_PEND_ACT).delete());
+  await assertSucceeds(creatorDb.collection("report_verifications").doc(CODE_PEND_ACT).delete());
 });
 
 describe("FASE B Hardened Rules (firestore.rules.next)", () => {

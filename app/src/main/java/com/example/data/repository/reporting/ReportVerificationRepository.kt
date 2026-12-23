@@ -1,6 +1,7 @@
 package com.example.data.repository.reporting
 
 import android.content.Context
+import android.net.Uri
 import android.util.Log
 import com.example.data.model.reporting.ReportVerificationRecord
 import com.example.util.QrCodeUtils
@@ -20,6 +21,12 @@ import com.example.data.repository.shared.FirestoreProvider
 
 sealed interface DocumentVerificationLookupResult {
     data class Verified(
+        val record: ReportVerificationRecord,
+        val fromCache: Boolean,
+        val normalizedQuery: String
+    ) : DocumentVerificationLookupResult
+
+    data class NotConfirmed(
         val record: ReportVerificationRecord,
         val fromCache: Boolean,
         val normalizedQuery: String
@@ -62,6 +69,21 @@ class ReportVerificationRepository(private val db: FirebaseFirestore) {
                 "Identitas penerbit dokumen wajib diisi."
             }
 
+            val normalizedStatus = record.verificationStatus.trim().uppercase(Locale.ROOT)
+                .ifBlank { ReportVerificationRecord.STATUS_PENDING }
+            require(
+                normalizedStatus == ReportVerificationRecord.STATUS_PENDING ||
+                    normalizedStatus == ReportVerificationRecord.STATUS_ACTIVE
+            ) {
+                "Status verifikasi dokumen tidak valid."
+            }
+            val isPending = normalizedStatus == ReportVerificationRecord.STATUS_PENDING
+            val savedFlag = if (isPending) false else record.savedToDevice
+            val sharedFlag = if (isPending) false else record.sharedConfirmed
+            val externalFlag = if (isPending) false else record.openedExternally
+            val targetLabel = if (isPending) "" else record.deliveryTarget.trim().take(120)
+            val confirmedAtMs = if (isPending) 0L else record.deliveryConfirmedAtMs.coerceAtLeast(0L)
+
             val payload = linkedMapOf<String, Any>(
                 "verificationCode" to cleanCode,
                 "docNo" to cleanDocNo,
@@ -80,12 +102,64 @@ class ReportVerificationRepository(private val db: FirebaseFirestore) {
                 "issuedAtMs" to record.issuedAtMs.coerceAtLeast(0L),
                 "signerSummary" to record.signerSummary.trim().take(240),
                 "itemCount" to record.itemCount.coerceAtLeast(0),
+                "verificationStatus" to normalizedStatus,
+                "savedToDevice" to savedFlag,
+                "sharedConfirmed" to sharedFlag,
+                "openedExternally" to externalFlag,
+                "deliveryTarget" to targetLabel,
+                "deliveryConfirmedAtMs" to confirmedAtMs,
                 "createdAt" to FieldValue.serverTimestamp()
             )
             FirestoreProvider.awaitOnlineOrQueued(collection.document(cleanCode).set(payload))
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e(TAG, "Gagal mendaftarkan kode verifikasi dokumen", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun confirmDelivery(
+        verificationCode: String,
+        savedToDevice: Boolean = false,
+        sharedConfirmed: Boolean = false,
+        openedExternally: Boolean = false,
+        deliveryTarget: String = ""
+    ): Result<Unit> {
+        return try {
+            val cleanCode = verificationCode.trim().uppercase(Locale.ROOT)
+            require(isValidVerificationCode(cleanCode)) {
+                "Kode verifikasi dokumen tidak valid."
+            }
+            require(savedToDevice || sharedConfirmed || openedExternally) {
+                "Bukti penyimpanan atau pengiriman dokumen wajib dipilih."
+            }
+            val nowMs = System.currentTimeMillis()
+            val cleanTarget = deliveryTarget.trim().take(120)
+            val updates = linkedMapOf<String, Any>(
+                "verificationStatus" to ReportVerificationRecord.STATUS_ACTIVE,
+                "deliveryConfirmedAtMs" to nowMs
+            )
+            if (savedToDevice) updates["savedToDevice"] = true
+            if (sharedConfirmed) updates["sharedConfirmed"] = true
+            if (openedExternally) updates["openedExternally"] = true
+            if (cleanTarget.isNotEmpty()) updates["deliveryTarget"] = cleanTarget
+
+            FirestoreProvider.awaitOnlineOrQueued(collection.document(cleanCode).update(updates))
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Gagal mengonfirmasi status aktif verifikasi dokumen", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deletePendingVerification(verificationCode: String): Result<Unit> {
+        return try {
+            val cleanCode = verificationCode.trim().uppercase(Locale.ROOT)
+            if (!isValidVerificationCode(cleanCode)) return Result.success(Unit)
+            FirestoreProvider.awaitOnlineOrQueued(collection.document(cleanCode).delete())
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.w(TAG, "Gagal menghapus draf kode verifikasi $verificationCode: ${e.message}")
             Result.failure(e)
         }
     }
@@ -106,12 +180,21 @@ class ReportVerificationRepository(private val db: FirebaseFirestore) {
             if (!candidateCode.isNullOrBlank() && isValidVerificationCode(candidateCode)) {
                 val directResult = fetchByCode(candidateCode)
                 if (directResult.record != null) {
+                    val rec = directResult.record
                     return Result.success(
-                        DocumentVerificationLookupResult.Verified(
-                            record = directResult.record,
-                            fromCache = directResult.fromCache,
-                            normalizedQuery = candidateCode
-                        )
+                        if (rec.isConfirmedActive()) {
+                            DocumentVerificationLookupResult.Verified(
+                                record = rec,
+                                fromCache = directResult.fromCache,
+                                normalizedQuery = candidateCode
+                            )
+                        } else {
+                            DocumentVerificationLookupResult.NotConfirmed(
+                                record = rec,
+                                fromCache = directResult.fromCache,
+                                normalizedQuery = candidateCode
+                            )
+                        }
                     )
                 }
                 if (directResult.unavailableError != null) {
@@ -129,12 +212,21 @@ class ReportVerificationRepository(private val db: FirebaseFirestore) {
             for (docNo in docNoCandidates) {
                 val queryResult = fetchByDocNo(docNo)
                 if (queryResult.record != null) {
+                    val rec = queryResult.record
                     return Result.success(
-                        DocumentVerificationLookupResult.Verified(
-                            record = queryResult.record,
-                            fromCache = queryResult.fromCache,
-                            normalizedQuery = docNo
-                        )
+                        if (rec.isConfirmedActive()) {
+                            DocumentVerificationLookupResult.Verified(
+                                record = rec,
+                                fromCache = queryResult.fromCache,
+                                normalizedQuery = docNo
+                            )
+                        } else {
+                            DocumentVerificationLookupResult.NotConfirmed(
+                                record = rec,
+                                fromCache = queryResult.fromCache,
+                                normalizedQuery = docNo
+                            )
+                        }
                     )
                 }
                 if (queryResult.unavailableError != null) {
@@ -264,6 +356,21 @@ class ReportVerificationRepository(private val db: FirebaseFirestore) {
                 }
             }
             md.digest().joinToString("") { "%02x".format(it) }
+        }
+
+        suspend fun computeSha256Hex(context: Context, uri: Uri): Result<String> = withContext(Dispatchers.IO) {
+            runCatching {
+                val md = MessageDigest.getInstance("SHA-256")
+                val buffer = ByteArray(8192)
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    var read = input.read(buffer)
+                    while (read != -1) {
+                        md.update(buffer, 0, read)
+                        read = input.read(buffer)
+                    }
+                } ?: error("Berkas tidak dapat dibuka untuk pemeriksaan SHA-256.")
+                md.digest().joinToString("") { "%02x".format(it) }
+            }
         }
     }
 }

@@ -7,6 +7,8 @@ import android.net.Uri
 import android.os.Build
 import androidx.core.content.FileProvider
 import com.example.data.repository.shared.AppLanguage
+import com.example.ui.components.documents.ChosenComponentTracker
+import com.example.ui.components.documents.DeliveryActionKind
 import com.example.ui.theme.SimlabStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -117,7 +119,9 @@ object ReportFileHelper {
         file: File,
         format: ReportFormat,
         subject: String,
-        language: AppLanguage = AppLanguage.INDONESIAN
+        language: AppLanguage = AppLanguage.INDONESIAN,
+        verificationCode: String = "",
+        requestTag: String = ""
     ): Result<Unit> = runCatching {
         val authority = "${context.packageName}.fileprovider"
         val uri = FileProvider.getUriForFile(context, authority, file)
@@ -133,7 +137,17 @@ object ReportFileHelper {
             "Bagikan Laporan ($subject)",
             "Share Report ($subject)"
         )
-        val chooser = Intent.createChooser(intent, chooserTitle).apply {
+        val chooser = if (verificationCode.isNotBlank() || requestTag.isNotBlank()) {
+            val sender = ChosenComponentTracker.createIntentSender(
+                context = context,
+                kind = DeliveryActionKind.SHARE,
+                verificationCode = verificationCode,
+                requestTag = requestTag
+            )
+            Intent.createChooser(intent, chooserTitle, sender)
+        } else {
+            Intent.createChooser(intent, chooserTitle)
+        }.apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(chooser)
@@ -144,7 +158,9 @@ object ReportFileHelper {
         file: File,
         format: ReportFormat,
         targetPackageName: String? = null,
-        language: AppLanguage = AppLanguage.INDONESIAN
+        language: AppLanguage = AppLanguage.INDONESIAN,
+        verificationCode: String = "",
+        requestTag: String = ""
     ): Result<Unit> = runCatching {
         val authority = "${context.packageName}.fileprovider"
         val uri = FileProvider.getUriForFile(context, authority, file)
@@ -155,6 +171,15 @@ object ReportFileHelper {
         if (!targetPackageName.isNullOrBlank()) {
             viewIntent.setPackage(targetPackageName)
             context.startActivity(viewIntent)
+            if (verificationCode.isNotBlank() || requestTag.isNotBlank()) {
+                ChosenComponentTracker.recordDirectLaunch(
+                    context = context,
+                    kind = DeliveryActionKind.EXTERNAL_OPEN,
+                    targetPackage = targetPackageName,
+                    verificationCode = verificationCode,
+                    requestTag = requestTag
+                )
+            }
             return@runCatching
         }
 
@@ -170,8 +195,19 @@ object ReportFileHelper {
                 )
             }
             viewers.size == 1 -> {
-                viewIntent.setPackage(viewers.first().packageName)
+                val viewer = viewers.first()
+                viewIntent.setPackage(viewer.packageName)
                 context.startActivity(viewIntent)
+                if (verificationCode.isNotBlank() || requestTag.isNotBlank()) {
+                    ChosenComponentTracker.recordDirectLaunch(
+                        context = context,
+                        kind = DeliveryActionKind.EXTERNAL_OPEN,
+                        targetPackage = viewer.packageName,
+                        targetLabel = viewer.appLabel,
+                        verificationCode = verificationCode,
+                        requestTag = requestTag
+                    )
+                }
             }
             else -> {
                 val chooserTitle = SimlabStrings.pick(
@@ -179,7 +215,17 @@ object ReportFileHelper {
                     "Buka Dokumen dengan...",
                     "Open Document with..."
                 )
-                val chooser = Intent.createChooser(viewIntent, chooserTitle).apply {
+                val chooser = if (verificationCode.isNotBlank() || requestTag.isNotBlank()) {
+                    val sender = ChosenComponentTracker.createIntentSender(
+                        context = context,
+                        kind = DeliveryActionKind.EXTERNAL_OPEN,
+                        verificationCode = verificationCode,
+                        requestTag = requestTag
+                    )
+                    Intent.createChooser(viewIntent, chooserTitle, sender)
+                } else {
+                    Intent.createChooser(viewIntent, chooserTitle)
+                }.apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 context.startActivity(chooser)

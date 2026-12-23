@@ -109,6 +109,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import com.example.ui.components.shared.BadgeVariant
 import com.example.ui.components.shared.SimlabStatusBadge
+import com.example.ui.components.documents.DeliveryActionKind
 import com.example.ui.components.documents.viewer.DocumentLaunchRequest
 import com.example.ui.components.documents.viewer.DocumentSourceType
 import com.example.ui.components.documents.viewer.DocumentViewerFileHelper
@@ -128,11 +129,28 @@ fun ReportInAppViewerDialog(
     externalViewers: List<InstalledDocumentViewer>,
     onShare: () -> Unit,
     onOpenExternal: (InstalledDocumentViewer?) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    verificationCode: String = "",
+    isVerificationPending: Boolean = false,
+    needsDeviceSave: Boolean = false,
+    onDeviceSaveConfirmed: (() -> Unit)? = null,
+    onDeliveryConfirmed: ((DeliveryActionKind, String) -> Unit)? = null,
+    onDiscardPendingVerification: (suspend () -> Unit)? = null
 ) {
     val _unusedShare = onShare
     val _unusedOpen = onOpenExternal
-    val unifiedRequest = remember(file.absolutePath, format, docNo, document, externalViewers, _unusedShare, _unusedOpen) {
+    val unifiedRequest = remember(
+        file.absolutePath,
+        format,
+        docNo,
+        document,
+        externalViewers,
+        verificationCode,
+        isVerificationPending,
+        needsDeviceSave,
+        _unusedShare,
+        _unusedOpen
+    ) {
         DocumentLaunchRequest(
             id = "report_${file.absolutePath}_${file.lastModified()}",
             title = docNo.ifBlank { file.nameWithoutExtension },
@@ -146,7 +164,13 @@ fun ReportInAppViewerDialog(
             localFile = file,
             reportDocument = document,
             externalViewers = externalViewers,
-            isFromExport = true
+            isFromExport = true,
+            verificationCode = verificationCode,
+            isVerificationPending = isVerificationPending,
+            needsDeviceSave = needsDeviceSave,
+            onDeviceSaveConfirmed = onDeviceSaveConfirmed,
+            onDeliveryConfirmed = onDeliveryConfirmed,
+            onDiscardPendingVerification = onDiscardPendingVerification
         )
     }
     UniversalDocumentViewerDialog(

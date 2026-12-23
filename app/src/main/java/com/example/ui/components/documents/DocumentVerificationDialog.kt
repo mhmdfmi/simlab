@@ -30,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.GppBad
@@ -112,6 +113,35 @@ fun DocumentVerificationDialog(
     var isVerifying by remember { mutableStateOf(false) }
     var lookupResult by remember { mutableStateOf<DocumentVerificationLookupResult?>(null) }
     var lookupError by remember { mutableStateOf<String?>(null) }
+    var isCheckingFileHash by remember { mutableStateOf(false) }
+    var fileHashCheckResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var fileHashError by remember { mutableStateOf<String?>(null) }
+
+    val fileCheckLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val verifiedRecord = (lookupResult as? DocumentVerificationLookupResult.Verified)?.record
+        if (uri != null && verifiedRecord != null) {
+            scope.launch {
+                isCheckingFileHash = true
+                fileHashError = null
+                fileHashCheckResult = null
+                ReportVerificationRepository.computeSha256Hex(context, uri)
+                    .onSuccess { actualSha ->
+                        val matches = actualSha.equals(verifiedRecord.fileSha256.trim(), ignoreCase = true)
+                        fileHashCheckResult = matches to actualSha
+                    }
+                    .onFailure { err ->
+                        fileHashError = err.message ?: SimlabStrings.pick(
+                            lang,
+                            "Gagal menghitung SHA-256 berkas.",
+                            "Failed to compute file SHA-256."
+                        )
+                    }
+                isCheckingFileHash = false
+            }
+        }
+    }
 
     val cameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -138,6 +168,8 @@ fun DocumentVerificationDialog(
         queryInput = parsed.verificationCode ?: parsed.docNo ?: trimmed
         isVerifying = true
         lookupError = null
+        fileHashCheckResult = null
+        fileHashError = null
         scope.launch {
             reportVerificationRepository.verifyDocument(trimmed)
                 .onSuccess { res ->
@@ -412,6 +444,18 @@ fun DocumentVerificationDialog(
                         VerifiedRecordCard(
                             record = res.record,
                             fromCache = res.fromCache,
+                            isCheckingFileHash = isCheckingFileHash,
+                            fileHashCheckResult = fileHashCheckResult,
+                            fileHashError = fileHashError,
+                            onVerifyPhysicalFile = {
+                                fileCheckLauncher.launch(
+                                    arrayOf(
+                                        "application/pdf",
+                                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                        "*/*"
+                                    )
+                                )
+                            },
                             onCopyCode = { code ->
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                 cm?.setPrimaryClip(ClipData.newPlainText("Kode Verifikasi SIMLAB", code))
@@ -422,6 +466,78 @@ fun DocumentVerificationDialog(
                                 ).show()
                             }
                         )
+                    }
+
+                    is DocumentVerificationLookupResult.NotConfirmed -> {
+                        val isRevoked = res.record.isRevoked()
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isRevoked) StatusRedBg else StatusAmberBg)
+                                .border(
+                                    1.dp,
+                                    (if (isRevoked) StatusRedText else StatusAmberText).copy(alpha = 0.45f),
+                                    RoundedCornerShape(12.dp)
+                                )
+                                .padding(14.dp)
+                                .testTag("card_verify_not_confirmed"),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isRevoked) Icons.Default.GppBad else Icons.Default.WarningAmber,
+                                    contentDescription = null,
+                                    tint = if (isRevoked) StatusRedText else StatusAmberText
+                                )
+                                Text(
+                                    text = if (isRevoked) {
+                                        SimlabStrings.pick(lang, "DOKUMEN TELAH DICABUT (REVOKED)", "DOCUMENT REVOKED")
+                                    } else {
+                                        SimlabStrings.pick(
+                                            lang,
+                                            "DOKUMEN BELUM SAH (PENDING)",
+                                            "DOCUMENT NOT CONFIRMED (PENDING)"
+                                        )
+                                    },
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isRevoked) StatusRedText else StatusAmberText,
+                                    fontSize = 13.5.sp
+                                )
+                            }
+                            Text(
+                                text = if (isRevoked) {
+                                    SimlabStrings.pick(
+                                        lang,
+                                        "Dokumen \"${res.record.docNo.ifBlank { res.normalizedQuery }}\" telah dicabut dan tidak lagi berlaku sebagai dokumen resmi.",
+                                        "Document \"${res.record.docNo.ifBlank { res.normalizedQuery }}\" has been revoked and is no longer valid."
+                                    )
+                                } else {
+                                    SimlabStrings.pick(
+                                        lang,
+                                        "Kode \"${res.record.verificationCode.ifBlank { res.normalizedQuery }}\" terdaftar sebagai draf sementara (PENDING) dan belum dikonfirmasi tersimpan di perangkat maupun terkirim/dibuka di aplikasi lain.",
+                                        "Code \"${res.record.verificationCode.ifBlank { res.normalizedQuery }}\" is still PENDING and has not been confirmed saved or delivered."
+                                    )
+                                },
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            if (res.fromCache) {
+                                Text(
+                                    text = SimlabStrings.pick(
+                                        lang,
+                                        "Dimuat dari cache lokal (offline)",
+                                        "Loaded from local cache (offline)"
+                                    ),
+                                    fontSize = 11.sp,
+                                    color = StatusAmberText,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
                     }
 
                     is DocumentVerificationLookupResult.NotFound -> {
@@ -483,6 +599,10 @@ fun DocumentVerificationDialog(
 private fun VerifiedRecordCard(
     record: ReportVerificationRecord,
     fromCache: Boolean,
+    isCheckingFileHash: Boolean,
+    fileHashCheckResult: Pair<Boolean, String>?,
+    fileHashError: String?,
+    onVerifyPhysicalFile: () -> Unit,
     onCopyCode: (String) -> Unit
 ) {
     val lang = LocalAppLanguage.current
@@ -500,6 +620,16 @@ private fun VerifiedRecordCard(
         record.labName.ifBlank { record.labId },
         record.majorCode
     ).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { "-" }
+
+    val deliveryProofText = remember(record, lang) {
+        buildList {
+            if (record.savedToDevice) add(SimlabStrings.pick(lang, "Disimpan di perangkat", "Saved to device"))
+            if (record.sharedConfirmed) add(SimlabStrings.pick(lang, "Terkonfirmasi dikirim", "Confirmed shared"))
+            if (record.openedExternally) add(SimlabStrings.pick(lang, "Dibuka di aplikasi lain", "Opened externally"))
+        }.joinToString(" • ").ifBlank {
+            SimlabStrings.pick(lang, "Dokumen terbitan sebelumnya (terverifikasi)", "Legacy issued document (verified)")
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -584,11 +714,21 @@ private fun VerifiedRecordCard(
             SimlabStrings.pick(lang, "Waktu Terbit", "Issued At"),
             IndonesianNumber.formatDateTimeWib(record.issuedAtMs)
         )
+        VerifiedMetaRow(
+            SimlabStrings.pick(lang, "Bukti Distribusi", "Delivery Proof"),
+            buildString {
+                append(deliveryProofText)
+                if (record.deliveryTarget.isNotBlank()) append("\n${record.deliveryTarget}")
+                if (record.deliveryConfirmedAtMs > 0L) {
+                    append("\n${IndonesianNumber.formatDateTimeWib(record.deliveryConfirmedAtMs)}")
+                }
+            }
+        )
         if (record.signerSummary.isNotBlank()) {
             VerifiedMetaRow(SimlabStrings.pick(lang, "Penanda Tangan", "Signatories"), record.signerSummary)
         }
         if (record.fileSha256.isNotBlank()) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = "SHA-256",
                     fontSize = 11.sp,
@@ -600,6 +740,87 @@ private fun VerifiedRecordCard(
                     fontSize = 10.sp,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+                Spacer(Modifier.height(2.dp))
+                OutlinedButton(
+                    enabled = !isCheckingFileHash,
+                    onClick = onVerifyPhysicalFile,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("btn_verify_physical_sha256")
+                ) {
+                    if (isCheckingFileHash) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Default.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = SimlabStrings.pick(
+                            lang,
+                            "Periksa Berkas Fisik (SHA-256)",
+                            "Verify Physical File (SHA-256)"
+                        ),
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp
+                    )
+                }
+                if (fileHashError != null) {
+                    Text(
+                        text = fileHashError,
+                        fontSize = 11.5.sp,
+                        color = StatusRedText
+                    )
+                }
+                if (fileHashCheckResult != null) {
+                    val (matches, actualSha) = fileHashCheckResult
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (matches) Color.White.copy(alpha = 0.7f) else StatusRedBg)
+                            .border(
+                                1.dp,
+                                (if (matches) StatusGreenText else StatusRedText).copy(alpha = 0.55f),
+                                RoundedCornerShape(10.dp)
+                            )
+                            .padding(10.dp)
+                            .testTag(if (matches) "card_sha256_match" else "card_sha256_mismatch"),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (matches) Icons.Default.VerifiedUser else Icons.Default.GppBad,
+                                contentDescription = null,
+                                tint = if (matches) StatusGreenText else StatusRedText,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = if (matches) {
+                                    SimlabStrings.pick(lang, "ASLI & UTUH (SHA-256 COCOK)", "AUTHENTIC & INTACT (SHA-256 MATCH)")
+                                } else {
+                                    SimlabStrings.pick(
+                                        lang,
+                                        "PERINGATAN: BERKAS TELAH DIUBAH / TIDAK COCOK",
+                                        "WARNING: FILE MODIFIED / MISMATCH"
+                                    )
+                                },
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (matches) StatusGreenText else StatusRedText
+                            )
+                        }
+                        Text(
+                            text = actualSha,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 9.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
         }
     }

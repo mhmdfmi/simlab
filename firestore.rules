@@ -2597,7 +2597,9 @@ service cloud.firestore {
           'fileName', 'fileSha256', 'labId', 'labName',
           'majorId', 'majorCode', 'title',
           'issuedByUid', 'issuedByName', 'issuedByRole',
-          'issuedAtMs', 'signerSummary', 'itemCount', 'createdAt'
+          'issuedAtMs', 'signerSummary', 'itemCount', 'createdAt',
+          'verificationStatus', 'savedToDevice', 'sharedConfirmed',
+          'openedExternally', 'deliveryTarget', 'deliveryConfirmedAtMs'
         ]) &&
         d.verificationCode is string &&
         d.verificationCode == code &&
@@ -2637,7 +2639,55 @@ service cloud.firestore {
         d.signerSummary is string &&
         d.signerSummary.size() <= 240 &&
         d.itemCount is int &&
-        d.itemCount >= 0;
+        d.itemCount >= 0 &&
+        (!('verificationStatus' in d) || d.verificationStatus in ['PENDING', 'ACTIVE']) &&
+        (!('savedToDevice' in d) || d.savedToDevice is bool) &&
+        (!('sharedConfirmed' in d) || d.sharedConfirmed is bool) &&
+        (!('openedExternally' in d) || d.openedExternally is bool) &&
+        (!('deliveryTarget' in d) || (d.deliveryTarget is string && d.deliveryTarget.size() <= 120)) &&
+        (!('deliveryConfirmedAtMs' in d) || (d.deliveryConfirmedAtMs is int && d.deliveryConfirmedAtMs >= 0)) &&
+        (
+          d.get('verificationStatus', 'ACTIVE') != 'PENDING' || (
+            d.get('savedToDevice', false) == false &&
+            d.get('sharedConfirmed', false) == false &&
+            d.get('openedExternally', false) == false &&
+            d.get('deliveryConfirmedAtMs', 0) == 0
+          )
+        ) &&
+        (
+          !('verificationStatus' in d) ||
+          d.verificationStatus != 'ACTIVE' ||
+          d.get('savedToDevice', false) == true ||
+          d.get('sharedConfirmed', false) == true ||
+          d.get('openedExternally', false) == true
+        );
+    }
+
+    function isValidReportVerificationUpdate(oldData, newData) {
+      let changed = newData.diff(oldData).affectedKeys();
+      let oldStatus = oldData.get('verificationStatus', 'ACTIVE');
+      let newStatus = newData.get('verificationStatus', '');
+      return changed.hasOnly([
+          'verificationStatus', 'savedToDevice', 'sharedConfirmed',
+          'openedExternally', 'deliveryTarget', 'deliveryConfirmedAtMs'
+        ]) &&
+        oldStatus in ['PENDING', 'ACTIVE'] &&
+        newStatus == 'ACTIVE' &&
+        newData.get('savedToDevice', false) is bool &&
+        newData.get('sharedConfirmed', false) is bool &&
+        newData.get('openedExternally', false) is bool &&
+        (!oldData.get('savedToDevice', false) || newData.get('savedToDevice', false) == true) &&
+        (!oldData.get('sharedConfirmed', false) || newData.get('sharedConfirmed', false) == true) &&
+        (!oldData.get('openedExternally', false) || newData.get('openedExternally', false) == true) &&
+        (
+          newData.get('savedToDevice', false) == true ||
+          newData.get('sharedConfirmed', false) == true ||
+          newData.get('openedExternally', false) == true
+        ) &&
+        newData.get('deliveryTarget', '') is string &&
+        newData.get('deliveryTarget', '').size() <= 120 &&
+        newData.get('deliveryConfirmedAtMs', 0) is int &&
+        newData.get('deliveryConfirmedAtMs', 0) >= 0;
     }
 
     match /report_verifications/{code} {
@@ -2652,8 +2702,22 @@ service cloud.firestore {
           isUserOperator(callerUserData())
         )
       ) && isValidReportVerification(request.resource.data, code);
-      allow update: if false;
-      allow delete: if isPermanentCreatorEmail();
+      allow update: if isSignedIn() && (
+        isPermanentCreatorEmail() || (
+          !isNonPermMaintenanceReadOnly() &&
+          userExists() &&
+          isUserOperator(callerUserData()) &&
+          resource.data.issuedByUid == request.auth.uid
+        )
+      ) && isValidReportVerificationUpdate(resource.data, request.resource.data);
+      allow delete: if isPermanentCreatorEmail() || (
+        isSignedIn() &&
+        !isNonPermMaintenanceReadOnly() &&
+        userExists() &&
+        isUserOperator(callerUserData()) &&
+        resource.data.issuedByUid == request.auth.uid &&
+        resource.data.get('verificationStatus', 'ACTIVE') == 'PENDING'
+      );
     }
 
     // --- HOLIDAYS CACHE (1 dokumen per tahun, tulis khusus server/Admin SDK) ---

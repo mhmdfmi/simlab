@@ -56,6 +56,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -70,6 +71,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.access.UserProfile
 import com.example.data.model.documents.DocumentCategory
 import com.example.data.model.documents.DocumentFolder
@@ -86,6 +91,10 @@ import com.example.domain.documents.ExcelPoiHelper
 import com.example.domain.documents.SpreadsheetCodec
 import com.example.domain.documents.SpreadsheetWorkbook
 import com.example.domain.shared.MultiMajorScopePolicy
+import com.example.ui.components.documents.ChosenComponentTracker
+import com.example.ui.components.documents.DeliveryConfirmationDialog
+import com.example.ui.components.documents.DocumentExitConfirmationDialog
+import com.example.ui.components.documents.PendingDeliveryPrompt
 import com.example.ui.components.shared.BadgeVariant
 import com.example.ui.components.shared.SecureScreenEffect
 import com.example.ui.components.shared.SimlabStatusBadge
@@ -151,14 +160,41 @@ fun UniversalDocumentViewerDialog(
     var showPagePill by remember(request.id) { mutableStateOf(false) }
     var pageChangeNonce by remember(request.id) { mutableStateOf(0) }
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val trackerPrompt by ChosenComponentTracker.pendingPrompt.collectAsStateWithLifecycle()
+
     var isDirty by remember(request.id) { mutableStateOf(false) }
+    var hasSavedOrConfirmedDevice by remember(request.id) { mutableStateOf(!request.needsDeviceSave) }
+    var lastBackPressMs by remember(request.id) { mutableLongStateOf(0L) }
     var showViewSettingsSheet by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showSaveOptionsDialog by remember { mutableStateOf(false) }
-    var showUnsavedExitDialog by remember { mutableStateOf(false) }
+    var showExitDialog by remember { mutableStateOf(false) }
+    var isHandlingExit by remember { mutableStateOf(false) }
+    var activeDeliveryPrompt by remember(request.id) { mutableStateOf<PendingDeliveryPrompt?>(null) }
     var showInfoDialog by remember { mutableStateOf(false) }
     var showUploadDialog by remember { mutableStateOf(false) }
     var pendingSaveFileForUpload by remember { mutableStateOf<File?>(null) }
+
+    DisposableEffect(lifecycleOwner, request.id) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val pending = ChosenComponentTracker.pendingPrompt.value
+                if (pending != null && pending.requestTag == request.id) {
+                    activeDeliveryPrompt = pending
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(trackerPrompt, request.id) {
+        val pending = trackerPrompt
+        if (pending != null && pending.requestTag == request.id && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            activeDeliveryPrompt = pending
+        }
+    }
 
     LaunchedEffect(pageChangeNonce, totalPagesCount) {
         if (totalPagesCount > 0 && (format == DocumentFormatKind.PDF || format == DocumentFormatKind.DOCX)) {
@@ -356,6 +392,8 @@ fun UniversalDocumentViewerDialog(
                 isSaving = false
                 if (writeRes.isSuccess) {
                     isDirty = false
+                    hasSavedOrConfirmedDevice = true
+                    request.onDeviceSaveConfirmed?.invoke()
                     Toast.makeText(
                         context,
                         SimlabStrings.pick(lang, "Salinan berkas berhasil disimpan.", "File copy saved successfully."),
@@ -372,18 +410,29 @@ fun UniversalDocumentViewerDialog(
         }
     }
 
-    fun requestClose() {
-        if (isDirty) {
-            showUnsavedExitDialog = true
+    fun requestCloseFromButton() {
+        showExitDialog = true
+    }
+
+    fun handleBackPress() {
+        val now = System.currentTimeMillis()
+        if (now - lastBackPressMs <= 2000L) {
+            lastBackPressMs = 0L
+            showExitDialog = true
         } else {
-            onDismiss()
+            lastBackPressMs = now
+            Toast.makeText(
+                context,
+                SimlabStrings.pick(lang, "Tekan kembali sekali lagi untuk keluar", "Press back again to exit"),
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
-    BackHandler(enabled = true) { requestClose() }
+    BackHandler(enabled = true) { handleBackPress() }
 
     Dialog(
-        onDismissRequest = { requestClose() },
+        onDismissRequest = { requestCloseFromButton() },
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             dismissOnBackPress = false,
@@ -415,7 +464,7 @@ fun UniversalDocumentViewerDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(
-                            onClick = { requestClose() },
+                            onClick = { requestCloseFromButton() },
                             modifier = Modifier.testTag("btn_universal_viewer_close")
                         ) {
                             Icon(Icons.Default.Close, contentDescription = SimlabStrings.close(lang))
@@ -596,8 +645,15 @@ fun UniversalDocumentViewerDialog(
                                                     materializeCurrentFile().getOrNull()
                                                 } else workingFile
                                                 if (target != null && target.exists()) {
-                                                    DocumentViewerFileHelper.shareFile(context, target, request.title, request.mimeType, lang)
-                                                        .onFailure { Toast.makeText(context, it.message ?: "Error", Toast.LENGTH_LONG).show() }
+                                                    DocumentViewerFileHelper.shareFile(
+                                                        context = context,
+                                                        file = target,
+                                                        title = request.title,
+                                                        mimeType = request.mimeType,
+                                                        lang = lang,
+                                                        verificationCode = request.verificationCode,
+                                                        requestTag = request.id
+                                                    ).onFailure { Toast.makeText(context, it.message ?: "Error", Toast.LENGTH_LONG).show() }
                                                 }
                                             }
                                         }
@@ -612,8 +668,15 @@ fun UniversalDocumentViewerDialog(
                                                     materializeCurrentFile().getOrNull()
                                                 } else workingFile
                                                 if (target != null && target.exists()) {
-                                                    DocumentViewerFileHelper.openExternal(context, target, request.mimeType, null, lang)
-                                                        .onFailure { Toast.makeText(context, it.message ?: "Error", Toast.LENGTH_LONG).show() }
+                                                    DocumentViewerFileHelper.openExternal(
+                                                        context = context,
+                                                        file = target,
+                                                        mimeType = request.mimeType,
+                                                        targetPackageName = null,
+                                                        lang = lang,
+                                                        verificationCode = request.verificationCode,
+                                                        requestTag = request.id
+                                                    ).onFailure { Toast.makeText(context, it.message ?: "Error", Toast.LENGTH_LONG).show() }
                                                 }
                                             }
                                         }
@@ -744,8 +807,15 @@ fun UniversalDocumentViewerDialog(
                                 allowExport = request.allowExport,
                                 onOpenExternal = {
                                     val target = workingFile ?: return@UnsupportedFormatFallbackView
-                                    DocumentViewerFileHelper.openExternal(context, target, request.mimeType, null, lang)
-                                        .onFailure { Toast.makeText(context, it.message ?: "Error", Toast.LENGTH_LONG).show() }
+                                    DocumentViewerFileHelper.openExternal(
+                                        context = context,
+                                        file = target,
+                                        mimeType = request.mimeType,
+                                        targetPackageName = null,
+                                        lang = lang,
+                                        verificationCode = request.verificationCode,
+                                        requestTag = request.id
+                                    ).onFailure { Toast.makeText(context, it.message ?: "Error", Toast.LENGTH_LONG).show() }
                                 }
                             )
                         }
@@ -923,35 +993,61 @@ fun UniversalDocumentViewerDialog(
         )
     }
 
-    if (showUnsavedExitDialog) {
-        AlertDialog(
-            onDismissRequest = { showUnsavedExitDialog = false },
-            title = { Text(SimlabStrings.pick(lang, "Perubahan Belum Disimpan", "Unsaved Changes")) },
-            text = {
-                Text(
-                    SimlabStrings.pick(
-                        lang,
-                        "Anda memiliki perubahan yang belum disimpan. Simpan terlebih dahulu sebelum keluar?",
-                        "You have unsaved changes. Save before closing?"
-                    )
-                )
-            },
-            confirmButton = {
-                Button(onClick = {
-                    showUnsavedExitDialog = false
+    if (showExitDialog) {
+        val needsDeviceSaveNow = request.needsDeviceSave && !hasSavedOrConfirmedDevice
+        val hasPendingVerificationNow = request.isVerificationPending && !hasSavedOrConfirmedDevice
+        DocumentExitConfirmationDialog(
+            isDirty = isDirty,
+            needsDeviceSave = needsDeviceSaveNow,
+            hasPendingVerification = hasPendingVerificationNow,
+            isOfficialVerifiedReport = request.verificationCode.isNotBlank(),
+            isBusy = isHandlingExit || isSaving,
+            onCancel = { showExitDialog = false },
+            onSaveAction = {
+                showExitDialog = false
+                if (isDirty) {
                     showSaveOptionsDialog = true
-                }) { Text(SimlabStrings.save(lang)) }
-            },
-            dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = { showUnsavedExitDialog = false }) { Text(SimlabStrings.cancel(lang)) }
-                    TextButton(onClick = {
-                        showUnsavedExitDialog = false
-                        onDismiss()
-                    }) {
-                        Text(SimlabStrings.pick(lang, "Buang", "Discard"), color = MaterialTheme.colorScheme.error)
-                    }
+                } else {
+                    val suggested = DocumentViewerFileHelper.suggestEditedFileName(request.fileName, format)
+                    createDocLauncher.launch(suggested)
                 }
+            },
+            onConfirmExit = {
+                val discardCallback = request.onDiscardPendingVerification
+                if (hasPendingVerificationNow && discardCallback != null) {
+                    scope.launch {
+                        isHandlingExit = true
+                        discardCallback()
+                        isHandlingExit = false
+                        showExitDialog = false
+                        onDismiss()
+                    }
+                } else {
+                    showExitDialog = false
+                    onDismiss()
+                }
+            }
+        )
+    }
+
+    val deliveryPrompt = activeDeliveryPrompt
+    if (deliveryPrompt != null) {
+        DeliveryConfirmationDialog(
+            prompt = deliveryPrompt,
+            isBusy = isSaving,
+            onNotYet = {
+                activeDeliveryPrompt = null
+                ChosenComponentTracker.clearPrompt()
+            },
+            onConfirm = {
+                val formattedTarget = ChosenComponentTracker.formatDeliveryTargetForStorage(
+                    deliveryPrompt.targetLabel,
+                    deliveryPrompt.targetPackage
+                )
+                activeDeliveryPrompt = null
+                ChosenComponentTracker.clearPrompt()
+                hasSavedOrConfirmedDevice = true
+                request.onDeliveryConfirmed?.invoke(deliveryPrompt.kind, formattedTarget)
             }
         )
     }

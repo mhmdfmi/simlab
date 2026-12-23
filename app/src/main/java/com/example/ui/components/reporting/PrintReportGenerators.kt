@@ -64,8 +64,19 @@ internal data class GeneratedReportArtifact(
     val document: ReportDocument,
     val verificationCode: String = "",
     val verificationRegistered: Boolean = false,
-    val verificationError: String? = null
-)
+    val verificationError: String? = null,
+    val verificationStatus: String = com.example.data.model.reporting.ReportVerificationRecord.STATUS_PENDING,
+    val savedToDevice: Boolean = false,
+    val sharedConfirmed: Boolean = false,
+    val openedExternally: Boolean = false,
+    val deliveryTarget: String = ""
+) {
+    val isConfirmedActive: Boolean
+        get() = verificationStatus.equals(
+            com.example.data.model.reporting.ReportVerificationRecord.STATUS_ACTIVE,
+            ignoreCase = true
+        ) || savedToDevice || sharedConfirmed || openedExternally
+}
 
 internal data class BuiltReportSpec(
     val type: ReportType,

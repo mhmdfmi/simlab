@@ -2,6 +2,9 @@ package com.example.ui.components.reporting
 
 import android.util.Base64
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -36,9 +39,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +58,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.shared.Lab
 import com.example.data.model.procurement.ProcurementRequest
 import com.example.data.model.reporting.ReportVerificationRecord
@@ -90,6 +99,12 @@ import com.example.report.shared.SignerOption
 import com.example.report.shared.SignerOptions
 import com.example.report.shared.SignerResolver
 import com.example.report.shared.defaultSignerOptions
+import com.example.ui.components.documents.ChosenComponentTracker
+import com.example.ui.components.documents.DeliveryActionKind
+import com.example.ui.components.documents.DeliveryConfirmationDialog
+import com.example.ui.components.documents.DocumentExitConfirmationDialog
+import com.example.ui.components.documents.PendingDeliveryPrompt
+import com.example.ui.components.documents.viewer.DocumentViewerFileHelper
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.SimlabStrings
@@ -98,6 +113,11 @@ import com.example.util.QrCodeUtils
 import com.example.util.ScheduleTimeUtils
 import kotlinx.coroutines.launch
 import com.example.ui.components.shared.MaterialCalendarDatePickerModal
+
+private enum class PostReportExitAction {
+    CLOSE_DIALOG,
+    ADJUST_OPTIONS
+}
 
 @Composable
 fun PrintReportDialog(
@@ -240,8 +260,108 @@ fun PrintReportDialog(
     var isLoadingSignatures by remember { mutableStateOf(false) }
     var isGenerating by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val trackerPrompt by ChosenComponentTracker.pendingPrompt.collectAsStateWithLifecycle()
     var generatedArtifact by remember { mutableStateOf<GeneratedReportArtifact?>(null) }
     var showInAppViewer by remember { mutableStateOf(false) }
+    var isSavingArtifact by remember { mutableStateOf(false) }
+    var isHandlingExit by remember { mutableStateOf(false) }
+    var showExitConfirmDialog by remember { mutableStateOf(false) }
+    var pendingExitAction by remember { mutableStateOf(PostReportExitAction.CLOSE_DIALOG) }
+    var lastBackPressMs by remember { mutableLongStateOf(0L) }
+    var activeDeliveryPrompt by remember { mutableStateOf<PendingDeliveryPrompt?>(null) }
+
+    val saveReportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(
+            generatedArtifact?.let { DocumentViewerFileHelper.guessMimeType(it.file.name) } ?: "application/pdf"
+        )
+    ) { targetUri ->
+        val artifact = generatedArtifact
+        if (targetUri != null && artifact != null) {
+            scope.launch {
+                isSavingArtifact = true
+                val writeRes = DocumentViewerFileHelper.writeFileToUri(context, artifact.file, targetUri)
+                if (writeRes.isSuccess) {
+                    val code = artifact.verificationCode
+                    if (artifact.verificationRegistered && code.isNotBlank() && reportVerificationRepository != null) {
+                        reportVerificationRepository.confirmDelivery(
+                            verificationCode = code,
+                            savedToDevice = true,
+                            deliveryTarget = ReportVerificationRecord.TARGET_DEVICE_STORAGE
+                        ).onFailure { err ->
+                            Toast.makeText(context, err.message ?: "Gagal memperbarui status verifikasi.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    generatedArtifact = artifact.copy(
+                        verificationStatus = ReportVerificationRecord.STATUS_ACTIVE,
+                        savedToDevice = true,
+                        deliveryTarget = ReportVerificationRecord.TARGET_DEVICE_STORAGE
+                    )
+                    Toast.makeText(
+                        context,
+                        SimlabStrings.pick(lang, "Laporan tersimpan & kode verifikasi aktif.", "Report saved & verification code activated."),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    Toast.makeText(
+                        context,
+                        writeRes.exceptionOrNull()?.message ?: SimlabStrings.pick(lang, "Gagal menyimpan laporan.", "Failed to save report."),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+                isSavingArtifact = false
+            }
+        }
+    }
+
+    fun requestPostReportExit(action: PostReportExitAction) {
+        pendingExitAction = action
+        showExitConfirmDialog = true
+    }
+
+    fun currentArtifactRequestTag(artifact: GeneratedReportArtifact): String {
+        return if (artifact.verificationCode.isNotBlank()) "print_${artifact.verificationCode}" else "print_${artifact.file.name}"
+    }
+
+    DisposableEffect(lifecycleOwner, generatedArtifact?.verificationCode, showInAppViewer) {
+        val observer = LifecycleEventObserver { _, event ->
+            val artifact = generatedArtifact
+            if (event == Lifecycle.Event.ON_RESUME && artifact != null && !showInAppViewer) {
+                val pending = ChosenComponentTracker.pendingPrompt.value
+                if (pending != null && pending.requestTag == currentArtifactRequestTag(artifact)) {
+                    activeDeliveryPrompt = pending
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(trackerPrompt, generatedArtifact?.verificationCode, showInAppViewer) {
+        val artifact = generatedArtifact
+        val pending = trackerPrompt
+        if (pending != null && artifact != null && !showInAppViewer &&
+            pending.requestTag == currentArtifactRequestTag(artifact) &&
+            lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        ) {
+            activeDeliveryPrompt = pending
+        }
+    }
+
+    BackHandler(enabled = generatedArtifact != null && !showInAppViewer && !isGenerating) {
+        val now = System.currentTimeMillis()
+        if (now - lastBackPressMs <= 2000L) {
+            lastBackPressMs = 0L
+            requestPostReportExit(PostReportExitAction.CLOSE_DIALOG)
+        } else {
+            lastBackPressMs = now
+            Toast.makeText(
+                context,
+                SimlabStrings.pick(lang, "Tekan kembali sekali lagi untuk keluar", "Press back again to exit"),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
 
     val currentUserId = userProfile?.id.orEmpty()
     val activeLab = remember(selectedLabCode, operableLabs) {
@@ -474,10 +594,17 @@ fun PrintReportDialog(
     } && !isGenerating
 
     AlertDialog(
-        onDismissRequest = { if (!isGenerating) onDismiss() },
+        onDismissRequest = {
+            if (isGenerating || isSavingArtifact || isHandlingExit) return@AlertDialog
+            if (generatedArtifact != null) {
+                requestPostReportExit(PostReportExitAction.CLOSE_DIALOG)
+            } else {
+                onDismiss()
+            }
+        },
         properties = DialogProperties(
-            dismissOnBackPress = !isGenerating,
-            dismissOnClickOutside = !isGenerating,
+            dismissOnBackPress = !isGenerating && generatedArtifact == null,
+            dismissOnClickOutside = !isGenerating && generatedArtifact == null,
             usePlatformDefaultWidth = false
         ),
         modifier = Modifier
@@ -514,7 +641,9 @@ fun PrintReportDialog(
                         artifact = artifact,
                         context = context,
                         lang = lang,
-                        onOpenInAppViewer = { showInAppViewer = true }
+                        onOpenInAppViewer = { showInAppViewer = true },
+                        onSaveToDevice = { saveReportLauncher.launch(artifact.file.name) },
+                        isBusy = isSavingArtifact || isHandlingExit
                     )
                 } else {
                     Column(
@@ -865,7 +994,8 @@ fun PrintReportDialog(
                                         issuedByRole = actor.role,
                                         issuedAtMs = nowMs,
                                         signerSummary = signerSummary,
-                                        itemCount = spec.itemCount
+                                        itemCount = spec.itemCount,
+                                        verificationStatus = ReportVerificationRecord.STATUS_PENDING
                                     )
                                 )
                                 logReportAudit(
@@ -887,7 +1017,8 @@ fun PrintReportDialog(
                                     document = spec.document,
                                     verificationCode = verificationCode,
                                     verificationRegistered = regRes?.isSuccess == true,
-                                    verificationError = regRes?.exceptionOrNull()?.message
+                                    verificationError = regRes?.exceptionOrNull()?.message,
+                                    verificationStatus = ReportVerificationRecord.STATUS_PENDING
                                 )
                             }.onSuccess { artifact ->
                                 generatedArtifact = artifact
@@ -915,10 +1046,8 @@ fun PrintReportDialog(
                 }
             } else {
                 TextButton(
-                    onClick = {
-                        showInAppViewer = false
-                        generatedArtifact = null
-                    },
+                    enabled = !isSavingArtifact && !isHandlingExit,
+                    onClick = { requestPostReportExit(PostReportExitAction.ADJUST_OPTIONS) },
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text(SimlabStrings.pick(lang, "Ubah Pengaturan", "Adjust Options"))
@@ -927,8 +1056,14 @@ fun PrintReportDialog(
         },
         dismissButton = {
             TextButton(
-                enabled = !isGenerating,
-                onClick = onDismiss,
+                enabled = !isGenerating && !isSavingArtifact && !isHandlingExit,
+                onClick = {
+                    if (generatedArtifact != null) {
+                        requestPostReportExit(PostReportExitAction.CLOSE_DIALOG)
+                    } else {
+                        onDismiss()
+                    }
+                },
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 Text(
@@ -964,10 +1099,17 @@ fun PrintReportDialog(
             document = viewerArtifact.document,
             externalViewers = viewerApps,
             onShare = {
-                ReportFileHelper.shareReport(context, viewerArtifact.file, viewerArtifact.format, viewerArtifact.docNo, lang)
-                    .onFailure { err ->
-                        Toast.makeText(context, err.message ?: "Error", Toast.LENGTH_LONG).show()
-                    }
+                ReportFileHelper.shareReport(
+                    context = context,
+                    file = viewerArtifact.file,
+                    format = viewerArtifact.format,
+                    subject = viewerArtifact.docNo,
+                    language = lang,
+                    verificationCode = viewerArtifact.verificationCode,
+                    requestTag = currentArtifactRequestTag(viewerArtifact)
+                ).onFailure { err ->
+                    Toast.makeText(context, err.message ?: "Error", Toast.LENGTH_LONG).show()
+                }
             },
             onOpenExternal = { selectedViewer ->
                 ReportFileHelper.openInExternalViewer(
@@ -975,12 +1117,151 @@ fun PrintReportDialog(
                     file = viewerArtifact.file,
                     format = viewerArtifact.format,
                     targetPackageName = selectedViewer?.packageName,
-                    language = lang
+                    language = lang,
+                    verificationCode = viewerArtifact.verificationCode,
+                    requestTag = currentArtifactRequestTag(viewerArtifact)
                 ).onFailure { err ->
                     Toast.makeText(context, err.message ?: "Error", Toast.LENGTH_LONG).show()
                 }
             },
+            verificationCode = viewerArtifact.verificationCode,
+            isVerificationPending = viewerArtifact.verificationRegistered && !viewerArtifact.isConfirmedActive,
+            needsDeviceSave = !viewerArtifact.isConfirmedActive,
+            onDeviceSaveConfirmed = {
+                val cur = generatedArtifact ?: return@ReportInAppViewerDialog
+                generatedArtifact = cur.copy(
+                    verificationStatus = ReportVerificationRecord.STATUS_ACTIVE,
+                    savedToDevice = true,
+                    deliveryTarget = ReportVerificationRecord.TARGET_DEVICE_STORAGE
+                )
+                if (cur.verificationRegistered && cur.verificationCode.isNotBlank() && reportVerificationRepository != null) {
+                    scope.launch {
+                        reportVerificationRepository.confirmDelivery(
+                            verificationCode = cur.verificationCode,
+                            savedToDevice = true,
+                            deliveryTarget = ReportVerificationRecord.TARGET_DEVICE_STORAGE
+                        ).onFailure { err ->
+                            Toast.makeText(context, err.message ?: "Gagal memperbarui status verifikasi.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            },
+            onDeliveryConfirmed = { kind, target ->
+                val cur = generatedArtifact ?: return@ReportInAppViewerDialog
+                val isShare = kind == DeliveryActionKind.SHARE
+                generatedArtifact = cur.copy(
+                    verificationStatus = ReportVerificationRecord.STATUS_ACTIVE,
+                    sharedConfirmed = cur.sharedConfirmed || isShare,
+                    openedExternally = cur.openedExternally || !isShare,
+                    deliveryTarget = target
+                )
+                if (cur.verificationRegistered && cur.verificationCode.isNotBlank() && reportVerificationRepository != null) {
+                    scope.launch {
+                        reportVerificationRepository.confirmDelivery(
+                            verificationCode = cur.verificationCode,
+                            sharedConfirmed = isShare,
+                            openedExternally = !isShare,
+                            deliveryTarget = target
+                        ).onFailure { err ->
+                            Toast.makeText(context, err.message ?: "Gagal memperbarui status verifikasi.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            },
+            onDiscardPendingVerification = {
+                val cur = generatedArtifact
+                if (cur != null && cur.verificationRegistered && !cur.isConfirmedActive && cur.verificationCode.isNotBlank()) {
+                    reportVerificationRepository?.deletePendingVerification(cur.verificationCode)
+                }
+                showInAppViewer = false
+                generatedArtifact = null
+                onDismiss()
+            },
             onDismiss = { showInAppViewer = false }
+        )
+    }
+
+    val exitArtifact = generatedArtifact
+    if (showExitConfirmDialog && exitArtifact != null) {
+        val needsSave = !exitArtifact.isConfirmedActive
+        val hasPending = exitArtifact.verificationRegistered && !exitArtifact.isConfirmedActive
+        DocumentExitConfirmationDialog(
+            isDirty = false,
+            needsDeviceSave = needsSave,
+            hasPendingVerification = hasPending,
+            isOfficialVerifiedReport = exitArtifact.verificationCode.isNotBlank(),
+            isBusy = isHandlingExit || isSavingArtifact,
+            onCancel = { showExitConfirmDialog = false },
+            onSaveAction = {
+                showExitConfirmDialog = false
+                saveReportLauncher.launch(exitArtifact.file.name)
+            },
+            onConfirmExit = {
+                val action = pendingExitAction
+                scope.launch {
+                    isHandlingExit = true
+                    if (hasPending && exitArtifact.verificationCode.isNotBlank()) {
+                        reportVerificationRepository?.deletePendingVerification(exitArtifact.verificationCode)
+                            ?.onFailure { err ->
+                                Toast.makeText(context, err.message ?: "Gagal menghapus draf verifikasi.", Toast.LENGTH_SHORT).show()
+                            }
+                    }
+                    isHandlingExit = false
+                    showExitConfirmDialog = false
+                    showInAppViewer = false
+                    when (action) {
+                        PostReportExitAction.ADJUST_OPTIONS -> generatedArtifact = null
+                        PostReportExitAction.CLOSE_DIALOG -> {
+                            generatedArtifact = null
+                            onDismiss()
+                        }
+                    }
+                }
+            }
+        )
+    }
+
+    val deliveryPrompt = activeDeliveryPrompt
+    if (deliveryPrompt != null && exitArtifact != null) {
+        DeliveryConfirmationDialog(
+            prompt = deliveryPrompt,
+            isBusy = isSavingArtifact,
+            onNotYet = {
+                activeDeliveryPrompt = null
+                ChosenComponentTracker.clearPrompt()
+            },
+            onConfirm = {
+                val formattedTarget = ChosenComponentTracker.formatDeliveryTargetForStorage(
+                    deliveryPrompt.targetLabel,
+                    deliveryPrompt.targetPackage
+                )
+                val isShare = deliveryPrompt.kind == DeliveryActionKind.SHARE
+                activeDeliveryPrompt = null
+                ChosenComponentTracker.clearPrompt()
+                generatedArtifact = exitArtifact.copy(
+                    verificationStatus = ReportVerificationRecord.STATUS_ACTIVE,
+                    sharedConfirmed = exitArtifact.sharedConfirmed || isShare,
+                    openedExternally = exitArtifact.openedExternally || !isShare,
+                    deliveryTarget = formattedTarget
+                )
+                if (exitArtifact.verificationRegistered && exitArtifact.verificationCode.isNotBlank() && reportVerificationRepository != null) {
+                    scope.launch {
+                        reportVerificationRepository.confirmDelivery(
+                            verificationCode = exitArtifact.verificationCode,
+                            sharedConfirmed = isShare,
+                            openedExternally = !isShare,
+                            deliveryTarget = formattedTarget
+                        ).onFailure { err ->
+                            Toast.makeText(context, err.message ?: "Gagal memperbarui status verifikasi.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+                Toast.makeText(
+                    context,
+                    SimlabStrings.pick(lang, "Status verifikasi diaktifkan (ACTIVE).", "Verification status activated (ACTIVE)."),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
         )
     }
 }
