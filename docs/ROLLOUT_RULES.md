@@ -187,3 +187,21 @@ Pembaruan **`v3.6.7`** merombak Document Viewer & Editor ke tampilan WPS Office 
    - Pastikan `versionCode = 29` lebih besar dari rilis GitHub `v3.6.6` (`versionCode = 28`) dan sertifikat penandatanganan cocok dengan `EXPECTED_RELEASE_CERT_SHA256`.
    - `minSdk` dinaikkan ke **26 (Android 8.0+)** untuk kompatibilitas bytecode `MethodHandle.invoke` pada `Apache POI` dan `log4j-api`.
    - Tidak ada izin penyimpanan baru yang diminta (tetap memakai SAF `OpenDocument`/`CreateDocument`).
+
+## 13. Urutan Wajib Rollout `v3.6.8` (`versionCode = 30` — Efisiensi Firestore Fase 1, Filter Multi-Lab & Sinkronisasi KBM)
+
+Pembaruan **`v3.6.8`** menerapkan Efisiensi Firestore Fase 1 pada `LabReminderWorker` dan `SimlabFirebaseMessagingService`, menambahkan chip filter multi-lab lokal & Mode Fokus di 8 menu operasional, menyinkronkan tampilan KBM Peminjaman Lab dengan tanggal efektif Schedule, memperbaiki perilaku tombol/gestur kembali di Document Viewer/Editor & Cetak Laporan, serta membersihkan peringatan R8.
+
+1. **Deploy `firestore.indexes.json` Terlebih Dahulu (Wajib):**
+   - Tidak ada perubahan `firestore.rules` dibandingkan `v3.6.6`.
+   - Terdapat **3 composite index baru** (total menjadi **23 indeks komposit produksi**, seluruhnya **Query scope: Collection**) yang **wajib** berstatus **`Enabled` / `READY`** di Firebase Console (pada database bernama aplikasi, bukan `(default)`) sebelum/bersamaan dengan distribusi APK `v3.6.8`:
+     1. `lab_bookings`: `labId` (`ASCENDING`) + `status` (`ASCENDING`)
+     2. `lab_bookings`: `scopeType` (`ASCENDING`) + `status` (`ASCENDING`)
+     3. `maintenance_tasks`: `labId` (`ASCENDING`) + `status` (`ASCENDING`)
+   ```bash
+   firebase deploy --only firestore:indexes
+   ```
+   - Pastikan 2 indeks lama yang dipakai ulang juga tetap `Enabled`: `equipment_loans` (`labId` ASC, `status` ASC) dan `lab_notifications` (`targetKeys` CONTAINS, `createdAt` DESC).
+2. **Publikasikan APK `v3.6.8` (`versionCode = 30`) Melalui CI Rilis:**
+   - Pastikan `versionCode = 30` lebih besar dari `v3.6.7` (`versionCode = 29`) dan sertifikat penandatanganan cocok dengan `EXPECTED_RELEASE_CERT_SHA256`.
+   - Setelah rilis, pantau penggunaan read/write/delete di Firebase Console selama 3 hari sekolah sebelum melanjutkan ke Fase 2.

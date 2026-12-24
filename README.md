@@ -8,7 +8,7 @@
 [![Deploy Vercel Push Backend](https://github.com/mhmdfmi/simlab/actions/workflows/deploy-vercel-push.yml/badge.svg)](https://github.com/mhmdfmi/simlab/actions/workflows/deploy-vercel-push.yml)
 [![GitHub Release](https://img.shields.io/github/v/release/mhmdfmi/simlab?label=Latest%20Release&color=0F766E)](https://github.com/mhmdfmi/simlab/releases)
 
-![Version](https://img.shields.io/badge/Version-3.6.7%20(build%2029)-0F766E?style=flat-square)
+![Version](https://img.shields.io/badge/Version-3.6.8%20(build%2030)-0F766E?style=flat-square)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white)
 ![Android SDK](https://img.shields.io/badge/Android%20SDK-Min%2026%20%7C%20Target%2036-3DDC84?style=flat-square&logo=android&logoColor=white)
@@ -29,13 +29,13 @@
 ---
 
 > [!IMPORTANT]
-> **Rilis Terbaru `v3.6.7` (`versionCode = 29`)** merombak **Document Viewer & Editor** menjadi tampilan terpadu bergaya **WPS Office** untuk PDF/DOCX dan **Spreadsheets** untuk Excel/CSV. Dilengkapi mesin gestur presisi (`calculateCentroid` pinch-zoom, *double-tap* `1.0×` ↔ `2.0×`, pan 1 jari saat zoom, isolasi alat saat menggambar/mengedit), **`LruCache` + `PdfBox-Android`** (ekspor anotasi vektor & penghapus), **`Apache POI` (`poi-ooxml`)** dengan kertas A4 virtual & editor teks *inline* kaya gaya, menu **Tampilan Halaman (`ModalBottomSheet`)** (Gulir Vertikal vs Per Halaman, preset zoom, Normal/Sepia/Gelap), indikator halaman auto-fade (`Hal X / Y`), serta toolbar kontekstual lengkap. Tidak ada perubahan `firestore.rules` dari `v3.6.6`. Lihat [Catatan Rilis](RELEASE_NOTES.md) dan [Aturan Rollout](docs/ROLLOUT_RULES.md).
+> **Rilis Terbaru `v3.6.8` (`versionCode = 30`)** menerapkan **Efisiensi Firestore Fase 1** pada worker pengingat & jalur FCM (query status aktif, perbaikan pengingat hari **Tanpa KBM**, interval periodik **3 jam `UPDATE`**, penghapusan *pre-warm* cache operasional FCM, batas 25 notifikasi non-Creator, & seleksi `entityType` push), **filter multi-lab lokal & Focus Mode di 8 menu**, **sinkronisasi tanggal KBM di Peminjaman Lab**, **konfirmasi keluar sekali tekan kembali** pada Document Viewer/Editor & pop-up Laporan Resmi, serta **pembersihan peringatan R8** Aalto/POI. Tidak ada perubahan `firestore.rules` dari `v3.6.6`, namun **3 composite index baru wajib ditambahkan** (total **23 indeks komposit produksi**). Lihat [Catatan Rilis](RELEASE_NOTES.md) dan [Aturan Rollout](docs/ROLLOUT_RULES.md).
 
 ---
 
 ## 📑 Daftar Isi
 
-- [✨ Ringkasan & Sorotan `v3.6.7`](#-ringkasan--sorotan-v367)
+- [✨ Ringkasan & Sorotan `v3.6.8`](#-ringkasan--sorotan-v368)
 - [🧩 Fitur Utama & Matriks Peran](#-fitur-utama--matriks-peran)
 - [🏛️ Arsitektur Sistem](#%EF%B8%8F-arsitektur-sistem)
   - [Diagram Arsitektur Hybrid](#diagram-arsitektur-hybrid)
@@ -54,19 +54,21 @@
 
 ---
 
-## ✨ Ringkasan & Sorotan `v3.6.7`
+## ✨ Ringkasan & Sorotan `v3.6.8`
 
 **SIMLAB** (`com.aistudio.simlabtkj.wzqpfx`) dirancang untuk operasional laboratorium lintas kompetensi keahlian (*Multi-Jurusan* serta *Ruang Bersama / UMUM*) di lingkungan sekolah kejuruan (SMK Muhammadiyah 2 Cileungsi) dengan arsitektur **Offline-First Cloud Sync** dan pertahanan keamanan berlapis (*Zero-Trust Firestore Rules*, *Google Sign-In Credential Manager*, *Firebase App Check*, *PBKDF2 PIN & Biometric Strong*, *HTTPS Ketat*, *FLAG_SECURE Opsional*, serta *R8 Release Hardening*).
 
-| Area | Kemampuan Utama di `v3.6.2` – `v3.6.7` |
+| Area | Kemampuan Utama di `v3.6.2` – `v3.6.8` |
 | :--- | :--- |
+| **Efisiensi Firestore Fase 1 (`v3.6.8`)** | `LabReminderWorker` hanya memindai dokumen **berstatus aktif** (batas disjunction `<= 30`), meneruskan `kbmExclusions` agar pengingat tidak muncul pada hari **Tanpa KBM**, memperpanjang interval periodik ke **3 jam (`UPDATE`)**, menghapus `warmOperationalOfflineCaches` dari jalur FCM, membatasi `lab_notifications` non-Creator hingga **25 terbaru**, dan membatasi trigger `runImmediateCheck` hanya untuk tipe `LAB_BOOKING`, `EQUIPMENT_LOAN`, `MAINTENANCE_TASK`, & `KBM_EXCLUSION`. |
+| **Filter Multi-Lab & Sinkronisasi KBM (`v3.6.8`)** | Chip filter **Semua Lab + kode lab** pada **8 menu operasional** (termasuk Mode Fokus; otomatis tersembunyi bila hanya 1 lab), pemilih tanggal KBM di **Peminjaman Lab** yang mengikuti aturan *Tanpa KBM*/libur di Schedule, serta gestur/tombol kembali sekali tekan yang langsung membuka dialog konfirmasi keluar di **Document Viewer/Editor** & **Cetak Laporan Resmi**. |
 | **Document Viewer WPS & Spreadsheets (`v3.6.7`)** | Antarmuka terpadu bergaya **WPS Office** (PDF/DOCX) dan **Spreadsheets** (Excel/CSV) dengan **focal-point pinch zoom**, *double-tap* `1.0×`/`2.0×`, pan 1 jari saat zoom, isolasi gestur saat menggambar/mengedit, **`PdfRenderer` + `LruCache` + `PdfBox-Android`** (vektor pena/stabilo/catatan/penghapus), **`Apache POI` (`poi-ooxml`)** dengan kertas A4 & editor *inline* (B/I/U/warna/ukuran/rata/bullet/Undo-Redo), **header baris & kolom sticky** ala Spreadsheets + toolbar format & tab *sheet* di bawah, `ModalBottomSheet` tampilan halaman (Scroll vs Pager, Normal/Sepia/Gelap, preset zoom), serta indikator `Hal X / Y` *auto-fade* 2 detik. |
 | **Sinkronisasi API Libur & Kunci Tahun Lalu (`v3.6.6`)** | Endpoint serverless `/api/holidays` di `vercel-push-backend` memakai **API Indonesia** (`use.apiindonesia.id/api/v1/libur?tahun=YYYY`, secret server `API_KEY_KALENDER_INDONESIA`) dengan fallback otomatis **GlianaAI**, *Cache-First* 7 hari pada **`holidays_cache/{YEAR}`** (**1 read / 1 write per tahun** hemat kuota Spark), dan perlindungan *Stale-If-Error*. Seluruh pemilih tanggal & kalender Android tersinkronisasi penuh dan dikunci pada **`currentYear` – `currentYear + 1`**. |
 | **Viewer & Editor Dokumen Universal (`v3.6.5`)** | Satu viewer/editor terpadu untuk **dokumen cloud**, **ekspor internal SIMLAB** (XLSX/DOCX/PDF), **tombol Buka File dari Perangkat** (SAF tanpa izin penyimpanan luas), dan **menu Buka dengan SIMLAB (`ACTION_VIEW`)**. Dilengkapi **zoom 2 jari saja** (tanpa tombol +/-), **mesin rumus Excel menengah** (`SUM`, `AVERAGE`, `COUNT`, `COUNTA`, `MIN`, `MAX`, `IF`, `SUMIF`, `ROUND`, referensi antar-sheet & deteksi `#CYCLE!`), **editor blok Word `.docx`**, **editor teks UTF-8 dengan pencarian**, **anotasi PDF** (pena, stabilo, catatan teks + *flatten* ekspor), serta **Save As / timpa lokal / unggah ke Dokumen Lab**. |
 | **Kalender Indonesia & Muhammadiyah (`v3.6.4`)** | Sinkronisasi *offline-first* SKB 3 Menteri (2026–2027), hari besar nasional (default *Tetap Masuk*, termasuk Hari Lahir Pancasila & Hari Guru), serta kalender Muhammadiyah/KHGT (1447–1449 H & Milad Muhammadiyah 18 Nov) dengan **override manual 3 mode** (*Libur Penuh*, *Tetap Masuk*, *Masuk Tanpa KBM*). Seluruh **input tanggal** & kalender bulanan menampilkan **angka merah khusus Minggu & Libur Penuh**, **titik warna** pembeda (hijau Muhammadiyah/Islam, biru peringatan, amber tanpa KBM), serta **panel alasan libur & badge sumber** (`Resmi SKB`, `Maklumat / KHGT`, `Perkiraan`, `Diatur Manual`). |
 | **Filter & Sortir per Lab (`v3.6.4`)** | Kontrol filter ruang lab lokal & pengurutan per nama lab (`LAB_ASC` / `LAB_DESC`) pada layar **Peminjaman Lab** yang otomatis tersembunyi bila cakupan pengguna hanya 1 lab. |
 | **Arsitektur Modular Berbasis Fitur** | Seluruh lapisan kode (`domain`, `data/model`, `data/repository`, `report`, `ui/components`, `ui/screens`) dipisahkan rapi per modul fitur (dengan utilitas lintas modul di `shared/`), termasuk pemecahan 11 layar/modul besar (>1.000 baris) agar mudah dirawat tanpa mengubah tampilan UI. |
-| **Performa, Dependensi & Type-Safety** | Dependensi aktif tak terpakai (`retrofit`, `converter-moshi`, `logging-interceptor`, `navigation-compose`) dinonaktifkan agar APK lebih ringan (`okhttp` & `moshi-kotlin` tetap aktif). Fallback kueri Firestore aman `CancellationException`, *typed Flow combiners* (`combine6/7/9/10`) tanpa `UNCHECKED_CAST`, isolasi `StateFlow`, serta **20 indeks komposit produksi**. |
+| **Performa, Dependensi & Type-Safety** | Dependensi aktif tak terpakai (`retrofit`, `converter-moshi`, `logging-interceptor`, `navigation-compose`) dinonaktifkan agar APK lebih ringan (`okhttp` & `moshi-kotlin` tetap aktif). Fallback kueri Firestore aman `CancellationException`, *typed Flow combiners* (`combine6/7/9/10`) tanpa `UNCHECKED_CAST`, isolasi `StateFlow`, serta **23 indeks komposit produksi**. |
 | **Keamanan & Privasi Berlapis** | `network_security_config.xml` memblokir trafik HTTP cleartext (CA sistem saja), aturan R8 bertahap tanpa `-keep class com.example.**` serta stripping `Log.v/d` rilis, redaksi log hash sertifikat SHA-256 (12 karakter prefiks), dan proteksi tangkapan layar `FLAG_SECURE` opsional mencakup layar `SYSTEM_REPORT_SIGNATORY`. |
 | **Operasional & Validasi Akun** | **Speed Dial ke atas** untuk ekspor Excel pada **Pengajuan**, **DatePicker** native pada **Shift Logbook**, periode fleksibel **Stock Opname** (rentang tanggal atau ikut semester sistem), sinkronisasi otomatis semester **SMK Muhammadiyah 2 Cileungsi** (*Ganjil 15 Jul–31 Des*, *Genap 1 Jan–30 Jun*, mode `AUTO`/`MANUAL`), **User ID otomatis `SLB-XXXXXX`** read-only saat registrasi, validasi & sanitasi ketat profil (Nama Lengkap, WhatsApp, & NIP/NBM wajib; Jabatan & Alamat opsional), serta **notifikasi pengajuan berbasis peran** (`procurement_event`). |
 | **UX Ergonomis & Aksesibilitas** | Target sentuh minimum `48.dp` pada tabel/kartu jadwal, pemesanan lab, & manajemen dokumen, umpan balik haptik sadar-preferensi pada pemindai QR & sakelar keamanan, serta **Mode Fokus Tabel Penuh** (`Search`, `Filter`, `Sort`, `Tabel/Kartu`) pada 7 tabel utama. |
@@ -249,7 +251,7 @@ simlab/
 │   └── vercel.json                    # Konfigurasi rewrite & daily cron /api/access-requests (0 17 * * *)
 ├── firebase.json                      # Konfigurasi named database & port emulator (Firestore 8085, Auth 9099)
 ├── firestore.rules                    # Aturan keamanan Firestore aktif (Zero-Trust)
-├── firestore.indexes.json             # 20 indeks komposit produksi
+├── firestore.indexes.json             # 23 indeks komposit produksi
 ├── firestore.test.js                  # Suite uji rules menggunakan @firebase/rules-unit-testing
 └── RELEASE_NOTES.md                   # Riwayat rilis resmi (dibaca otomatis oleh CI saat publish GitHub Release)
 ```
@@ -306,7 +308,7 @@ Pilih bagian yang sesuai dengan kebutuhan Anda untuk membuka langkah demi langka
 <summary><strong>1. Instalasi Pengguna Akhir (APK Rilis Resmi)</strong></summary>
 
 1. Buka halaman [**GitHub Releases**](https://github.com/mhmdfmi/simlab/releases) resmi repositori ini.
-2. Unduh berkas `simlab-v3.6.7-release.apk` dan `SHA256SUMS.txt` dari rilis terbaru.
+2. Unduh berkas `simlab-v3.6.8-release.apk` dan `SHA256SUMS.txt` dari rilis terbaru.
 3. *(Disarankan)* Verifikasi integritas berkas APK sebelum memasang di perangkat:
    ```bash
    sha256sum -c SHA256SUMS.txt --ignore-missing
@@ -381,11 +383,11 @@ Pilih bagian yang sesuai dengan kebutuhan Anda untuk membuka langkah demi langka
    ```
 
 > [!NOTE]
-> **Status Produksi Rules (`v3.6.4` – `v3.6.7`):** `firestore.rules` `v3.6.4` sudah di-deploy ke produksi; **`v3.6.6`** menambahkan aturan baca-saja `holidays_cache/{yearId}` (wajib deploy sebelum sinkronisasi live), dan **`v3.6.7`** tidak membawa perubahan rules maupun indeks komposit baru (tetap **20 indeks komposit produksi**).
+> **Status Produksi Rules & Indexes (`v3.6.4` – `v3.6.8`):** `firestore.rules` `v3.6.4` sudah di-deploy ke produksi; **`v3.6.6`** menambahkan aturan baca-saja `holidays_cache/{yearId}` (wajib deploy sebelum sinkronisasi live); **`v3.6.8`** tidak membawa perubahan rules, tetapi **menambahkan 3 composite index baru** (`lab_bookings`: `labId+status` & `scopeType+status`, serta `maintenance_tasks`: `labId+status`) — total **23 indeks komposit produksi**.
 
 > [!CAUTION]
 > **Aturan Rollout Wajib:**
-> - **Selalu deploy `firestore.rules` & `firestore.indexes.json` terlebih dahulu** dan pastikan seluruh **20 indeks komposit produksi** berstatus `Enabled`/`READY` sebelum mendistribusikan APK baru (`docs/ROLLOUT_RULES.md`).
+> - **Selalu deploy `firestore.rules` & `firestore.indexes.json` terlebih dahulu** dan pastikan seluruh **23 indeks komposit produksi** berstatus `Enabled`/`READY` sebelum mendistribusikan APK baru (`docs/ROLLOUT_RULES.md`).
 > - **Jangan pernah** men-deploy berkas `firestore.rules.next`; berkas tersebut hanyalah draf cadangan dan tidak boleh dipublikasikan langsung ke produksi.
 
 </details>
@@ -427,7 +429,7 @@ Repositori ini memiliki dua workflow otomatis di `.github/workflows/`:
 
 1. **`ci-release.yml` (*Android CI & Signed Release*)**
    - Berjalan pada push ke `main`/`master` (mengabaikan perubahan khusus `vercel-push-backend/**` dan `**.md`), tag `v*`, atau manual `workflow_dispatch`.
-   - Menguji backend Node.js (**50 unit tests**), unit/Robolectric tests Android (termasuk `DocumentViewerWpsEnginesTest`, `ExcelFormulaEngineTest`, `DocumentCodecsRoundTripTest`, & `UniversalDocumentViewerTest`), `firestore.test.js` di Firebase Emulator (**JDK 21 LTS**, **`firebase-tools@15.40.0`**, cache `/home/runner/.cache/firebase/emulators` via `actions/cache@v6.1.0`, serta memverifikasi batas maksimal 1000 ekspresi rules), membangun Release APK & AAB bertanda tangan dengan R8 (`isMinifyEnabled = true`), memverifikasi `versionCode` monoton lebih tinggi & kecocokan `tag_name` terhadap `v<versionName>`, menjalankan smoke test emulator jika `/dev/kvm` tersedia, mengunggah R8 `mapping.txt` sebagai artefak privat, dan menerbitkan **GitHub Release** berisi `simlab-<tag>-release.apk`, `simlab-<tag>-release.aab`, dan `SHA256SUMS.txt`.
+   - Menguji backend Node.js (**50 unit tests**), unit/Robolectric tests Android (termasuk `LabReminderEvaluatorTest`, `NotificationPrivacyAndWorkerTest`, `LocalLabFilterHelperTest`, `LabBookingDaySyncHelperTest`, `DocumentViewerWpsEnginesTest`, `ExcelFormulaEngineTest`, `DocumentCodecsRoundTripTest`, & `UniversalDocumentViewerTest`), `firestore.test.js` di Firebase Emulator (**JDK 21 LTS**, **`firebase-tools@15.40.0`**, cache `/home/runner/.cache/firebase/emulators` via `actions/cache@v6.1.0`, serta memverifikasi batas maksimal 1000 ekspresi rules), membangun Release APK & AAB bertanda tangan dengan R8 (`isMinifyEnabled = true`), memverifikasi `versionCode` monoton lebih tinggi & kecocokan `tag_name` terhadap `v<versionName>`, menjalankan smoke test emulator jika `/dev/kvm` tersedia, mengunggah R8 `mapping.txt` sebagai artefak privat, dan menerbitkan **GitHub Release** berisi `simlab-<tag>-release.apk`, `simlab-<tag>-release.aab`, dan `SHA256SUMS.txt`.
 
 2. **`deploy-vercel-push.yml` (*Deploy Vercel Push Backend*)**
    - Berjalan otomatis pada perubahan di `vercel-push-backend/**` atau manual `workflow_dispatch`.
@@ -488,7 +490,7 @@ bash scripts/ci-smoke-release.sh app/build/outputs/apk/release/app-release.apk h
 
 ## 📚 Dokumentasi Pendukung
 
-- **[Catatan Rilis (`RELEASE_NOTES.md`)](RELEASE_NOTES.md)** — Riwayat perubahan lengkap dari `v3.3` hingga `v3.6.7`.
+- **[Catatan Rilis (`RELEASE_NOTES.md`)](RELEASE_NOTES.md)** — Riwayat perubahan lengkap dari `v3.3` hingga `v3.6.8`.
 - **[Aturan Rollout & Kompatibilitas (`docs/ROLLOUT_RULES.md`)](docs/ROLLOUT_RULES.md)** — Prosedur wajib urutan deploy Firestore Rules, indeks, dan rollback insiden produksi.
 - **[Catatan Upgrade & Kontinuitas Signing (`docs/UPGRADE_NOTES.md`)](docs/UPGRADE_NOTES.md)** — Panduan menjaga kesesuaian sertifikat APK (`apksigner`) untuk *in-place update*.
 - **[Panduan Smoke Test Manual (`docs/SMOKE_TEST_MANUAL.md`)](docs/SMOKE_TEST_MANUAL.md)** — Skenario uji manual startup APK R8, cetak PDF/Word, TTD digital, dan verifikasi perangkat.

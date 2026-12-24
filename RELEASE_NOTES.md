@@ -1,5 +1,31 @@
 # Catatan Rilis SIMLAB Android
 
+## v3.6.8
+- **Versi:** 3.6.8 (`versionCode = 30`)
+- **Tanggal:** 2026-12-24
+
+### Fitur Baru, Efisiensi & Perbaikan Utama
+- **Efisiensi Firestore Fase 1 (Worker Pengingat & Jalur FCM):**
+  - Query `LabReminderWorker` kini hanya membaca dokumen **berstatus aktif** (`BORROWED`/`OVERDUE`/`PARTIALLY_RETURNED`, `PENDING`/`APPROVED`, `SCHEDULED`/`OVERDUE`) dengan batas chunk aman disjunction Firestore (`<= 30`).
+  - Memperbaiki bug pengingat pada hari **Tanpa KBM** dengan mengirim `kbmExclusions` ke `LabReminderEvaluator.evaluate()` dan `nextTriggerDelayMillis()`.
+  - Memperpanjang interval periodik `LabReminderWorker` dari **15 menit menjadi 3 jam** menggunakan kebijakan `ExistingPeriodicWorkPolicy.UPDATE` agar perangkat lama ikut beralih.
+  - Menghapus `warmOperationalOfflineCaches` dari jalur FCM serta membatasi query `lab_notifications` non-Creator hingga **25 terbaru** (`orderBy("createdAt", DESCENDING).limit(25)`).
+  - Membatasi `SimlabFirebaseMessagingService` agar hanya memicu `runImmediateCheck` untuk tipe notifikasi relevan pengingat (`LAB_BOOKING`, `EQUIPMENT_LOAN`, `MAINTENANCE_TASK`, `KBM_EXCLUSION`).
+- **Filter Multi-Lab Lokal & Focus Mode di 8 Menu Operasional:** Menambahkan chip filter **Semua Lab + kode lab** (sejajar filter status) pada *Inventaris*, *Bahan Habis Pakai*, *Peminjaman Alat*, *Buku Log & Shift*, *Laporan Kerusakan*, *Alat & Bahan (Equipment & Supplies)*, *Opname Stok*, dan *Perawatan* — termasuk pada tampilan **Mode Fokus**. Kontrol otomatis tersembunyi bila pengguna hanya bertanggung jawab atas 1 ruang lab.
+- **Sinkronisasi Tanggal KBM di Peminjaman Lab:** Menambahkan pemilih tanggal (default hari ini) pada menu **Peminjaman Lab** yang mengikuti jadwal efektif (*Schedule*). Pada tanggal yang terkena aturan **Tanpa KBM**, hari libur, atau bukan hari kerja, sesi KBM otomatis disembunyikan sambil tetap menampilkan booking reguler.
+- **Navigasi Kembali Document Viewer & Popup Laporan:** Menekan tombol/gestur kembali sekali di **Document Viewer/Editor** (`UniversalDocumentViewerDialog`) dan pop-up **Cetak Laporan Resmi** (`PrintReportDialog`) kini langsung memunculkan pop-up konfirmasi keluar layaknya tombol `X`.
+- **Pengerasan Build R8 & Stabilitas CI:** Menyempitkan aturan `-keep` Aalto dan Apache POI (`XWPF`/`XSSF`/`OOXML`), mengecualikan `META-INF/services/org.apache.poi.sl.*` yang tidak terpakai untuk menuntaskan peringatan R8 (`DOMWrappingReader.getErrorLocation()` dan `SVGUserAgent.getViewbox()`), serta menyelaraskan tanggal sampel `ScreensComposeRenderTest` menggunakan `ScheduleTimeUtils.todayIsoDate()`.
+
+### Catatan Rollout Rilis v3.6.8
+- **Tidak ada perubahan `firestore.rules` dibandingkan `v3.6.6`.**
+- **Wajib deploy 3 composite index baru** di `firestore.indexes.json` (total menjadi **23 indeks komposit produksi**) sebelum atau bersamaan dengan rilis APK `v3.6.8` (`versionCode = 30`):
+  - `lab_bookings`: `labId` (`ASCENDING`) + `status` (`ASCENDING`)
+  - `lab_bookings`: `scopeType` (`ASCENDING`) + `status` (`ASCENDING`)
+  - `maintenance_tasks`: `labId` (`ASCENDING`) + `status` (`ASCENDING`)
+- Lihat [Aturan Rollout](docs/ROLLOUT_RULES.md) untuk daftar lengkap dan panduan verifikasi di Firebase Console.
+
+---
+
 ## v3.6.7
 - **Versi:** 3.6.7 (`versionCode = 29`)
 - **Tanggal:** 2026-12-21
