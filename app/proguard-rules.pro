@@ -69,10 +69,21 @@
 
 # Apache POI (OOXML) & XMLBeans & Aalto StAX (v3.6.7)
 -keep class schemaorg_apache_xmlbeans.system.** { *; }
--keep class org.apache.poi.xwpf.** { *; }
--keep class org.apache.poi.xssf.** { *; }
+-keep class !org.apache.poi.xwpf.usermodel.XWPFSignatureLine*,!org.apache.poi.xwpf.usermodel.XWPFTheme,org.apache.poi.xwpf.** { *; }
+-keep class org.apache.poi.xwpf.usermodel.XWPFTheme {
+    public <init>(...);
+    public java.lang.String getName();
+    public void setName(java.lang.String);
+    public org.openxmlformats.schemas.drawingml.x2006.main.CTColor getCTColor(java.lang.String);
+    public java.lang.String getMajorFont();
+    public java.lang.String getMinorFont();
+    protected void onDocumentRead();
+    protected void commit();
+    public void setTheme(org.openxmlformats.schemas.drawingml.x2006.main.CTOfficeStyleSheet);
+}
+-keep class !org.apache.poi.xssf.usermodel.XSSFSignatureLine*,!org.apache.poi.xssf.extractor.XSSFImportFromXML*,org.apache.poi.xssf.** { *; }
 -keep class org.apache.poi.ss.** { *; }
--keep class org.apache.poi.ooxml.** { *; }
+-keep class !org.apache.poi.ooxml.extractor.POIXMLExtractorFactory,!org.apache.poi.ooxml.util.XPathHelper,org.apache.poi.ooxml.** { *; }
 -keep class org.apache.poi.openxml4j.** { *; }
 -keep class org.openxmlformats.schemas.wordprocessingml.** { *; }
 -keep class org.openxmlformats.schemas.spreadsheetml.** { *; }
