@@ -6,11 +6,13 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.example.application.ReminderSyncCoordinator
 import com.example.data.model.inventory.EquipmentLoan
+import com.example.data.model.booking.KbmExclusion
 import com.example.data.model.shared.Lab
 import com.example.data.model.booking.LabBooking
 import com.example.data.model.documents.LabNotification
 import com.example.data.model.inventory.MaintenanceTask
 import com.example.data.model.access.UserProfile
+import com.example.data.repository.booking.KbmExclusionRepository
 import com.example.data.repository.shared.FirestoreProvider
 import com.example.data.repository.notification.ReminderPreferencesRepository
 import com.example.data.repository.governance.SystemConfigRepository
@@ -34,11 +36,12 @@ private data class ScopedFetchResult<T>(
     val hadError: Boolean
 )
 
-private data class ReminderFetchQuad<A, B, C, D>(
-    val loans: A,
-    val bookings: B,
-    val maintenance: C,
-    val notifications: D
+private data class ReminderFetchBundle(
+    val loans: ScopedFetchResult<EquipmentLoan>,
+    val bookings: ScopedFetchResult<LabBooking>,
+    val maintenance: ScopedFetchResult<MaintenanceTask>,
+    val exclusions: List<KbmExclusion>,
+    val notifications: List<LabNotification>
 )
 
 class LabReminderWorker(
@@ -109,28 +112,46 @@ class LabReminderWorker(
                 doc.toObject(Lab::class.java)?.copy(id = doc.id)
             }
             val allowedLabCodes = MultiMajorScopePolicy.scopedLabCodesForUser(userProfile, labs)
+            val majorIds = if (userProfile.isPermanentCreatorWeb) {
+                null
+            } else {
+                buildSet<String> {
+                    add(userProfile.assignedMajorId.trim().uppercase())
+                    MultiMajorScopePolicy.scopedLabsForUser(userProfile, labs)
+                        .forEach { add(it.effectiveMajorId().trim().uppercase()) }
+                    remove("")
+                    remove(Lab.SHARED_MAJOR_ID)
+                }
+            }
 
-            val (typedLoans, typedBookings, typedMaintenance, typedTeamNotifs) = coroutineScope {
+            val fetchBundle = coroutineScope {
                 val loansDeferred = async { fetchScopedLoans(db, allowedLabCodes, source) }
                 val bookingsDeferred = async { fetchScopedBookings(db, allowedLabCodes, source) }
                 val maintDeferred = async { fetchScopedMaintenanceTasks(db, allowedLabCodes, source) }
+                val exclusionsDeferred = async {
+                    KbmExclusionRepository(db).getExclusionsOnce(
+                        allowedLabIds = allowedLabCodes,
+                        allowedMajorIds = majorIds
+                    )
+                }
                 val teamNotifsDeferred = if (fromFcmSync) {
                     async { fetchLatestTeamNotifications(db, userProfile, labs) }
                 } else {
                     null
                 }
-                val operationalWarmDeferred = if (fromFcmSync) {
-                    async { warmOperationalOfflineCaches(db, allowedLabCodes) }
-                } else {
-                    null
-                }
-                val loans = loansDeferred.await()
-                val bookings = bookingsDeferred.await()
-                val maintenance = maintDeferred.await()
-                val teamNotifs = teamNotifsDeferred?.await().orEmpty()
-                operationalWarmDeferred?.await()
-                ReminderFetchQuad(loans, bookings, maintenance, teamNotifs)
+                ReminderFetchBundle(
+                    loans = loansDeferred.await(),
+                    bookings = bookingsDeferred.await(),
+                    maintenance = maintDeferred.await(),
+                    exclusions = exclusionsDeferred.await(),
+                    notifications = teamNotifsDeferred?.await().orEmpty()
+                )
             }
+            val typedLoans = fetchBundle.loans
+            val typedBookings = fetchBundle.bookings
+            val typedMaintenance = fetchBundle.maintenance
+            val kbmExclusions = fetchBundle.exclusions
+            val typedTeamNotifs = fetchBundle.notifications
 
             val suppressStandardNotifications = QuietHoursPolicy.shouldSuppressNotification(
                 preferences = prefs,
@@ -203,6 +224,7 @@ class LabReminderWorker(
                 schoolHours = schoolHours,
                 preferences = prefs,
                 maintenanceTasks = typedMaintenance.items,
+                kbmExclusions = kbmExclusions,
                 operationalPolicy = opPolicy
             )
             val nextDelayMs = LabReminderEvaluator.nextTriggerDelayMillis(
@@ -213,6 +235,7 @@ class LabReminderWorker(
                 schoolHours = schoolHours,
                 preferences = prefs,
                 maintenanceTasks = typedMaintenance.items,
+                kbmExclusions = kbmExclusions,
                 operationalPolicy = opPolicy
             )
             ReminderSyncCoordinator.scheduleWindowWakeup(
@@ -248,7 +271,7 @@ class LabReminderWorker(
             return runCatching {
                 notifCollection
                     .orderBy("createdAt", Query.Direction.DESCENDING)
-                    .limit(25)
+                    .limit(TEAM_NOTIF_FETCH_LIMIT)
                     .get(Source.SERVER)
                     .await()
                     .toObjects(LabNotification::class.java)
@@ -257,46 +280,19 @@ class LabReminderWorker(
         val queryKeys = LabNotification.buildUserFirestoreTargetKeys(userProfile, labs)
         if (queryKeys.isEmpty()) return emptyList()
         return coroutineScope {
-            queryKeys.chunked(10).map { chunk ->
+            queryKeys.chunked(LAB_QUERY_CHUNK_SIZE).map { chunk ->
                 async {
                     runCatching {
                         notifCollection
                             .whereArrayContainsAny("targetKeys", chunk)
+                            .orderBy("createdAt", Query.Direction.DESCENDING)
+                            .limit(TEAM_NOTIF_FETCH_LIMIT)
                             .get(Source.SERVER)
                             .await()
                             .toObjects(LabNotification::class.java)
                     }.getOrDefault(emptyList())
                 }
             }.awaitAll().flatten().distinctBy { it.id }
-        }
-    }
-
-    private suspend fun warmOperationalOfflineCaches(
-        db: FirebaseFirestore,
-        allowedLabCodes: List<String>?
-    ) {
-        coroutineScope {
-            val collections = listOf("assets", "damage_reports", "documents", "maintenance_tasks")
-            collections.map { colName ->
-                async {
-                    val col = db.collection(colName)
-                    if (allowedLabCodes == null) {
-                        runCatching { col.limit(80).get(Source.SERVER).await() }
-                    } else {
-                        val validLabs = allowedLabCodes.filter { it.isNotBlank() && it != "ALL" }.distinct()
-                        for (chunk in validLabs.chunked(10)) {
-                            runCatching {
-                                val q = if (chunk.size == 1) {
-                                    col.whereEqualTo("labId", chunk.first())
-                                } else {
-                                    col.whereIn("labId", chunk)
-                                }
-                                q.limit(60).get(Source.SERVER).await()
-                            }
-                        }
-                    }
-                }
-            }.awaitAll()
         }
     }
 
@@ -308,24 +304,31 @@ class LabReminderWorker(
         val collection = db.collection("equipment_loans")
         if (allowedLabCodes == null) {
             return runCatching {
-                collection.get(preferredSource).await().toObjects(EquipmentLoan::class.java)
+                collection
+                    .whereIn("status", ACTIVE_LOAN_STATUSES)
+                    .get(preferredSource)
+                    .await()
+                    .toObjects(EquipmentLoan::class.java)
             }.fold(
                 onSuccess = { ScopedFetchResult(it, hadError = false) },
                 onFailure = { ScopedFetchResult(emptyList(), hadError = true) }
             )
         }
-        if (allowedLabCodes.isEmpty()) return ScopedFetchResult(emptyList(), hadError = false)
+        val validLabs = sanitizeLabCodes(allowedLabCodes)
+        if (validLabs.isEmpty()) return ScopedFetchResult(emptyList(), hadError = false)
 
         val collected = mutableListOf<EquipmentLoan>()
         var hadError = false
-        for (chunk in allowedLabCodes.chunked(10)) {
+        for (chunk in validLabs.chunked(LAB_QUERY_CHUNK_SIZE)) {
             val snap = runCatching {
                 val query = if (chunk.size == 1) {
                     collection.whereEqualTo("labId", chunk.first())
                 } else {
                     collection.whereIn("labId", chunk)
                 }
-                query.get(preferredSource).await()
+                query.whereIn("status", ACTIVE_LOAN_STATUSES)
+                    .get(preferredSource)
+                    .await()
             }.getOrNull()
             if (snap == null) {
                 hadError = true
@@ -347,7 +350,11 @@ class LabReminderWorker(
         val collection = db.collection("lab_bookings")
         if (allowedLabCodes == null) {
             return runCatching {
-                collection.get(preferredSource).await().toObjects(LabBooking::class.java)
+                collection
+                    .whereIn("status", ACTIVE_BOOKING_STATUSES)
+                    .get(preferredSource)
+                    .await()
+                    .toObjects(LabBooking::class.java)
             }.fold(
                 onSuccess = { ScopedFetchResult(it, hadError = false) },
                 onFailure = { ScopedFetchResult(emptyList(), hadError = true) }
@@ -356,14 +363,16 @@ class LabReminderWorker(
 
         val collected = mutableListOf<LabBooking>()
         var hadError = false
-        for (chunk in allowedLabCodes.filter { it.isNotBlank() && it != "ALL" }.distinct().chunked(10)) {
+        for (chunk in sanitizeLabCodes(allowedLabCodes).chunked(LAB_QUERY_CHUNK_SIZE)) {
             val snap = runCatching {
                 val query = if (chunk.size == 1) {
                     collection.whereEqualTo("labId", chunk.first())
                 } else {
                     collection.whereIn("labId", chunk)
                 }
-                query.get(preferredSource).await()
+                query.whereIn("status", ACTIVE_BOOKING_STATUSES)
+                    .get(preferredSource)
+                    .await()
             }.getOrNull()
             if (snap == null) {
                 hadError = true
@@ -375,6 +384,7 @@ class LabReminderWorker(
         val sharedSnap = runCatching {
             collection
                 .whereEqualTo("scopeType", LabBooking.SCOPE_SHARED_GLOBAL)
+                .whereIn("status", ACTIVE_BOOKING_STATUSES)
                 .get(preferredSource)
                 .await()
         }.getOrNull()
@@ -398,24 +408,31 @@ class LabReminderWorker(
         val collection = db.collection("maintenance_tasks")
         if (allowedLabCodes == null) {
             return runCatching {
-                collection.get(preferredSource).await().toObjects(MaintenanceTask::class.java)
+                collection
+                    .whereIn("status", OPEN_MAINTENANCE_STATUSES)
+                    .get(preferredSource)
+                    .await()
+                    .toObjects(MaintenanceTask::class.java)
             }.fold(
                 onSuccess = { ScopedFetchResult(it, hadError = false) },
                 onFailure = { ScopedFetchResult(emptyList(), hadError = true) }
             )
         }
-        if (allowedLabCodes.isEmpty()) return ScopedFetchResult(emptyList(), hadError = false)
+        val validLabs = sanitizeLabCodes(allowedLabCodes)
+        if (validLabs.isEmpty()) return ScopedFetchResult(emptyList(), hadError = false)
 
         val collected = mutableListOf<MaintenanceTask>()
         var hadError = false
-        for (chunk in allowedLabCodes.chunked(10)) {
+        for (chunk in validLabs.chunked(LAB_QUERY_CHUNK_SIZE)) {
             val snap = runCatching {
                 val query = if (chunk.size == 1) {
                     collection.whereEqualTo("labId", chunk.first())
                 } else {
                     collection.whereIn("labId", chunk)
                 }
-                query.get(preferredSource).await()
+                query.whereIn("status", OPEN_MAINTENANCE_STATUSES)
+                    .get(preferredSource)
+                    .await()
             }.getOrNull()
             if (snap == null) {
                 hadError = true
@@ -429,10 +446,21 @@ class LabReminderWorker(
         )
     }
 
+    private fun sanitizeLabCodes(allowedLabCodes: List<String>): List<String> =
+        allowedLabCodes
+            .map { it.trim().uppercase() }
+            .filter { it.isNotBlank() && it != "ALL" }
+            .distinct()
+
     companion object {
         private const val TAG = "LabReminderWorker"
         private const val MAX_RETRY_ATTEMPTS = 4
         private const val TEAM_NOTIF_MAX_AGE_MS = 24L * 60L * 60L * 1000L
+        internal const val LAB_QUERY_CHUNK_SIZE = 10
+        internal const val TEAM_NOTIF_FETCH_LIMIT = 25L
+        internal val ACTIVE_LOAN_STATUSES = listOf("BORROWED", "OVERDUE", "PARTIALLY_RETURNED")
+        internal val ACTIVE_BOOKING_STATUSES = listOf("PENDING", "APPROVED")
+        internal val OPEN_MAINTENANCE_STATUSES = listOf("SCHEDULED", "OVERDUE")
         const val KEY_FROM_FCM_SYNC = "from_fcm_sync"
         const val CHANNEL_LOAN_DUE = LabReminderNotificationDispatcher.CHANNEL_LOAN_DUE
         const val CHANNEL_KBM_UPCOMING = LabReminderNotificationDispatcher.CHANNEL_KBM_UPCOMING

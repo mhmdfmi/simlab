@@ -208,8 +208,8 @@ class SimlabFirebaseMessagingService : FirebaseMessagingService() {
                         }
                     }
 
-                    // Trigger background data download & missed-notification sweep when FCM wakes the app
-                    if (!isTestPush) {
+                    // Trigger background reminder sync only for reminder-relevant entity types
+                    if (shouldTriggerReminderSync(entityType, isTestPush)) {
                         ReminderSyncCoordinator.runImmediateCheck(
                             context = applicationContext,
                             fromFcmSync = true,
@@ -225,5 +225,14 @@ class SimlabFirebaseMessagingService : FirebaseMessagingService() {
 
     companion object {
         private const val TAG = "SimlabFcmService"
+        internal val REMINDER_TYPES = setOf(
+            "LAB_BOOKING",
+            "EQUIPMENT_LOAN",
+            "MAINTENANCE_TASK",
+            "KBM_EXCLUSION"
+        )
+
+        internal fun shouldTriggerReminderSync(entityType: String, isTestPush: Boolean): Boolean =
+            !isTestPush && entityType.trim().uppercase() in REMINDER_TYPES
     }
 }

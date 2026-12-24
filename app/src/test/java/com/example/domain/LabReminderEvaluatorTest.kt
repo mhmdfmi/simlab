@@ -1,6 +1,7 @@
 package com.example.domain
 
 import com.example.data.model.booking.BookingStatus
+import com.example.data.model.booking.KbmExclusion
 import com.example.data.model.inventory.EquipmentLoan
 import com.example.data.model.shared.Lab
 import com.example.data.model.booking.LabBooking
@@ -218,5 +219,64 @@ class LabReminderEvaluatorTest {
             nowMillis = nowMillis
         )
         assertEquals(null, disabledDelay)
+    }
+
+    @Test
+    fun evaluate_and_nextTriggerDelay_suppressKbmOnExclusionDate() {
+        val upcomingKbmTkj = LabBooking(
+            id = "kbm-tkj",
+            labId = "TKJ1",
+            majorId = "major_tkj",
+            majorCode = "TKJ",
+            bookingType = "KBM_TETAP",
+            dayOfWeek = "Rabu",
+            lessonHour = "07:30 - 10:00",
+            subjectName = "ASJ",
+            isRecurringKBM = true,
+            status = BookingStatus.APPROVED.code
+        )
+        val exclusionToday = KbmExclusion(
+            id = "exc-1",
+            title = "Rapat Dewan Guru",
+            scopeType = KbmExclusion.SCOPE_SCHOOL,
+            labId = "ALL",
+            startDateIso = "2026-11-18",
+            endDateIso = "2026-11-18",
+            isActive = true
+        )
+
+        val summary = LabReminderEvaluator.evaluate(
+            user = kaprogTkj,
+            labs = allLabs,
+            loans = emptyList(),
+            bookings = listOf(upcomingKbmTkj),
+            schoolHours = defaultHours,
+            preferences = ReminderPreferences(
+                remindersEnabled = true,
+                loanReminderEnabled = false,
+                kbmReminderEnabled = true,
+                kbmLeadMinutes = 30
+            ),
+            nowMillis = nowMillis,
+            kbmExclusions = listOf(exclusionToday)
+        )
+        assertTrue(summary.kbmAlerts.isEmpty())
+
+        val nextDelay = LabReminderEvaluator.nextTriggerDelayMillis(
+            user = kaprogTkj,
+            labs = allLabs,
+            loans = emptyList(),
+            bookings = listOf(upcomingKbmTkj),
+            schoolHours = defaultHours,
+            preferences = ReminderPreferences(
+                remindersEnabled = true,
+                loanReminderEnabled = false,
+                kbmReminderEnabled = true,
+                kbmLeadMinutes = 30
+            ),
+            nowMillis = nowMillis,
+            kbmExclusions = listOf(exclusionToday)
+        )
+        assertEquals(null, nextDelay)
     }
 }

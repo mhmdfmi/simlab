@@ -34,6 +34,7 @@ object ReminderSyncCoordinator {
     const val UNIQUE_NETWORK_RECOVERY_WORK = "simlab_network_recovery_sync"
     private const val ALARM_REQUEST_CODE = 4201
     private const val MIN_DELAY_MS = 15_000L
+    internal const val REMINDER_PERIODIC_INTERVAL_HOURS = 3L
 
     private fun connectedConstraints(): Constraints = Constraints.Builder()
         .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -85,14 +86,17 @@ object ReminderSyncCoordinator {
             return
         }
 
-        val periodicRequest = PeriodicWorkRequestBuilder<LabReminderWorker>(15, TimeUnit.MINUTES)
+        val periodicRequest = PeriodicWorkRequestBuilder<LabReminderWorker>(
+            REMINDER_PERIODIC_INTERVAL_HOURS,
+            TimeUnit.HOURS
+        )
             .setConstraints(connectedConstraints())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
 
         workManager.enqueueUniquePeriodicWork(
             UNIQUE_PERIODIC_WORK,
-            ExistingPeriodicWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.UPDATE,
             periodicRequest
         )
 
