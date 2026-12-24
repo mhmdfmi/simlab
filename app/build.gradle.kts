@@ -151,7 +151,10 @@ android {
         "META-INF/INDEX.LIST",
         "META-INF/ASL2.0",
         "META-INF/LGPL2.1",
-        "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
+        "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
+        "META-INF/services/org.apache.poi.sl.draw.ImageRenderer",
+        "META-INF/services/org.apache.poi.sl.usermodel.MetroShapeProvider",
+        "META-INF/services/org.apache.poi.sl.usermodel.SlideShowProvider"
       )
     }
   }

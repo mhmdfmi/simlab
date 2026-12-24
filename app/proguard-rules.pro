@@ -85,7 +85,9 @@
     public static ** newInstance(...);
     public static ** parse(...);
 }
--keep class com.fasterxml.aalto.** { *; }
+-keep class com.fasterxml.aalto.stax.InputFactoryImpl { <init>(); }
+-keep class com.fasterxml.aalto.stax.OutputFactoryImpl { <init>(); }
+-keep class com.fasterxml.aalto.stax.EventFactoryImpl { <init>(); }
 -dontwarn org.apache.poi.**
 -dontwarn org.apache.poi.xslf.**
 -dontwarn org.apache.xmlbeans.**
