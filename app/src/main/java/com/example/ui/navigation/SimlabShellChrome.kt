@@ -1,12 +1,5 @@
 package com.example.ui.navigation
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -82,61 +75,46 @@ fun SimlabTopBar(
     val lang = LocalAppLanguage.current
     val accentColor = MaterialTheme.colorScheme.primary
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
             .statusBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 4.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                AnimatedContent(
-                    targetState = !currentDestination.inDrawer,
-                    transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(120)) },
-                    label = "topbar_nav_icon"
-                ) { showBack ->
-                    if (showBack) {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = SimlabStrings.back(lang),
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    } else {
-                        IconButton(onClick = onOpenDrawer) {
-                            Icon(
-                                imageVector = Icons.Default.Menu,
-                                contentDescription = SimlabStrings.openMenu(lang),
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
+                if (!currentDestination.inDrawer) {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = SimlabStrings.back(lang),
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                } else {
+                    IconButton(onClick = onOpenDrawer) {
+                        Icon(
+                            imageVector = Icons.Default.Menu,
+                            contentDescription = SimlabStrings.openMenu(lang),
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
                     }
                 }
                 Column {
-                    AnimatedContent(
-                        targetState = currentDestination.localizedTitle(lang),
-                        transitionSpec = {
-                            (fadeIn(tween(180)) + slideInVertically(tween(180)) { it / 4 }) togetherWith
-                                fadeOut(tween(120))
-                        },
-                        label = "topbar_title"
-                    ) { titleText ->
-                        Text(
-                            text = titleText,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Text(
+                        text = currentDestination.localizedTitle(lang),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     val majorText = userProfile?.effectiveMajorLabelFor(lang)
                     if (!majorText.isNullOrBlank()) {
                         Text(
@@ -162,8 +140,8 @@ fun SimlabTopBar(
                         badge = {
                             if (unreadNotificationCount > 0) {
                                 Badge(
-                                    containerColor = Color(0xFFEF4444),
-                                    contentColor = Color.White
+                                    containerColor = MaterialTheme.colorScheme.error,
+                                    contentColor = MaterialTheme.colorScheme.onError
                                 ) {
                                     Text(
                                         text = if (unreadNotificationCount > 9) "9+" else unreadNotificationCount.toString(),
@@ -197,6 +175,10 @@ fun SimlabTopBar(
                 }
             }
         }
+        HorizontalDivider(
+            thickness = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+        )
     }
 }
 
@@ -319,21 +301,9 @@ fun SimlabDrawerContent(
                     val isRestricted = !AccessPolicy.canSee(dest, userProfile)
 
                     if (!isRestricted) {
-                        val rowBg by animateColorAsState(
-                            targetValue = if (isSelected) activeColor.copy(alpha = 0.15f) else Color.Transparent,
-                            animationSpec = tween(durationMillis = 170),
-                            label = "drawer_row_bg"
-                        )
-                        val iconTint by animateColorAsState(
-                            targetValue = if (isSelected) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                            animationSpec = tween(durationMillis = 170),
-                            label = "drawer_icon_tint"
-                        )
-                        val textColor by animateColorAsState(
-                            targetValue = if (isSelected) activeColor else MaterialTheme.colorScheme.onSurface,
-                            animationSpec = tween(durationMillis = 170),
-                            label = "drawer_text_color"
-                        )
+                        val rowBg = if (isSelected) activeColor.copy(alpha = 0.14f) else Color.Transparent
+                        val iconTint = if (isSelected) activeColor else MaterialTheme.colorScheme.onSurfaceVariant
+                        val textColor = if (isSelected) activeColor else MaterialTheme.colorScheme.onSurface
                         val label = if (dest == SimlabNavDestination.AUDIT && AccessPolicy.isPersonalAuditOnly(userProfile)) {
                             SimlabStrings.pick(lang, "Aktivitas Saya", "My Activity")
                         } else {
@@ -400,7 +370,7 @@ fun BannedAccountScreen(
             Icon(
                 imageVector = Icons.Default.Block,
                 contentDescription = title,
-                tint = Color(0xFFEF4444),
+                tint = MaterialTheme.colorScheme.error,
                 modifier = Modifier.size(56.dp)
             )
             Text(
@@ -423,7 +393,10 @@ fun BannedAccountScreen(
             Button(
                 onClick = { if (!isSigningOut) onShowLogoutConfirm(true) },
                 enabled = !isSigningOut,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
+                ),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {

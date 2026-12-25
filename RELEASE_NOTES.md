@@ -1,5 +1,22 @@
 # Catatan Rilis SIMLAB Android
 
+## v3.6.9
+- **Versi:** 3.6.9 (`versionCode = 31`)
+- **Tanggal:** 2026-12-25
+
+### Fitur Baru, UI/UX & Optimasi Performa
+- **Tipografi Modern Lokal & Kontras Adaptif M3:** Memasang pasangan Google Fonts lokal `Plus Jakarta Sans` (judul/label) dan `Inter` (isi/meta) di `res/font/` tanpa ketergantungan jaringan, memperluas token permukaan M3 (`surfaceContainerLow`/`High`, `outlineVariant`), serta menggunakan token `error`/`onError`/`errorContainer`/`onErrorContainer` yang aman kontras pada seluruh mode terang/gelap dan 6 palet warna.
+- **Transisi Layar & Navigasi Lebih Mulus:** Mengganti transisi ganda *slide + fade* di `SimlabNavRouter` dengan *crossfade* GPU ringan (`150 ms / 90 ms`, instan saat `reduceMotion`), mempertahankan posisi *scroll* dan *state* 5 tab utama lewat `SaveableStateHolder` (dengan pembersihan otomatis untuk layar non-tab), mememoisasi `SimlabAppViewModelFactory`, mengganti border 4 sisi TopBar/BottomBar dengan garis pemisah tipis `HorizontalDivider`, mengganti animasi lebar `animateDpAsState` pada Bottom Bar menjadi `graphicsLayer` bebas-*relayout*, serta menghapus animasi warna per baris di *Navigation Drawer*.
+- **Stabilitas Rekomposisi & Cache Gambar O(1):** Menandai 10 model data Firestore inti (`UserProfile`, `Asset`, `AssetCategory`, `LabBooking`, `EquipmentLoan`, `LoanItem`, `DamageReport`, `WorkstationUnit`, `ConsumableItem`, `ConsumableTransaction`, `LabShiftLog`, `MaintenanceTask`, `LabDocument`, `DocumentFolder`, `LabNotification`, dan `Lab`) dengan `@Immutable`, serta mengubah sidik kunci `Base64ImageMemoryCache.keyFor` dari *full-string hashCode* menjadi *O(1) sampled fingerprint*.
+- **Desain Ulang Menu Documents ala File Explorer:** Folder dan berkas langsung terlihat di root, navigasi *breadcrumb* bertingkat, *speed dial* aksi di ibu jari, satu baris filter ringkas dengan *bottom sheet* Filter sementara (`Tampilkan`), serta sheet aksi berkas (Pratinjau, Unduh, Detail, Edit, Hapus).
+- **Sticky Search & Toolbar + Lookahead Prefetch 5 Kartu:** Header, statistik, tab, dan banner info ikut tergulung pada 8 menu operasional hingga baris pencarian dan toolbar menempel rapi di atas (*solid background* + garis bawah halus), dengan *lookahead prefetch* 5 kartu berikutnya agar guliran tetap ringan.
+
+### Catatan Rollout Rilis v3.6.9
+- **Tidak ada perubahan `firestore.rules` maupun `firestore.indexes.json` dibandingkan `v3.6.8`.** Tetap menggunakan **23 indeks komposit produksi**.
+- Lihat [Aturan Rollout](docs/ROLLOUT_RULES.md) untuk verifikasi sebelum publikasi APK `v3.6.9` (`versionCode = 31`).
+
+---
+
 ## v3.6.8
 - **Versi:** 3.6.8 (`versionCode = 30`)
 - **Tanggal:** 2026-12-24

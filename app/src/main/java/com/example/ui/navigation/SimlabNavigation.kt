@@ -2,12 +2,10 @@ package com.example.ui.navigation
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,6 +63,7 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -77,8 +76,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -228,19 +226,20 @@ fun SimlabBottomNavBar(
     }
     val activeColor = MaterialTheme.colorScheme.primary
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface)
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
-            )
             .navigationBarsPadding()
-            .padding(horizontal = 4.dp, vertical = 6.dp)
     ) {
+        HorizontalDivider(
+            thickness = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+        )
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -248,25 +247,15 @@ fun SimlabBottomNavBar(
                 val isSelected = destination == currentDestination
                 val fullTitle = destination.localizedTitle(lang)
                 val shortLabel = destination.localizedShortTitle(lang)
-                val pillWidth by animateDpAsState(
-                    targetValue = if (isSelected) 52.dp else 36.dp,
+                val pillProgress by animateFloatAsState(
+                    targetValue = if (isSelected) 1f else 0f,
                     animationSpec = if (reduceMotion) tween(0) else spring(stiffness = Spring.StiffnessMediumLow),
-                    label = "nav_pill_w"
-                )
-                val pillBg by animateColorAsState(
-                    targetValue = if (isSelected) activeColor.copy(alpha = 0.16f) else Color.Transparent,
-                    animationSpec = tween(durationMillis = if (reduceMotion) 0 else 180),
-                    label = "nav_pill_bg"
+                    label = "nav_pill_progress"
                 )
                 val itemColor by animateColorAsState(
                     targetValue = if (isSelected) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                    animationSpec = tween(durationMillis = if (reduceMotion) 0 else 180),
+                    animationSpec = tween(durationMillis = if (reduceMotion) 0 else 150),
                     label = "nav_item_color"
-                )
-                val iconScale by animateFloatAsState(
-                    targetValue = if (isSelected) 1.08f else 0.96f,
-                    animationSpec = if (reduceMotion) tween(0) else spring(stiffness = Spring.StiffnessMedium),
-                    label = "nav_icon_scale"
                 )
 
                 Column(
@@ -282,19 +271,31 @@ fun SimlabBottomNavBar(
                 ) {
                     Box(
                         modifier = Modifier
-                            .width(pillWidth)
-                            .height(28.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(pillBg),
+                            .width(52.dp)
+                            .height(28.dp),
                         contentAlignment = Alignment.Center
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .graphicsLayer {
+                                    scaleX = 0.68f + (0.32f * pillProgress)
+                                    alpha = pillProgress
+                                }
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(activeColor.copy(alpha = 0.16f))
+                        )
                         Icon(
                             imageVector = destination.icon,
                             contentDescription = fullTitle,
                             tint = itemColor,
                             modifier = Modifier
                                 .size(20.dp)
-                                .scale(iconScale)
+                                .graphicsLayer {
+                                    val s = 0.96f + (0.10f * pillProgress)
+                                    scaleX = s
+                                    scaleY = s
+                                }
                         )
                     }
                     Spacer(modifier = Modifier.height(2.dp))

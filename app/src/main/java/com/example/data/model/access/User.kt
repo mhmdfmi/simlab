@@ -1,5 +1,6 @@
 package com.example.data.model.access
 
+import androidx.compose.runtime.Immutable
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.Exclude
@@ -111,6 +112,7 @@ data class AddressDetail(
     )
 }
 
+@Immutable
 @IgnoreExtraProperties
 data class UserProfile(
     @DocumentId val id: String = "",

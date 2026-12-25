@@ -1,6 +1,7 @@
 package com.example.data.model.inventory
 
 import androidx.annotation.Keep
+import androidx.compose.runtime.Immutable
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
@@ -9,6 +10,7 @@ import com.google.firebase.firestore.ServerTimestamp
 import com.example.data.model.access.UserProfile
 
 @Keep
+@Immutable
 @IgnoreExtraProperties
 data class WorkstationUnit(
     @DocumentId val id: String = "",
@@ -61,6 +63,7 @@ enum class ConsumableTxType(val code: String) {
 }
 
 @Keep
+@Immutable
 @IgnoreExtraProperties
 data class ConsumableItem(
     @DocumentId val id: String = "",
@@ -104,6 +107,7 @@ data class ConsumableItem(
 }
 
 @Keep
+@Immutable
 @IgnoreExtraProperties
 data class ConsumableTransaction(
     @DocumentId val id: String = "",
@@ -153,6 +157,7 @@ enum class ShiftPeriod(val code: String) {
 }
 
 @Keep
+@Immutable
 @IgnoreExtraProperties
 data class LabShiftLog(
     @DocumentId val id: String = "",

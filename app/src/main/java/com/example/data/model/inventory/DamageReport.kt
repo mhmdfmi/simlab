@@ -1,5 +1,6 @@
 package com.example.data.model.inventory
 
+import androidx.compose.runtime.Immutable
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
@@ -31,6 +32,7 @@ enum class DamageReportStatus(val code: String, val displayName: String) {
     }
 }
 
+@Immutable
 @IgnoreExtraProperties
 data class DamageReport(
     @DocumentId val id: String = "",

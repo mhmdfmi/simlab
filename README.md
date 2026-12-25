@@ -8,7 +8,7 @@
 [![Deploy Vercel Push Backend](https://github.com/mhmdfmi/simlab/actions/workflows/deploy-vercel-push.yml/badge.svg)](https://github.com/mhmdfmi/simlab/actions/workflows/deploy-vercel-push.yml)
 [![GitHub Release](https://img.shields.io/github/v/release/mhmdfmi/simlab?label=Latest%20Release&color=0F766E)](https://github.com/mhmdfmi/simlab/releases)
 
-![Version](https://img.shields.io/badge/Version-3.6.8%20(build%2030)-0F766E?style=flat-square)
+![Version](https://img.shields.io/badge/Version-3.6.9%20(build%2031)-0F766E?style=flat-square)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white)
 ![Android SDK](https://img.shields.io/badge/Android%20SDK-Min%2026%20%7C%20Target%2036-3DDC84?style=flat-square&logo=android&logoColor=white)
@@ -29,13 +29,13 @@
 ---
 
 > [!IMPORTANT]
-> **Rilis Terbaru `v3.6.8` (`versionCode = 30`)** menerapkan **Efisiensi Firestore Fase 1** pada worker pengingat & jalur FCM (query status aktif, perbaikan pengingat hari **Tanpa KBM**, interval periodik **3 jam `UPDATE`**, penghapusan *pre-warm* cache operasional FCM, batas 25 notifikasi non-Creator, & seleksi `entityType` push), **filter multi-lab lokal & Focus Mode di 8 menu**, **sinkronisasi tanggal KBM di Peminjaman Lab**, **konfirmasi keluar sekali tekan kembali** pada Document Viewer/Editor & pop-up Laporan Resmi, serta **pembersihan peringatan R8** Aalto/POI. Tidak ada perubahan `firestore.rules` dari `v3.6.6`, namun **3 composite index baru wajib ditambahkan** (total **23 indeks komposit produksi**). Lihat [Catatan Rilis](RELEASE_NOTES.md) dan [Aturan Rollout](docs/ROLLOUT_RULES.md).
+> **Rilis Terbaru `v3.6.9` (`versionCode = 31`)** menghadirkan **pasangan Google Fonts modern lokal (`Plus Jakarta Sans` + `Inter`) & token kontras M3 adaptif**, **optimasi transisi layar & performa rendering** (*crossfade* GPU ringan, `SaveableStateHolder` 5 tab utama, Bottom Bar bebas-*relayout*, anotasi `@Immutable` 10 model Firestore, & cache gambar *O(1)*), **desain ulang menu Documents ala file explorer**, serta **sticky search/toolbar dengan lookahead prefetch 5 kartu** di 8 menu operasional. Tidak ada perubahan `firestore.rules` maupun `firestore.indexes.json` dari `v3.6.8` (tetap **23 indeks komposit produksi**). Lihat [Catatan Rilis](RELEASE_NOTES.md) dan [Aturan Rollout](docs/ROLLOUT_RULES.md).
 
 ---
 
 ## 📑 Daftar Isi
 
-- [✨ Ringkasan & Sorotan `v3.6.8`](#-ringkasan--sorotan-v368)
+- [✨ Ringkasan & Sorotan `v3.6.9`](#-ringkasan--sorotan-v369)
 - [🧩 Fitur Utama & Matriks Peran](#-fitur-utama--matriks-peran)
 - [🏛️ Arsitektur Sistem](#%EF%B8%8F-arsitektur-sistem)
   - [Diagram Arsitektur Hybrid](#diagram-arsitektur-hybrid)
@@ -54,12 +54,14 @@
 
 ---
 
-## ✨ Ringkasan & Sorotan `v3.6.8`
+## ✨ Ringkasan & Sorotan `v3.6.9`
 
 **SIMLAB** (`com.aistudio.simlabtkj.wzqpfx`) dirancang untuk operasional laboratorium lintas kompetensi keahlian (*Multi-Jurusan* serta *Ruang Bersama / UMUM*) di lingkungan sekolah kejuruan (SMK Muhammadiyah 2 Cileungsi) dengan arsitektur **Offline-First Cloud Sync** dan pertahanan keamanan berlapis (*Zero-Trust Firestore Rules*, *Google Sign-In Credential Manager*, *Firebase App Check*, *PBKDF2 PIN & Biometric Strong*, *HTTPS Ketat*, *FLAG_SECURE Opsional*, serta *R8 Release Hardening*).
 
-| Area | Kemampuan Utama di `v3.6.2` – `v3.6.8` |
+| Area | Kemampuan Utama di `v3.6.2` – `v3.6.9` |
 | :--- | :--- |
+| **UI/UX, Tipografi Lokal & Performa (`v3.6.9`)** | Pasangan font lokal `Plus Jakarta Sans` + `Inter` (`res/font/`), token kontras M3 (`surfaceContainer*`, `outlineVariant`, `error*`), transisi *crossfade* GPU ringan + `SaveableStateHolder` 5 tab utama, Bottom Bar `graphicsLayer` bebas-*relayout*, `HorizontalDivider` bersih di TopBar/BottomBar, memo `SimlabAppViewModelFactory`, anotasi `@Immutable` pada 10 model Firestore inti, dan cache kunci gambar Base64 *O(1)*. |
+| **Documents Explorer & Sticky Scroll (`v3.6.9`)** | Desain ulang **Documents** bergaya file explorer (navigasi *breadcrumb*, *speed dial*, sheet Filter sementara, sheet aksi berkas ringkas), serta header/statistik/tab yang ikut tergulung hingga pencarian & toolbar menempel (*sticky*) dengan *lookahead prefetch* 5 kartu berikutnya pada 8 menu operasional. |
 | **Efisiensi Firestore Fase 1 (`v3.6.8`)** | `LabReminderWorker` hanya memindai dokumen **berstatus aktif** (batas disjunction `<= 30`), meneruskan `kbmExclusions` agar pengingat tidak muncul pada hari **Tanpa KBM**, memperpanjang interval periodik ke **3 jam (`UPDATE`)**, menghapus `warmOperationalOfflineCaches` dari jalur FCM, membatasi `lab_notifications` non-Creator hingga **25 terbaru**, dan membatasi trigger `runImmediateCheck` hanya untuk tipe `LAB_BOOKING`, `EQUIPMENT_LOAN`, `MAINTENANCE_TASK`, & `KBM_EXCLUSION`. |
 | **Filter Multi-Lab & Sinkronisasi KBM (`v3.6.8`)** | Chip filter **Semua Lab + kode lab** pada **8 menu operasional** (termasuk Mode Fokus; otomatis tersembunyi bila hanya 1 lab), pemilih tanggal KBM di **Peminjaman Lab** yang mengikuti aturan *Tanpa KBM*/libur di Schedule, serta gestur/tombol kembali sekali tekan yang langsung membuka dialog konfirmasi keluar di **Document Viewer/Editor** & **Cetak Laporan Resmi**. |
 | **Document Viewer WPS & Spreadsheets (`v3.6.7`)** | Antarmuka terpadu bergaya **WPS Office** (PDF/DOCX) dan **Spreadsheets** (Excel/CSV) dengan **focal-point pinch zoom**, *double-tap* `1.0×`/`2.0×`, pan 1 jari saat zoom, isolasi gestur saat menggambar/mengedit, **`PdfRenderer` + `LruCache` + `PdfBox-Android`** (vektor pena/stabilo/catatan/penghapus), **`Apache POI` (`poi-ooxml`)** dengan kertas A4 & editor *inline* (B/I/U/warna/ukuran/rata/bullet/Undo-Redo), **header baris & kolom sticky** ala Spreadsheets + toolbar format & tab *sheet* di bawah, `ModalBottomSheet` tampilan halaman (Scroll vs Pager, Normal/Sepia/Gelap, preset zoom), serta indikator `Hal X / Y` *auto-fade* 2 detik. |
@@ -308,7 +310,7 @@ Pilih bagian yang sesuai dengan kebutuhan Anda untuk membuka langkah demi langka
 <summary><strong>1. Instalasi Pengguna Akhir (APK Rilis Resmi)</strong></summary>
 
 1. Buka halaman [**GitHub Releases**](https://github.com/mhmdfmi/simlab/releases) resmi repositori ini.
-2. Unduh berkas `simlab-v3.6.8-release.apk` dan `SHA256SUMS.txt` dari rilis terbaru.
+2. Unduh berkas `simlab-v3.6.9-release.apk` dan `SHA256SUMS.txt` dari rilis terbaru.
 3. *(Disarankan)* Verifikasi integritas berkas APK sebelum memasang di perangkat:
    ```bash
    sha256sum -c SHA256SUMS.txt --ignore-missing
@@ -383,7 +385,7 @@ Pilih bagian yang sesuai dengan kebutuhan Anda untuk membuka langkah demi langka
    ```
 
 > [!NOTE]
-> **Status Produksi Rules & Indexes (`v3.6.4` – `v3.6.8`):** `firestore.rules` `v3.6.4` sudah di-deploy ke produksi; **`v3.6.6`** menambahkan aturan baca-saja `holidays_cache/{yearId}` (wajib deploy sebelum sinkronisasi live); **`v3.6.8`** tidak membawa perubahan rules, tetapi **menambahkan 3 composite index baru** (`lab_bookings`: `labId+status` & `scopeType+status`, serta `maintenance_tasks`: `labId+status`) — total **23 indeks komposit produksi**.
+> **Status Produksi Rules & Indexes (`v3.6.4` – `v3.6.9`):** `firestore.rules` `v3.6.4` sudah di-deploy ke produksi; **`v3.6.6`** menambahkan aturan baca-saja `holidays_cache/{yearId}` (wajib deploy sebelum sinkronisasi live); **`v3.6.8`** menambahkan **3 composite index baru** (`lab_bookings`: `labId+status` & `scopeType+status`, serta `maintenance_tasks`: `labId+status`) — total **23 indeks komposit produksi**; **`v3.6.9`** tidak membawa perubahan rules maupun composite index baru.
 
 > [!CAUTION]
 > **Aturan Rollout Wajib:**
@@ -490,7 +492,7 @@ bash scripts/ci-smoke-release.sh app/build/outputs/apk/release/app-release.apk h
 
 ## 📚 Dokumentasi Pendukung
 
-- **[Catatan Rilis (`RELEASE_NOTES.md`)](RELEASE_NOTES.md)** — Riwayat perubahan lengkap dari `v3.3` hingga `v3.6.8`.
+- **[Catatan Rilis (`RELEASE_NOTES.md`)](RELEASE_NOTES.md)** — Riwayat perubahan lengkap dari `v3.3` hingga `v3.6.9`.
 - **[Aturan Rollout & Kompatibilitas (`docs/ROLLOUT_RULES.md`)](docs/ROLLOUT_RULES.md)** — Prosedur wajib urutan deploy Firestore Rules, indeks, dan rollback insiden produksi.
 - **[Catatan Upgrade & Kontinuitas Signing (`docs/UPGRADE_NOTES.md`)](docs/UPGRADE_NOTES.md)** — Panduan menjaga kesesuaian sertifikat APK (`apksigner`) untuk *in-place update*.
 - **[Panduan Smoke Test Manual (`docs/SMOKE_TEST_MANUAL.md`)](docs/SMOKE_TEST_MANUAL.md)** — Skenario uji manual startup APK R8, cetak PDF/Word, TTD digital, dan verifikasi perangkat.

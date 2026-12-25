@@ -17,8 +17,8 @@ android {
     applicationId = "com.aistudio.simlabtkj.wzqpfx"
     minSdk = 26
     targetSdk = 36
-    versionCode = 30
-    versionName = "3.6.8"
+    versionCode = 31
+    versionName = "3.6.9"
     multiDexEnabled = true
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

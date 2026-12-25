@@ -18,7 +18,7 @@ import com.example.data.repository.shared.AppLanguage
 import com.example.data.repository.shared.AppThemeMode
 import com.example.data.repository.shared.UiDisplayStyle
 
-private fun buildDarkColorScheme(palette: AppColorPalette): ColorScheme {
+internal fun buildDarkColorScheme(palette: AppColorPalette): ColorScheme {
     val primary = Color(palette.primaryLightHex)
     val primaryContainer = Color(palette.primaryHex)
     val secondary = Color(palette.secondaryHex)
@@ -35,13 +35,21 @@ private fun buildDarkColorScheme(palette: AppColorPalette): ColorScheme {
         onSurface = DarkTextPrimary,
         surfaceVariant = DarkCardElevated,
         onSurfaceVariant = DarkTextSecondary,
+        surfaceContainerLowest = DarkBg,
+        surfaceContainerLow = DarkSurfaceContainerLow,
+        surfaceContainer = DarkCard,
+        surfaceContainerHigh = DarkCardElevated,
+        surfaceContainerHighest = DarkSurfaceContainerHigh,
         outline = DarkBorder,
-        error = StatusRedText,
-        onError = Color.White
+        outlineVariant = DarkOutlineVariant,
+        error = ErrorDark,
+        onError = DarkBg,
+        errorContainer = ErrorContainerDark,
+        onErrorContainer = OnErrorContainerDark
     )
 }
 
-private fun buildLightColorScheme(palette: AppColorPalette): ColorScheme {
+internal fun buildLightColorScheme(palette: AppColorPalette): ColorScheme {
     val primary = Color(palette.primaryHex)
     val primaryContainer = Color(palette.primaryLightHex)
     val secondary = Color(palette.secondaryHex)
@@ -58,13 +66,21 @@ private fun buildLightColorScheme(palette: AppColorPalette): ColorScheme {
         onSurface = LightTextPrimary,
         surfaceVariant = LightCardElevated,
         onSurfaceVariant = LightTextSecondary,
+        surfaceContainerLowest = LightCard,
+        surfaceContainerLow = LightSurfaceContainerLow,
+        surfaceContainer = LightCardElevated,
+        surfaceContainerHigh = LightSurfaceContainerHigh,
+        surfaceContainerHighest = LightBorder,
         outline = LightBorder,
-        error = StatusRedText,
-        onError = Color.White
+        outlineVariant = LightOutlineVariant,
+        error = ErrorLight,
+        onError = Color.White,
+        errorContainer = ErrorContainerLight,
+        onErrorContainer = OnErrorContainerLight
     )
 }
 
-private fun buildScaledTypography(scale: Float): Typography {
+internal fun buildScaledTypography(scale: Float): Typography {
     if (scale == 1.0f) return Typography
     return Typography(
         displaySmall = Typography.displaySmall.copy(

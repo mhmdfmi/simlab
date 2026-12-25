@@ -658,8 +658,8 @@ fun DashboardScreen(
                     Text(localizedText("Laporan Kerusakan", "Damage Reports"), color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     if (pendingReports.isNotEmpty()) {
                         Spacer(modifier = Modifier.width(6.dp))
-                        Box(modifier = Modifier.size(18.dp).background(Color(0xFFEF4444), CircleShape), contentAlignment = Alignment.Center) {
-                            Text("${pendingReports.size}", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Box(modifier = Modifier.size(18.dp).background(MaterialTheme.colorScheme.error, CircleShape), contentAlignment = Alignment.Center) {
+                            Text("${pendingReports.size}", color = MaterialTheme.colorScheme.onError, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -701,8 +701,8 @@ fun DashboardScreen(
                         .padding(12.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(modifier = Modifier.size(36.dp).background(Color(0x20EF4444), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.ReportProblem, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(20.dp))
+                        Box(modifier = Modifier.size(36.dp).background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.ReportProblem, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(20.dp))
                         }
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {

@@ -107,9 +107,8 @@ fun SimlabAppShell(
     val profileStateFlow = remember { MutableStateFlow<UserProfile?>(null) }
     LaunchedEffect(userProfile) { profileStateFlow.value = userProfile }
 
-    val appViewModel: SimlabAppViewModel = viewModel(
-        key = "simlab_vm_${userId}_${repositories.firestoreGeneration}",
-        factory = SimlabAppViewModelFactory(
+    val viewModelFactory = remember(userId, repositories, profileStateFlow) {
+        SimlabAppViewModelFactory(
             appContext = context.applicationContext,
             userProfileFlow = profileStateFlow,
             labRepository = repositories.labRepository,
@@ -134,6 +133,10 @@ fun SimlabAppShell(
             procurementRepository = repositories.procurementRepository,
             kbmExclusionRepository = repositories.kbmExclusionRepository
         )
+    }
+    val appViewModel: SimlabAppViewModel = viewModel(
+        key = "simlab_vm_${userId}_${repositories.firestoreGeneration}",
+        factory = viewModelFactory
     )
     val uiState by appViewModel.uiState.collectAsStateWithLifecycle()
 

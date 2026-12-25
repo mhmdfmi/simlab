@@ -1,6 +1,7 @@
 package com.example.data.model.inventory
 
 import androidx.annotation.Keep
+import androidx.compose.runtime.Immutable
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
@@ -56,6 +57,7 @@ enum class MaintenanceInterval(val days: Int, val label: String) {
 }
 
 @Keep
+@Immutable
 @IgnoreExtraProperties
 data class MaintenanceTask(
     @DocumentId val id: String = "",

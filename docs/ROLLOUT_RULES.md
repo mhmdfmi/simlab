@@ -205,3 +205,15 @@ Pembaruan **`v3.6.8`** menerapkan Efisiensi Firestore Fase 1 pada `LabReminderWo
 2. **Publikasikan APK `v3.6.8` (`versionCode = 30`) Melalui CI Rilis:**
    - Pastikan `versionCode = 30` lebih besar dari `v3.6.7` (`versionCode = 29`) dan sertifikat penandatanganan cocok dengan `EXPECTED_RELEASE_CERT_SHA256`.
    - Setelah rilis, pantau penggunaan read/write/delete di Firebase Console selama 3 hari sekolah sebelum melanjutkan ke Fase 2.
+
+## 14. Urutan Wajib Rollout `v3.6.9` (`versionCode = 31` — Tipografi Lokal, Optimasi Transisi & Documents Explorer)
+
+Pembaruan **`v3.6.9`** menghadirkan pasangan Google Fonts lokal (`Plus Jakarta Sans` + `Inter`), token kontras M3 adaptif, optimasi transisi layar dan navigasi (*crossfade* GPU ringan, `SaveableStateHolder`, Bottom Bar bebas-*relayout*, anotasi `@Immutable` 10 model Firestore, cache kunci gambar Base64 *O(1)*), desain ulang menu Documents bergaya file explorer, serta header *sticky* dengan *lookahead prefetch* 5 kartu pada 8 menu operasional.
+
+1. **Verifikasi Rules & Indeks (`v3.6.8` tetap berlaku):**
+   - Tidak ada perubahan `firestore.rules` maupun `firestore.indexes.json` dibandingkan `v3.6.8`. Pastikan seluruh **23 indeks komposit produksi** dari `v3.6.8` tetap berstatus **`Enabled` / `READY`**.
+   - Tidak ada migrasi skema data maupun izin Android baru (font dibundel lokal di `res/font/`).
+2. **Publikasikan APK `v3.6.9` (`versionCode = 31`) Melalui CI Rilis:**
+   - Pastikan `versionCode = 31` lebih besar dari `v3.6.8` (`versionCode = 30`) dan sertifikat penandatanganan cocok dengan `EXPECTED_RELEASE_CERT_SHA256`.
+   - Lakukan *smoke test* singkat pada perpindahan antar-tab utama, tema terang/gelap di 6 palet, menu Documents, serta guliran daftar operasional panjang.
+

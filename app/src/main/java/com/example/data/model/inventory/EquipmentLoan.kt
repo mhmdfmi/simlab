@@ -1,5 +1,6 @@
 package com.example.data.model.inventory
 
+import androidx.compose.runtime.Immutable
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
@@ -19,6 +20,7 @@ enum class LoanStatus(val code: String, val displayName: String) {
     }
 }
 
+@Immutable
 data class LoanItem(
     val assetId: String = "",
     val assetName: String = "",
@@ -27,6 +29,7 @@ data class LoanItem(
     val conditionIn: String = "GOOD"
 )
 
+@Immutable
 @IgnoreExtraProperties
 data class EquipmentLoan(
     @DocumentId val id: String = "",

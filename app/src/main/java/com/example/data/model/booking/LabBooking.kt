@@ -1,5 +1,6 @@
 package com.example.data.model.booking
 
+import androidx.compose.runtime.Immutable
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
@@ -30,6 +31,7 @@ enum class BookingStatus(val code: String, val displayName: String) {
     }
 }
 
+@Immutable
 @IgnoreExtraProperties
 data class LabBooking(
     @DocumentId val id: String = "",

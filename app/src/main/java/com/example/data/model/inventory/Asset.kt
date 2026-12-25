@@ -1,5 +1,6 @@
 package com.example.data.model.inventory
 
+import androidx.compose.runtime.Immutable
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
@@ -41,6 +42,7 @@ enum class CategoryScope(val code: String) {
     }
 }
 
+@Immutable
 @IgnoreExtraProperties
 data class AssetCategory(
     @DocumentId val id: String = "",
@@ -53,6 +55,7 @@ data class AssetCategory(
     fun effectiveScope(): CategoryScope = CategoryScope.fromCode(scope)
 }
 
+@Immutable
 @IgnoreExtraProperties
 data class Asset(
     @DocumentId val id: String = "",

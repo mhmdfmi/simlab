@@ -2,20 +2,19 @@ package com.example.ui.navigation
 
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -29,6 +28,7 @@ import com.example.data.repository.shared.SimlabRepositories
 import com.example.domain.shared.AccessPolicy
 import com.example.domain.reporting.ReportSignatoryLinker
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
@@ -216,32 +216,30 @@ fun SimlabNavRouter(
             currentDestination in SENSITIVE_CAPTURE_GUARDED_DESTINATIONS
     )
 
+    val saveableStateHolder = rememberSaveableStateHolder()
+    var activeNonTabRoute by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(currentDestination, reduceMotion) {
+        val prevRoute = activeNonTabRoute
+        val nextNonTabRoute = if (currentDestination.inBottomNav) null else currentDestination.route
+        activeNonTabRoute = nextNonTabRoute
+        if (prevRoute != null && prevRoute != nextNonTabRoute) {
+            if (!reduceMotion) delay(160L)
+            saveableStateHolder.removeState(prevRoute)
+        }
+    }
+
     AnimatedContent(
         targetState = currentDestination,
         transitionSpec = {
             if (reduceMotion) {
                 fadeIn(tween(0)) togetherWith fadeOut(tween(0))
             } else {
-                val isDrillingDown = initialState.inDrawer && !targetState.inDrawer
-                val isPoppingBack = !initialState.inDrawer && targetState.inDrawer
-                when {
-                    isDrillingDown -> {
-                        (slideInHorizontally(tween(230, easing = FastOutSlowInEasing)) { it / 6 } + fadeIn(tween(210))) togetherWith
-                            (slideOutHorizontally(tween(200)) { -it / 10 } + fadeOut(tween(150)))
-                    }
-                    isPoppingBack -> {
-                        (slideInHorizontally(tween(230, easing = FastOutSlowInEasing)) { -it / 8 } + fadeIn(tween(210))) togetherWith
-                            (slideOutHorizontally(tween(200)) { it / 6 } + fadeOut(tween(150)))
-                    }
-                    else -> {
-                        (fadeIn(tween(190)) + slideInVertically(tween(200, easing = FastOutSlowInEasing)) { it / 32 }) togetherWith
-                            fadeOut(tween(130))
-                    }
-                }
+                fadeIn(tween(durationMillis = 150)) togetherWith fadeOut(tween(durationMillis = 90))
             }
         },
         label = "simlab_screen_transition"
     ) { dest ->
+        saveableStateHolder.SaveableStateProvider(key = dest.route) {
         when (dest) {
             SimlabNavDestination.DASHBOARD -> DashboardScreen(
                 userProfile = userProfile,
@@ -940,6 +938,7 @@ fun SimlabNavRouter(
                 recentLoginHistory = uiState.recentLoginHistory,
                 reportSignatureRepository = repositories.reportSignatureRepository
             )
+        }
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.example.data.model.documents
 
+import androidx.compose.runtime.Immutable
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
@@ -8,6 +9,7 @@ import com.example.data.model.access.UserProfile
 import com.example.data.model.access.UserRole
 import com.example.data.model.shared.Lab
 
+@Immutable
 @IgnoreExtraProperties
 data class LabNotification(
     @DocumentId val id: String = "",

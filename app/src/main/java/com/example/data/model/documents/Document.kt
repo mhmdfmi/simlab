@@ -1,5 +1,6 @@
 package com.example.data.model.documents
 
+import androidx.compose.runtime.Immutable
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
@@ -22,6 +23,7 @@ enum class DocumentCategory(val code: String, val displayName: String) {
     }
 }
 
+@Immutable
 @IgnoreExtraProperties
 data class LabDocument(
     @DocumentId val id: String = "",
@@ -117,6 +119,7 @@ data class LabDocument(
     }
 }
 
+@Immutable
 @IgnoreExtraProperties
 data class DocumentFolder(
     @DocumentId val id: String = "",

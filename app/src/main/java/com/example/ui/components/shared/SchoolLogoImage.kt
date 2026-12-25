@@ -35,11 +35,14 @@ import kotlin.math.roundToInt
 object Base64ImageMemoryCache {
     private val cache = object : LruCache<String, ImageBitmap>(36) {}
 
-    private fun keyFor(base64: String): String {
+    internal fun keyFor(base64: String): String {
         val len = base64.length
-        val prefix = base64.take(24)
-        val suffix = base64.takeLast(24)
-        return "${len}_${prefix}_${suffix}_${base64.hashCode()}"
+        if (len <= 96) return "${len}_$base64"
+        val midStart = (len / 2) - 12
+        val prefix = base64.substring(0, 24)
+        val middle = base64.substring(midStart, midStart + 24)
+        val suffix = base64.substring(len - 24, len)
+        return "${len}_${prefix}_${middle}_${suffix}"
     }
 
     fun get(base64: String): ImageBitmap? {
