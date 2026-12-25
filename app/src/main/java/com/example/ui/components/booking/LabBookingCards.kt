@@ -22,12 +22,15 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -68,6 +71,7 @@ fun BookingItemCard(
     onReject: () -> Unit,
     onComplete: () -> Unit,
     onViewDetail: () -> Unit,
+    onViewQr: () -> Unit = onViewDetail,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -201,6 +205,17 @@ fun BookingItemCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                IconButton(
+                    onClick = onViewQr,
+                    modifier = Modifier.testTag("btn_booking_card_qr_${booking.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.QrCode2,
+                        contentDescription = localizedText("Tiket QR Peminjaman Lab", "Lab Booking QR Ticket"),
+                        tint = Color(0xFF047857),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
                 OutlinedButton(onClick = onViewDetail, shape = RoundedCornerShape(8.dp), modifier = Modifier.height(36.dp)) {
                     Text(localizedText("Detail", "Details"), fontSize = 11.sp)
                 }

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -124,6 +126,7 @@ fun BookingDataTable(
     isFocusMode: Boolean = false,
     displayInfoByBookingId: Map<String, LabBookingDayDisplayInfo> = emptyMap(),
     onViewDetail: (LabBooking) -> Unit,
+    onViewQr: (LabBooking) -> Unit = onViewDetail,
     onEdit: (LabBooking) -> Unit,
     onDelete: (LabBooking) -> Unit,
     onApprove: (LabBooking) -> Unit,
@@ -144,7 +147,7 @@ fun BookingDataTable(
     val colStatus = 130.dp * wScale
     val colPhoto = 105.dp * wScale
     val colDecider = 130.dp * wScale
-    val colActions = 250.dp
+    val colActions = 304.dp
 
     Box(
         modifier = modifier
@@ -323,6 +326,18 @@ fun BookingDataTable(
                                 }
                             }
 
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0x18047857))
+                                    .clickable { onViewQr(booking) }
+                                    .testTag("btn_booking_table_qr_${booking.id}"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.QrCode2, contentDescription = localizedText("Tiket QR", "QR Ticket"), tint = Color(0xFF047857), modifier = Modifier.size(16.dp))
+                            }
                             Box(
                                 modifier = Modifier.minimumInteractiveComponentSize().size(34.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)).clickable { onViewDetail(booking) },
                                 contentAlignment = Alignment.Center

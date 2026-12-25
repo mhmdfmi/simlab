@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,16 +15,24 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,7 +44,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,8 +72,10 @@ import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.labelFor
 import com.example.ui.theme.localizedText
+import com.example.util.AssetUnitQrTarget
 import com.example.util.ExcelExportHelper
 import com.example.util.LabelPrintHelper
+import com.example.util.QrLabelIdentityBuilder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
@@ -92,6 +105,7 @@ fun InventoryDialogHost(
     showAddDialog: Boolean,
     assetToEdit: Asset?,
     assetToViewDetail: Asset?,
+    assetToViewLabel: Asset? = null,
     assetToDelete: Asset?,
     showExportCategoryDialog: Boolean,
     showPrintLabelsDialog: Boolean = false,
@@ -101,6 +115,8 @@ fun InventoryDialogHost(
     onDismissAdd: () -> Unit,
     onDismissEdit: () -> Unit,
     onDismissDetail: () -> Unit,
+    onDismissLabel: () -> Unit = {},
+    onOpenLabelFromDetail: (Asset) -> Unit = {},
     onSwitchDetailToEdit: (Asset) -> Unit,
     onDismissDelete: () -> Unit,
     onDismissExport: () -> Unit,
@@ -285,6 +301,13 @@ fun InventoryDialogHost(
             canEdit = canEditDetail,
             schoolName = schoolName,
             workstationCount = assetWorkstationCount,
+            workstations = workstations,
+            numberingQrPolicy = numberingQrPolicy,
+            reportSignatory = reportSignatory,
+            onOpenLabelPreview = {
+                onDismissDetail()
+                onOpenLabelFromDetail(asset)
+            },
             onOpenWorkstations = if (workstationRepository != null) {
                 {
                     onDismissDetail()
@@ -297,6 +320,41 @@ fun InventoryDialogHost(
             },
             onDismiss = onDismissDetail,
             onEdit = { onSwitchDetailToEdit(asset) }
+        )
+    }
+
+    assetToViewLabel?.let { asset ->
+        AssetUnitLabelPreviewDialog(
+            asset = asset,
+            workstations = workstations,
+            schoolName = schoolName,
+            numberingQrPolicy = numberingQrPolicy,
+            reportSignatory = reportSignatory,
+            onDismiss = onDismissLabel,
+            onPrinted = { count, pages ->
+                onDismissLabel()
+                coroutineScope.launch {
+                    auditRepository.logActivity(
+                        actorId = userProfile?.id.orEmpty(),
+                        actorName = userProfile?.name ?: "Pengelola Lab",
+                        actorRole = userProfile?.role ?: "staf_lab",
+                        action = "PRINT_ASSET_LABELS",
+                        entityType = "ASSET",
+                        entityId = asset.id.ifBlank { asset.code },
+                        labId = asset.labId,
+                        details = "Mencetak label QR unit aset ${asset.code} ($count unit, $pages halaman A4)"
+                    )
+                }
+                Toast.makeText(
+                    context,
+                    SimlabStrings.pick(
+                        lang,
+                        "Menyiapkan cetak $count label QR ${asset.code} ($pages halaman A4)...",
+                        "Preparing print for $count QR labels of ${asset.code} ($pages A4 pages)..."
+                    ),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
         )
     }
 
@@ -459,13 +517,15 @@ fun InventoryDialogHost(
         PrintInventoryLabelsDialog(
             allAssets = assets,
             filteredAssets = filteredAssets,
+            workstations = workstations,
             selectedLabId = selectedLabId,
+            numberingQrPolicy = numberingQrPolicy,
             onDismiss = onDismissPrintLabels,
-            onConfirmPrint = { targetAssets, scopeLabel ->
+            onConfirmPrintUnits = { targetUnits, scopeLabel ->
                 onDismissPrintLabels()
-                val res = LabelPrintHelper.printAssetLabels(
+                val res = LabelPrintHelper.printAssetUnitLabels(
                     context = context,
-                    assets = targetAssets,
+                    targets = targetUnits,
                     schoolName = schoolName,
                     language = lang,
                     preset = numberingQrPolicy.resolvedQrPreset,
@@ -482,17 +542,17 @@ fun InventoryDialogHost(
                             actorRole = userProfile?.role ?: "staf_lab",
                             action = "PRINT_ASSET_LABELS",
                             entityType = "ASSET",
-                            entityId = "BATCH_${targetAssets.size}",
+                            entityId = "BATCH_UNIT_${targetUnits.size}",
                             labId = selectedLabId,
-                            details = "Mencetak label QR inventaris ($scopeLabel: ${targetAssets.size} aset, $pageCount halaman A4)"
+                            details = "Mencetak label QR inventaris ($scopeLabel: ${targetUnits.size} label unit, $pageCount halaman A4)"
                         )
                     }
                     Toast.makeText(
                         context,
                         SimlabStrings.pick(
                             lang,
-                            "Menyiapkan cetak ${targetAssets.size} label QR ($pageCount halaman A4)...",
-                            "Preparing print for ${targetAssets.size} QR labels ($pageCount A4 pages)..."
+                            "Menyiapkan cetak ${targetUnits.size} label unit QR ($pageCount halaman A4)...",
+                            "Preparing print for ${targetUnits.size} unit QR labels ($pageCount A4 pages)..."
                         ),
                         Toast.LENGTH_SHORT
                     ).show()
@@ -513,20 +573,60 @@ fun InventoryDialogHost(
     }
 }
 
+private enum class PrintLabelScope {
+    ALL,
+    FILTERED,
+    CUSTOM_UNITS
+}
+
 @Composable
 private fun PrintInventoryLabelsDialog(
     allAssets: List<Asset>,
     filteredAssets: List<Asset>,
+    workstations: List<WorkstationUnit>,
     selectedLabId: String,
+    numberingQrPolicy: SystemNumberingQrPolicy,
     onDismiss: () -> Unit,
-    onConfirmPrint: (targetAssets: List<Asset>, scopeLabel: String) -> Unit
+    onConfirmPrintUnits: (targetUnits: List<AssetUnitQrTarget>, scopeLabel: String) -> Unit
 ) {
     val lang = LocalAppLanguage.current
+    val preset = numberingQrPolicy.resolvedQrPreset
     val hasDistinctFilter = filteredAssets.isNotEmpty() && filteredAssets.size < allAssets.size
-    var printFilteredOnly by remember(hasDistinctFilter) { mutableStateOf(false) }
 
-    val selectedAssets = if (printFilteredOnly && hasDistinctFilter) filteredAssets else allAssets
-    val pageCount = remember(selectedAssets.size) { LabelPrintHelper.totalLabelPages(selectedAssets.size) }
+    val allUnitTargets = remember(allAssets, workstations) {
+        QrLabelIdentityBuilder.expandAssetsToUnits(allAssets, workstations)
+    }
+    val filteredUnitTargets = remember(filteredAssets, workstations, hasDistinctFilter) {
+        if (hasDistinctFilter) QrLabelIdentityBuilder.expandAssetsToUnits(filteredAssets, workstations) else allUnitTargets
+    }
+
+    var scope by remember(hasDistinctFilter) { mutableStateOf(PrintLabelScope.ALL) }
+    var unitSearchQuery by remember { mutableStateOf("") }
+    var selectedUnitKeys by remember(allUnitTargets.size) {
+        mutableStateOf(allUnitTargets.map { it.selectionKey }.toSet())
+    }
+
+    val visibleCustomTargets = remember(allUnitTargets, unitSearchQuery) {
+        val q = unitSearchQuery.trim()
+        if (q.isBlank()) allUnitTargets
+        else allUnitTargets.filter { target ->
+            target.asset.name.contains(q, ignoreCase = true) ||
+                target.asset.code.contains(q, ignoreCase = true) ||
+                target.uniqueUnitId.contains(q, ignoreCase = true) ||
+                target.unitLabel.contains(q, ignoreCase = true)
+        }
+    }
+
+    val selectedTargets = remember(scope, hasDistinctFilter, allUnitTargets, filteredUnitTargets, selectedUnitKeys) {
+        when (scope) {
+            PrintLabelScope.ALL -> allUnitTargets
+            PrintLabelScope.FILTERED -> if (hasDistinctFilter) filteredUnitTargets else allUnitTargets
+            PrintLabelScope.CUSTOM_UNITS -> allUnitTargets.filter { it.selectionKey in selectedUnitKeys }
+        }
+    }
+    val pageCount = remember(selectedTargets.size, preset) {
+        LabelPrintHelper.totalLabelPages(selectedTargets.size, preset.labelsPerPage)
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -542,91 +642,164 @@ private fun PrintInventoryLabelsDialog(
         },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
                     text = localizedText(
-                        "Setiap halaman A4 memuat 10 label stiker QR siap potong (grid 2×5) lengkap dengan kode aset, nama, Ruang Lab, dan merk/model.",
-                        "Each A4 sheet prints 10 cut-ready QR sticker labels (2×5 grid) with asset code, name, Lab Room, and brand/model."
+                        "Preset aktif: ${preset.localizedLabel(lang)}. Setiap unit otomatis dibuatkan label QR unik (Unit X/N) sehingga bisa dicetak sekaligus.",
+                        "Active preset: ${preset.localizedLabel(lang)}. Each unit automatically gets a unique QR label (Unit X/N) ready for batch printing."
                     ),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            if (!printFilteredOnly) MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
-                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-                        )
-                        .border(
-                            width = if (!printFilteredOnly) 1.5.dp else 1.dp,
-                            color = if (!printFilteredOnly) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                        .clickable { printFilteredOnly = false }
-                        .padding(12.dp)
-                        .testTag("opt_print_all_assets"),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = localizedText(
-                            "Semua Data Inventaris (${allAssets.size} Aset)",
-                            "All Inventory Data (${allAssets.size} Assets)"
+                val allPages = LabelPrintHelper.totalLabelPages(allUnitTargets.size, preset.labelsPerPage)
+                PrintScopeOptionCard(
+                    selected = scope == PrintLabelScope.ALL,
+                    title = localizedText(
+                        "Semua Unit Inventaris (${allAssets.size} Aset • ${allUnitTargets.size} Unit)",
+                        "All Inventory Units (${allAssets.size} Assets • ${allUnitTargets.size} Units)"
+                    ),
+                    subtitle = localizedText(
+                        "Seluruh aset di ${if (selectedLabId == "ALL") "cakupan lab" else "Lab $selectedLabId"} • $allPages halaman A4",
+                        "All assets in ${if (selectedLabId == "ALL") "scoped labs" else "Lab $selectedLabId"} • $allPages A4 pages"
+                    ),
+                    testTag = "opt_print_all_assets",
+                    onClick = { scope = PrintLabelScope.ALL }
+                )
+
+                if (hasDistinctFilter) {
+                    val filteredPages = LabelPrintHelper.totalLabelPages(filteredUnitTargets.size, preset.labelsPerPage)
+                    PrintScopeOptionCard(
+                        selected = scope == PrintLabelScope.FILTERED,
+                        title = localizedText(
+                            "Hanya Data Sesuai Filter (${filteredAssets.size} Aset • ${filteredUnitTargets.size} Unit)",
+                            "Filtered Data Only (${filteredAssets.size} Assets • ${filteredUnitTargets.size} Units)"
                         ),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = localizedText(
-                            "Seluruh aset pada lab ${if (selectedLabId == "ALL") "dalam cakupan" else selectedLabId} • ${LabelPrintHelper.totalLabelPages(allAssets.size)} halaman A4",
-                            "All assets in ${if (selectedLabId == "ALL") "scoped labs" else "Lab $selectedLabId"} • ${LabelPrintHelper.totalLabelPages(allAssets.size)} A4 pages"
+                        subtitle = localizedText(
+                            "Sesuai pencarian / filter aktif • $filteredPages halaman A4",
+                            "Matches active search / filter • $filteredPages A4 pages"
                         ),
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        testTag = "opt_print_filtered_assets",
+                        onClick = { scope = PrintLabelScope.FILTERED }
                     )
                 }
 
-                if (hasDistinctFilter) {
+                PrintScopeOptionCard(
+                    selected = scope == PrintLabelScope.CUSTOM_UNITS,
+                    title = localizedText(
+                        "Pilih Unit / Aset Tertentu (${selectedUnitKeys.size} dipilih)",
+                        "Select Specific Units / Assets (${selectedUnitKeys.size} selected)"
+                    ),
+                    subtitle = localizedText(
+                        "Centang hanya label unit yang ingin dicetak ulang atau ditempel.",
+                        "Check only the specific unit labels to print or reprint."
+                    ),
+                    testTag = "opt_print_custom_units",
+                    onClick = { scope = PrintLabelScope.CUSTOM_UNITS }
+                )
+
+                if (scope == PrintLabelScope.CUSTOM_UNITS) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(
-                                if (printFilteredOnly) MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
-                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-                            )
-                            .border(
-                                width = if (printFilteredOnly) 1.5.dp else 1.dp,
-                                color = if (printFilteredOnly) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                            .clickable { printFilteredOnly = true }
-                            .padding(12.dp)
-                            .testTag("opt_print_filtered_assets"),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = localizedText(
-                                "Hanya Data Sesuai Filter (${filteredAssets.size} Aset)",
-                                "Active Filtered Data Only (${filteredAssets.size} Assets)"
-                            ),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                        OutlinedTextField(
+                            value = unitSearchQuery,
+                            onValueChange = { unitSearchQuery = it },
+                            singleLine = true,
+                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            placeholder = { Text(localizedText("Cari kode, nama, atau unit...", "Search code, name, or unit..."), fontSize = 12.sp) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("input_filter_print_units")
                         )
-                        Text(
-                            text = localizedText(
-                                "Sesuai pencarian / chip kondisi aktif • ${LabelPrintHelper.totalLabelPages(filteredAssets.size)} halaman A4",
-                                "Matches active search / condition chip • ${LabelPrintHelper.totalLabelPages(filteredAssets.size)} A4 pages"
-                            ),
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    selectedUnitKeys = selectedUnitKeys + visibleCustomTargets.map { it.selectionKey }
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text(localizedText("Pilih Semua", "Select All"), fontSize = 11.5.sp)
+                            }
+                            TextButton(
+                                onClick = {
+                                    selectedUnitKeys = if (unitSearchQuery.isBlank()) emptySet()
+                                    else selectedUnitKeys - visibleCustomTargets.map { it.selectionKey }.toSet()
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text(localizedText("Kosongkan", "Clear"), fontSize = 11.5.sp)
+                            }
+                        }
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 200.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            items(
+                                items = visibleCustomTargets,
+                                key = { it.selectionKey }
+                            ) { target ->
+                                val isChecked = target.selectionKey in selectedUnitKeys
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(
+                                            if (isChecked) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+                                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
+                                        )
+                                        .clickable {
+                                            selectedUnitKeys = if (isChecked) selectedUnitKeys - target.selectionKey
+                                            else selectedUnitKeys + target.selectionKey
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isChecked) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
+                                        contentDescription = null,
+                                        tint = if (isChecked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${target.asset.name} • ${target.unitBadgeText}",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = buildString {
+                                                append(target.uniqueUnitId)
+                                                if (target.unitLabel.isNotBlank()) append(" (${target.unitLabel})")
+                                            },
+                                            fontSize = 10.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -642,8 +815,8 @@ private fun PrintInventoryLabelsDialog(
                     Icon(Icons.Default.QrCode2, contentDescription = null, tint = TealDark, modifier = Modifier.size(18.dp))
                     Text(
                         text = localizedText(
-                            "Siap dicetak: ${selectedAssets.size} label QR ($pageCount lembar A4 / PDF)",
-                            "Ready to print: ${selectedAssets.size} QR labels ($pageCount A4 sheets / PDF)"
+                            "Siap dicetak: ${selectedTargets.size} label unit QR ($pageCount lembar A4 / PDF)",
+                            "Ready to print: ${selectedTargets.size} unit QR labels ($pageCount A4 sheets / PDF)"
                         ),
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -655,14 +828,14 @@ private fun PrintInventoryLabelsDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val scopeLabel = if (printFilteredOnly && hasDistinctFilter) {
-                        SimlabStrings.pick(lang, "Filter Tampil", "Filtered")
-                    } else {
-                        SimlabStrings.pick(lang, "Semua Data Inventaris", "All Inventory Data")
+                    val scopeLabel = when (scope) {
+                        PrintLabelScope.ALL -> SimlabStrings.pick(lang, "Semua Unit Inventaris", "All Inventory Units")
+                        PrintLabelScope.FILTERED -> SimlabStrings.pick(lang, "Filter Tampil", "Filtered")
+                        PrintLabelScope.CUSTOM_UNITS -> SimlabStrings.pick(lang, "Unit Terpilih", "Selected Units")
                     }
-                    onConfirmPrint(selectedAssets, scopeLabel)
+                    onConfirmPrintUnits(selectedTargets, scopeLabel)
                 },
-                enabled = selectedAssets.isNotEmpty(),
+                enabled = selectedTargets.isNotEmpty(),
                 colors = ButtonDefaults.buttonColors(containerColor = TealDark),
                 modifier = Modifier.heightIn(min = 48.dp).testTag("btn_confirm_print_inventory_labels")
             ) {
@@ -680,4 +853,45 @@ private fun PrintInventoryLabelsDialog(
             }
         }
     )
+}
+
+@Composable
+private fun PrintScopeOptionCard(
+    selected: Boolean,
+    title: String,
+    subtitle: String,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
+                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+            )
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                shape = RoundedCornerShape(12.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(12.dp)
+            .testTag(testTag),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = title,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            text = subtitle,
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
 }

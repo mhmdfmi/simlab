@@ -722,8 +722,37 @@ fun StockOpnameScreen(
         QrScannerDialog(
             assets = labAssets,
             title = SimlabStrings.pick(lang, "Scan QR Opname ${selectedSession.labId}", "Opname QR Scan ${selectedSession.labId}"),
-            subtitle = SimlabStrings.pick(lang, "Pindai label QR aset di Ruang Lab ${selectedSession.labId} untuk verifikasi fisik.", "Scan the asset QR label in Lab Room ${selectedSession.labId} for physical verification."),
+            subtitle = SimlabStrings.pick(lang, "Pindai label QR aset/unit di Ruang Lab ${selectedSession.labId} untuk verifikasi fisik.", "Scan the asset/unit QR label in Lab Room ${selectedSession.labId} for physical verification."),
             onDismiss = { showQrScanner = false },
+            onAssetUnitFound = { asset, parsed, viaQr ->
+                val targetItem = sessionItems.firstOrNull {
+                    it.assetId == asset.id || it.assetCode.equals(asset.code, ignoreCase = true)
+                }
+                showQrScanner = false
+                if (targetItem != null) {
+                    if (parsed.unitIndex != null) {
+                        val tot = parsed.totalUnits?.let { "/$it" }.orEmpty()
+                        val label = parsed.unitLabel?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+                        Toast.makeText(
+                            context,
+                            SimlabStrings.pick(
+                                lang,
+                                "Terpindai ${asset.code} • Unit ${parsed.unitIndex}$tot$label",
+                                "Scanned ${asset.code} • Unit ${parsed.unitIndex}$tot$label"
+                            ),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    editingItem = targetItem
+                    editingViaQr = viaQr
+                } else {
+                    Toast.makeText(
+                        context,
+                        SimlabStrings.pick(lang, "Aset ${asset.code} tidak termasuk dalam daftar sesi opname ini.", "Asset ${asset.code} is not included in this opname session."),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            },
             onAssetFound = { asset, viaQr ->
                 val targetItem = sessionItems.firstOrNull {
                     it.assetId == asset.id || it.assetCode.equals(asset.code, ignoreCase = true)

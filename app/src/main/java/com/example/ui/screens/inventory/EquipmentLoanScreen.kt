@@ -72,7 +72,9 @@ import com.example.data.repository.governance.AuditRepository
 import com.example.data.repository.shared.DefaultListViewMode
 import com.example.data.repository.inventory.InventoryRepository
 import com.example.data.repository.inventory.LoanRepository
+import com.example.data.repository.governance.SystemNumberingQrPolicy
 import com.example.data.repository.governance.SystemOperationalPolicy
+import com.example.data.repository.governance.SystemReportSignatory
 import com.example.domain.inventory.AssetStockPolicy
 import com.example.domain.shared.HistoryDeduplicator
 import com.example.domain.shared.LocalLabFilterHelper
@@ -83,6 +85,7 @@ import com.example.ui.components.inventory.EquipmentLoanDialogHost
 import com.example.ui.components.inventory.LoanDataTable
 import com.example.ui.components.inventory.LoanItemCard
 import com.example.ui.components.inventory.QrScannerDialog
+import com.example.ui.components.shared.LoanQrTicketDialog
 import com.example.ui.components.shared.SimlabEmptyState
 import com.example.ui.components.shared.SimlabFocusTableButton
 import com.example.ui.components.shared.SimlabFocusTableDialog
@@ -98,6 +101,7 @@ import com.example.ui.components.shared.computeAdaptiveColumns
 import com.example.ui.components.shared.simlabAdaptiveGridRows
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
+import kotlinx.coroutines.launch
 import com.example.ui.theme.labelFor
 import com.example.ui.theme.localizedText
 import com.example.util.OperationalSortOption
@@ -129,7 +133,10 @@ fun EquipmentLoanScreen(
     defaultViewMode: DefaultListViewMode = DefaultListViewMode.TABLE,
     isReadOnlyMaintenance: Boolean = false,
     operationalPolicy: SystemOperationalPolicy = SystemOperationalPolicy(),
-    sharedWorkstations: List<com.example.data.model.inventory.WorkstationUnit> = emptyList()
+    sharedWorkstations: List<com.example.data.model.inventory.WorkstationUnit> = emptyList(),
+    schoolName: String = "SIMLAB",
+    numberingQrPolicy: SystemNumberingQrPolicy = SystemNumberingQrPolicy(),
+    reportSignatory: SystemReportSignatory = SystemReportSignatory()
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
@@ -169,6 +176,7 @@ fun EquipmentLoanScreen(
     var showQrScanner by remember { mutableStateOf(false) }
     var speedDialExpanded by remember { mutableStateOf(false) }
     var loanToViewDetail by remember { mutableStateOf<EquipmentLoan?>(null) }
+    var loanToViewQr by remember { mutableStateOf<EquipmentLoan?>(null) }
     var loanToEdit by remember { mutableStateOf<EquipmentLoan?>(null) }
     var loanToReturn by remember { mutableStateOf<EquipmentLoan?>(null) }
     var loanToDelete by remember { mutableStateOf<EquipmentLoan?>(null) }
@@ -421,6 +429,7 @@ fun EquipmentLoanScreen(
                     userProfile = userProfile,
                     modifier = Modifier.fillMaxSize(),
                     onViewDetail = { loanToViewDetail = it },
+                    onViewQr = { loanToViewQr = it },
                     onEdit = { target ->
                         if (isReadOnlyMaintenance) {
                             Toast.makeText(
@@ -473,6 +482,7 @@ fun EquipmentLoanScreen(
                                 userProfile = userProfile,
                                 isCompact = compact,
                                 onViewDetail = { loanToViewDetail = loan },
+                                onViewQr = { loanToViewQr = loan },
                                 onEdit = { if (!isReadOnlyMaintenance) loanToEdit = loan },
                                 onDelete = { if (!isReadOnlyMaintenance) loanToDelete = loan },
                                 onReturn = { if (!isReadOnlyMaintenance) loanToReturn = loan }
@@ -488,12 +498,42 @@ fun EquipmentLoanScreen(
     if (showQrScanner) {
         QrScannerDialog(
             assets = allSystemAssets,
-            title = localizedText("Pindai QR Aset Pinjaman", "Scan Loan Asset QR"),
+            loans = allScopedLoans,
+            loanCodePrefix = numberingQrPolicy.loanCodePrefix,
+            title = localizedText("Pindai QR Pinjaman & Aset", "Scan Loan & Asset QR"),
             subtitle = localizedText(
-                "Pindai stiker QR aset untuk langsung membuka form peminjaman alat.",
-                "Scan an asset QR sticker to open the equipment loan form directly."
+                "Pindai QR Aset/Unit untuk meminjam cepat, atau QR Tiket/Unit Pinjaman untuk membuka detailnya.",
+                "Scan an Asset/Unit QR to start a loan, or a Loan Ticket/Unit QR to inspect it."
             ),
             onDismiss = { showQrScanner = false },
+            onLoanFound = { loan, _, _ ->
+                showQrScanner = false
+                loanToViewQr = loan
+            },
+            onAssetUnitFound = { asset, parsed, _ ->
+                showQrScanner = false
+                val unitPart = if (parsed.unitIndex != null && parsed.totalUnits != null) {
+                    val label = parsed.unitLabel?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+                    " • Unit ${parsed.unitIndex}/${parsed.totalUnits}$label"
+                } else ""
+                if (AssetStockPolicy.isActuallyAvailable(asset, allScopedLoans)) {
+                    if (unitPart.isNotEmpty()) {
+                        Toast.makeText(context, "${asset.code}$unitPart", Toast.LENGTH_SHORT).show()
+                    }
+                    pendingCreateAsset = asset
+                    showCreateDialog = true
+                } else {
+                    Toast.makeText(
+                        context,
+                        SimlabStrings.pick(
+                            lang,
+                            "Aset ${asset.name}$unitPart sedang tidak tersedia untuk dipinjam.",
+                            "Asset ${asset.name}$unitPart is currently unavailable for borrowing."
+                        ),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            },
             onAssetFound = { asset, _ ->
                 showQrScanner = false
                 if (AssetStockPolicy.isActuallyAvailable(asset, allScopedLoans)) {
@@ -547,6 +587,40 @@ fun EquipmentLoanScreen(
         onDismissReturn = { loanToReturn = null },
         onDismissExport = { showExportCategoryDialog = false }
     )
+
+    loanToViewQr?.let { loan ->
+        LoanQrTicketDialog(
+            loan = loan,
+            schoolName = schoolName,
+            numberingQrPolicy = numberingQrPolicy,
+            reportSignatory = reportSignatory,
+            onDismiss = { loanToViewQr = null },
+            onPrinted = { count, pages, uniqueLoanCode ->
+                loanToViewQr = null
+                coroutineScope.launch {
+                    auditRepository.logActivity(
+                        actorId = userProfile?.id.orEmpty(),
+                        actorName = userProfile?.name ?: "Pengelola Lab",
+                        actorRole = userProfile?.role ?: "staf_lab",
+                        action = "PRINT_LOAN_QR",
+                        entityType = "LOAN",
+                        entityId = loan.id.ifBlank { uniqueLoanCode },
+                        labId = loan.labId,
+                        details = "Mencetak QR peminjaman $uniqueLoanCode ($count label, $pages halaman A4)"
+                    )
+                }
+                Toast.makeText(
+                    context,
+                    SimlabStrings.pick(
+                        lang,
+                        "Menyiapkan cetak $count label QR $uniqueLoanCode ($pages halaman A4)...",
+                        "Preparing print for $count QR labels of $uniqueLoanCode ($pages A4 pages)..."
+                    ),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        )
+    }
 
     if (showFocusTableDialog) {
         SimlabFocusTableDialog(
@@ -616,6 +690,7 @@ fun EquipmentLoanScreen(
                     isFocusMode = true,
                     modifier = Modifier.fillMaxSize(),
                     onViewDetail = { loanToViewDetail = it },
+                    onViewQr = { loanToViewQr = it },
                     onEdit = { if (!isReadOnlyMaintenance) loanToEdit = it },
                     onDelete = { if (!isReadOnlyMaintenance) loanToDelete = it },
                     onReturn = { if (!isReadOnlyMaintenance) loanToReturn = it }
@@ -639,6 +714,7 @@ fun EquipmentLoanScreen(
                                 userProfile = userProfile,
                                 isCompact = compact,
                                 onViewDetail = { loanToViewDetail = loan },
+                                onViewQr = { loanToViewQr = loan },
                                 onEdit = { if (!isReadOnlyMaintenance) loanToEdit = loan },
                                 onDelete = { if (!isReadOnlyMaintenance) loanToDelete = loan },
                                 onReturn = { if (!isReadOnlyMaintenance) loanToReturn = loan }

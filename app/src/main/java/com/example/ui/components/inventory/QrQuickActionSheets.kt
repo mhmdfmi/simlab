@@ -90,6 +90,7 @@ import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.labelFor
 import com.example.ui.theme.localizedText
+import com.example.util.ParsedAssetQr
 import com.example.util.QrCodeUtils
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
@@ -104,6 +105,7 @@ fun AssetQuickActionSheet(
     canOperate: Boolean,
     inOpnameMode: Boolean = false,
     canScheduleMaintenance: Boolean = canOperate,
+    scannedUnitInfo: ParsedAssetQr? = null,
     onDismiss: () -> Unit,
     onBorrowAsset: (Asset) -> Unit,
     onReportDamage: (Asset) -> Unit,
@@ -149,6 +151,45 @@ fun AssetQuickActionSheet(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                if (scannedUnitInfo?.unitIndex != null || !scannedUnitInfo?.uniqueUnitId.isNullOrBlank()) {
+                    val unitBadge = buildString {
+                        val idx = scannedUnitInfo?.unitIndex
+                        val tot = scannedUnitInfo?.totalUnits
+                        if (idx != null && tot != null) append("Unit $idx/$tot")
+                        else if (idx != null) append("Unit $idx")
+                        val label = scannedUnitInfo?.unitLabel?.takeIf { it.isNotBlank() }
+                        if (label != null) {
+                            if (isNotEmpty()) append(" • ")
+                            append(label)
+                        }
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
+                            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        if (unitBadge.isNotBlank()) {
+                            Text(
+                                text = localizedText("Unit Terpindai: $unitBadge", "Scanned Unit: $unitBadge"),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        scannedUnitInfo?.uniqueUnitId?.takeIf { it.isNotBlank() }?.let { uniqueId ->
+                            Text(
+                                text = "ID QR Unik: $uniqueId",
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
                 DetailRow(
                     SimlabStrings.pick(lang, "Kategori", "Category"),
                     asset.categoryName.ifBlank { SimlabStrings.pick(lang, "Aset Lab", "Lab Asset") }

@@ -24,9 +24,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -106,6 +108,7 @@ fun InventoryDataTable(
     isFocusMode: Boolean = false,
     onEditAsset: (Asset) -> Unit,
     onViewDetail: (Asset) -> Unit,
+    onViewLabel: (Asset) -> Unit = onViewDetail,
     onDeleteAsset: (Asset) -> Unit
 ) {
     val lang = LocalAppLanguage.current
@@ -119,7 +122,7 @@ fun InventoryDataTable(
     val colCondDetail = 210.dp * wScale
     val colStatus = 155.dp * wScale
     val colStock = 150.dp * wScale
-    val colActions = 170.dp
+    val colActions = 216.dp
 
     Box(
         modifier = modifier
@@ -352,6 +355,24 @@ fun InventoryDataTable(
                             }
                             Box(
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                                    .clickable { onViewLabel(asset) }
+                                    .testTag("btn_asset_table_label_${asset.code}"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Default.QrCode2,
+                                    contentDescription = localizedText("Label QR", "QR Label"),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .size(34.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))

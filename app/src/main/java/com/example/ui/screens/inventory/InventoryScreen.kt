@@ -248,6 +248,7 @@ fun InventoryScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var assetToEdit by remember { mutableStateOf<Asset?>(null) }
     var assetToViewDetail by remember { mutableStateOf<Asset?>(null) }
+    var assetToViewLabel by remember { mutableStateOf<Asset?>(null) }
     var assetToDelete by remember { mutableStateOf<Asset?>(null) }
     var showExportCategoryDialog by remember { mutableStateOf(false) }
     var showPrintLabelsDialog by remember { mutableStateOf(false) }
@@ -644,6 +645,7 @@ fun InventoryScreen(
                         }
                     },
                     onViewDetail = { assetToViewDetail = it },
+                    onViewLabel = { assetToViewLabel = it },
                     onDeleteAsset = { target ->
                         if (isReadOnlyMaintenance) {
                             Toast.makeText(
@@ -682,6 +684,7 @@ fun InventoryScreen(
                                 isCompact = compact,
                                 onEdit = { assetToEdit = asset },
                                 onViewDetail = { assetToViewDetail = asset },
+                                onViewLabel = { assetToViewLabel = asset },
                                 onDelete = { assetToDelete = asset }
                             )
                         }
@@ -714,6 +717,7 @@ fun InventoryScreen(
         showAddDialog = showAddDialog,
         assetToEdit = assetToEdit,
         assetToViewDetail = assetToViewDetail,
+        assetToViewLabel = assetToViewLabel,
         assetToDelete = assetToDelete,
         showExportCategoryDialog = showExportCategoryDialog,
         showPrintLabelsDialog = showPrintLabelsDialog,
@@ -723,6 +727,8 @@ fun InventoryScreen(
         onDismissAdd = { showAddDialog = false },
         onDismissEdit = { assetToEdit = null },
         onDismissDetail = { assetToViewDetail = null },
+        onDismissLabel = { assetToViewLabel = null },
+        onOpenLabelFromDetail = { assetToViewLabel = it },
         onSwitchDetailToEdit = { target ->
             assetToViewDetail = null
             if (isReadOnlyMaintenance) {
@@ -849,6 +855,7 @@ fun InventoryScreen(
                         if (!isReadOnlyMaintenance) assetToEdit = target
                     },
                     onViewDetail = { assetToViewDetail = it },
+                    onViewLabel = { assetToViewLabel = it },
                     onDeleteAsset = { target ->
                         if (!isReadOnlyMaintenance) assetToDelete = target
                     }
@@ -880,6 +887,7 @@ fun InventoryScreen(
                                 isCompact = compact,
                                 onEdit = { assetToEdit = asset },
                                 onViewDetail = { assetToViewDetail = asset },
+                                onViewLabel = { assetToViewLabel = asset },
                                 onDelete = { assetToDelete = asset }
                             )
                         }

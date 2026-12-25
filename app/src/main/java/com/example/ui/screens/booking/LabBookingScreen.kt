@@ -84,7 +84,9 @@ import com.example.data.repository.booking.KbmExclusionRepository
 import com.example.data.repository.governance.SchoolOperationalHours
 import com.example.data.repository.governance.SystemAppState
 import com.example.data.repository.governance.SystemConfigRepository
+import com.example.data.repository.governance.SystemNumberingQrPolicy
 import com.example.data.repository.governance.SystemOperationalPolicy
+import com.example.data.repository.governance.SystemReportSignatory
 import com.example.data.repository.shared.AppLanguage
 import com.example.domain.booking.LabBookingDayPolicyStatus
 import com.example.domain.booking.LabBookingDaySyncHelper
@@ -94,10 +96,12 @@ import com.example.ui.components.booking.ActiveKbmExclusionBanner
 import com.example.ui.components.booking.BookingDataTable
 import com.example.ui.components.booking.BookingItemCard
 import com.example.ui.components.booking.BookingSemesterHistoryDialog
+import com.example.ui.components.shared.BookingQrTicketDialog
 import com.example.ui.components.shared.ConditionFilterChip
 import com.example.ui.components.shared.MaterialCalendarDatePickerModal
 import com.example.ui.components.booking.KbmExclusionManagementDialog
 import com.example.ui.components.booking.LabBookingDialogHost
+import kotlinx.coroutines.launch
 import com.example.ui.components.inventory.LabRoomQrScannerDialog
 import com.example.ui.components.shared.SimlabEmptyState
 import com.example.ui.components.shared.SimlabFocusTableButton
@@ -151,7 +155,10 @@ fun LabBookingScreen(
     sharedKbmExclusions: List<KbmExclusion>? = null,
     prefilledLab: Lab? = null,
     onConsumePrefilledLab: () -> Unit = {},
-    onOpenOperationalPolicy: (() -> Unit)? = null
+    onOpenOperationalPolicy: (() -> Unit)? = null,
+    schoolName: String = "SIMLAB",
+    numberingQrPolicy: SystemNumberingQrPolicy = SystemNumberingQrPolicy(),
+    reportSignatory: SystemReportSignatory = SystemReportSignatory()
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
@@ -203,6 +210,7 @@ fun LabBookingScreen(
     var pendingScannedLabCode by remember { mutableStateOf<String?>(null) }
     var pendingScannedPurpose by remember { mutableStateOf<String?>(null) }
     var bookingToViewDetail by remember { mutableStateOf<LabBooking?>(null) }
+    var bookingToViewQr by remember { mutableStateOf<LabBooking?>(null) }
     var bookingToApprove by remember { mutableStateOf<LabBooking?>(null) }
     var bookingToReject by remember { mutableStateOf<LabBooking?>(null) }
     var bookingToComplete by remember { mutableStateOf<LabBooking?>(null) }
@@ -648,6 +656,7 @@ fun LabBookingScreen(
                     displayInfoByBookingId = displayInfoByBookingId,
                     modifier = Modifier.fillMaxSize(),
                     onViewDetail = { bookingToViewDetail = it },
+                    onViewQr = { bookingToViewQr = it },
                     onEdit = { target ->
                         if (isReadOnlyMaintenance) {
                             Toast.makeText(context, SimlabStrings.pick(lang, "Mode pemeliharaan aktif: perubahan data dinonaktifkan.", "Maintenance mode active: data changes are disabled."), Toast.LENGTH_SHORT).show()
@@ -706,6 +715,7 @@ fun LabBookingScreen(
                                 onReject = { if (!isReadOnlyMaintenance) bookingToReject = booking },
                                 onComplete = { if (!isReadOnlyMaintenance) bookingToComplete = booking },
                                 onViewDetail = { bookingToViewDetail = booking },
+                                onViewQr = { bookingToViewQr = booking },
                                 onEdit = { if (!isReadOnlyMaintenance) bookingToEdit = booking },
                                 onDelete = { if (!isReadOnlyMaintenance) bookingToDelete = booking }
                             )
@@ -756,6 +766,40 @@ fun LabBookingScreen(
         onDismissExport = { showExportCategoryDialog = false }
     )
 
+    bookingToViewQr?.let { booking ->
+        BookingQrTicketDialog(
+            booking = booking,
+            schoolName = schoolName,
+            numberingQrPolicy = numberingQrPolicy,
+            reportSignatory = reportSignatory,
+            onDismiss = { bookingToViewQr = null },
+            onPrinted = { pages, uniqueBookingCode ->
+                bookingToViewQr = null
+                coroutineScope.launch {
+                    auditRepository.logActivity(
+                        actorId = userProfile?.id.orEmpty(),
+                        actorName = userProfile?.name ?: "Pengelola Lab",
+                        actorRole = userProfile?.role ?: "staf_lab",
+                        action = "PRINT_BOOKING_QR",
+                        entityType = "BOOKING",
+                        entityId = booking.id.ifBlank { uniqueBookingCode },
+                        labId = booking.labId,
+                        details = "Mencetak tiket QR peminjaman lab $uniqueBookingCode ($pages halaman A4)"
+                    )
+                }
+                Toast.makeText(
+                    context,
+                    SimlabStrings.pick(
+                        lang,
+                        "Menyiapkan cetak tiket QR $uniqueBookingCode ($pages halaman A4)...",
+                        "Preparing print for QR ticket $uniqueBookingCode ($pages A4 pages)..."
+                    ),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        )
+    }
+
     if (showKbmExclusionDialog && kbmExclusionRepository != null) {
         KbmExclusionManagementDialog(
             userProfile = userProfile,
@@ -803,7 +847,48 @@ fun LabBookingScreen(
         LabRoomQrScannerDialog(
             labs = scopedLabs,
             assets = scopedAssets,
+            bookings = rawScopedBookings,
+            bookingCodePrefix = numberingQrPolicy.bookingCodePrefix,
             onDismiss = { showLabQrScanner = false },
+            onBookingFound = { booking, _ ->
+                showLabQrScanner = false
+                bookingToViewQr = booking
+            },
+            onAssetUnitFound = { matchedLab, matchedAsset, parsed, _ ->
+                if (!matchedLab.isActive) {
+                    Toast.makeText(
+                        context,
+                        SimlabStrings.pick(
+                            lang,
+                            "Ruang Lab ${matchedLab.code} (${matchedLab.name}) sedang nonaktif.",
+                            "Lab Room ${matchedLab.code} (${matchedLab.name}) is currently inactive."
+                        ),
+                        Toast.LENGTH_LONG
+                    ).show()
+                } else {
+                    showLabQrScanner = false
+                    pendingScannedLabCode = matchedLab.code
+                    val unitPart = if (parsed.unitIndex != null && parsed.totalUnits != null) {
+                        val label = parsed.unitLabel?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+                        " • Unit ${parsed.unitIndex}/${parsed.totalUnits}$label"
+                    } else ""
+                    pendingScannedPurpose = SimlabStrings.pick(
+                        lang,
+                        "Penggunaan ${matchedAsset.name} (${matchedAsset.code})$unitPart",
+                        "Using ${matchedAsset.name} (${matchedAsset.code})$unitPart"
+                    )
+                    showCreateDialog = true
+                    Toast.makeText(
+                        context,
+                        SimlabStrings.pick(
+                            lang,
+                            "QR ${matchedAsset.code}$unitPart terpindai — membuka peminjaman lab ${matchedLab.code}",
+                            "QR ${matchedAsset.code}$unitPart scanned — opening lab booking for ${matchedLab.code}"
+                        ),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            },
             onLabFound = { matchedLab, matchedAsset, _ ->
                 if (!matchedLab.isActive) {
                     Toast.makeText(
@@ -926,6 +1011,7 @@ fun LabBookingScreen(
                     displayInfoByBookingId = displayInfoByBookingId,
                     modifier = Modifier.fillMaxSize(),
                     onViewDetail = { bookingToViewDetail = it },
+                    onViewQr = { bookingToViewQr = it },
                     onEdit = { if (!isReadOnlyMaintenance) bookingToEdit = it },
                     onDelete = { if (!isReadOnlyMaintenance) bookingToDelete = it },
                     onApprove = { if (!isReadOnlyMaintenance) bookingToApprove = it },
@@ -955,6 +1041,7 @@ fun LabBookingScreen(
                                 onReject = { if (!isReadOnlyMaintenance) bookingToReject = booking },
                                 onComplete = { if (!isReadOnlyMaintenance) bookingToComplete = booking },
                                 onViewDetail = { bookingToViewDetail = booking },
+                                onViewQr = { bookingToViewQr = booking },
                                 onEdit = { if (!isReadOnlyMaintenance) bookingToEdit = booking },
                                 onDelete = { if (!isReadOnlyMaintenance) bookingToDelete = booking }
                             )

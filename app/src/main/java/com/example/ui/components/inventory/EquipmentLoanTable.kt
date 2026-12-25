@@ -25,9 +25,11 @@ import androidx.compose.material.icons.automirrored.filled.AssignmentReturn
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -35,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -118,6 +121,7 @@ fun LoanDataTable(
     isWideMode: Boolean = false,
     isFocusMode: Boolean = false,
     onViewDetail: (EquipmentLoan) -> Unit,
+    onViewQr: (EquipmentLoan) -> Unit = onViewDetail,
     onEdit: (EquipmentLoan) -> Unit,
     onDelete: (EquipmentLoan) -> Unit,
     onReturn: (EquipmentLoan) -> Unit
@@ -135,7 +139,7 @@ fun LoanDataTable(
     val colStatus = 140.dp * wScale
     val colPhoto = 105.dp * wScale
     val colApprover = 130.dp * wScale
-    val colActions = 240.dp
+    val colActions = 296.dp
 
     Box(
         modifier = modifier
@@ -336,6 +340,19 @@ fun LoanDataTable(
                             }
                             Box(
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0x184338CA))
+                                    .clickable { onViewQr(loan) }
+                                    .testTag("btn_loan_table_qr_${loan.id}"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.QrCode2, contentDescription = localizedText("Tiket & Label QR", "QR Ticket & Labels"), tint = Color(0xFF4338CA), modifier = Modifier.size(16.dp))
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .size(34.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
@@ -347,6 +364,7 @@ fun LoanDataTable(
                             if (canAct) {
                                 Box(
                                     modifier = Modifier
+                                        .minimumInteractiveComponentSize()
                                         .size(34.dp)
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(Color(0x2014B8A6))
@@ -359,6 +377,7 @@ fun LoanDataTable(
                             if (canDeleteLoan) {
                                 Box(
                                     modifier = Modifier
+                                        .minimumInteractiveComponentSize()
                                         .size(34.dp)
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(Color(0x20EF4444))

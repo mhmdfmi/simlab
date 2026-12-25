@@ -164,6 +164,20 @@ fun DocumentVerificationDialog(
     fun runVerify(raw: String) {
         val trimmed = raw.trim()
         if (trimmed.isBlank() || isVerifying) return
+        if (QrCodeUtils.isAssetQr(trimmed) ||
+            QrCodeUtils.isLabQr(trimmed) ||
+            QrCodeUtils.isLoanQr(trimmed) ||
+            QrCodeUtils.isLoanUnitQr(trimmed) ||
+            QrCodeUtils.isBookingQr(trimmed)
+        ) {
+            lookupResult = null
+            lookupError = SimlabStrings.pick(
+                lang,
+                "QR ini adalah label operasional (Aset/Unit, Ruang Lab, Pinjaman, atau Booking). Silakan pindai melalui Pemindai QR Cerdas Global.",
+                "This QR is an operational label (Asset/Unit, Lab Room, Loan, or Booking). Please scan it using the Global Smart QR Scanner."
+            )
+            return
+        }
         val parsed = QrCodeUtils.parseDocQrPayload(trimmed)
         queryInput = parsed.verificationCode ?: parsed.docNo ?: trimmed
         isVerifying = true

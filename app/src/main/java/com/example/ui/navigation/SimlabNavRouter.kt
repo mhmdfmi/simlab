@@ -358,7 +358,10 @@ fun SimlabNavRouter(
                 onConsumePrefilledLab = onConsumePrefilledBookingLab,
                 onOpenOperationalPolicy = if (AccessPolicy.canSee(SimlabNavDestination.SYSTEM_OPERATIONAL_POLICY, userProfile)) {
                     { onNavigateWithReturn(SimlabNavDestination.SYSTEM_OPERATIONAL_POLICY, SimlabNavDestination.BOOKING) }
-                } else null
+                } else null,
+                schoolName = uiState.generalInfo.schoolName,
+                numberingQrPolicy = uiState.numberingQrPolicy,
+                reportSignatory = uiState.reportSignatory
             )
             SimlabNavDestination.SCHEDULE -> ScheduleScreen(
                 userProfile = userProfile,
@@ -397,7 +400,10 @@ fun SimlabNavRouter(
                 defaultViewMode = appPreferences.defaultViewMode,
                 isReadOnlyMaintenance = isReadOnlyMaintenance,
                 operationalPolicy = uiState.operationalPolicy,
-                sharedWorkstations = uiState.sharedWorkstations
+                sharedWorkstations = uiState.sharedWorkstations,
+                schoolName = uiState.generalInfo.schoolName,
+                numberingQrPolicy = uiState.numberingQrPolicy,
+                reportSignatory = uiState.reportSignatory
             )
             SimlabNavDestination.DOCUMENTS -> DocumentsScreen(
                 userProfile = userProfile,

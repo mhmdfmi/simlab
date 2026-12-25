@@ -98,25 +98,40 @@ import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.example.ui.components.shared.DetailRow
 
+import com.example.data.model.booking.LabBooking
+import com.example.util.ParsedAssetQr
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LabRoomQrScannerDialog(
     labs: List<Lab>,
     assets: List<Asset> = emptyList(),
+    bookings: List<LabBooking> = emptyList(),
+    bookingCodePrefix: String = "BKG",
     title: String? = null,
     subtitle: String? = null,
     onDismiss: () -> Unit,
+    onBookingFound: ((booking: LabBooking, scannedViaQr: Boolean) -> Unit)? = null,
+    onAssetUnitFound: ((lab: Lab, matchedAsset: Asset, parsed: ParsedAssetQr, scannedViaQr: Boolean) -> Unit)? = null,
     onLabFound: (lab: Lab, matchedAsset: Asset?, scannedViaQr: Boolean) -> Unit
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
     val performHaptic = rememberAppHaptic()
     val resolvedTitle = title ?: SimlabStrings.pick(lang, "Pindai QR Peminjaman Lab", "Scan Lab Booking QR")
-    val resolvedSubtitle = subtitle ?: SimlabStrings.pick(
-        lang,
-        "Arahkan kamera ke stiker QR Ruang Lab (atau QR Aset di dalam lab) untuk membuka form peminjaman lab otomatis.",
-        "Point the camera at a Lab Room QR sticker (or an Asset QR inside the room) to launch lab booking automatically."
-    )
+    val resolvedSubtitle = subtitle ?: if (onBookingFound != null) {
+        SimlabStrings.pick(
+            lang,
+            "Pindai QR Ruang Lab, QR Aset/Unit, atau Tiket QR Booking Lab secara otomatis.",
+            "Automatically scan Lab Room QRs, Asset/Unit QRs, or Lab Booking Ticket QRs."
+        )
+    } else {
+        SimlabStrings.pick(
+            lang,
+            "Arahkan kamera ke stiker QR Ruang Lab (atau QR Aset di dalam lab) untuk membuka form peminjaman lab otomatis.",
+            "Point the camera at a Lab Room QR sticker (or an Asset QR inside the room) to launch lab booking automatically."
+        )
+    }
 
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -158,12 +173,40 @@ fun LabRoomQrScannerDialog(
     }
 
     fun tryResolveRaw(raw: String, viaQr: Boolean) {
+        if (onBookingFound != null && QrCodeUtils.isBookingQr(raw)) {
+            val matchedBooking = QrCodeUtils.findMatchingBooking(raw, bookings, bookingCodePrefix)
+            if (matchedBooking != null) {
+                if (viaQr) performHaptic(HapticFeedbackType.LongPress)
+                onBookingFound(matchedBooking, viaQr)
+            } else {
+                if (viaQr) lastRejectedRaw = raw
+                scanErrorMessage = SimlabStrings.pick(
+                    lang,
+                    "QR Tiket Booking Lab tidak ditemukan di cakupan Anda.",
+                    "Lab Booking Ticket QR was not found in your scope."
+                )
+            }
+            return
+        }
+        if (QrCodeUtils.isLoanQr(raw) || QrCodeUtils.isLoanUnitQr(raw)) {
+            if (viaQr) lastRejectedRaw = raw
+            scanErrorMessage = SimlabStrings.pick(
+                lang,
+                "Ini QR Tiket/Unit Pinjaman Alat. Gunakan Pemindai QR Global atau menu Peminjaman Alat.",
+                "This is an Equipment Loan Ticket/Unit QR. Use the Global QR Scanner or Equipment Loans menu."
+            )
+            return
+        }
         val matchedLab = QrCodeUtils.findMatchingLab(raw, labs, assets)
         if (matchedLab != null) {
             if (viaQr) performHaptic(HapticFeedbackType.LongPress)
             val matchedAsset = QrCodeUtils.findMatchingAsset(raw, assets)
                 ?.takeIf { it.labId.equals(matchedLab.code, ignoreCase = true) }
-            onLabFound(matchedLab, matchedAsset, viaQr)
+            if (matchedAsset != null && onAssetUnitFound != null) {
+                onAssetUnitFound(matchedLab, matchedAsset, QrCodeUtils.parseQrPayload(raw), viaQr)
+            } else {
+                onLabFound(matchedLab, matchedAsset, viaQr)
+            }
         } else {
             if (viaQr) lastRejectedRaw = raw
             val parsedLab = QrCodeUtils.parseLabQrPayload(raw)
@@ -405,7 +448,14 @@ fun LabRoomQrScannerDialog(
                                 scanErrorMessage = null
                             },
                             placeholder = {
-                                Text(localizedText("Contoh: TKJ1 atau SIMLAB:LAB:TKJ1", "Example: TKJ1 or SIMLAB:LAB:TKJ1"), fontSize = 12.sp)
+                                Text(
+                                    if (onBookingFound != null) {
+                                        localizedText("Contoh: TKJ1 / BKG-... / AST-001-U01", "Example: TKJ1 / BKG-... / AST-001-U01")
+                                    } else {
+                                        localizedText("Contoh: TKJ1 atau SIMLAB:LAB:TKJ1", "Example: TKJ1 or SIMLAB:LAB:TKJ1")
+                                    },
+                                    fontSize = 12.sp
+                                )
                             },
                             singleLine = true,
                             modifier = Modifier
@@ -414,20 +464,40 @@ fun LabRoomQrScannerDialog(
                         )
                         Button(
                             onClick = {
-                                val directMatch = QrCodeUtils.findMatchingLab(manualCodeQuery, labs, assets)
+                                val trimmedQuery = manualCodeQuery.trim()
+                                if (onBookingFound != null) {
+                                    val matchedBooking = QrCodeUtils.findMatchingBooking(trimmedQuery, bookings, bookingCodePrefix)
+                                    if (matchedBooking != null) {
+                                        onBookingFound(matchedBooking, false)
+                                        return@Button
+                                    }
+                                }
+                                if (QrCodeUtils.isLoanQr(trimmedQuery) || QrCodeUtils.isLoanUnitQr(trimmedQuery)) {
+                                    scanErrorMessage = SimlabStrings.pick(
+                                        lang,
+                                        "Ini QR Tiket/Unit Pinjaman Alat. Gunakan Pemindai QR Global atau menu Peminjaman Alat.",
+                                        "This is an Equipment Loan Ticket/Unit QR. Use the Global QR Scanner or Equipment Loans menu."
+                                    )
+                                    return@Button
+                                }
+                                val directMatch = QrCodeUtils.findMatchingLab(trimmedQuery, labs, assets)
                                     ?: labs.firstOrNull {
-                                        it.code.contains(manualCodeQuery.trim(), ignoreCase = true) ||
-                                            it.name.contains(manualCodeQuery.trim(), ignoreCase = true)
+                                        it.code.contains(trimmedQuery, ignoreCase = true) ||
+                                            it.name.contains(trimmedQuery, ignoreCase = true)
                                     }
                                 if (directMatch != null) {
-                                    val matchedAsset = QrCodeUtils.findMatchingAsset(manualCodeQuery, assets)
+                                    val matchedAsset = QrCodeUtils.findMatchingAsset(trimmedQuery, assets)
                                         ?.takeIf { it.labId.equals(directMatch.code, ignoreCase = true) }
-                                    onLabFound(directMatch, matchedAsset, false)
+                                    if (matchedAsset != null && onAssetUnitFound != null) {
+                                        onAssetUnitFound(directMatch, matchedAsset, QrCodeUtils.parseQrPayload(trimmedQuery), false)
+                                    } else {
+                                        onLabFound(directMatch, matchedAsset, false)
+                                    }
                                 } else {
                                     scanErrorMessage = SimlabStrings.pick(
                                         lang,
-                                        "Ruang Lab dengan kode \"${manualCodeQuery.trim()}\" tidak ditemukan.",
-                                        "Lab Room with code \"${manualCodeQuery.trim()}\" was not found."
+                                        "Ruang Lab / Tiket Booking \"$trimmedQuery\" tidak ditemukan.",
+                                        "Lab Room / Booking Ticket \"$trimmedQuery\" was not found."
                                     )
                                 }
                             },

@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -32,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,6 +62,7 @@ fun AssetItemCardWithActions(
     isCompact: Boolean = false,
     onEdit: () -> Unit,
     onViewDetail: () -> Unit,
+    onViewLabel: () -> Unit = onViewDetail,
     onDelete: () -> Unit
 ) {
     val lang = LocalAppLanguage.current
@@ -206,6 +209,19 @@ fun AssetItemCardWithActions(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    IconButton(
+                        onClick = onViewLabel,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("btn_asset_card_label_${asset.code}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.QrCode2,
+                            contentDescription = localizedText("Pratinjau Label QR", "Preview QR Label"),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                     OutlinedButton(
                         onClick = onViewDetail,
                         shape = RoundedCornerShape(10.dp),

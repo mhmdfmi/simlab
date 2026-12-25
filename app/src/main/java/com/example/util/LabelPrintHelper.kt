@@ -19,19 +19,18 @@ import android.print.PrintAttributes
 import android.print.PrintDocumentAdapter
 import android.print.PrintDocumentInfo
 import android.print.PrintManager
-import android.text.Layout
-import android.text.StaticLayout
-import android.text.TextPaint
 import android.util.Base64
+import com.example.data.model.booking.LabBooking
 import com.example.data.model.inventory.Asset
+import com.example.data.model.inventory.EquipmentLoan
+import com.example.data.model.inventory.WorkstationUnit
 import com.example.data.model.shared.Lab
-import com.example.data.repository.shared.AppLanguage
 import com.example.data.repository.governance.QrLabelPreset
 import com.example.data.repository.governance.SystemConfigRepository
 import com.example.data.repository.governance.SystemPoliciesRepository
 import com.example.data.repository.governance.SystemReportSignatory
+import com.example.data.repository.shared.AppLanguage
 import com.example.ui.theme.SimlabStrings
-import com.example.ui.theme.labelFor
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -70,25 +69,7 @@ object LabelPrintHelper {
         }.getOrNull()
     }
 
-    fun printAssetLabels(
-        context: Context,
-        assets: List<Asset>,
-        schoolName: String = "SIMLAB",
-        language: AppLanguage = AppLanguage.INDONESIAN,
-        jobName: String? = null,
-        preset: QrLabelPreset? = null,
-        showConditionBadge: Boolean? = null,
-        showSchoolLogo: Boolean? = null,
-        schoolLogoBase64: String? = null,
-        signatory: SystemReportSignatory? = null
-    ): Result<Int> = runCatching {
-        require(assets.isNotEmpty()) {
-            SimlabStrings.pick(
-                language,
-                "Tidak ada data aset untuk dicetak.",
-                "No asset records available to print."
-            )
-        }
+    private fun resolvePrintManager(context: Context, language: AppLanguage): PrintManager {
         val activity = context.findActivity()
             ?: error(
                 SimlabStrings.pick(
@@ -97,7 +78,7 @@ object LabelPrintHelper {
                     "Printing must be started from an active app screen."
                 )
             )
-        val printManager = activity.getSystemService(Context.PRINT_SERVICE) as? PrintManager
+        return activity.getSystemService(Context.PRINT_SERVICE) as? PrintManager
             ?: error(
                 SimlabStrings.pick(
                     language,
@@ -105,12 +86,17 @@ object LabelPrintHelper {
                     "Device print service is unavailable."
                 )
             )
+    }
 
+    private fun loadPrintLogoAndSignatory(
+        context: Context,
+        showSchoolLogo: Boolean?,
+        schoolLogoBase64: String?,
+        signatory: SystemReportSignatory?
+    ): Triple<Bitmap?, SystemReportSignatory, Bitmap?> {
         val numPolicy = SystemPoliciesRepository.getCachedNumberingQrPolicyStatic(context)
-        val resolvedPreset = preset ?: numPolicy.resolvedQrPreset
-        val resolvedShowCondition = showConditionBadge ?: numPolicy.showConditionBadgeOnQr
         val resolvedShowLogo = showSchoolLogo ?: numPolicy.showSchoolLogoOnQr
-        val resolvedLogoBitmap = if (resolvedShowLogo) {
+        val logoBitmap = if (resolvedShowLogo) {
             decodeBase64Bitmap(
                 schoolLogoBase64 ?: SystemConfigRepository(context).getCachedSchoolLogoBase64(context)
             )
@@ -123,53 +109,99 @@ object LabelPrintHelper {
         } else {
             null
         }
+        return Triple(logoBitmap, resolvedSignatory, stampBitmap)
+    }
+
+    fun printAssetLabels(
+        context: Context,
+        assets: List<Asset>,
+        workstations: List<WorkstationUnit> = emptyList(),
+        schoolName: String = "SIMLAB",
+        language: AppLanguage = AppLanguage.INDONESIAN,
+        jobName: String? = null,
+        preset: QrLabelPreset? = null,
+        showConditionBadge: Boolean? = null,
+        showSchoolLogo: Boolean? = null,
+        schoolLogoBase64: String? = null,
+        signatory: SystemReportSignatory? = null
+    ): Result<Int> {
+        val expandedUnits = QrLabelIdentityBuilder.expandAssetsToUnits(assets, workstations)
+        return printAssetUnitLabels(
+            context = context,
+            targets = expandedUnits,
+            schoolName = schoolName,
+            language = language,
+            jobName = jobName,
+            preset = preset,
+            showConditionBadge = showConditionBadge,
+            showSchoolLogo = showSchoolLogo,
+            schoolLogoBase64 = schoolLogoBase64,
+            signatory = signatory
+        )
+    }
+
+    fun printAssetUnitLabels(
+        context: Context,
+        targets: List<AssetUnitQrTarget>,
+        schoolName: String = "SIMLAB",
+        language: AppLanguage = AppLanguage.INDONESIAN,
+        jobName: String? = null,
+        preset: QrLabelPreset? = null,
+        showConditionBadge: Boolean? = null,
+        showSchoolLogo: Boolean? = null,
+        schoolLogoBase64: String? = null,
+        signatory: SystemReportSignatory? = null
+    ): Result<Int> = runCatching {
+        require(targets.isNotEmpty()) {
+            SimlabStrings.pick(language, "Tidak ada label unit aset untuk dicetak.", "No asset unit labels available to print.")
+        }
+        val printManager = resolvePrintManager(context, language)
+        val numPolicy = SystemPoliciesRepository.getCachedNumberingQrPolicyStatic(context)
+        val resolvedPreset = preset ?: numPolicy.resolvedQrPreset
+        val resolvedShowCondition = showConditionBadge ?: numPolicy.showConditionBadgeOnQr
+        val (logoBitmap, resolvedSignatory, stampBitmap) = loadPrintLogoAndSignatory(
+            context, showSchoolLogo, schoolLogoBase64, signatory
+        )
 
         val resolvedJobName = jobName?.takeIf { it.isNotBlank() }
             ?: SimlabStrings.pick(
                 language,
-                "Label QR Inventaris SIMLAB (${assets.size} Aset)",
-                "SIMLAB Inventory QR Labels (${assets.size} Assets)"
+                "Label QR Inventaris SIMLAB (${targets.size} Unit)",
+                "SIMLAB Inventory QR Labels (${targets.size} Units)"
             )
-        val attributes = PrintAttributes.Builder()
-            .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
-            .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
-            .build()
-
-        val pages = paginateLabels(assets, resolvedPreset.labelsPerPage)
+        val pages = paginateLabels(targets, resolvedPreset.labelsPerPage)
         val adapter = MultiLabelPdfPrintAdapter(
             pages = pages,
             columns = resolvedPreset.columns,
             rows = resolvedPreset.rows,
-            fileName = "simlab_inventory_labels_${assets.size}.pdf",
-            onDrawLabel = { canvas, rect, asset ->
-                drawAssetLabelOnPdfCanvas(
-                    canvas = canvas,
-                    rect = rect,
-                    asset = asset,
-                    schoolName = schoolName,
-                    language = language,
-                    compactMode = resolvedPreset == QrLabelPreset.A4_3X8,
-                    showConditionBadge = resolvedShowCondition,
-                    logoBitmap = resolvedLogoBitmap
-                )
-            },
+            fileName = "simlab_inventory_labels_${targets.size}_units.pdf",
             pageHeaderTitle = SimlabStrings.pick(
                 language,
                 "Label QR Inventaris • ${schoolName.ifBlank { "SIMLAB" }}",
                 "Inventory QR Labels • ${schoolName.ifBlank { "SIMLAB" }}"
             ),
-            totalItems = assets.size,
+            totalItems = targets.size,
             language = language,
-            signatory = resolvedSignatory.takeIf {
-                it.includeSignatoryInPdf && (it.headOfLabName.isNotBlank() || stampBitmap != null)
-            },
+            signatory = resolvedSignatory.takeIf { it.includeSignatoryInPdf && (it.headOfLabName.isNotBlank() || stampBitmap != null) },
             stampBitmap = stampBitmap,
             onFinishBitmaps = {
-                runCatching { resolvedLogoBitmap?.recycle() }
+                runCatching { logoBitmap?.recycle() }
                 runCatching { stampBitmap?.recycle() }
+            },
+            onDrawLabel = { canvas, rect, target ->
+                UnifiedLabelRenderer.drawAssetUnitLabel(
+                    canvas = canvas,
+                    rect = rect,
+                    target = target,
+                    schoolName = schoolName,
+                    language = language,
+                    compactMode = resolvedPreset == QrLabelPreset.A4_3X8,
+                    showConditionBadge = resolvedShowCondition,
+                    logoBitmap = logoBitmap
+                )
             }
         )
-        printManager.print(resolvedJobName, adapter, attributes)
+        printManager.print(resolvedJobName, adapter, buildA4Attributes())
         pages.size
     }
 
@@ -185,45 +217,14 @@ object LabelPrintHelper {
         signatory: SystemReportSignatory? = null
     ): Result<Int> = runCatching {
         require(labs.isNotEmpty()) {
-            SimlabStrings.pick(
-                language,
-                "Tidak ada data Ruang Lab untuk dicetak.",
-                "No Lab Room records available to print."
-            )
+            SimlabStrings.pick(language, "Tidak ada data Ruang Lab untuk dicetak.", "No Lab Room records available to print.")
         }
-        val activity = context.findActivity()
-            ?: error(
-                SimlabStrings.pick(
-                    language,
-                    "Pencetakan hanya dapat dijalankan dari layar aktif aplikasi.",
-                    "Printing must be started from an active app screen."
-                )
-            )
-        val printManager = activity.getSystemService(Context.PRINT_SERVICE) as? PrintManager
-            ?: error(
-                SimlabStrings.pick(
-                    language,
-                    "Layanan cetak perangkat tidak tersedia.",
-                    "Device print service is unavailable."
-                )
-            )
-
+        val printManager = resolvePrintManager(context, language)
         val numPolicy = SystemPoliciesRepository.getCachedNumberingQrPolicyStatic(context)
         val resolvedPreset = preset ?: numPolicy.resolvedQrPreset
-        val resolvedShowLogo = showSchoolLogo ?: numPolicy.showSchoolLogoOnQr
-        val resolvedLogoBitmap = if (resolvedShowLogo) {
-            decodeBase64Bitmap(
-                schoolLogoBase64 ?: SystemConfigRepository(context).getCachedSchoolLogoBase64(context)
-            )
-        } else {
-            null
-        }
-        val resolvedSignatory = signatory ?: SystemPoliciesRepository.getCachedReportSignatoryStatic(context)
-        val stampBitmap = if (resolvedSignatory.includeSignatoryInPdf) {
-            decodeBase64Bitmap(resolvedSignatory.stampImageBase64)
-        } else {
-            null
-        }
+        val (logoBitmap, resolvedSignatory, stampBitmap) = loadPrintLogoAndSignatory(
+            context, showSchoolLogo, schoolLogoBase64, signatory
+        )
 
         val resolvedJobName = jobName?.takeIf { it.isNotBlank() }
             ?: SimlabStrings.pick(
@@ -231,28 +232,12 @@ object LabelPrintHelper {
                 "Label QR Ruang Lab SIMLAB (${labs.size} Lab)",
                 "SIMLAB Lab Room QR Labels (${labs.size} Rooms)"
             )
-        val attributes = PrintAttributes.Builder()
-            .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
-            .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
-            .build()
-
         val pages = paginateLabels(labs, resolvedPreset.labelsPerPage)
         val adapter = MultiLabelPdfPrintAdapter(
             pages = pages,
             columns = resolvedPreset.columns,
             rows = resolvedPreset.rows,
             fileName = "simlab_room_labels_${labs.size}.pdf",
-            onDrawLabel = { canvas, rect, lab ->
-                drawLabLabelOnPdfCanvas(
-                    canvas = canvas,
-                    rect = rect,
-                    lab = lab,
-                    schoolName = schoolName,
-                    language = language,
-                    compactMode = resolvedPreset == QrLabelPreset.A4_3X8,
-                    logoBitmap = resolvedLogoBitmap
-                )
-            },
             pageHeaderTitle = SimlabStrings.pick(
                 language,
                 "Label QR Ruang Lab • ${schoolName.ifBlank { "SIMLAB" }}",
@@ -260,18 +245,165 @@ object LabelPrintHelper {
             ),
             totalItems = labs.size,
             language = language,
-            signatory = resolvedSignatory.takeIf {
-                it.includeSignatoryInPdf && (it.headOfLabName.isNotBlank() || stampBitmap != null)
-            },
+            signatory = resolvedSignatory.takeIf { it.includeSignatoryInPdf && (it.headOfLabName.isNotBlank() || stampBitmap != null) },
             stampBitmap = stampBitmap,
             onFinishBitmaps = {
-                runCatching { resolvedLogoBitmap?.recycle() }
+                runCatching { logoBitmap?.recycle() }
                 runCatching { stampBitmap?.recycle() }
+            },
+            onDrawLabel = { canvas, rect, lab ->
+                UnifiedLabelRenderer.drawLabLabel(
+                    canvas = canvas,
+                    rect = rect,
+                    lab = lab,
+                    schoolName = schoolName,
+                    language = language,
+                    compactMode = resolvedPreset == QrLabelPreset.A4_3X8,
+                    logoBitmap = logoBitmap
+                )
             }
         )
-        printManager.print(resolvedJobName, adapter, attributes)
+        printManager.print(resolvedJobName, adapter, buildA4Attributes())
         pages.size
     }
+
+    private sealed class LoanPrintableItem {
+        data class Ticket(val loan: EquipmentLoan, val uniqueLoanCode: String) : LoanPrintableItem()
+        data class Unit(val target: LoanUnitQrTarget) : LoanPrintableItem()
+    }
+
+    fun printLoanTicketAndUnits(
+        context: Context,
+        loan: EquipmentLoan,
+        uniqueLoanCode: String,
+        includeTicket: Boolean = true,
+        selectedUnits: List<LoanUnitQrTarget> = emptyList(),
+        schoolName: String = "SIMLAB",
+        language: AppLanguage = AppLanguage.INDONESIAN,
+        preset: QrLabelPreset? = null,
+        showSchoolLogo: Boolean? = null,
+        schoolLogoBase64: String? = null,
+        signatory: SystemReportSignatory? = null
+    ): Result<Int> = runCatching {
+        val items = buildList<LoanPrintableItem> {
+            if (includeTicket) add(LoanPrintableItem.Ticket(loan, uniqueLoanCode))
+            selectedUnits.forEach { add(LoanPrintableItem.Unit(it)) }
+        }
+        require(items.isNotEmpty()) {
+            SimlabStrings.pick(language, "Pilih minimal tiket atau 1 unit untuk dicetak.", "Select at least the ticket or 1 unit to print.")
+        }
+        val printManager = resolvePrintManager(context, language)
+        val numPolicy = SystemPoliciesRepository.getCachedNumberingQrPolicyStatic(context)
+        val resolvedPreset = preset ?: numPolicy.resolvedQrPreset
+        val (logoBitmap, resolvedSignatory, stampBitmap) = loadPrintLogoAndSignatory(
+            context, showSchoolLogo, schoolLogoBase64, signatory
+        )
+
+        val pages = paginateLabels(items, resolvedPreset.labelsPerPage)
+        val jobName = SimlabStrings.pick(
+            language,
+            "QR Peminjaman $uniqueLoanCode (${items.size} label)",
+            "Loan QR $uniqueLoanCode (${items.size} labels)"
+        )
+        val adapter = MultiLabelPdfPrintAdapter(
+            pages = pages,
+            columns = resolvedPreset.columns,
+            rows = resolvedPreset.rows,
+            fileName = "simlab_loan_qr_${uniqueLoanCode.lowercase(Locale.ROOT)}.pdf",
+            pageHeaderTitle = SimlabStrings.pick(
+                language,
+                "QR Peminjaman Alat • $uniqueLoanCode",
+                "Equipment Loan QR • $uniqueLoanCode"
+            ),
+            totalItems = items.size,
+            language = language,
+            signatory = resolvedSignatory.takeIf { it.includeSignatoryInPdf && (it.headOfLabName.isNotBlank() || stampBitmap != null) },
+            stampBitmap = stampBitmap,
+            onFinishBitmaps = {
+                runCatching { logoBitmap?.recycle() }
+                runCatching { stampBitmap?.recycle() }
+            },
+            onDrawLabel = { canvas, rect, item ->
+                val compact = resolvedPreset == QrLabelPreset.A4_3X8
+                when (item) {
+                    is LoanPrintableItem.Ticket -> UnifiedLabelRenderer.drawLoanTicketLabel(
+                        canvas, rect, item.loan, item.uniqueLoanCode, schoolName, language, compact, logoBitmap
+                    )
+                    is LoanPrintableItem.Unit -> UnifiedLabelRenderer.drawLoanUnitLabel(
+                        canvas, rect, item.target, schoolName, language, compact, logoBitmap
+                    )
+                }
+            }
+        )
+        printManager.print(jobName, adapter, buildA4Attributes())
+        pages.size
+    }
+
+    fun printBookingTickets(
+        context: Context,
+        targets: List<BookingQrTarget>,
+        schoolName: String = "SIMLAB",
+        language: AppLanguage = AppLanguage.INDONESIAN,
+        preset: QrLabelPreset? = null,
+        showSchoolLogo: Boolean? = null,
+        schoolLogoBase64: String? = null,
+        signatory: SystemReportSignatory? = null
+    ): Result<Int> = runCatching {
+        require(targets.isNotEmpty()) {
+            SimlabStrings.pick(language, "Tidak ada tiket booking untuk dicetak.", "No booking tickets available to print.")
+        }
+        val printManager = resolvePrintManager(context, language)
+        val numPolicy = SystemPoliciesRepository.getCachedNumberingQrPolicyStatic(context)
+        val resolvedPreset = preset ?: numPolicy.resolvedQrPreset
+        val (logoBitmap, resolvedSignatory, stampBitmap) = loadPrintLogoAndSignatory(
+            context, showSchoolLogo, schoolLogoBase64, signatory
+        )
+
+        val pages = paginateLabels(targets, resolvedPreset.labelsPerPage)
+        val jobName = SimlabStrings.pick(
+            language,
+            "Tiket QR Booking Lab (${targets.size} tiket)",
+            "Lab Booking QR Tickets (${targets.size} tickets)"
+        )
+        val adapter = MultiLabelPdfPrintAdapter(
+            pages = pages,
+            columns = resolvedPreset.columns,
+            rows = resolvedPreset.rows,
+            fileName = "simlab_booking_qr_${targets.size}.pdf",
+            pageHeaderTitle = SimlabStrings.pick(
+                language,
+                "Tiket QR Peminjaman Lab • ${schoolName.ifBlank { "SIMLAB" }}",
+                "Lab Booking QR Tickets • ${schoolName.ifBlank { "SIMLAB" }}"
+            ),
+            totalItems = targets.size,
+            language = language,
+            signatory = resolvedSignatory.takeIf { it.includeSignatoryInPdf && (it.headOfLabName.isNotBlank() || stampBitmap != null) },
+            stampBitmap = stampBitmap,
+            onFinishBitmaps = {
+                runCatching { logoBitmap?.recycle() }
+                runCatching { stampBitmap?.recycle() }
+            },
+            onDrawLabel = { canvas, rect, target ->
+                UnifiedLabelRenderer.drawBookingTicketLabel(
+                    canvas = canvas,
+                    rect = rect,
+                    booking = target.booking,
+                    uniqueBookingCode = target.uniqueBookingCode,
+                    schoolName = schoolName,
+                    language = language,
+                    compactMode = resolvedPreset == QrLabelPreset.A4_3X8,
+                    logoBitmap = logoBitmap
+                )
+            }
+        )
+        printManager.print(jobName, adapter, buildA4Attributes())
+        pages.size
+    }
+
+    private fun buildA4Attributes(): PrintAttributes = PrintAttributes.Builder()
+        .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+        .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+        .build()
 
     private class MultiLabelPdfPrintAdapter<T>(
         private val pages: List<List<T>>,
@@ -301,7 +433,6 @@ object LabelPrintHelper {
                 callback.onLayoutCancelled()
                 return
             }
-
             val mediaSize = newAttributes.mediaSize
             if (mediaSize != null && mediaSize.widthMils > 0 && mediaSize.heightMils > 0) {
                 pageWidthPt = ((mediaSize.widthMils * 72f) / 1000f).toInt().coerceAtLeast(320)
@@ -310,7 +441,6 @@ object LabelPrintHelper {
                 pageWidthPt = 595
                 pageHeightPt = 842
             }
-
             val info = PrintDocumentInfo.Builder(fileName)
                 .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
                 .setPageCount(pages.size.coerceAtLeast(1))
@@ -333,36 +463,25 @@ object LabelPrintHelper {
                         return
                     }
                     if (!isPageInRange(pageIndex, pageRanges)) return@forEachIndexed
-
                     val pageInfo = PdfDocument.PageInfo.Builder(pageWidthPt, pageHeightPt, pageIndex + 1).create()
                     val page = document.startPage(pageInfo)
-                    drawPageGrid(
-                        canvas = page.canvas,
-                        pageWidth = pageWidthPt.toFloat(),
-                        pageHeight = pageHeightPt.toFloat(),
-                        pageIndex = pageIndex,
-                        totalPages = pages.size,
-                        items = itemsOnPage
-                    )
+                    drawPageGrid(page.canvas, pageWidthPt.toFloat(), pageHeightPt.toFloat(), pageIndex, pages.size, itemsOnPage)
                     document.finishPage(page)
                     writtenPages.add(PageRange(pageIndex, pageIndex))
                 }
-
                 FileOutputStream(destination.fileDescriptor).use { out ->
                     document.writeTo(out)
                 }
-                val resultRanges = if (writtenPages.isEmpty()) {
-                    arrayOf(PageRange.ALL_PAGES)
-                } else {
-                    writtenPages.toTypedArray()
-                }
-                callback.onWriteFinished(resultRanges)
+                callback.onWriteFinished(if (writtenPages.isEmpty()) arrayOf(PageRange.ALL_PAGES) else writtenPages.toTypedArray())
             } catch (t: Throwable) {
                 callback.onWriteFailed(t.message ?: "Failed to render print PDF")
             } finally {
                 document.close()
-                onFinishBitmaps()
             }
+        }
+
+        override fun onFinish() {
+            onFinishBitmaps()
         }
 
         private fun drawPageGrid(
@@ -374,7 +493,6 @@ object LabelPrintHelper {
             items: List<T>
         ) {
             canvas.drawColor(Color.WHITE)
-
             val outerMarginX = 24f
             val topHeaderHeight = 26f
             val outerMarginTop = 18f
@@ -410,19 +528,11 @@ object LabelPrintHelper {
                 val col = idx % safeCols
                 val left = outerMarginX + col * (cellWidth + colGap)
                 val top = contentTop + row * (cellHeight + rowGap)
-                val rect = RectF(left, top, left + cellWidth, top + cellHeight)
-                onDrawLabel(canvas, rect, item)
+                onDrawLabel(canvas, RectF(left, top, left + cellWidth, top + cellHeight), item)
             }
 
             if (isLastPage && signatory != null) {
-                drawSignatoryFooter(
-                    canvas = canvas,
-                    pageWidth = pageWidth,
-                    pageHeight = pageHeight,
-                    outerMarginX = outerMarginX,
-                    signatory = signatory,
-                    stampBitmap = stampBitmap
-                )
+                drawSignatoryFooter(canvas, pageWidth, pageHeight, outerMarginX, signatory, stampBitmap)
             }
         }
 
@@ -440,7 +550,6 @@ object LabelPrintHelper {
                 strokeWidth = 0.8f
             }
             canvas.drawLine(outerMarginX, footerTop, pageWidth - outerMarginX, footerTop, linePaint)
-
             val dateStr = SimpleDateFormat("dd MMM yyyy", Locale.forLanguageTag("id-ID")).format(Date())
             val city = signatory.signLocationCity.ifBlank { "Cileungsi" }
             val rightX = pageWidth - outerMarginX - 185f
@@ -454,21 +563,13 @@ object LabelPrintHelper {
                 textSize = 8.2f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             }
-
             canvas.drawText("$city, $dateStr", rightX, footerTop + 12f, labelPaint)
-            canvas.drawText(
-                signatory.headOfLabTitle.ifBlank { "Kepala Laboratorium" }.take(34),
-                rightX,
-                footerTop + 21f,
-                labelPaint
-            )
-
+            canvas.drawText(signatory.headOfLabTitle.ifBlank { "Kepala Laboratorium" }.take(34), rightX, footerTop + 21f, labelPaint)
             if (stampBitmap != null && !stampBitmap.isRecycled) {
                 val stampRect = RectF(rightX - 42f, footerTop + 12f, rightX + 6f, footerTop + 56f)
                 val alphaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { alpha = 215 }
                 canvas.drawBitmap(stampBitmap, null, stampRect, alphaPaint)
             }
-
             if (signatory.headOfLabName.isNotBlank()) {
                 canvas.drawText(signatory.headOfLabName.take(34), rightX, footerTop + 47f, namePaint)
             }
@@ -483,265 +584,5 @@ object LabelPrintHelper {
                 range == PageRange.ALL_PAGES || (pageIndex >= range.start && pageIndex <= range.end)
             }
         }
-    }
-
-    private fun drawAssetLabelOnPdfCanvas(
-        canvas: Canvas,
-        rect: RectF,
-        asset: Asset,
-        schoolName: String,
-        language: AppLanguage,
-        compactMode: Boolean = false,
-        showConditionBadge: Boolean = true,
-        logoBitmap: Bitmap? = null
-    ) {
-        val accent = Color.parseColor("#0F766E")
-        val cardRadius = if (compactMode) 5f else 8f
-
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = Color.WHITE
-        }
-        canvas.drawRoundRect(rect, cardRadius, cardRadius, bgPaint)
-
-        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            color = accent
-            strokeWidth = if (compactMode) 1.0f else 1.4f
-        }
-        canvas.drawRoundRect(rect, cardRadius, cardRadius, borderPaint)
-
-        val padding = if (compactMode) 4.5f else 8f
-        val headerHeight = (rect.height() * 0.20f).coerceIn(13f, 25f)
-        val headerRect = RectF(
-            rect.left + padding,
-            rect.top + padding,
-            rect.right - padding,
-            rect.top + padding + headerHeight
-        )
-        val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = accent
-        }
-        canvas.drawRoundRect(headerRect, 4f, 4f, headerPaint)
-
-        var headerTextLeft = headerRect.left + 5f
-        if (logoBitmap != null && !logoBitmap.isRecycled) {
-            val iconSize = (headerHeight - 4f).coerceAtLeast(9f)
-            val iconRect = RectF(
-                headerRect.left + 3f,
-                headerRect.centerY() - iconSize / 2f,
-                headerRect.left + 3f + iconSize,
-                headerRect.centerY() + iconSize / 2f
-            )
-            canvas.drawBitmap(logoBitmap, null, iconRect, null)
-            headerTextLeft = iconRect.right + 4f
-        }
-
-        val headerTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = if (compactMode) 6.2f else 8.0f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        val headerText = "${SimlabStrings.pick(language, "INVENTARIS", "INVENTORY")} • ${schoolName.ifBlank { "SIMLAB" }.uppercase()}"
-        canvas.drawText(
-            headerText.take(if (compactMode) 24 else 34),
-            headerTextLeft,
-            headerRect.centerY() + (if (compactMode) 2f else 3f),
-            headerTextPaint
-        )
-
-        val bodyTop = headerRect.bottom + (if (compactMode) 3.5f else 7f)
-        val bodyBottom = rect.bottom - padding
-        val qrSize = (bodyBottom - bodyTop).coerceAtMost(rect.width() * 0.34f).coerceAtLeast(32f)
-        val qrLeft = rect.left + padding
-        val qrTop = bodyTop + ((bodyBottom - bodyTop - qrSize) / 2f).coerceAtLeast(0f)
-        val qrRect = RectF(qrLeft, qrTop, qrLeft + qrSize, qrTop + qrSize)
-
-        val qrBitmap = QrCodeUtils.generateQrBitmap(QrCodeUtils.encodeAssetQrPayload(asset), 256)
-        if (qrBitmap != null) {
-            canvas.drawBitmap(qrBitmap, null, qrRect, null)
-            qrBitmap.recycle()
-        }
-
-        val textLeft = qrRect.right + (if (compactMode) 5f else 9f)
-        val textWidth = (rect.right - padding - textLeft).toInt().coerceAtLeast(32)
-
-        val codePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = accent
-            textSize = if (compactMode) 7.5f else 10.5f
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-        }
-        canvas.drawText(asset.code.ifBlank { "-" }.take(20), textLeft, bodyTop + (if (compactMode) 7f else 10f), codePaint)
-
-        val namePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#0F172A")
-            textSize = if (compactMode) 6.8f else 9.5f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        val safeName = asset.name.ifBlank { SimlabStrings.pick(language, "Aset Lab", "Lab Asset") }
-        val nameLayout = StaticLayout.Builder.obtain(safeName, 0, safeName.length, namePaint, textWidth)
-            .setMaxLines(if (compactMode) 1 else 2)
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-            .build()
-        canvas.save()
-        canvas.translate(textLeft, bodyTop + (if (compactMode) 9.5f else 15f))
-        nameLayout.draw(canvas)
-        canvas.restore()
-
-        val metaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#334155")
-            textSize = if (compactMode) 5.8f else 7.6f
-        }
-        val labLine = "Lab ${asset.labId} • ${asset.categoryName.ifBlank { SimlabStrings.asset(language) }}"
-        canvas.drawText(labLine.take(28), textLeft, bodyBottom - (if (compactMode) 9f else 20f), metaPaint)
-
-        if (!compactMode) {
-            val brandModel = listOf(asset.brand, asset.model)
-                .filter { it.isNotBlank() }
-                .joinToString(" • ")
-                .ifBlank { SimlabStrings.unitCount(asset.totalStock, language) }
-            canvas.drawText(brandModel.take(30), textLeft, bodyBottom - 10f, metaPaint)
-        }
-
-        if (showConditionBadge) {
-            val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#64748B")
-                textSize = if (compactMode) 5.2f else 6.5f
-            }
-            canvas.drawText(
-                "SIMLAB QR • ${asset.assetStatus.labelFor(language)}".take(32),
-                textLeft,
-                bodyBottom - 1f,
-                footerPaint
-            )
-        }
-    }
-
-    private fun drawLabLabelOnPdfCanvas(
-        canvas: Canvas,
-        rect: RectF,
-        lab: Lab,
-        schoolName: String,
-        language: AppLanguage,
-        compactMode: Boolean = false,
-        logoBitmap: Bitmap? = null
-    ) {
-        val accent = Color.parseColor("#0369A1")
-        val cardRadius = if (compactMode) 5f else 8f
-
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = Color.WHITE
-        }
-        canvas.drawRoundRect(rect, cardRadius, cardRadius, bgPaint)
-
-        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            color = accent
-            strokeWidth = if (compactMode) 1.0f else 1.4f
-        }
-        canvas.drawRoundRect(rect, cardRadius, cardRadius, borderPaint)
-
-        val padding = if (compactMode) 4.5f else 8f
-        val headerHeight = (rect.height() * 0.20f).coerceIn(13f, 25f)
-        val headerRect = RectF(
-            rect.left + padding,
-            rect.top + padding,
-            rect.right - padding,
-            rect.top + padding + headerHeight
-        )
-        val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = accent
-        }
-        canvas.drawRoundRect(headerRect, 4f, 4f, headerPaint)
-
-        var headerTextLeft = headerRect.left + 5f
-        if (logoBitmap != null && !logoBitmap.isRecycled) {
-            val iconSize = (headerHeight - 4f).coerceAtLeast(9f)
-            val iconRect = RectF(
-                headerRect.left + 3f,
-                headerRect.centerY() - iconSize / 2f,
-                headerRect.left + 3f + iconSize,
-                headerRect.centerY() + iconSize / 2f
-            )
-            canvas.drawBitmap(logoBitmap, null, iconRect, null)
-            headerTextLeft = iconRect.right + 4f
-        }
-
-        val headerTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = if (compactMode) 6.2f else 8.0f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        val headerText = "${SimlabStrings.pick(language, "RUANG LAB", "LAB ROOM")} • ${schoolName.ifBlank { "SIMLAB" }.uppercase()}"
-        canvas.drawText(
-            headerText.take(if (compactMode) 24 else 34),
-            headerTextLeft,
-            headerRect.centerY() + (if (compactMode) 2f else 3f),
-            headerTextPaint
-        )
-
-        val bodyTop = headerRect.bottom + (if (compactMode) 3.5f else 7f)
-        val bodyBottom = rect.bottom - padding
-        val qrSize = (bodyBottom - bodyTop).coerceAtMost(rect.width() * 0.34f).coerceAtLeast(32f)
-        val qrLeft = rect.left + padding
-        val qrTop = bodyTop + ((bodyBottom - bodyTop - qrSize) / 2f).coerceAtLeast(0f)
-        val qrRect = RectF(qrLeft, qrTop, qrLeft + qrSize, qrTop + qrSize)
-
-        val qrBitmap = QrCodeUtils.generateQrBitmap(QrCodeUtils.encodeLabQrPayload(lab), 256)
-        if (qrBitmap != null) {
-            canvas.drawBitmap(qrBitmap, null, qrRect, null)
-            qrBitmap.recycle()
-        }
-
-        val textLeft = qrRect.right + (if (compactMode) 5f else 9f)
-        val textWidth = (rect.right - padding - textLeft).toInt().coerceAtLeast(32)
-
-        val codePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = accent
-            textSize = if (compactMode) 7.8f else 11f
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-        }
-        canvas.drawText(lab.code.ifBlank { "-" }.take(18), textLeft, bodyTop + (if (compactMode) 7f else 10f), codePaint)
-
-        val namePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#0F172A")
-            textSize = if (compactMode) 6.8f else 9.5f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        val safeName = lab.name.ifBlank { SimlabStrings.labRoom(language) }
-        val nameLayout = StaticLayout.Builder.obtain(safeName, 0, safeName.length, namePaint, textWidth)
-            .setMaxLines(if (compactMode) 1 else 2)
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-            .build()
-        canvas.save()
-        canvas.translate(textLeft, bodyTop + (if (compactMode) 9.5f else 15f))
-        nameLayout.draw(canvas)
-        canvas.restore()
-
-        val metaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#334155")
-            textSize = if (compactMode) 5.8f else 7.6f
-        }
-        val locLine = "${lab.effectiveMajorCode()} • ${lab.location.ifBlank { "-" }} (${lab.capacity})"
-        canvas.drawText(locLine.take(28), textLeft, bodyBottom - (if (compactMode) 9f else 20f), metaPaint)
-
-        if (!compactMode) {
-            val picLine = "PIC: ${lab.picName.ifBlank { "-" }}"
-            canvas.drawText(picLine.take(30), textLeft, bodyBottom - 10f, metaPaint)
-        }
-
-        val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#64748B")
-            textSize = if (compactMode) 5.2f else 6.5f
-        }
-        canvas.drawText(
-            SimlabStrings.pick(language, "Pindai QR untuk Peminjaman Lab", "Scan QR for Lab Booking").take(32),
-            textLeft,
-            bodyBottom - 1f,
-            footerPaint
-        )
     }
 }

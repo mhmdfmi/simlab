@@ -3,17 +3,17 @@ package com.example.util
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.Canvas
+import android.graphics.BitmapFactory
 import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.RectF
-import android.graphics.Typeface
-import android.text.Layout
-import android.text.StaticLayout
-import android.text.TextPaint
+import android.util.Base64
 import androidx.core.content.FileProvider
+import com.example.data.model.booking.LabBooking
 import com.example.data.model.inventory.Asset
+import com.example.data.model.inventory.EquipmentLoan
 import com.example.data.model.shared.Lab
+import com.example.data.repository.governance.SystemConfigRepository
+import com.example.data.repository.governance.SystemPoliciesRepository
+import com.example.data.repository.shared.AppLanguage
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
@@ -24,6 +24,10 @@ data class ParsedAssetQr(
     val assetId: String? = null,
     val assetCode: String? = null,
     val labId: String? = null,
+    val unitIndex: Int? = null,
+    val totalUnits: Int? = null,
+    val unitLabel: String? = null,
+    val uniqueUnitId: String? = null,
     val raw: String = ""
 )
 
@@ -31,6 +35,32 @@ data class ParsedLabQr(
     val labCode: String? = null,
     val labName: String? = null,
     val majorCode: String? = null,
+    val raw: String = ""
+)
+
+data class ParsedLoanQr(
+    val loanId: String? = null,
+    val uniqueLoanCode: String? = null,
+    val labId: String? = null,
+    val raw: String = ""
+)
+
+data class ParsedLoanUnitQr(
+    val loanId: String? = null,
+    val uniqueLoanCode: String? = null,
+    val itemIndex: Int? = null,
+    val assetId: String? = null,
+    val unitIndex: Int? = null,
+    val totalUnits: Int? = null,
+    val uniqueUnitId: String? = null,
+    val raw: String = ""
+)
+
+data class ParsedBookingQr(
+    val bookingId: String? = null,
+    val uniqueBookingCode: String? = null,
+    val labId: String? = null,
+    val dateString: String? = null,
     val raw: String = ""
 )
 
@@ -44,26 +74,67 @@ object QrCodeUtils {
 
     private const val QR_PREFIX = "SIMLAB:AST:"
     private const val LAB_QR_PREFIX = "SIMLAB:LAB:"
+    const val LOAN_QR_PREFIX = "SIMLAB:LOAN:"
+    const val LOAN_UNIT_QR_PREFIX = "SIMLAB:LOANUNIT:"
+    const val BOOKING_QR_PREFIX = "SIMLAB:BKG:"
     const val DOC_QR_PREFIX = "SIMLAB:DOC:"
     private val VERIFY_CODE_REGEX = Regex("^SLV-[A-Z0-9]{6,16}$")
+    private val SAFE_FILENAME_REGEX = Regex("[^A-Za-z0-9._-]")
+    private val ASSET_UNIT_SUFFIX_REGEX = Regex("^(.*?)-U(\\d+)(?:-(.*))?$", RegexOption.IGNORE_CASE)
+    private val LOAN_UNIT_SUFFIX_REGEX = Regex("^(.*?)-I(\\d+)-U(\\d+)$", RegexOption.IGNORE_CASE)
 
+    /**
+     * Backward-compatible asset QR encoder that always embeds unit 1/N metadata so
+     * every freshly generated QR explicitly identifies its unit number and unique ID.
+     */
     fun encodeAssetQrPayload(asset: Asset): String {
-        val safeId = asset.id.trim()
-        val safeCode = asset.code.trim()
-        val safeLab = asset.labId.trim()
-        return "$QR_PREFIX$safeId|$safeCode|$safeLab"
+        val target = QrLabelIdentityBuilder.expandAssetUnits(asset).first()
+        return encodeAssetUnitQrPayload(target)
+    }
+
+    fun encodeAssetUnitQrPayload(target: AssetUnitQrTarget): String {
+        val asset = target.asset
+        val safeId = asset.id.trim().replace("|", "")
+        val safeCode = asset.code.trim().replace("|", "")
+        val safeLab = asset.labId.trim().replace("|", "")
+        val safeUnitLabel = target.unitLabel.trim().replace("|", "")
+        val safeUniqueUnitId = target.uniqueUnitId.trim().replace("|", "")
+        return "$QR_PREFIX$safeId|$safeCode|$safeLab|${target.safeUnitIndex}|${target.safeTotalUnits}|$safeUnitLabel|$safeUniqueUnitId"
     }
 
     fun encodeLabQrPayload(lab: Lab): String {
-        val safeCode = lab.code.trim().uppercase()
-        val safeName = lab.name.trim()
-        val safeMajor = lab.effectiveMajorCode()
+        val safeCode = lab.code.trim().uppercase().replace("|", "")
+        val safeName = lab.name.trim().replace("|", "")
+        val safeMajor = lab.effectiveMajorCode().replace("|", "")
         return "$LAB_QR_PREFIX$safeCode|$safeName|$safeMajor"
     }
 
+    fun encodeLoanQrPayload(loan: EquipmentLoan, uniqueLoanCode: String): String {
+        val safeId = loan.id.trim().replace("|", "")
+        val safeCode = uniqueLoanCode.trim().replace("|", "")
+        val safeLab = loan.labId.trim().replace("|", "")
+        return "$LOAN_QR_PREFIX$safeId|$safeCode|$safeLab"
+    }
+
+    fun encodeLoanUnitQrPayload(target: LoanUnitQrTarget): String {
+        val safeLoanId = target.loan.id.trim().replace("|", "")
+        val safeLoanCode = target.uniqueLoanCode.trim().replace("|", "")
+        val safeAssetId = target.item.assetId.trim().replace("|", "")
+        val safeUniqueId = target.uniqueUnitId.trim().replace("|", "")
+        return "$LOAN_UNIT_QR_PREFIX$safeLoanId|$safeLoanCode|${target.itemIndex}|$safeAssetId|${target.safeUnitIndex}|${target.safeTotalUnits}|$safeUniqueId"
+    }
+
+    fun encodeBookingQrPayload(booking: LabBooking, uniqueBookingCode: String): String {
+        val safeId = booking.id.trim().replace("|", "")
+        val safeCode = uniqueBookingCode.trim().replace("|", "")
+        val safeLab = booking.labId.trim().replace("|", "")
+        val safeDate = booking.dateString.trim().replace("|", "")
+        return "$BOOKING_QR_PREFIX$safeId|$safeCode|$safeLab|$safeDate"
+    }
+
     fun encodeDocQrPayload(verificationCode: String, docNo: String): String {
-        val safeCode = verificationCode.trim().uppercase()
-        val safeDocNo = docNo.trim()
+        val safeCode = verificationCode.trim().uppercase().replace("|", "")
+        val safeDocNo = docNo.trim().replace("|", "")
         return "$DOC_QR_PREFIX$safeCode|$safeDocNo"
     }
 
@@ -71,13 +142,10 @@ object QrCodeUtils {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return ParsedDocQr(raw = "")
         if (trimmed.startsWith(DOC_QR_PREFIX, ignoreCase = true)) {
-            val body = trimmed.substring(DOC_QR_PREFIX.length)
-            val parts = body.split("|")
-            val code = parts.getOrNull(0)?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
-            val docNo = parts.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
+            val parts = trimmed.substring(DOC_QR_PREFIX.length).split("|")
             return ParsedDocQr(
-                verificationCode = code,
-                docNo = docNo,
+                verificationCode = parts.getOrNull(0)?.trim()?.uppercase()?.takeIf { it.isNotEmpty() },
+                docNo = parts.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() },
                 raw = trimmed
             )
         }
@@ -96,46 +164,64 @@ object QrCodeUtils {
             VERIFY_CODE_REGEX.matches(trimmed.uppercase())
     }
 
-    fun isLabQr(raw: String): Boolean {
-        val trimmed = raw.trim()
-        return trimmed.startsWith(LAB_QR_PREFIX, ignoreCase = true)
-    }
+    fun isLabQr(raw: String): Boolean =
+        raw.trim().startsWith(LAB_QR_PREFIX, ignoreCase = true)
 
-    fun isAssetQr(raw: String): Boolean {
-        val trimmed = raw.trim()
-        return trimmed.startsWith(QR_PREFIX, ignoreCase = true)
-    }
+    fun isAssetQr(raw: String): Boolean =
+        raw.trim().startsWith(QR_PREFIX, ignoreCase = true)
+
+    fun isLoanQr(raw: String): Boolean =
+        raw.trim().startsWith(LOAN_QR_PREFIX, ignoreCase = true)
+
+    fun isLoanUnitQr(raw: String): Boolean =
+        raw.trim().startsWith(LOAN_UNIT_QR_PREFIX, ignoreCase = true)
+
+    fun isBookingQr(raw: String): Boolean =
+        raw.trim().startsWith(BOOKING_QR_PREFIX, ignoreCase = true)
 
     fun parseQrPayload(raw: String): ParsedAssetQr {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return ParsedAssetQr(raw = "")
         if (trimmed.startsWith(QR_PREFIX, ignoreCase = true)) {
-            val body = trimmed.substring(QR_PREFIX.length)
-            val parts = body.split("|")
-            val assetId = parts.getOrNull(0)?.trim()?.takeIf { it.isNotEmpty() }
-            val assetCode = parts.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
-            val labId = parts.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() }
+            val parts = trimmed.substring(QR_PREFIX.length).split("|")
             return ParsedAssetQr(
-                assetId = assetId,
-                assetCode = assetCode,
-                labId = labId,
+                assetId = parts.getOrNull(0)?.trim()?.takeIf { it.isNotEmpty() },
+                assetCode = parts.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() },
+                labId = parts.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() },
+                unitIndex = parts.getOrNull(3)?.trim()?.toIntOrNull(),
+                totalUnits = parts.getOrNull(4)?.trim()?.toIntOrNull(),
+                unitLabel = parts.getOrNull(5)?.trim()?.takeIf { it.isNotEmpty() },
+                uniqueUnitId = parts.getOrNull(6)?.trim()?.takeIf { it.isNotEmpty() },
                 raw = trimmed
             )
         }
-        return ParsedAssetQr(
-            assetId = null,
-            assetCode = trimmed,
-            labId = null,
-            raw = trimmed
-        )
+        if (!trimmed.startsWith("SIMLAB:", ignoreCase = true)) {
+            ASSET_UNIT_SUFFIX_REGEX.matchEntire(trimmed)?.let { match ->
+                val baseCode = match.groupValues[1].trim().takeIf { it.isNotEmpty() }
+                val unitIdx = match.groupValues[2].trim().toIntOrNull()
+                val label = match.groupValues[3].trim().takeIf { it.isNotEmpty() }
+                if (baseCode != null && unitIdx != null) {
+                    return ParsedAssetQr(
+                        assetId = null,
+                        assetCode = baseCode,
+                        labId = null,
+                        unitIndex = unitIdx,
+                        totalUnits = null,
+                        unitLabel = label,
+                        uniqueUnitId = trimmed.uppercase(),
+                        raw = trimmed
+                    )
+                }
+            }
+        }
+        return ParsedAssetQr(assetId = null, assetCode = trimmed, labId = null, raw = trimmed)
     }
 
     fun parseLabQrPayload(raw: String): ParsedLabQr {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return ParsedLabQr(raw = "")
         if (trimmed.startsWith(LAB_QR_PREFIX, ignoreCase = true)) {
-            val body = trimmed.substring(LAB_QR_PREFIX.length)
-            val parts = body.split("|")
+            val parts = trimmed.substring(LAB_QR_PREFIX.length).split("|")
             return ParsedLabQr(
                 labCode = parts.getOrNull(0)?.trim()?.takeIf { it.isNotEmpty() },
                 labName = parts.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() },
@@ -143,16 +229,66 @@ object QrCodeUtils {
                 raw = trimmed
             )
         }
-        return ParsedLabQr(
-            labCode = trimmed,
-            labName = null,
-            majorCode = null,
-            raw = trimmed
-        )
+        return ParsedLabQr(labCode = trimmed, raw = trimmed)
+    }
+
+    fun parseLoanQrPayload(raw: String): ParsedLoanQr {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ParsedLoanQr(raw = "")
+        if (trimmed.startsWith(LOAN_QR_PREFIX, ignoreCase = true)) {
+            val parts = trimmed.substring(LOAN_QR_PREFIX.length).split("|")
+            return ParsedLoanQr(
+                loanId = parts.getOrNull(0)?.trim()?.takeIf { it.isNotEmpty() },
+                uniqueLoanCode = parts.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() },
+                labId = parts.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() },
+                raw = trimmed
+            )
+        }
+        return ParsedLoanQr(raw = trimmed)
+    }
+
+    fun parseLoanUnitQrPayload(raw: String): ParsedLoanUnitQr {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ParsedLoanUnitQr(raw = "")
+        if (trimmed.startsWith(LOAN_UNIT_QR_PREFIX, ignoreCase = true)) {
+            val parts = trimmed.substring(LOAN_UNIT_QR_PREFIX.length).split("|")
+            return ParsedLoanUnitQr(
+                loanId = parts.getOrNull(0)?.trim()?.takeIf { it.isNotEmpty() },
+                uniqueLoanCode = parts.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() },
+                itemIndex = parts.getOrNull(2)?.trim()?.toIntOrNull(),
+                assetId = parts.getOrNull(3)?.trim()?.takeIf { it.isNotEmpty() },
+                unitIndex = parts.getOrNull(4)?.trim()?.toIntOrNull(),
+                totalUnits = parts.getOrNull(5)?.trim()?.toIntOrNull(),
+                uniqueUnitId = parts.getOrNull(6)?.trim()?.takeIf { it.isNotEmpty() },
+                raw = trimmed
+            )
+        }
+        return ParsedLoanUnitQr(raw = trimmed)
+    }
+
+    fun parseBookingQrPayload(raw: String): ParsedBookingQr {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ParsedBookingQr(raw = "")
+        if (trimmed.startsWith(BOOKING_QR_PREFIX, ignoreCase = true)) {
+            val parts = trimmed.substring(BOOKING_QR_PREFIX.length).split("|")
+            return ParsedBookingQr(
+                bookingId = parts.getOrNull(0)?.trim()?.takeIf { it.isNotEmpty() },
+                uniqueBookingCode = parts.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() },
+                labId = parts.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() },
+                dateString = parts.getOrNull(3)?.trim()?.takeIf { it.isNotEmpty() },
+                raw = trimmed
+            )
+        }
+        return ParsedBookingQr(raw = trimmed)
     }
 
     fun findMatchingAsset(raw: String, assets: List<Asset>): Asset? {
-        val parsed = parseQrPayload(raw)
+        val trimmed = raw.trim()
+        if (trimmed.isBlank()) return null
+        if (trimmed.startsWith("SIMLAB:", ignoreCase = true) && !isAssetQr(trimmed)) {
+            return null
+        }
+        val parsed = parseQrPayload(trimmed)
         if (parsed.raw.isBlank()) return null
 
         if (!parsed.assetId.isNullOrBlank()) {
@@ -215,6 +351,68 @@ object QrCodeUtils {
         return null
     }
 
+    fun findMatchingLoan(raw: String, loans: List<EquipmentLoan>, prefix: String = "PNJ"): EquipmentLoan? {
+        val trimmed = raw.trim()
+        if (trimmed.isBlank()) return null
+        val targetId: String?
+        val targetCode: String?
+        when {
+            isLoanUnitQr(trimmed) -> {
+                val parsed = parseLoanUnitQrPayload(trimmed)
+                targetId = parsed.loanId
+                targetCode = parsed.uniqueLoanCode
+            }
+            isLoanQr(trimmed) -> {
+                val parsed = parseLoanQrPayload(trimmed)
+                targetId = parsed.loanId
+                targetCode = parsed.uniqueLoanCode
+            }
+            !trimmed.startsWith("SIMLAB:", ignoreCase = true) -> {
+                targetId = trimmed
+                targetCode = LOAN_UNIT_SUFFIX_REGEX.matchEntire(trimmed)?.groupValues?.getOrNull(1)?.trim()
+                    ?: trimmed
+            }
+            else -> return null
+        }
+        if (!targetId.isNullOrBlank()) {
+            loans.firstOrNull { it.id == targetId }?.let { return it }
+        }
+        if (!targetCode.isNullOrBlank()) {
+            loans.firstOrNull {
+                QrLabelIdentityBuilder.buildUniqueLoanCode(it, prefix).equals(targetCode, ignoreCase = true)
+            }?.let { return it }
+        }
+        return null
+    }
+
+    fun findMatchingBooking(raw: String, bookings: List<LabBooking>, prefix: String = "BKG"): LabBooking? {
+        val trimmed = raw.trim()
+        if (trimmed.isBlank()) return null
+        val targetId: String?
+        val targetCode: String?
+        when {
+            isBookingQr(trimmed) -> {
+                val parsed = parseBookingQrPayload(trimmed)
+                targetId = parsed.bookingId
+                targetCode = parsed.uniqueBookingCode
+            }
+            !trimmed.startsWith("SIMLAB:", ignoreCase = true) -> {
+                targetId = trimmed
+                targetCode = trimmed
+            }
+            else -> return null
+        }
+        if (!targetId.isNullOrBlank()) {
+            bookings.firstOrNull { it.id == targetId }?.let { return it }
+        }
+        if (!targetCode.isNullOrBlank()) {
+            bookings.firstOrNull {
+                QrLabelIdentityBuilder.buildUniqueBookingCode(it, prefix).equals(targetCode, ignoreCase = true)
+            }?.let { return it }
+        }
+        return null
+    }
+
     fun generateQrBitmap(payload: String, sizePx: Int = 512): Bitmap? {
         val safePayload = payload.trim().ifBlank { "SIMLAB" }
         val targetSize = sizePx.coerceIn(128, 2048)
@@ -243,239 +441,234 @@ object QrCodeUtils {
         }.getOrNull()
     }
 
+    fun loadCachedLogoBitmapIfEnabled(context: Context, showLogoOverride: Boolean? = null): Bitmap? {
+        val policy = SystemPoliciesRepository.getCachedNumberingQrPolicyStatic(context)
+        val shouldShow = showLogoOverride ?: policy.showSchoolLogoOnQr
+        if (!shouldShow) return null
+        val rawBase64 = SystemConfigRepository(context).getCachedSchoolLogoBase64(context).trim()
+        if (rawBase64.isBlank()) return null
+        val payload = rawBase64.substringAfter("base64,", rawBase64)
+        return runCatching {
+            val bytes = Base64.decode(payload, Base64.DEFAULT)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        }.getOrNull()
+    }
+
     fun generatePrintableAssetLabelBitmap(
         asset: Asset,
         schoolName: String = "SIMLAB",
-        qrBitmap: Bitmap? = null
+        qrBitmap: Bitmap? = null,
+        logoBitmap: Bitmap? = null,
+        language: AppLanguage = AppLanguage.INDONESIAN
     ): Bitmap {
-        val width = 960
-        val height = 420
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        canvas.drawColor(Color.WHITE)
-
-        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            color = Color.parseColor("#0F766E")
-            strokeWidth = 6f
-        }
-        canvas.drawRoundRect(RectF(12f, 12f, width - 12f, height - 12f), 24f, 24f, borderPaint)
-
-        val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = Color.parseColor("#0F766E")
-        }
-        canvas.drawRoundRect(RectF(24f, 24f, width - 24f, 92f), 16f, 16f, headerPaint)
-
-        val headerTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = 28f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        val headerTitle = "INVENTARIS • ${schoolName.ifBlank { "SIMLAB" }.uppercase()}"
-        canvas.drawText(headerTitle.take(44), 44f, 68f, headerTextPaint)
-
-        val resolvedQr = qrBitmap ?: generateQrBitmap(encodeAssetQrPayload(asset), 290)
-        if (resolvedQr != null) {
-            val qrRect = RectF(36f, 114f, 326f, 404f)
-            canvas.drawBitmap(resolvedQr, null, qrRect, null)
-        }
-
-        val codePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#0F766E")
-            textSize = 34f
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-        }
-        canvas.drawText(asset.code.ifBlank { "-" }, 356f, 152f, codePaint)
-
-        val namePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#0F172A")
-            textSize = 30f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        val safeName = asset.name.ifBlank { "Aset Lab" }
-        val nameLayout = StaticLayout.Builder.obtain(
-            safeName,
-            0,
-            safeName.length,
-            namePaint,
-            width - 392
-        ).setMaxLines(2)
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-            .build()
-        canvas.save()
-        canvas.translate(356f, 174f)
-        nameLayout.draw(canvas)
-        canvas.restore()
-
-        val metaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#334155")
-            textSize = 23f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-        }
-        val labCategory = "Lab ${asset.labId} • ${asset.categoryName.ifBlank { "Perangkat Lab" }}"
-        canvas.drawText(labCategory.take(45), 356f, 294f, metaPaint)
-
-        val brandModel = listOf(asset.brand, asset.model)
-            .filter { it.isNotBlank() }
-            .joinToString(" • ")
-            .ifBlank { "Milik Inventaris Laboratorium" }
-        canvas.drawText(brandModel.take(48), 356f, 332f, metaPaint)
-
-        val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#64748B")
-            textSize = 19f
-        }
-        canvas.drawText("Pindai QR dengan aplikasi SIMLAB untuk aksi cepat & opname", 356f, 382f, footerPaint)
-
-        return bitmap
+        val target = QrLabelIdentityBuilder.expandAssetUnits(asset).first()
+        return UnifiedLabelRenderer.createAssetUnitLabelBitmap(
+            target = target,
+            schoolName = schoolName,
+            language = language,
+            logoBitmap = logoBitmap,
+            qrBitmap = qrBitmap
+        )
     }
 
     fun generatePrintableLabLabelBitmap(
         lab: Lab,
         schoolName: String = "SIMLAB",
-        qrBitmap: Bitmap? = null
-    ): Bitmap {
-        val width = 960
-        val height = 420
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        canvas.drawColor(Color.WHITE)
-
-        val accentColor = Color.parseColor("#0369A1")
-        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            color = accentColor
-            strokeWidth = 6f
-        }
-        canvas.drawRoundRect(RectF(12f, 12f, width - 12f, height - 12f), 24f, 24f, borderPaint)
-
-        val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = accentColor
-        }
-        canvas.drawRoundRect(RectF(24f, 24f, width - 24f, 92f), 16f, 16f, headerPaint)
-
-        val headerTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = 28f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        val headerTitle = "RUANG LAB • ${schoolName.ifBlank { "SIMLAB" }.uppercase()}"
-        canvas.drawText(headerTitle.take(44), 44f, 68f, headerTextPaint)
-
-        val resolvedQr = qrBitmap ?: generateQrBitmap(encodeLabQrPayload(lab), 290)
-        if (resolvedQr != null) {
-            val qrRect = RectF(36f, 114f, 326f, 404f)
-            canvas.drawBitmap(resolvedQr, null, qrRect, null)
-        }
-
-        val codePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = accentColor
-            textSize = 36f
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-        }
-        canvas.drawText(lab.code.ifBlank { "-" }, 356f, 152f, codePaint)
-
-        val namePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#0F172A")
-            textSize = 30f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        val safeName = lab.name.ifBlank { "Ruang Laboratorium" }
-        val nameLayout = StaticLayout.Builder.obtain(
-            safeName,
-            0,
-            safeName.length,
-            namePaint,
-            width - 392
-        ).setMaxLines(2)
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-            .build()
-        canvas.save()
-        canvas.translate(356f, 174f)
-        nameLayout.draw(canvas)
-        canvas.restore()
-
-        val metaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#334155")
-            textSize = 23f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-        }
-        val scopeLoc = "${lab.effectiveMajorCode()} • ${lab.location.ifBlank { "Area Lab" }} (${lab.capacity} Kursi)"
-        canvas.drawText(scopeLoc.take(46), 356f, 294f, metaPaint)
-
-        val picLine = "PIC: ${lab.picName.ifBlank { "Pengelola Lab" }}"
-        canvas.drawText(picLine.take(46), 356f, 332f, metaPaint)
-
-        val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#64748B")
-            textSize = 19f
-        }
-        canvas.drawText("Pindai QR dengan SIMLAB untuk peminjaman ruang lab otomatis", 356f, 382f, footerPaint)
-
-        return bitmap
-    }
+        qrBitmap: Bitmap? = null,
+        logoBitmap: Bitmap? = null,
+        language: AppLanguage = AppLanguage.INDONESIAN
+    ): Bitmap = UnifiedLabelRenderer.createLabLabelBitmap(
+        lab = lab,
+        schoolName = schoolName,
+        language = language,
+        logoBitmap = logoBitmap,
+        qrBitmap = qrBitmap
+    )
 
     fun shareQrLabelBitmap(
         context: Context,
         asset: Asset,
         schoolName: String = "SIMLAB"
     ): Result<Unit> {
+        val target = QrLabelIdentityBuilder.expandAssetUnits(asset).first()
+        return shareAssetUnitQrLabelBitmap(context, target, schoolName)
+    }
+
+    fun shareAssetUnitQrLabelBitmap(
+        context: Context,
+        target: AssetUnitQrTarget,
+        schoolName: String = "SIMLAB",
+        language: AppLanguage = AppLanguage.INDONESIAN,
+        showConditionBadge: Boolean? = null,
+        showSchoolLogo: Boolean? = null
+    ): Result<Unit> {
         return runCatching {
-            val labelBitmap = generatePrintableAssetLabelBitmap(asset, schoolName)
-            val cacheFolder = File(context.cacheDir, "qr_labels").apply { mkdirs() }
-            val safeCode = asset.code.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "asset" }
-            val outFile = File(cacheFolder, "label_${safeCode}_${asset.id.take(6)}.png")
-            FileOutputStream(outFile).use { stream ->
-                labelBitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+            val policy = SystemPoliciesRepository.getCachedNumberingQrPolicyStatic(context)
+            val logo = loadCachedLogoBitmapIfEnabled(context, showSchoolLogo ?: policy.showSchoolLogoOnQr)
+            val labelBitmap = try {
+                UnifiedLabelRenderer.createAssetUnitLabelBitmap(
+                    target = target,
+                    schoolName = schoolName,
+                    language = language,
+                    showConditionBadge = showConditionBadge ?: policy.showConditionBadgeOnQr,
+                    logoBitmap = logo
+                )
+            } finally {
+                runCatching { logo?.recycle() }
             }
-            val uri = FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                outFile
+            val safeName = target.uniqueUnitId.replace(SAFE_FILENAME_REGEX, "_").ifBlank { "asset_unit" }
+            shareBitmapAsPng(
+                context = context,
+                bitmap = labelBitmap,
+                fileName = "label_${safeName}.png",
+                subject = "Label QR ${target.asset.code} (${target.unitBadgeText}) - ${target.asset.name}",
+                text = "Label QR ${target.asset.name} (${target.asset.code}) • ${target.unitBadgeText} • ID: ${target.uniqueUnitId}",
+                chooserTitle = "Bagikan Label QR Aset"
             )
-            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "image/png"
-                putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, "Label QR Aset ${asset.code} - ${asset.name}")
-                putExtra(Intent.EXTRA_TEXT, "Label QR Inventaris ${asset.name} (${asset.code}) - Lab ${asset.labId}")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            val chooser = Intent.createChooser(shareIntent, "Bagikan Label QR Aset")
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(chooser)
         }
     }
 
     fun shareLabQrLabelBitmap(
         context: Context,
         lab: Lab,
-        schoolName: String = "SIMLAB"
+        schoolName: String = "SIMLAB",
+        language: AppLanguage = AppLanguage.INDONESIAN
     ): Result<Unit> {
         return runCatching {
-            val labelBitmap = generatePrintableLabLabelBitmap(lab, schoolName)
-            val cacheFolder = File(context.cacheDir, "qr_labels").apply { mkdirs() }
-            val safeCode = lab.code.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "lab" }
-            val outFile = File(cacheFolder, "label_lab_${safeCode}.png")
-            FileOutputStream(outFile).use { stream ->
-                labelBitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+            val logo = loadCachedLogoBitmapIfEnabled(context)
+            val labelBitmap = try {
+                generatePrintableLabLabelBitmap(lab, schoolName, logoBitmap = logo, language = language)
+            } finally {
+                runCatching { logo?.recycle() }
             }
-            val uri = FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                outFile
+            val safeCode = lab.code.replace(SAFE_FILENAME_REGEX, "_").ifBlank { "lab" }
+            shareBitmapAsPng(
+                context = context,
+                bitmap = labelBitmap,
+                fileName = "label_lab_${safeCode}.png",
+                subject = "Label QR Ruang Lab ${lab.code} - ${lab.name}",
+                text = "Label QR Ruang Lab ${lab.name} (${lab.code}) - Pindai untuk Peminjaman Lab",
+                chooserTitle = "Bagikan Label QR Ruang Lab"
             )
-            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "image/png"
-                putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, "Label QR Ruang Lab ${lab.code} - ${lab.name}")
-                putExtra(Intent.EXTRA_TEXT, "Label QR Ruang Lab ${lab.name} (${lab.code}) - Pindai untuk Peminjaman Lab")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            val chooser = Intent.createChooser(shareIntent, "Bagikan Label QR Ruang Lab")
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(chooser)
         }
+    }
+
+    fun shareLoanTicketBitmap(
+        context: Context,
+        loan: EquipmentLoan,
+        uniqueLoanCode: String,
+        schoolName: String = "SIMLAB",
+        language: AppLanguage = AppLanguage.INDONESIAN
+    ): Result<Unit> = runCatching {
+        val logo = loadCachedLogoBitmapIfEnabled(context)
+        val bitmap = try {
+            UnifiedLabelRenderer.createLoanTicketBitmap(
+                loan = loan,
+                uniqueLoanCode = uniqueLoanCode,
+                schoolName = schoolName,
+                language = language,
+                logoBitmap = logo
+            )
+        } finally {
+            runCatching { logo?.recycle() }
+        }
+        val safeCode = uniqueLoanCode.replace(SAFE_FILENAME_REGEX, "_").ifBlank { "loan" }
+        shareBitmapAsPng(
+            context = context,
+            bitmap = bitmap,
+            fileName = "ticket_loan_${safeCode}.png",
+            subject = "Tiket QR Peminjaman Alat $uniqueLoanCode",
+            text = "Tiket QR Peminjaman Alat $uniqueLoanCode • ${loan.borrowerName} (${loan.labId})",
+            chooserTitle = "Bagikan Tiket QR Pinjaman"
+        )
+    }
+
+    fun shareLoanUnitLabelBitmap(
+        context: Context,
+        target: LoanUnitQrTarget,
+        schoolName: String = "SIMLAB",
+        language: AppLanguage = AppLanguage.INDONESIAN
+    ): Result<Unit> = runCatching {
+        val logo = loadCachedLogoBitmapIfEnabled(context)
+        val bitmap = try {
+            UnifiedLabelRenderer.createLoanUnitLabelBitmap(
+                target = target,
+                schoolName = schoolName,
+                language = language,
+                logoBitmap = logo
+            )
+        } finally {
+            runCatching { logo?.recycle() }
+        }
+        val safeCode = target.uniqueUnitId.replace(SAFE_FILENAME_REGEX, "_").ifBlank { "loan_unit" }
+        shareBitmapAsPng(
+            context = context,
+            bitmap = bitmap,
+            fileName = "label_loan_unit_${safeCode}.png",
+            subject = "Label Unit Pinjaman ${target.item.assetName} (${target.unitBadgeText})",
+            text = "Label QR Unit Pinjaman ${target.item.assetName} • ${target.unitBadgeText} • ID: ${target.uniqueUnitId}",
+            chooserTitle = "Bagikan Label QR Unit Pinjaman"
+        )
+    }
+
+    fun shareBookingTicketBitmap(
+        context: Context,
+        booking: LabBooking,
+        uniqueBookingCode: String,
+        schoolName: String = "SIMLAB",
+        language: AppLanguage = AppLanguage.INDONESIAN
+    ): Result<Unit> = runCatching {
+        val logo = loadCachedLogoBitmapIfEnabled(context)
+        val bitmap = try {
+            UnifiedLabelRenderer.createBookingTicketBitmap(
+                booking = booking,
+                uniqueBookingCode = uniqueBookingCode,
+                schoolName = schoolName,
+                language = language,
+                logoBitmap = logo
+            )
+        } finally {
+            runCatching { logo?.recycle() }
+        }
+        val safeCode = uniqueBookingCode.replace(SAFE_FILENAME_REGEX, "_").ifBlank { "booking" }
+        shareBitmapAsPng(
+            context = context,
+            bitmap = bitmap,
+            fileName = "ticket_booking_${safeCode}.png",
+            subject = "Tiket QR Peminjaman Lab $uniqueBookingCode",
+            text = "Tiket QR Peminjaman Lab $uniqueBookingCode • ${booking.labName.ifBlank { booking.labId }} (${booking.dateString})",
+            chooserTitle = "Bagikan Tiket QR Booking Lab"
+        )
+    }
+
+    private fun shareBitmapAsPng(
+        context: Context,
+        bitmap: Bitmap,
+        fileName: String,
+        subject: String,
+        text: String,
+        chooserTitle: String
+    ) {
+        val cacheFolder = File(context.cacheDir, "qr_labels").apply { mkdirs() }
+        val outFile = File(cacheFolder, fileName)
+        FileOutputStream(outFile).use { stream ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+        }
+        runCatching { bitmap.recycle() }
+        val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            outFile
+        )
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, subject)
+            putExtra(Intent.EXTRA_TEXT, text)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooser = Intent.createChooser(shareIntent, chooserTitle)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(chooser)
     }
 }

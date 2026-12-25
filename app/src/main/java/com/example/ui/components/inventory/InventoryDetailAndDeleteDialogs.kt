@@ -1,5 +1,6 @@
 package com.example.ui.components.inventory
 
+import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -29,18 +31,22 @@ import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -49,6 +55,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.inventory.Asset
 import com.example.data.model.inventory.EquipmentLoan
+import com.example.data.model.inventory.WorkstationUnit
+import com.example.data.repository.governance.SystemNumberingQrPolicy
+import com.example.data.repository.governance.SystemReportSignatory
 import com.example.domain.inventory.AssetStockPolicy
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
@@ -58,7 +67,11 @@ import com.example.ui.theme.labelFor
 import com.example.ui.theme.localizedText
 import com.example.util.LabelPrintHelper
 import com.example.util.QrCodeUtils
+import com.example.util.QrLabelIdentityBuilder
+import com.example.util.UnifiedLabelRenderer
 import com.example.ui.components.shared.DetailRow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -68,6 +81,10 @@ fun AssetDetailDialog(
     canEdit: Boolean,
     schoolName: String = "SIMLAB",
     workstationCount: Int = 0,
+    workstations: List<WorkstationUnit> = emptyList(),
+    numberingQrPolicy: SystemNumberingQrPolicy = SystemNumberingQrPolicy(),
+    reportSignatory: SystemReportSignatory = SystemReportSignatory(),
+    onOpenLabelPreview: (() -> Unit)? = null,
     onOpenWorkstations: (() -> Unit)? = null,
     onOpenTimeline: (() -> Unit)? = null,
     onDismiss: () -> Unit,
@@ -75,11 +92,32 @@ fun AssetDetailDialog(
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
-    val qrPayload = remember(asset.id, asset.code, asset.labId) {
-        QrCodeUtils.encodeAssetQrPayload(asset)
+    val unitTargets = remember(asset, workstations) {
+        QrLabelIdentityBuilder.expandAssetUnits(asset, workstations)
     }
-    val qrBitmap = remember(qrPayload) {
-        QrCodeUtils.generateQrBitmap(qrPayload, 420)
+    val primaryTarget = unitTargets.first()
+    val labelBitmap by produceState<Bitmap?>(
+        initialValue = null,
+        primaryTarget,
+        schoolName,
+        lang,
+        numberingQrPolicy.showSchoolLogoOnQr,
+        numberingQrPolicy.showConditionBadgeOnQr
+    ) {
+        value = withContext(Dispatchers.Default) {
+            val logo = QrCodeUtils.loadCachedLogoBitmapIfEnabled(context, numberingQrPolicy.showSchoolLogoOnQr)
+            try {
+                UnifiedLabelRenderer.createAssetUnitLabelBitmap(
+                    target = primaryTarget,
+                    schoolName = schoolName,
+                    language = lang,
+                    showConditionBadge = numberingQrPolicy.showConditionBadgeOnQr,
+                    logoBitmap = logo
+                )
+            } finally {
+                runCatching { logo?.recycle() }
+            }
+        }
     }
     val effectiveAvail = remember(asset, activeLoans) {
         AssetStockPolicy.effectiveAvailableStock(asset, activeLoans)
@@ -107,44 +145,70 @@ fun AssetDetailDialog(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
-                        .padding(14.dp),
+                        .padding(12.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (qrBitmap != null) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color.White)
-                                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
-                                    .padding(10.dp)
-                            ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(UnifiedLabelRenderer.PREVIEW_WIDTH_PX.toFloat() / UnifiedLabelRenderer.PREVIEW_HEIGHT_PX.toFloat())
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color.White)
+                                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f), RoundedCornerShape(10.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            val bmp = labelBitmap
+                            if (bmp != null) {
                                 Image(
-                                    bitmap = qrBitmap.asImageBitmap(),
-                                    contentDescription = localizedText("Kode QR Aset ${asset.code}", "Asset QR Code ${asset.code}"),
-                                    modifier = Modifier.size(136.dp)
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = localizedText("Label QR ${asset.code} ${primaryTarget.unitBadgeText}", "QR Label ${asset.code} ${primaryTarget.unitBadgeText}"),
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxWidth()
                                 )
+                            } else {
+                                CircularProgressIndicator(modifier = Modifier.size(26.dp), strokeWidth = 2.5.dp)
                             }
-                        } else {
-                            Icon(Icons.Default.QrCode2, contentDescription = "QR Code", modifier = Modifier.size(80.dp), tint = TealLight)
                         }
                         Text(
-                            text = asset.code,
+                            text = "${primaryTarget.unitBadgeText} • ${primaryTarget.uniqueUnitId}",
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
+                            fontSize = 11.5.sp,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            if (onOpenLabelPreview != null) {
+                                OutlinedButton(
+                                    onClick = onOpenLabelPreview,
+                                    modifier = Modifier.heightIn(min = 48.dp).testTag("btn_open_unit_label_preview_from_detail"),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Icon(Icons.Default.QrCode2, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        localizedText("Pratinjau (${unitTargets.size} Unit)", "Preview (${unitTargets.size} Units)"),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
                             OutlinedButton(
                                 onClick = {
-                                    val res = QrCodeUtils.shareQrLabelBitmap(context, asset, schoolName)
+                                    val res = QrCodeUtils.shareAssetUnitQrLabelBitmap(
+                                        context = context,
+                                        target = primaryTarget,
+                                        schoolName = schoolName,
+                                        language = lang,
+                                        showConditionBadge = numberingQrPolicy.showConditionBadgeOnQr,
+                                        showSchoolLogo = numberingQrPolicy.showSchoolLogoOnQr
+                                    )
                                     if (res.isFailure) {
                                         Toast.makeText(
                                             context,
@@ -158,15 +222,19 @@ fun AssetDetailDialog(
                             ) {
                                 Icon(Icons.Default.Share, contentDescription = localizedText("Bagikan Label QR", "Share QR Label"), modifier = Modifier.size(15.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(localizedText("Bagikan Label QR", "Share QR Label"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text(localizedText("Bagikan Label", "Share Label"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             }
                             OutlinedButton(
                                 onClick = {
-                                    val res = LabelPrintHelper.printAssetLabels(
+                                    val res = LabelPrintHelper.printAssetUnitLabels(
                                         context = context,
-                                        assets = listOf(asset),
+                                        targets = unitTargets,
                                         schoolName = schoolName,
-                                        language = lang
+                                        language = lang,
+                                        preset = numberingQrPolicy.resolvedQrPreset,
+                                        showConditionBadge = numberingQrPolicy.showConditionBadgeOnQr,
+                                        showSchoolLogo = numberingQrPolicy.showSchoolLogoOnQr,
+                                        signatory = reportSignatory
                                     )
                                     if (res.isFailure) {
                                         Toast.makeText(
@@ -181,7 +249,12 @@ fun AssetDetailDialog(
                             ) {
                                 Icon(Icons.Default.Print, contentDescription = localizedText("Cetak Label QR", "Print QR Label"), modifier = Modifier.size(15.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(localizedText("Cetak Label", "Print Label"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    if (unitTargets.size > 1) localizedText("Cetak (${unitTargets.size} Unit)", "Print (${unitTargets.size} Units)")
+                                    else localizedText("Cetak Label", "Print Label"),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
                             }
                         }
                     }

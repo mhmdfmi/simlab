@@ -1,5 +1,6 @@
 package com.example.ui.screens.master
 
+import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,6 +42,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,6 +54,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -59,6 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -66,6 +71,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.example.util.UnifiedLabelRenderer
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.shared.Lab
 import com.example.data.model.shared.SchoolMajor
@@ -528,11 +536,25 @@ private fun LabRoomQrDialog(
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
-    val qrPayload = remember(lab.code, lab.name, lab.majorCode, lab.isSharedRoom) {
-        QrCodeUtils.encodeLabQrPayload(lab)
-    }
-    val qrBitmap = remember(qrPayload) {
-        QrCodeUtils.generateQrBitmap(qrPayload, 420)
+    val labelBitmap by produceState<Bitmap?>(
+        initialValue = null,
+        lab,
+        schoolName,
+        lang
+    ) {
+        value = withContext(Dispatchers.Default) {
+            val logo = QrCodeUtils.loadCachedLogoBitmapIfEnabled(context)
+            try {
+                UnifiedLabelRenderer.createLabLabelBitmap(
+                    lab = lab,
+                    schoolName = schoolName,
+                    language = lang,
+                    logoBitmap = logo
+                )
+            } finally {
+                runCatching { logo?.recycle() }
+            }
+        }
     }
 
     AlertDialog(
@@ -549,19 +571,25 @@ private fun LabRoomQrDialog(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (qrBitmap != null) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.White)
-                            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
-                            .padding(10.dp)
-                    ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(UnifiedLabelRenderer.PREVIEW_WIDTH_PX.toFloat() / UnifiedLabelRenderer.PREVIEW_HEIGHT_PX.toFloat())
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.White)
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f), RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val bmp = labelBitmap
+                    if (bmp != null) {
                         Image(
-                            bitmap = qrBitmap.asImageBitmap(),
-                            contentDescription = localizedText("Kode QR Ruang Lab ${lab.code}", "Lab Room QR Code ${lab.code}"),
-                            modifier = Modifier.size(148.dp)
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = localizedText("Label QR Ruang Lab ${lab.code}", "Lab Room QR Label ${lab.code}"),
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxWidth()
                         )
+                    } else {
+                        CircularProgressIndicator(modifier = Modifier.size(26.dp), strokeWidth = 2.5.dp, color = Color(0xFF0284C7))
                     }
                 }
                 Text(

@@ -3,6 +3,7 @@ package com.example.ui.navigation
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -59,9 +60,13 @@ import com.example.NotificationTapRoute
 import com.example.application.ReminderSyncCoordinator
 import com.example.application.SimlabAppViewModel
 import com.example.application.SimlabAppViewModelFactory
+import com.example.data.model.booking.LabBooking
 import com.example.data.model.inventory.Asset
+import com.example.data.model.inventory.EquipmentLoan
 import com.example.data.model.shared.Lab
 import com.example.data.model.access.UserProfile
+import com.example.ui.components.shared.BookingQrTicketDialog
+import com.example.ui.components.shared.LoanQrTicketDialog
 import com.example.ui.components.shared.LocalSchoolCalendarContext
 import com.example.ui.components.shared.MaintenanceModeGlobalBanner
 import com.example.ui.components.shared.SchoolCalendarUiContext
@@ -73,6 +78,7 @@ import com.example.domain.shared.AccessPolicy
 import com.example.domain.shared.MultiMajorScopePolicy
 import com.example.ui.components.inventory.AssetQuickActionSheet
 import com.example.ui.components.inventory.AssetTimelineSheet
+import com.example.util.ParsedAssetQr
 import com.example.ui.components.documents.DocumentVerificationDialog
 import com.example.ui.components.documents.viewer.DocumentViewerBus
 import com.example.ui.components.documents.viewer.UniversalDocumentViewerDialog
@@ -158,7 +164,10 @@ fun SimlabAppShell(
     var showGlobalQrScanner by remember { mutableStateOf(false) }
     var scannedDocQrRaw by remember { mutableStateOf<String?>(null) }
     var scannedAssetForQuickAction by remember { mutableStateOf<Asset?>(null) }
+    var scannedAssetUnitInfo by remember { mutableStateOf<ParsedAssetQr?>(null) }
     var scannedLabForQuickAction by remember { mutableStateOf<Lab?>(null) }
+    var scannedLoanForTicket by remember { mutableStateOf<EquipmentLoan?>(null) }
+    var scannedBookingForTicket by remember { mutableStateOf<LabBooking?>(null) }
     var prefilledLoanAsset by remember { mutableStateOf<Asset?>(null) }
     var prefilledReportAsset by remember { mutableStateOf<Asset?>(null) }
     var prefilledMaintenanceAsset by remember { mutableStateOf<Asset?>(null) }
@@ -651,9 +660,19 @@ fun SimlabAppShell(
         val scopedLabs = remember(uiState.allLabs, userProfile) {
             MultiMajorScopePolicy.scopedLabsForUser(userProfile, uiState.allLabs)
         }
+        val scopedLoans = remember(uiState.sharedLoans, userProfile, uiState.allLabs) {
+            MultiMajorScopePolicy.filterScopedLoans(uiState.sharedLoans, userProfile, uiState.allLabs)
+        }
+        val scopedBookings = remember(uiState.sharedBookings, userProfile, uiState.allLabs) {
+            MultiMajorScopePolicy.filterScopedBookings(uiState.sharedBookings, userProfile, uiState.allLabs)
+        }
         QrScannerDialog(
             assets = scopedAssets,
             labs = scopedLabs,
+            loans = scopedLoans,
+            bookings = scopedBookings,
+            loanCodePrefix = uiState.numberingQrPolicy.loanCodePrefix,
+            bookingCodePrefix = uiState.numberingQrPolicy.bookingCodePrefix,
             onDismiss = { showGlobalQrScanner = false },
             onDocumentQrDetected = { rawDocQr ->
                 showGlobalQrScanner = false
@@ -663,10 +682,44 @@ fun SimlabAppShell(
                 showGlobalQrScanner = false
                 scannedLabForQuickAction = lab
             },
+            onLoanFound = { loan, _, _ ->
+                showGlobalQrScanner = false
+                scannedLoanForTicket = loan
+            },
+            onBookingFound = { booking, _, _ ->
+                showGlobalQrScanner = false
+                scannedBookingForTicket = booking
+            },
+            onAssetUnitFound = { asset, parsed, _ ->
+                showGlobalQrScanner = false
+                scannedAssetUnitInfo = parsed
+                scannedAssetForQuickAction = asset
+            },
             onAssetFound = { asset, _ ->
                 showGlobalQrScanner = false
+                scannedAssetUnitInfo = null
                 scannedAssetForQuickAction = asset
             }
+        )
+    }
+
+    scannedLoanForTicket?.let { loan ->
+        LoanQrTicketDialog(
+            loan = loan,
+            schoolName = uiState.generalInfo.schoolName,
+            numberingQrPolicy = uiState.numberingQrPolicy,
+            reportSignatory = uiState.reportSignatory,
+            onDismiss = { scannedLoanForTicket = null }
+        )
+    }
+
+    scannedBookingForTicket?.let { booking ->
+        BookingQrTicketDialog(
+            booking = booking,
+            schoolName = uiState.generalInfo.schoolName,
+            numberingQrPolicy = uiState.numberingQrPolicy,
+            reportSignatory = uiState.reportSignatory,
+            onDismiss = { scannedBookingForTicket = null }
         )
     }
 
@@ -719,29 +772,38 @@ fun SimlabAppShell(
                 labs = uiState.allLabs
             ),
             inOpnameMode = false,
-            onDismiss = { scannedAssetForQuickAction = null },
+            scannedUnitInfo = scannedAssetUnitInfo,
+            onDismiss = {
+                scannedAssetForQuickAction = null
+                scannedAssetUnitInfo = null
+            },
             onBorrowAsset = { target ->
                 scannedAssetForQuickAction = null
+                scannedAssetUnitInfo = null
                 prefilledLoanAsset = target
                 currentDestination = SimlabNavDestination.LOAN
             },
             onReportDamage = { target ->
                 scannedAssetForQuickAction = null
+                scannedAssetUnitInfo = null
                 prefilledReportAsset = target
                 currentDestination = SimlabNavDestination.REPORTS
             },
             onScheduleMaintenance = { target ->
                 scannedAssetForQuickAction = null
+                scannedAssetUnitInfo = null
                 prefilledMaintenanceAsset = target
                 currentDestination = SimlabNavDestination.MAINTENANCE
             },
             onViewDetail = { target ->
                 scannedAssetForQuickAction = null
+                scannedAssetUnitInfo = null
                 highlightedInventoryAssetId = target.id
                 currentDestination = SimlabNavDestination.INVENTORY
             },
             onOpenTimeline = { target ->
                 scannedAssetForQuickAction = null
+                scannedAssetUnitInfo = null
                 timelineAsset = target
             }
         )
