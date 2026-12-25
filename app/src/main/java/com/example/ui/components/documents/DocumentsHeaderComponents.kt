@@ -1,17 +1,14 @@
 package com.example.ui.components.documents
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,47 +19,171 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.FileOpen
-import androidx.compose.material.icons.filled.FolderShared
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.documents.DocumentCategory
 import com.example.data.model.documents.DocumentFolder
-import com.example.data.model.shared.Lab
 import com.example.data.model.documents.LabDocument
+import com.example.data.model.shared.Lab
+import com.example.ui.components.shared.SimlabPageHeader
+import com.example.ui.components.shared.SimlabSearchFilterBar
+import com.example.ui.components.shared.SimlabSortMenuChip
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.labelFor
 import com.example.util.DocumentFileTypeFilter
 import com.example.util.DocumentSortOption
-import com.example.ui.components.shared.ConditionFilterChip
-import com.example.ui.components.shared.SimlabPageHeader
-import com.example.ui.components.shared.SimlabSortMenuChip
 
+/**
+ * Satu baris chip Filter ringkas: chip pemicu Filter (dengan jumlah aktif)
+ * diikuti chip filter aktif yang dapat ditutup langsung.
+ */
+@Composable
+fun RowScope.DocumentsFilterChipRow(
+    activeFilterCount: Int,
+    activeLabChipLabel: String?,
+    activeCategoryChipLabel: String?,
+    activeFileTypeChipLabel: String?,
+    onOpenFilterSheet: () -> Unit,
+    onClearLabFilter: () -> Unit,
+    onClearCategoryFilter: () -> Unit,
+    onClearFileTypeFilter: () -> Unit
+) {
+    val lang = LocalAppLanguage.current
+    val primary = MaterialTheme.colorScheme.primary
+    val hasActiveFilters = activeFilterCount > 0
+
+    Row(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .heightIn(min = 36.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (hasActiveFilters) primary else MaterialTheme.colorScheme.surface)
+            .border(
+                width = 1.dp,
+                color = if (hasActiveFilters) primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                shape = RoundedCornerShape(999.dp)
+            )
+            .semantics { selected = hasActiveFilters }
+            .clickable(onClick = onOpenFilterSheet)
+            .padding(horizontal = 13.dp, vertical = 7.dp)
+            .testTag("btn_filter_documents"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Default.Tune,
+            contentDescription = null,
+            tint = if (hasActiveFilters) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(14.dp)
+        )
+        Text(
+            text = if (hasActiveFilters) {
+                SimlabStrings.pick(lang, "Filter ($activeFilterCount)", "Filter ($activeFilterCount)")
+            } else {
+                SimlabStrings.pick(lang, "Filter", "Filter")
+            },
+            color = if (hasActiveFilters) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 11.5.sp,
+            fontWeight = if (hasActiveFilters) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+
+    if (!activeLabChipLabel.isNullOrBlank()) {
+        ActiveFilterDismissChip(
+            label = activeLabChipLabel,
+            onDismiss = onClearLabFilter,
+            testTag = "chip_clear_doc_lab"
+        )
+    }
+    if (!activeCategoryChipLabel.isNullOrBlank()) {
+        ActiveFilterDismissChip(
+            label = activeCategoryChipLabel,
+            onDismiss = onClearCategoryFilter,
+            testTag = "chip_clear_doc_category"
+        )
+    }
+    if (!activeFileTypeChipLabel.isNullOrBlank()) {
+        ActiveFilterDismissChip(
+            label = activeFileTypeChipLabel,
+            onDismiss = onClearFileTypeFilter,
+            testTag = "chip_clear_doc_filetype"
+        )
+    }
+}
+
+@Composable
+private fun ActiveFilterDismissChip(
+    label: String,
+    onDismiss: () -> Unit,
+    testTag: String
+) {
+    val lang = LocalAppLanguage.current
+    val primary = MaterialTheme.colorScheme.primary
+    Row(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .heightIn(min = 36.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(primary.copy(alpha = 0.14f))
+            .border(1.dp, primary.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+            .clickable(
+                onClickLabel = SimlabStrings.pick(lang, "Hapus filter $label", "Remove filter $label"),
+                onClick = onDismiss
+            )
+            .padding(start = 12.dp, end = 9.dp, top = 7.dp, bottom = 7.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Text(
+            text = label,
+            color = primary,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false
+        )
+        Icon(
+            imageVector = Icons.Default.Close,
+            contentDescription = SimlabStrings.pick(lang, "Hapus filter $label", "Remove filter $label"),
+            tint = primary,
+            modifier = Modifier.size(13.dp)
+        )
+    }
+}
+
+/**
+ * Header ringkas Documents untuk pemakaian mandiri atau pengujian komponen:
+ * menampilkan judul, pencarian, satu baris chip Filter (membuka bottom sheet),
+ * dan baris urutkan.
+ */
 @Composable
 fun DocumentsHeaderSection(
     isPermanentCreator: Boolean,
@@ -92,201 +213,87 @@ fun DocumentsHeaderSection(
     onOpenDeviceFileClick: (() -> Unit)? = null
 ) {
     val lang = LocalAppLanguage.current
-    val primary = MaterialTheme.colorScheme.primary
-    val docCountsByFolder = remember(docs) { docs.groupingBy { it.folderId }.eachCount() }
-    val docCountsByCategory = remember(docs) { docs.groupingBy { it.category }.eachCount() }
-    val unfiledDocCount = remember(docs) { docs.count { it.folderId.isBlank() } }
+    var showFilterSheet by remember { mutableStateOf(false) }
+
+    val defaultLabFilter = remember(isPermanentCreator, scopedLabs) {
+        if (isPermanentCreator) "ALL" else (scopedLabs.firstOrNull()?.code ?: "__NO_LAB__")
+    }
+    val labChipLabel = if (activeLabFilter != defaultLabFilter && activeLabFilter.isNotBlank()) {
+        if (activeLabFilter == "ALL") {
+            SimlabStrings.allLabRooms(lang)
+        } else {
+            scopedLabs.firstOrNull { it.code == activeLabFilter }?.name ?: activeLabFilter
+        }
+    } else null
+    val categoryChipLabel = selectedCategoryFilter?.let { code ->
+        DocumentCategory.fromCode(code).shortLabelFor(lang)
+    }
+    val fileTypeChipLabel = selectedFileTypeFilter
+        .takeIf { it != DocumentFileTypeFilter.ALL }
+        ?.labelFor(lang)
+    val activeFilterCount = listOf(labChipLabel, categoryChipLabel, fileTypeChipLabel).count { it != null }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Spacer(modifier = Modifier.height(12.dp))
         SimlabPageHeader(
             title = SimlabStrings.pick(lang, "Dokumen & SOP Ruang Lab", "Lab Room Documents & SOPs"),
-            subtitle = if (!isPermanentCreator && !activeMajorLabel.isNullOrBlank()) SimlabStrings.pick(lang, "Jurusan $activeMajorLabel", "$activeMajorLabel Major") else null,
+            subtitle = if (!isPermanentCreator && !activeMajorLabel.isNullOrBlank()) {
+                SimlabStrings.pick(lang, "Jurusan $activeMajorLabel", "$activeMajorLabel Major")
+            } else null,
             leadingIcon = Icons.Default.Description
         )
 
-        Spacer(modifier = Modifier.height(10.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (canCreateContent) {
-                OutlinedButton(
-                    onClick = onCreateFolderClick,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("btn_add_folder_user")
-                ) {
-                    Icon(Icons.Default.CreateNewFolder, contentDescription = null, tint = primary, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (currentOpenFolder != null) SimlabStrings.pick(lang, "Subfolder", "Subfolder") else SimlabStrings.pick(lang, "Folder Baru", "New Folder"),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            if (isCreatorWeb) {
-                OutlinedButton(
-                    onClick = onNavigateToDocumentManagement,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("btn_manage_doc_settings")
-                ) {
-                    Icon(Icons.Default.FolderShared, contentDescription = null, tint = primary, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = SimlabStrings.pick(lang, "Kelola Akses", "Manage Access"),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-
-        if (onOpenDeviceFileClick != null) {
-            Spacer(modifier = Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = onOpenDeviceFileClick,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag("btn_open_device_file")
-            ) {
-                Icon(Icons.Default.FileOpen, contentDescription = null, tint = primary, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
+        if (currentOpenFolder != null) {
+            Spacer(modifier = Modifier.height(10.dp))
+            FolderBreadcrumbBar(
+                breadcrumbs = breadcrumbs,
+                onNavigateRoot = { onSelectFolderFilter(null) },
+                onNavigateFolder = { onSelectFolderFilter(it.id) }
+            )
+            if (currentOpenFolder.description.isNotBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = SimlabStrings.pick(lang, "Buka File dari Perangkat", "Open File from Device"),
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    text = currentOpenFolder.description,
+                    fontSize = 11.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp)
                 )
             }
         }
 
         Spacer(modifier = Modifier.height(10.dp))
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = onSearchQueryChange,
-            placeholder = { Text(SimlabStrings.pick(lang, "Cari folder atau dokumen...", "Search folders or documents..."), fontSize = 12.sp) },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-            trailingIcon = {
-                if (searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { onSearchQueryChange("") }) {
-                        Icon(Icons.Default.Clear, contentDescription = SimlabStrings.pick(lang, "Hapus Pencarian", "Clear Search"))
-                    }
-                }
-            },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().testTag("input_search_docs"),
-            shape = RoundedCornerShape(12.dp)
+        SimlabSearchFilterBar(
+            query = searchQuery,
+            onQueryChanged = onSearchQueryChange,
+            placeholder = SimlabStrings.pick(lang, "Cari folder atau dokumen...", "Search folders or documents..."),
+            inputTestTag = "input_search_docs"
         )
 
         Spacer(modifier = Modifier.height(10.dp))
         Row(
-            modifier = Modifier.fillMaxWidth().clipToBounds().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (isPermanentCreator) {
-                ConditionFilterChip(
-                    label = SimlabStrings.allLabRooms(lang),
-                    count = null,
-                    isSelected = activeLabFilter == "ALL" || activeLabFilter.isBlank(),
-                    onClick = { onSelectLabFilter("ALL") }
-                )
-            } else if (scopedLabs.size > 1) {
-                ConditionFilterChip(
-                    label = SimlabStrings.allLabRooms(lang),
-                    count = null,
-                    isSelected = activeLabFilter == "ALL" || activeLabFilter.isBlank(),
-                    onClick = { onSelectLabFilter("ALL") }
-                )
-            }
-            scopedLabs.forEach { lab ->
-                ConditionFilterChip(
-                    label = lab.name,
-                    count = null,
-                    isSelected = activeLabFilter == lab.code,
-                    onClick = { onSelectLabFilter(lab.code) }
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth().clipToBounds().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            ConditionFilterChip(
-                label = SimlabStrings.pick(lang, "Semua Folder", "All Folders"),
-                count = docs.size,
-                isSelected = selectedFolderFilter == null,
-                onClick = { onSelectFolderFilter(null) }
-            )
-            ConditionFilterChip(
-                label = SimlabStrings.pick(lang, "Umum", "General"),
-                count = unfiledDocCount,
-                isSelected = selectedFolderFilter == "",
-                onClick = { onSelectFolderFilter("") }
-            )
-            visibleFolders.forEach { folder ->
-                ConditionFilterChip(
-                    label = buildFolderPathLabel(folder, folderById),
-                    count = docCountsByFolder[folder.id] ?: 0,
-                    isSelected = selectedFolderFilter == folder.id,
-                    onClick = { onSelectFolderFilter(folder.id) }
-                )
-            }
-        }
-
-        AnimatedVisibility(
-            visible = currentOpenFolder != null,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically()
-        ) {
-            Column {
-                Spacer(modifier = Modifier.height(8.dp))
-                FolderBreadcrumbBar(
-                    breadcrumbs = breadcrumbs,
-                    onNavigateRoot = { onSelectFolderFilter(null) },
-                    onNavigateFolder = { onSelectFolderFilter(it.id) }
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth().clipToBounds().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            ConditionFilterChip(
-                label = SimlabStrings.pick(lang, "Semua Kategori", "All Categories"),
-                count = docs.size,
-                isSelected = selectedCategoryFilter == null,
-                onClick = { onSelectCategoryFilter(null) }
-            )
-            DocumentCategory.entries.forEach { cat ->
-                ConditionFilterChip(
-                    label = cat.labelFor(lang),
-                    count = docCountsByCategory[cat.code] ?: 0,
-                    isSelected = selectedCategoryFilter == cat.code,
-                    onClick = { onSelectCategoryFilter(cat.code) }
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth().clipToBounds().horizontalScroll(rememberScrollState()),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clipToBounds()
+                .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            DocumentsFilterChipRow(
+                activeFilterCount = activeFilterCount,
+                activeLabChipLabel = labChipLabel,
+                activeCategoryChipLabel = categoryChipLabel,
+                activeFileTypeChipLabel = fileTypeChipLabel,
+                onOpenFilterSheet = { showFilterSheet = true },
+                onClearLabFilter = { onSelectLabFilter(defaultLabFilter) },
+                onClearCategoryFilter = { onSelectCategoryFilter(null) },
+                onClearFileTypeFilter = { onSelectFileTypeFilter(DocumentFileTypeFilter.ALL) }
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically
         ) {
             SimlabSortMenuChip(
@@ -296,15 +303,30 @@ fun DocumentsHeaderSection(
                 onSelect = onSelectSortOption,
                 testTag = "btn_sort_documents"
             )
-            DocumentFileTypeFilter.entries.forEach { fileType ->
-                ConditionFilterChip(
-                    label = fileType.labelFor(lang),
-                    count = null,
-                    isSelected = selectedFileTypeFilter == fileType,
-                    onClick = { onSelectFileTypeFilter(fileType) }
-                )
-            }
         }
+    }
+
+    if (showFilterSheet) {
+        DocumentFilterSheet(
+            isPermanentCreator = isPermanentCreator,
+            scopedLabs = scopedLabs,
+            defaultLabFilter = defaultLabFilter,
+            activeLabFilter = activeLabFilter,
+            selectedCategoryFilter = selectedCategoryFilter,
+            selectedFileTypeFilter = selectedFileTypeFilter,
+            docs = docs,
+            currentFolderId = selectedFolderFilter.orEmpty(),
+            folderById = folderById,
+            searchQuery = searchQuery,
+            folderHasLoaded = true,
+            onApply = { lab, category, fileType ->
+                onSelectLabFilter(lab)
+                onSelectCategoryFilter(category)
+                onSelectFileTypeFilter(fileType)
+                showFilterSheet = false
+            },
+            onDismiss = { showFilterSheet = false }
+        )
     }
 }
 
@@ -315,33 +337,50 @@ fun DocumentsErrorBanner(
     onRecoverClick: () -> Unit
 ) {
     val lang = LocalAppLanguage.current
+    val errorColor = MaterialTheme.colorScheme.error
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(Color(0x18EF4444))
-            .border(1.dp, Color(0x45EF4444), RoundedCornerShape(14.dp))
+            .background(errorColor.copy(alpha = 0.12f))
+            .border(1.dp, errorColor.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
             .padding(14.dp)
             .testTag("banner_docs_error")
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Warning, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
+                Icon(Icons.Default.Warning, contentDescription = null, tint = errorColor, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(SimlabStrings.pick(lang, "Gagal Memuat Dokumen", "Failed to Load Documents"), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFEF4444))
+                Text(
+                    text = SimlabStrings.pick(lang, "Gagal Memuat Dokumen", "Failed to Load Documents"),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = errorColor
+                )
             }
-            Text(SimlabStrings.localizeMessage(errorMessage, lang), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                text = SimlabStrings.localizeMessage(errorMessage, lang),
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Button(
                 onClick = onRecoverClick,
                 enabled = !isRecovering,
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.testTag("btn_recover_docs_cache")
             ) {
                 Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = if (isRecovering) SimlabStrings.pick(lang, "Memuat Ulang...", "Refreshing...") else SimlabStrings.refresh(lang),
+                    text = if (isRecovering) {
+                        SimlabStrings.pick(lang, "Memuat Ulang...", "Refreshing...")
+                    } else {
+                        SimlabStrings.refresh(lang)
+                    },
                     fontSize = 12.sp
                 )
             }

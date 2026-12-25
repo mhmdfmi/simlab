@@ -722,11 +722,11 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
         composeRule.waitForIdle()
 
         composeRule.waitUntil(timeoutMillis = 8_000L) {
-            composeRule.onAllNodesWithText("Dokumen di '$folderName' (1)").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText(docTitle).fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag("documents_scroll_list").performScrollToIndex(0)
         composeRule.waitForIdle()
-        assertTrue(composeRule.onAllNodesWithText("Dokumen di '$folderName' (1)").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(composeRule.onAllNodesWithText("1 berkas").fetchSemanticsNodes().isNotEmpty())
+        composeRule.onNodeWithTag("btn_folder_navigate_up").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithText(docTitle).fetchSemanticsNodes().isNotEmpty())
     }
 
@@ -807,12 +807,11 @@ class ScreensComposeRenderTest : FirestoreEmulatorTestBase() {
         }
 
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("documents_scroll_list").assertIsDisplayed()
-        composeRule.onNodeWithTag("documents_scroll_list").performScrollToIndex(1)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("documents_scroll_list").performScrollToKey("docs_header")
-        composeRule.waitForIdle()
         composeRule.onNodeWithText("Dokumen & SOP Ruang Lab").assertIsDisplayed()
+        composeRule.onNodeWithTag("input_search_docs").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_filter_documents").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_sort_documents").assertIsDisplayed()
+        composeRule.onNodeWithTag("documents_scroll_list").assertIsDisplayed()
     }
 
     @Test

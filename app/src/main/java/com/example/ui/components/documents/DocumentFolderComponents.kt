@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -19,22 +18,28 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.SubdirectoryArrowRight
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,8 +48,6 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.documents.DocumentFolder
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
-import com.example.ui.theme.TealDark
-import com.example.ui.theme.TealLight
 
 fun getFolderBreadcrumbs(
     folderId: String,
@@ -82,64 +85,85 @@ fun FolderBreadcrumbBar(
     modifier: Modifier = Modifier
 ) {
     val lang = LocalAppLanguage.current
+    val primary = MaterialTheme.colorScheme.primary
+    val navigateUp: () -> Unit = {
+        if (breadcrumbs.size <= 1) {
+            onNavigateRoot()
+        } else {
+            onNavigateFolder(breadcrumbs[breadcrumbs.lastIndex - 1])
+        }
+    }
+
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+            .padding(end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
+        IconButton(
+            onClick = navigateUp,
             modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
-                .clickable { onNavigateRoot() }
-                .padding(horizontal = 6.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                .size(48.dp)
+                .testTag("btn_folder_navigate_up")
         ) {
             Icon(
-                imageVector = Icons.Default.FolderOpen,
-                contentDescription = SimlabStrings.pick(lang, "Semua Folder", "All Folders"),
-                tint = TealDark,
-                modifier = Modifier.size(14.dp)
-            )
-            Text(
-                text = SimlabStrings.pick(lang, "Semua Folder", "All Folders"),
-                fontSize = 11.sp,
-                fontWeight = if (breadcrumbs.isEmpty()) FontWeight.Bold else FontWeight.SemiBold,
-                color = TealDark
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = SimlabStrings.pick(lang, "Kembali ke folder sebelumnya", "Back to parent folder"),
+                tint = primary,
+                modifier = Modifier.size(18.dp)
             )
         }
 
-        breadcrumbs.forEachIndexed { idx, folder ->
-            val isLast = idx == breadcrumbs.lastIndex
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(14.dp)
-            )
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(rememberScrollState())
+                .padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
             Text(
-                text = folder.name,
-                fontSize = 11.sp,
-                fontWeight = if (isLast) FontWeight.Bold else FontWeight.Medium,
-                color = if (isLast) MaterialTheme.colorScheme.onSurface else TealDark,
+                text = SimlabStrings.pick(lang, "Dokumen", "Documents"),
+                fontSize = 12.sp,
+                fontWeight = if (breadcrumbs.isEmpty()) FontWeight.Bold else FontWeight.SemiBold,
+                color = if (breadcrumbs.isEmpty()) MaterialTheme.colorScheme.onSurface else primary,
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
-                    .clickable(enabled = !isLast) { onNavigateFolder(folder) }
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .clickable(onClick = onNavigateRoot)
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
             )
+
+            breadcrumbs.forEachIndexed { idx, folder ->
+                val isLast = idx == breadcrumbs.lastIndex
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = folder.name,
+                    fontSize = 12.sp,
+                    fontWeight = if (isLast) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isLast) MaterialTheme.colorScheme.onSurface else primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(enabled = !isLast) { onNavigateFolder(folder) }
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                )
+            }
         }
     }
 }
 
 /**
- * Kartu folder/subfolder dokumen yang ringkas, simetris, dan setara tinggi per baris:
- * menampilkan nama folder, deskripsi, dan status/jumlah isi tanpa mencantumkan badge lab atau kategori.
+ * Baris folder ringkas bergaya file explorer (min 64.dp):
+ * ikon folder/subfolder adaptif, nama folder (maks 2 baris), jumlah isi, serta menu aksi (:).
  */
 @Composable
 fun AccessibleFolderCard(
@@ -152,49 +176,59 @@ fun AccessibleFolderCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
-    isCompact: Boolean = false
+    isCompact: Boolean = false,
+    onMoreClick: (() -> Unit)? = null
 ) {
     val lang = LocalAppLanguage.current
+    val primary = MaterialTheme.colorScheme.primary
+    val subfolderAccent = rememberSubfolderAccentColor()
+    val isSubfolder = folder.parentFolderId.isNotBlank()
+    val iconTint = if (isSubfolder) subfolderAccent else primary
+    val hasContent = childFolderCount > 0 || docCount > 0
     val titleFontSize = if (isCompact) 12.5.sp else 13.5.sp
-    val descFontSize = if (isCompact) 10.5.sp else 11.5.sp
     val metaFontSize = if (isCompact) 10.sp else 11.sp
     val iconContainerSize = if (isCompact) 36.dp else 40.dp
-    val hasContent = childFolderCount > 0 || docCount > 0
-    val isSubfolder = folder.parentFolderId.isNotBlank()
+    var menuExpanded by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .fillMaxHeight()
-            .heightIn(min = 96.dp)
+            .heightIn(min = 64.dp)
             .testTag("folder_card_${folder.name}")
             .clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.surface)
             .border(
-                1.dp,
-                if (canModify && !isCreatorWeb) TealDark.copy(alpha = 0.45f)
-                else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
-                RoundedCornerShape(14.dp)
+                width = 1.dp,
+                color = if (canModify && !isCreatorWeb) {
+                    primary.copy(alpha = 0.45f)
+                } else {
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                },
+                shape = RoundedCornerShape(14.dp)
             )
-            .clickable(onClickLabel = SimlabStrings.pick(lang, "Buka Folder ${folder.name}", "Open Folder ${folder.name}"), onClick = onOpen)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .clickable(
+                onClickLabel = SimlabStrings.pick(lang, "Buka Folder ${folder.name}", "Open Folder ${folder.name}"),
+                onClick = onOpen
+            )
+            .padding(start = 12.dp, end = if (canModify) 4.dp else 10.dp, top = 8.dp, bottom = 8.dp),
         contentAlignment = Alignment.CenterStart
     ) {
         Row(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
                     .size(iconContainerSize)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(if (isSubfolder) Color(0x187C3AED) else Color(0x200F766E)),
+                    .background(iconTint.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = if (isSubfolder) Icons.Default.SubdirectoryArrowRight else Icons.Default.Folder,
                     contentDescription = null,
-                    tint = if (isSubfolder) Color(0xFF7C3AED) else TealDark,
+                    tint = iconTint,
                     modifier = Modifier.size(if (isCompact) 18.dp else 20.dp)
                 )
             }
@@ -203,7 +237,7 @@ fun AccessibleFolderCard(
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
                     text = folder.name,
@@ -216,15 +250,6 @@ fun AccessibleFolderCard(
                 )
 
                 Text(
-                    text = folder.description.ifBlank { SimlabStrings.pick(lang, "Tidak ada deskripsi folder", "No folder description") },
-                    fontSize = descFontSize,
-                    lineHeight = (descFontSize.value + 3).sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Text(
                     text = if (hasContent) {
                         SimlabStrings.pick(
                             lang,
@@ -232,52 +257,77 @@ fun AccessibleFolderCard(
                             "$childFolderCount subfolder(s) • $docCount doc(s)"
                         )
                     } else {
-                        SimlabStrings.pick(
-                            lang,
-                            "Kosong • 0 subfolder • 0 dokumen",
-                            "Empty • 0 subfolders • 0 docs"
-                        )
+                        SimlabStrings.pick(lang, "Kosong", "Empty")
                     },
                     fontSize = metaFontSize,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (hasContent) TealLight else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
             if (canModify) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Box {
                     IconButton(
-                        onClick = onEdit,
+                        onClick = {
+                            if (onMoreClick != null) {
+                                onMoreClick()
+                            } else {
+                                menuExpanded = true
+                            }
+                        },
                         modifier = Modifier
                             .size(48.dp)
-                            .testTag("btn_edit_user_folder_${folder.name}")
+                            .testTag("btn_more_folder_${folder.name}")
                     ) {
                         Icon(
-                            Icons.Default.Edit,
-                            contentDescription = SimlabStrings.pick(lang, "Edit Folder", "Edit Folder"),
-                            tint = TealLight,
-                            modifier = Modifier.size(18.dp)
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = SimlabStrings.pick(lang, "Aksi Folder ${folder.name}", "Actions for Folder ${folder.name}"),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
-                    IconButton(
-                        onClick = onDelete,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("btn_delete_user_folder_${folder.name}")
-                    ) {
-                        Icon(
-                            Icons.Default.Delete,
-                            contentDescription = SimlabStrings.pick(lang, "Hapus Folder", "Delete Folder"),
-                            tint = Color(0xFFEF4444),
-                            modifier = Modifier.size(18.dp)
-                        )
+                    if (onMoreClick == null) {
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(SimlabStrings.pick(lang, "Edit", "Edit")) },
+                                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onEdit()
+                                },
+                                modifier = Modifier.testTag("btn_edit_user_folder_${folder.name}")
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = SimlabStrings.delete(lang),
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onDelete()
+                                },
+                                modifier = Modifier.testTag("btn_delete_user_folder_${folder.name}")
+                            )
+                        }
                     }
                 }
             } else {
                 Box(
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(32.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(

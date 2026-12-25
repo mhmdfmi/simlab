@@ -225,9 +225,10 @@ fun SimlabOperationalListScaffold(
                             trailingContent = headerTrailing
                         )
 
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        SimlabUniformStatGrid(stats = stats)
+                        if (stats.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            SimlabUniformStatGrid(stats = stats)
+                        }
 
                         if (topTabsContent != null) {
                             Spacer(modifier = Modifier.height(10.dp))

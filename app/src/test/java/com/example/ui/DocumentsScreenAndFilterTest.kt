@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.documents.DocumentCategory
 import com.example.data.model.shared.Lab
 import com.example.data.model.documents.LabDocument
+import com.example.ui.components.documents.DocumentActionSheet
 import com.example.ui.components.documents.DocumentDetailDialog
 import com.example.ui.components.documents.DocumentItemCard
 import com.example.ui.components.documents.DocumentsHeaderSection
@@ -147,7 +148,14 @@ class DocumentsScreenAndFilterTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("input_search_docs").assertIsDisplayed()
 
-        composeRule.onNodeWithText("PDF").performScrollTo().performClick()
+        // Filter kini dibuka lewat bottom sheet dan diterapkan saat menekan tombol Tampilkan
+        composeRule.onNodeWithTag("btn_filter_documents").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("PDF").performClick()
+        // Sebelum tombol Tampilkan ditekan, filter masih berupa draft
+        assertEquals(DocumentFileTypeFilter.ALL, selectedFileType)
+        composeRule.onNodeWithTag("btn_apply_doc_filters").performClick()
+        composeRule.waitForIdle()
         assertEquals(DocumentFileTypeFilter.PDF, selectedFileType)
 
         composeRule.onNodeWithTag("btn_sort_documents").performScrollTo().performClick()
@@ -171,6 +179,8 @@ class DocumentsScreenAndFilterTest {
         )
         var previewClicked = false
 
+        var moreClicked = false
+
         composeRule.setContent {
             SimlabTheme {
                 Box(modifier = Modifier.width(380.dp).height(260.dp)) {
@@ -182,9 +192,11 @@ class DocumentsScreenAndFilterTest {
                         onEdit = {},
                         onDelete = {},
                         folderLabel = "SOP Wajib",
+                        showFolderPath = true,
                         allowExport = false,
                         nowMs = 5_000L,
-                        onPreview = { previewClicked = true }
+                        onPreview = { previewClicked = true },
+                        onMoreClick = { moreClicked = true }
                     )
                 }
             }
@@ -193,13 +205,16 @@ class DocumentsScreenAndFilterTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Perlu ditinjau").assertIsDisplayed()
         composeRule.onNodeWithText("Terproteksi").assertIsDisplayed()
+        composeRule.onNodeWithText("SOP Wajib").assertIsDisplayed()
         composeRule.onNodeWithTag("btn_preview_doc_doc_protected_1").assertIsDisplayed().performClick()
         assertTrue(previewClicked)
+        composeRule.onNodeWithTag("btn_more_doc_doc_protected_1").assertIsDisplayed().performClick()
+        assertTrue(moreClicked)
         composeRule.onNodeWithText("Unduh").assertDoesNotExist()
     }
 
     @Test
-    fun documentItemCard_showsDownloadWhenExportAllowed() {
+    fun documentActionSheet_showsDownloadOnlyWhenExportAllowed() {
         val exportableDoc = LabDocument(
             id = "doc_open_1",
             labId = "TKJ1",
@@ -210,30 +225,28 @@ class DocumentsScreenAndFilterTest {
             reviewDueAtMs = 0L
         )
         var downloadClicked = false
+        var previewClicked = false
 
         composeRule.setContent {
             SimlabTheme {
-                Box(modifier = Modifier.width(380.dp).height(240.dp)) {
-                    DocumentItemCard(
-                        doc = exportableDoc,
-                        canManage = false,
-                        onClick = {},
-                        onDownload = { downloadClicked = true },
-                        onEdit = {},
-                        onDelete = {},
-                        allowExport = true,
-                        nowMs = 5_000L,
-                        onPreview = {}
-                    )
-                }
+                DocumentActionSheet(
+                    doc = exportableDoc,
+                    allowExport = true,
+                    canManage = true,
+                    onPreview = { previewClicked = true },
+                    onDownload = { downloadClicked = true },
+                    onShowDetail = {},
+                    onEdit = {},
+                    onDelete = {},
+                    onDismiss = {}
+                )
             }
         }
 
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Terproteksi").assertDoesNotExist()
-        composeRule.onNodeWithText("Perlu ditinjau").assertDoesNotExist()
         composeRule.onNodeWithText("Unduh").assertIsDisplayed().performClick()
         assertTrue(downloadClicked)
+        assertFalse(previewClicked)
     }
 
     @Test
