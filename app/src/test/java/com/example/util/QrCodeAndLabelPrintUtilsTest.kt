@@ -119,9 +119,15 @@ class QrCodeAndLabelPrintUtilsTest {
     @Test
     fun printableLabelBitmaps_renderNonEmptyForAssetsAndLabs() {
         val assetBmp = QrCodeUtils.generatePrintableAssetLabelBitmap(assets[0], "SMK Negeri 1")
-        assertTrue(assetBmp.width == 960 && assetBmp.height == 420)
+        assertTrue(
+            assetBmp.width == UnifiedLabelRenderer.PREVIEW_WIDTH_PX &&
+                assetBmp.height == UnifiedLabelRenderer.PREVIEW_HEIGHT_PX
+        )
 
         val labBmp = QrCodeUtils.generatePrintableLabLabelBitmap(labs[0], "SMK Negeri 1")
-        assertTrue(labBmp.width == 960 && labBmp.height == 420)
+        assertTrue(
+            labBmp.width == UnifiedLabelRenderer.PREVIEW_WIDTH_PX &&
+                labBmp.height == UnifiedLabelRenderer.PREVIEW_HEIGHT_PX
+        )
     }
 }

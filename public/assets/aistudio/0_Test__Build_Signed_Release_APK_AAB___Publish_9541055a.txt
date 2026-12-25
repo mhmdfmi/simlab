@@ -1,0 +1,1201 @@
+﻿2026-12-25T14:13:06.6159633Z Current runner version: '2.338.2'
+2026-12-25T14:13:06.6185323Z ##[group***Runner Image Provisioner
+2026-12-25T14:13:06.6186793Z Hosted Compute Agent
+2026-12-25T14:13:06.6187897Z Version: 20261207.648
+2026-12-25T14:13:06.6189105Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-25T14:13:06.6190380Z Build Date: 2026-12-07T12:11:09Z
+2026-12-25T14:13:06.6191662Z Worker ID: ***89d01792-45fa-49c5-bce6-cfce17981c22***
+2026-12-25T14:13:06.6193085Z Region: westus2
+2026-12-25T14:13:06.6194199Z Cloud: Azure
+2026-12-25T14:13:06.6195252Z ##[endgroup***
+2026-12-25T14:13:06.6197170Z ##[group***Operating System
+2026-12-25T14:13:06.6198653Z Ubuntu
+2026-12-25T14:13:06.6199729Z 26.04.1
+2026-12-25T14:13:06.6200730Z LTS
+2026-12-25T14:13:06.6201809Z ##[endgroup***
+2026-12-25T14:13:06.6203054Z ##[group***Runner Image
+2026-12-25T14:13:06.6204197Z Image: ubuntu-26.04
+2026-12-25T14:13:06.6205290Z Version: 20261214.36.1
+2026-12-25T14:13:06.6207014Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-25T14:13:06.6208975Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+2026-12-25T14:13:06.6210451Z ##[endgroup***
+2026-12-25T14:13:06.6212528Z ##[group***GITHUB_TOKEN Permissions
+2026-12-25T14:13:06.6214966Z Contents: write
+2026-12-25T14:13:06.6216114Z Metadata: read
+2026-12-25T14:13:06.6217200Z ##[endgroup***
+2026-12-25T14:13:06.6219599Z Secret source: Actions
+2026-12-25T14:13:06.6221326Z Cache mode: write
+2026-12-25T14:13:06.6222919Z Prepare workflow directory
+2026-12-25T14:13:06.6519833Z Prepare all required actions
+2026-12-25T14:13:06.6576016Z Getting action download info
+2026-12-25T14:13:07.1727843Z Download action repository 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd' (SHA:de0fac2e4500dabe0009e67214ff5f5447ce83dd)
+2026-12-25T14:13:07.3696283Z Download action repository 'actions/setup-java@f2beeb24e141e01a676f977032f5a29d81c9e27e' (SHA:f2beeb24e141e01a676f977032f5a29d81c9e27e)
+2026-12-25T14:13:07.7182151Z Download action repository 'gradle/actions@4d9f0ba0025fe599b4ebab900eb7f3a1d93ef4c2' (SHA:4d9f0ba0025fe599b4ebab900eb7f3a1d93ef4c2)
+2026-12-25T14:13:08.5797228Z Download action repository 'actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238' (SHA:6044e13b5dc448c55e2357c09f80417699197238)
+2026-12-25T14:13:08.7312015Z Download action repository 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9' (SHA:55cc8345863c7cc4c66a329aec7e433d2d1c52a9)
+2026-12-25T14:13:08.8583157Z Download action repository 'reactivecircus/android-emulator-runner@5d6e86df22ab11632167a1a6b0c9ab0dc3469586' (SHA:5d6e86df22ab11632167a1a6b0c9ab0dc3469586)
+2026-12-25T14:13:09.0899121Z Download action repository 'actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f' (SHA:b7c566a772e6b6bfb58ed0dc250532a479d7789f)
+2026-12-25T14:13:09.2051802Z Download action repository 'softprops/action-gh-release@b4309332981a82ec1c5618f44dd2e27cc8bfbfda' (SHA:b4309332981a82ec1c5618f44dd2e27cc8bfbfda)
+2026-12-25T14:13:09.5059288Z Complete job name: Test, Build Signed Release APK/AAB & Publish
+2026-12-25T14:13:09.5931360Z ##[group***Run actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+2026-12-25T14:13:09.5932731Z with:
+2026-12-25T14:13:09.5933209Z   fetch-depth: 0
+2026-12-25T14:13:09.5933674Z   repository: mhmdfmi/simlab
+2026-12-25T14:13:09.5936036Z   token: ***
+2026-12-25T14:13:09.5936496Z   ssh-strict: true
+2026-12-25T14:13:09.5936978Z   ssh-user: git
+2026-12-25T14:13:09.5937642Z   persist-credentials: true
+2026-12-25T14:13:09.5938129Z   clean: true
+2026-12-25T14:13:09.5938633Z   sparse-checkout-cone-mode: true
+2026-12-25T14:13:09.5939133Z   fetch-tags: false
+2026-12-25T14:13:09.5939599Z   show-progress: true
+2026-12-25T14:13:09.5940041Z   lfs: false
+2026-12-25T14:13:09.5940487Z   submodules: false
+2026-12-25T14:13:09.5940950Z   set-safe-directory: true
+2026-12-25T14:13:09.5941729Z ##[endgroup***
+2026-12-25T14:13:09.6866386Z Syncing repository: mhmdfmi/simlab
+2026-12-25T14:13:09.6869101Z ##[group***Getting Git version info
+2026-12-25T14:13:09.6870628Z Working directory is '/home/runner/work/simlab/simlab'
+2026-12-25T14:13:09.6872100Z [command***/usr/bin/git version
+2026-12-25T14:13:09.6913626Z git version 2.56.1
+2026-12-25T14:13:09.6944015Z ##[endgroup***
+2026-12-25T14:13:09.6950478Z Temporarily overriding HOME='/home/runner/work/_temp/62e24202-13c4-4151-9a77-d720585879d5' before making global git config changes
+2026-12-25T14:13:09.6952320Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-25T14:13:09.6953825Z [command***/usr/bin/git config --global --add safe.directory /home/runner/work/simlab/simlab
+2026-12-25T14:13:09.7017553Z Deleting the contents of '/home/runner/work/simlab/simlab'
+2026-12-25T14:13:09.7019241Z ##[group***Initializing the repository
+2026-12-25T14:13:09.7024742Z [command***/usr/bin/git init /home/runner/work/simlab/simlab
+2026-12-25T14:13:09.7375954Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-25T14:13:09.7377129Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-25T14:13:09.7377883Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-25T14:13:09.7378466Z hint: call:
+2026-12-25T14:13:09.7378882Z hint:
+2026-12-25T14:13:09.7379404Z hint: 	git config --global init.defaultBranch <name>
+2026-12-25T14:13:09.7379929Z hint:
+2026-12-25T14:13:09.7380452Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-25T14:13:09.7381144Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-25T14:13:09.7381707Z hint:
+2026-12-25T14:13:09.7382144Z hint: 	git branch -m <name>
+2026-12-25T14:13:09.7383000Z hint:
+2026-12-25T14:13:09.7383869Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-25T14:13:09.7391007Z Initialized empty Git repository in /home/runner/work/simlab/simlab/.git/
+2026-12-25T14:13:09.7394986Z [command***/usr/bin/git remote add origin https://github.com/mhmdfmi/simlab
+2026-12-25T14:13:09.7441119Z ##[endgroup***
+2026-12-25T14:13:09.7442531Z ##[group***Disabling automatic garbage collection
+2026-12-25T14:13:09.7443754Z [command***/usr/bin/git config --local gc.auto 0
+2026-12-25T14:13:09.7493166Z ##[endgroup***
+2026-12-25T14:13:09.7494726Z ##[group***Setting up auth
+2026-12-25T14:13:09.7497152Z Removing SSH command configuration
+2026-12-25T14:13:09.7500038Z [command***/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-25T14:13:09.7535562Z [command***/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-25T14:13:09.7928972Z Removing HTTP extra header
+2026-12-25T14:13:09.7935113Z [command***/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-25T14:13:09.7976504Z [command***/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-25T14:13:09.8206389Z Removing includeIf entries pointing to credentials config files
+2026-12-25T14:13:09.8210896Z [command***/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-25T14:13:09.8299946Z [command***/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-25T14:13:09.8586461Z [command***/usr/bin/git config --file /home/runner/work/_temp/git-credentials-9563a06f-6b5b-43b7-8c82-ad9743dc2ee1.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-25T14:13:09.8626490Z [command***/usr/bin/git config --local includeIf.gitdir:/home/runner/work/simlab/simlab/.git.path /home/runner/work/_temp/git-credentials-9563a06f-6b5b-43b7-8c82-ad9743dc2ee1.config
+2026-12-25T14:13:09.8657776Z [command***/usr/bin/git config --local includeIf.gitdir:/home/runner/work/simlab/simlab/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-9563a06f-6b5b-43b7-8c82-ad9743dc2ee1.config
+2026-12-25T14:13:09.8757799Z [command***/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-9563a06f-6b5b-43b7-8c82-ad9743dc2ee1.config
+2026-12-25T14:13:09.8837919Z [command***/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-9563a06f-6b5b-43b7-8c82-ad9743dc2ee1.config
+2026-12-25T14:13:09.8931447Z ##[endgroup***
+2026-12-25T14:13:09.8933798Z ##[group***Fetching the repository
+2026-12-25T14:13:09.8947696Z [command***/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules origin +refs/heads/*:refs/remotes/origin/* +refs/tags/*:refs/tags/*
+2026-12-25T14:13:12.0942722Z From https://github.com/mhmdfmi/simlab
+2026-12-25T14:13:12.0943919Z  * [new branch***      dev        -> origin/dev
+2026-12-25T14:13:12.0944658Z  * [new branch***      main       -> origin/main
+2026-12-25T14:13:12.0945399Z  * [new tag***         v3.2       -> v3.2
+2026-12-25T14:13:12.0946043Z  * [new tag***         v3.3       -> v3.3
+2026-12-25T14:13:12.0946673Z  * [new tag***         v3.4       -> v3.4
+2026-12-25T14:13:12.0947304Z  * [new tag***         v3.4.1     -> v3.4.1
+2026-12-25T14:13:12.0948065Z  * [new tag***         v3.4.2     -> v3.4.2
+2026-12-25T14:13:12.0948684Z  * [new tag***         v3.4.3     -> v3.4.3
+2026-12-25T14:13:12.0949246Z  * [new tag***         v3.4.4     -> v3.4.4
+2026-12-25T14:13:12.0949682Z  * [new tag***         v3.5.0     -> v3.5.0
+2026-12-25T14:13:12.0950102Z  * [new tag***         v3.6.0     -> v3.6.0
+2026-12-25T14:13:12.0950508Z  * [new tag***         v3.6.1     -> v3.6.1
+2026-12-25T14:13:12.0950945Z  * [new tag***         v3.6.2     -> v3.6.2
+2026-12-25T14:13:12.0951517Z  * [new tag***         v3.6.3     -> v3.6.3
+2026-12-25T14:13:12.0952075Z  * [new tag***         v3.6.4     -> v3.6.4
+2026-12-25T14:13:12.0952692Z  * [new tag***         v3.6.5     -> v3.6.5
+2026-12-25T14:13:12.0953207Z  * [new tag***         v3.6.6     -> v3.6.6
+2026-12-25T14:13:12.0953814Z  * [new tag***         v3.6.7     -> v3.6.7
+2026-12-25T14:13:12.0954441Z  * [new tag***         v3.6.8     -> v3.6.8
+2026-12-25T14:13:12.0961687Z [command***/usr/bin/git branch --list --remote origin/main
+2026-12-25T14:13:12.0978841Z   origin/main
+2026-12-25T14:13:12.0989899Z [command***/usr/bin/git rev-parse refs/remotes/origin/main
+2026-12-25T14:13:12.1008070Z df060a23fc7f1d0ef4f8c7a18c63478aecd1bb71
+2026-12-25T14:13:12.1011384Z ##[endgroup***
+2026-12-25T14:13:12.1012132Z ##[group***Determining the checkout info
+2026-12-25T14:13:12.1013075Z ##[endgroup***
+2026-12-25T14:13:12.1016897Z [command***/usr/bin/git sparse-checkout disable
+2026-12-25T14:13:12.1073883Z [command***/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-25T14:13:12.1298235Z ##[group***Checking out the ref
+2026-12-25T14:13:12.1301548Z [command***/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main
+2026-12-25T14:13:12.2124635Z Switched to a new branch 'main'
+2026-12-25T14:13:12.2133474Z branch 'main' set up to track 'origin/main'.
+2026-12-25T14:13:12.2140926Z ##[endgroup***
+2026-12-25T14:13:12.2189663Z [command***/usr/bin/git log -1 --format=%H
+2026-12-25T14:13:12.2216713Z df060a23fc7f1d0ef4f8c7a18c63478aecd1bb71
+2026-12-25T14:13:12.2523396Z ##[group***Run actions/setup-java@f2beeb24e141e01a676f977032f5a29d81c9e27e
+2026-12-25T14:13:12.2524161Z with:
+2026-12-25T14:13:12.2524667Z   distribution: temurin
+2026-12-25T14:13:12.2525202Z   java-version: 21
+2026-12-25T14:13:12.2525709Z   java-package: jdk
+2026-12-25T14:13:12.2526225Z   check-latest: false
+2026-12-25T14:13:12.2526740Z   server-id: github
+2026-12-25T14:13:12.2527157Z   server-username: GITHUB_ACTOR
+2026-12-25T14:13:12.2527562Z   server-password: GITHUB_TOKEN
+2026-12-25T14:13:12.2527956Z   overwrite-settings: true
+2026-12-25T14:13:12.2528334Z   job-status: success
+2026-12-25T14:13:12.2530480Z   token: ***
+2026-12-25T14:13:12.2530858Z ##[endgroup***
+2026-12-25T14:13:12.3885239Z ##[group***Installed distributions
+2026-12-25T14:13:12.4034117Z Resolved Java 21.0.13+2 from tool-cache
+2026-12-25T14:13:12.4034766Z Setting Java 21.0.13+2 as the default
+2026-12-25T14:13:12.4042186Z (node:2141) [DEP0040*** DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-25T14:13:12.4043128Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-25T14:13:12.4045472Z Creating toolchains.xml for JDK version 21 from temurin
+2026-12-25T14:13:12.4103451Z Writing to /home/runner/.m2/toolchains.xml
+2026-12-25T14:13:12.4104219Z 
+2026-12-25T14:13:12.4104741Z Java configuration:
+2026-12-25T14:13:12.4105304Z   Distribution: temurin
+2026-12-25T14:13:12.4105870Z   Version: 21.0.13+2
+2026-12-25T14:13:12.4106539Z   Path: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-25T14:13:12.4107031Z 
+2026-12-25T14:13:12.4107746Z ##[endgroup***
+2026-12-25T14:13:12.4122777Z Creating settings.xml with server-id: github
+2026-12-25T14:13:12.4167760Z Writing to /home/runner/.m2/settings.xml
+2026-12-25T14:13:12.4487899Z ##[group***Run gradle/actions/setup-gradle@4d9f0ba0025fe599b4ebab900eb7f3a1d93ef4c2
+2026-12-25T14:13:12.4509506Z with:
+2026-12-25T14:13:12.4510111Z   gradle-version: 9.3.1
+2026-12-25T14:13:12.4510835Z   cache-disabled: false
+2026-12-25T14:13:12.4511464Z   cache-read-only: false
+2026-12-25T14:13:12.4511880Z   cache-write-only: false
+2026-12-25T14:13:12.4512565Z   cache-overwrite-existing: false
+2026-12-25T14:13:12.4513235Z   cache-cleanup: on-success
+2026-12-25T14:13:12.4513905Z   gradle-home-cache-includes: caches
+notifications
+
+2026-12-25T14:13:12.4514590Z   add-job-summary: always
+2026-12-25T14:13:12.4515292Z   add-job-summary-as-pr-comment: never
+2026-12-25T14:13:12.4516011Z   dependency-graph: disabled
+2026-12-25T14:13:12.4516602Z   dependency-graph-report-dir: dependency-graph-reports
+2026-12-25T14:13:12.4517194Z   dependency-graph-continue-on-failure: true
+2026-12-25T14:13:12.4517771Z   build-scan-publish: false
+2026-12-25T14:13:12.4518225Z   validate-wrappers: true
+2026-12-25T14:13:12.4518672Z   allow-snapshot-wrappers: false
+2026-12-25T14:13:12.4519076Z   gradle-home-cache-strict-match: false
+2026-12-25T14:13:12.4519707Z   workflow-job-context: null
+2026-12-25T14:13:12.4524080Z   github-token: ***
+2026-12-25T14:13:12.4524617Z env:
+2026-12-25T14:13:12.4525202Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-25T14:13:12.4526039Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-25T14:13:12.4526814Z ##[endgroup***
+2026-12-25T14:13:14.5409663Z Merged default JDK locations into /home/runner/.m2/toolchains.xml
+2026-12-25T14:13:14.5411559Z Preparing cache for cleanup.
+2026-12-25T14:13:14.5415172Z ##[group***Restore Gradle state from cache
+2026-12-25T14:13:14.7775175Z Cache hit for restore-key: gradle-home-v1|Linux-X64|build-and-release[f1b15371ba9c8cd0e49e03b0b108b5de***-602d8911c8f3f11ff1546b527b586ad57396ddbe
+2026-12-25T14:13:16.0403165Z Received 20971520 of 135359461 (15.5%), 20.0 MBs/sec
+2026-12-25T14:13:16.8486629Z Received 135359461 of 135359461 (100.0%), 71.4 MBs/sec
+2026-12-25T14:13:16.8488438Z Cache Size: ~129 MB (135359461 B)
+2026-12-25T14:13:16.8516408Z [command***/usr/bin/tar -xf /home/runner/work/_temp/5f46ab91-17b2-4694-a625-64c21a1f8ae9/cache.tzst -P -C /home/runner/work/simlab/simlab --use-compress-program unzstd
+2026-12-25T14:13:17.1897870Z Cache restored successfully
+2026-12-25T14:13:17.1954393Z Restored cache entry with key gradle-home-v1|Linux-X64|build-and-release[f1b15371ba9c8cd0e49e03b0b108b5de***-df060a23fc7f1d0ef4f8c7a18c63478aecd1bb71 to /home/runner/.gradle/caches,/home/runner/.gradle/notifications,/home/runner/.gradle/.setup-gradle in 2653ms
+2026-12-25T14:13:17.4553406Z Cache hit for: gradle-generated-gradle-jars-v1-cb4b032a7d08b9bf1e84e9eacaebcc29
+2026-12-25T14:13:17.4597546Z Cache hit for: gradle-transforms-v1-37180a50b07403e0621e4c96adde4d99
+2026-12-25T14:13:17.4601654Z Cache hit for: gradle-kotlin-dsl-v1-588538c759bf5c12a1154d68efcd48c6
+2026-12-25T14:13:17.4611904Z Cache hit for: gradle-groovy-dsl-v1-1bac96d35d4108b200a1b400bd3a740a
+2026-12-25T14:13:17.4656379Z Cache hit for: gradle-dependencies-v1-ae65fbe083a4587512e14ef9e4ec71c8
+2026-12-25T14:13:17.4798618Z Cache hit for: gradle-instrumented-jars-v1-caf7edb417aa79efdd4d93ca0cb6b4e2
+2026-12-25T14:13:17.6164032Z Received 188147 of 188147 (100.0%), 2.1 MBs/sec
+2026-12-25T14:13:17.6164831Z Cache Size: ~0 MB (188147 B)
+2026-12-25T14:13:17.6177684Z [command***/usr/bin/tar -xf /home/runner/work/_temp/b956d45c-fa21-47f9-92c7-32ecc351bb11/cache.tzst -P -C /home/runner/work/simlab/simlab --use-compress-program unzstd
+2026-12-25T14:13:17.6781381Z Cache restored successfully
+2026-12-25T14:13:17.6783018Z Restored cache entry with key gradle-kotlin-dsl-v1-588538c759bf5c12a1154d68efcd48c6 to /home/runner/.gradle/caches/*/kotlin-dsl/accessors/*/,/home/runner/.gradle/caches/*/kotlin-dsl/scripts/*/ in 481ms
+2026-12-25T14:13:18.1657517Z Received 64605 of 64605 (100.0%), 0.1 MBs/sec
+2026-12-25T14:13:18.1662882Z Cache Size: ~0 MB (64605 B)
+2026-12-25T14:13:18.1744353Z Received 96669 of 96669 (100.0%), 0.2 MBs/sec
+2026-12-25T14:13:18.1747270Z Cache Size: ~0 MB (96669 B)
+2026-12-25T14:13:18.1875203Z [command***/usr/bin/tar -xf /home/runner/work/_temp/9d0bacb6-d761-44f7-9aeb-b0510c1b6115/cache.tzst -P -C /home/runner/work/simlab/simlab --use-compress-program unzstd
+2026-12-25T14:13:18.1962857Z [command***/usr/bin/tar -xf /home/runner/work/_temp/fb06e0db-52dd-48e9-be7a-2e73987f94cf/cache.tzst -P -C /home/runner/work/simlab/simlab --use-compress-program unzstd
+2026-12-25T14:13:18.2044518Z Cache restored successfully
+2026-12-25T14:13:18.2059259Z Restored cache entry with key gradle-instrumented-jars-v1-caf7edb417aa79efdd4d93ca0cb6b4e2 to /home/runner/.gradle/caches/jars-*/*/ in 1008ms
+2026-12-25T14:13:18.2134571Z Cache restored successfully
+2026-12-25T14:13:18.2136667Z Restored cache entry with key gradle-groovy-dsl-v1-1bac96d35d4108b200a1b400bd3a740a to /home/runner/.gradle/caches/*/groovy-dsl/*/ in 1016ms
+2026-12-25T14:13:18.5383725Z Received 134217728 of 237089557 (56.6%), 126.7 MBs/sec
+2026-12-25T14:13:18.7300450Z Received 8388608 of 41993400 (20.0%), 8.0 MBs/sec
+2026-12-25T14:13:18.7488093Z Received 8388608 of 609184159 (1.4%), 8.0 MBs/sec
+2026-12-25T14:13:18.9737410Z Received 41993400 of 41993400 (100.0%), 32.2 MBs/sec
+2026-12-25T14:13:18.9738841Z Cache Size: ~40 MB (41993400 B)
+2026-12-25T14:13:19.0208737Z [command***/usr/bin/tar -xf /home/runner/work/_temp/12653c52-e749-4285-8170-517630647316/cache.tzst -P -C /home/runner/work/simlab/simlab --use-compress-program unzstd
+2026-12-25T14:13:19.1287268Z Received 237089557 of 237089557 (100.0%), 141.1 MBs/sec
+2026-12-25T14:13:19.1343578Z Cache Size: ~226 MB (237089557 B)
+2026-12-25T14:13:19.1506825Z [command***/usr/bin/tar -xf /home/runner/work/_temp/258e9eec-1a22-4692-a393-e015a1e543fd/cache.tzst -P -C /home/runner/work/simlab/simlab --use-compress-program unzstd
+2026-12-25T14:13:19.3144195Z Cache restored successfully
+2026-12-25T14:13:19.3564475Z Restored cache entry with key gradle-generated-gradle-jars-v1-cb4b032a7d08b9bf1e84e9eacaebcc29 to /home/runner/.gradle/caches/9.3.1/generated-gradle-jars/gradle-api-9.3.1.jar in 2161ms
+2026-12-25T14:13:19.7493898Z Received 134217728 of 609184159 (22.0%), 64.0 MBs/sec
+2026-12-25T14:13:20.7489459Z Received 285212672 of 609184159 (46.8%), 90.7 MBs/sec
+2026-12-25T14:13:21.4263952Z Cache restored successfully
+2026-12-25T14:13:21.4357628Z Restored cache entry with key gradle-transforms-v1-37180a50b07403e0621e4c96adde4d99 to /home/runner/.gradle/caches/transforms-4/*/,/home/runner/.gradle/caches/*/transforms/*/ in 4238ms
+2026-12-25T14:13:21.7553909Z Received 452984832 of 609184159 (74.4%), 108.0 MBs/sec
+2026-12-25T14:13:22.7494317Z Received 600795551 of 609184159 (98.6%), 114.6 MBs/sec
+2026-12-25T14:13:22.8437962Z Received 609184159 of 609184159 (100.0%), 114.0 MBs/sec
+2026-12-25T14:13:22.8439654Z Cache Size: ~581 MB (609184159 B)
+2026-12-25T14:13:22.8562912Z [command***/usr/bin/tar -xf /home/runner/work/_temp/441acd37-021e-4e9f-a5c0-64dbd70822f0/cache.tzst -P -C /home/runner/work/simlab/simlab --use-compress-program unzstd
+2026-12-25T14:13:24.4553891Z Cache restored successfully
+2026-12-25T14:13:24.8596118Z Restored cache entry with key gradle-dependencies-v1-ae65fbe083a4587512e14ef9e4ec71c8 to /home/runner/.gradle/caches/modules-*/files-*/*/*/*/* in 7663ms
+2026-12-25T14:13:24.8664006Z ##[endgroup***
+2026-12-25T14:13:24.8769910Z ##[group***All Gradle Wrapper jars are valid
+2026-12-25T14:13:24.8771228Z ✓ Found known Gradle Wrapper JAR files:
+2026-12-25T14:13:24.8771977Z   b3a875ddc1f044746e1b1a55f645584505f4a10438c1afea9f15e92a7c42ec13 gradle/wrapper/gradle-wrapper.jar
+2026-12-25T14:13:24.8773287Z ##[endgroup***
+2026-12-25T14:13:24.9585671Z ##[group***Provision Gradle 9.3.1
+2026-12-25T14:13:30.6251229Z Cache hit for: gradle-9.3.1
+2026-12-25T14:13:31.8844111Z Received 25165824 of 136943103 (18.4%), 24.0 MBs/sec
+2026-12-25T14:13:32.8065805Z Received 136943103 of 136943103 (100.0%), 67.8 MBs/sec
+2026-12-25T14:13:32.8067300Z Cache Size: ~131 MB (136943103 B)
+2026-12-25T14:13:32.8090085Z [command***/usr/bin/tar -xf /home/runner/work/_temp/4c7079d1-d350-4fe4-aaa1-5784e0092594/cache.tzst -P -C /home/runner/work/simlab/simlab --use-compress-program unzstd
+2026-12-25T14:13:32.9601378Z Cache restored successfully
+2026-12-25T14:13:32.9661378Z Restored Gradle distribution gradle-9.3.1 from cache to /home/runner/work/_temp/.gradle-actions/gradle-installations/downloads/gradle-9.3.1-bin.zip
+2026-12-25T14:13:32.9674140Z [command***/usr/bin/unzip -o -q /home/runner/work/_temp/.gradle-actions/gradle-installations/downloads/gradle-9.3.1-bin.zip
+2026-12-25T14:13:33.8112998Z Extracted Gradle 9.3.1 to /home/runner/work/_temp/.gradle-actions/gradle-installations/installs/gradle-9.3.1
+2026-12-25T14:13:33.8114348Z Provisioned Gradle executable /home/runner/work/_temp/.gradle-actions/gradle-installations/installs/gradle-9.3.1/bin/gradle
+2026-12-25T14:13:33.8115561Z ##[endgroup***
+2026-12-25T14:13:33.8402930Z ##[group***Run actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238
+2026-12-25T14:13:33.8403526Z with:
+2026-12-25T14:13:33.8403930Z   node-version: 24
+2026-12-25T14:13:33.8404348Z   check-latest: false
+2026-12-25T14:13:33.8406556Z   token: ***
+2026-12-25T14:13:33.8406990Z   package-manager-cache: true
+2026-12-25T14:13:33.8407418Z env:
+2026-12-25T14:13:33.8407911Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-25T14:13:33.8408573Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-25T14:13:33.8409190Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-12-25T14:13:33.8409693Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-12-25T14:13:33.8410304Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-12-25T14:13:33.8410932Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-12-25T14:13:33.8411561Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-12-25T14:13:33.8412234Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-12-25T14:13:33.8412955Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-12-25T14:13:33.8413425Z ##[endgroup***
+2026-12-25T14:13:34.0282533Z Found in cache @ /opt/hostedtoolcache/node/24.24.0/x64
+2026-12-25T14:13:34.0285896Z ##[group***Environment details
+2026-12-25T14:13:34.3617978Z node: v24.24.0
+2026-12-25T14:13:34.3618602Z npm: 11.21.3
+2026-12-25T14:13:34.3619201Z yarn: 1.22.22
+2026-12-25T14:13:34.3620274Z ##[endgroup***
+2026-12-25T14:13:34.3756266Z ##[group***Run python3 - <<'PY'
+2026-12-25T14:13:34.3756824Z [36;1mpython3 - <<'PY'[0m
+2026-12-25T14:13:34.3757298Z [36;1mimport base64, json, os, sys[0m
+2026-12-25T14:13:34.3757755Z [36;1m[0m
+2026-12-25T14:13:34.3758254Z [36;1mraw = (os.environ.get("GOOGLE_SERVICES_JSON") or "").strip()[0m
+2026-12-25T14:13:34.3758916Z [36;1mb64 = (os.environ.get("GOOGLE_SERVICES_JSON_BASE64") or "").strip()[0m
+2026-12-25T14:13:34.3759450Z [36;1m[0m
+2026-12-25T14:13:34.3759855Z [36;1mif not raw and not b64:[0m
+2026-12-25T14:13:34.3760390Z [36;1m    if os.path.exists("app/google-services.json"):[0m
+2026-12-25T14:13:34.3761363Z [36;1m        print("Memakai app/google-services.json dari repo (disarankan memindahkannya ke GitHub Secret GOOGLE_SERVICES_JSON).")[0m
+2026-12-25T14:13:34.3762068Z [36;1m        sys.exit(0)[0m
+2026-12-25T14:13:34.3763115Z [36;1m    print("::error::Secret GOOGLE_SERVICES_JSON atau GOOGLE_SERVICES_JSON_BASE64 belum diisi di GitHub Repository Secrets.")[0m
+2026-12-25T14:13:34.3763821Z [36;1m    sys.exit(1)[0m
+2026-12-25T14:13:34.3764233Z [36;1m[0m
+2026-12-25T14:13:34.3764633Z [36;1msource = b64 if b64 else raw[0m
+2026-12-25T14:13:34.3765142Z [36;1mif source.lstrip().startswith("***"):[0m
+2026-12-25T14:13:34.3765649Z [36;1m    decoded = source[0m
+2026-12-25T14:13:34.3766079Z [36;1melse:[0m
+2026-12-25T14:13:34.3766482Z [36;1m    try:[0m
+2026-12-25T14:13:34.3766938Z [36;1m        cleaned = "".join(source.split())[0m
+2026-12-25T14:13:34.3767534Z [36;1m        decoded = base64.b64decode(cleaned, validate=False).decode("utf-8")[0m
+2026-12-25T14:13:34.3768113Z [36;1m    except Exception as exc:[0m
+2026-12-25T14:13:34.3768790Z [36;1m        print(f"::error::Gagal mendekode google-services.json (bukan JSON mentah maupun Base64 valid): ***exc***")[0m
+2026-12-25T14:13:34.3769472Z [36;1m        sys.exit(1)[0m
+2026-12-25T14:13:34.3769892Z [36;1m[0m
+2026-12-25T14:13:34.3770278Z [36;1mtry:[0m
+2026-12-25T14:13:34.3770693Z [36;1m    parsed = json.loads(decoded)[0m
+2026-12-25T14:13:34.3771193Z [36;1mexcept Exception as exc:[0m
+2026-12-25T14:13:34.3771771Z [36;1m    print(f"::error::Isi google-services.json bukan JSON yang valid: ***exc***")[0m
+2026-12-25T14:13:34.3772518Z [36;1m    sys.exit(1)[0m
+2026-12-25T14:13:34.3772975Z [36;1m[0m
+2026-12-25T14:13:34.3773387Z [36;1mif not parsed.get("client"):[0m
+2026-12-25T14:13:34.3773955Z [36;1m    print("::error::google-services.json tidak memiliki array client.")[0m
+2026-12-25T14:13:34.3774514Z [36;1m    sys.exit(1)[0m
+2026-12-25T14:13:34.3774909Z [36;1m[0m
+2026-12-25T14:13:34.3775394Z [36;1mwith open("app/google-services.json", "w", encoding="utf-8") as f:[0m
+2026-12-25T14:13:34.3775976Z [36;1m    json.dump(parsed, f, indent=2)[0m
+2026-12-25T14:13:34.3776556Z [36;1m    f.write("\n")[0m
+2026-12-25T14:13:34.3794305Z [36;1m[0m
+2026-12-25T14:13:34.3794941Z [36;1mprint("google-services.json berhasil disiapkan dari GitHub Secret ke app/google-services.json")[0m
+2026-12-25T14:13:34.3795581Z [36;1mPY[0m
+2026-12-25T14:13:34.3835643Z shell: /usr/bin/bash -e ***0***
+2026-12-25T14:13:34.3836114Z env:
+2026-12-25T14:13:34.3836637Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-25T14:13:34.3837308Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-25T14:13:34.3837910Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-12-25T14:13:34.3838416Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-12-25T14:13:34.3838907Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-12-25T14:13:34.3839407Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-12-25T14:13:34.3840037Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-12-25T14:13:34.3840680Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-12-25T14:13:34.3841194Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-12-25T14:13:34.3850668Z   GOOGLE_SERVICES_JSON: ***
+2026-12-25T14:13:34.3851130Z   GOOGLE_SERVICES_JSON_BASE64: 
+2026-12-25T14:13:34.3851813Z ##[endgroup***
+2026-12-25T14:13:34.4080411Z google-services.json berhasil disiapkan dari GitHub Secret ke app/google-services.json
+2026-12-25T14:13:34.4143260Z ##[group***Run if [ -n "$STORE_PASSWORD" ***; then echo "::add-mask::$STORE_PASSWORD"; fi
+2026-12-25T14:13:34.4144106Z [36;1mif [ -n "$STORE_PASSWORD" ***; then echo "::add-mask::$STORE_PASSWORD"; fi[0m
+2026-12-25T14:13:34.4144792Z [36;1mif [ -n "$KEY_PASSWORD" ***; then echo "::add-mask::$KEY_PASSWORD"; fi[0m
+2026-12-25T14:13:34.4145323Z [36;1m[0m
+2026-12-25T14:13:34.4145894Z [36;1mif [ -z "$RELEASE_KEYSTORE_BASE64" *** || [ -z "$STORE_PASSWORD" *** || [ -z "$KEY_PASSWORD" ***; then[0m
+2026-12-25T14:13:34.4147127Z [36;1m  echo "::error::Build rilis mewajibkan secret RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, dan KEY_PASSWORD di GitHub Repository Secrets (fallback debug keystore dinonaktifkan)."[0m
+2026-12-25T14:13:34.4147958Z [36;1m  exit 1[0m
+2026-12-25T14:13:34.4148361Z [36;1mfi[0m
+2026-12-25T14:13:34.4148743Z [36;1m[0m
+2026-12-25T14:13:34.4149217Z [36;1mKEYSTORE_TMP="$RUNNER_TEMP/simlab-release-upload.jks"[0m
+2026-12-25T14:13:34.4149783Z [36;1mrm -f "$KEYSTORE_TMP"[0m
+2026-12-25T14:13:34.4150209Z [36;1m[0m
+2026-12-25T14:13:34.4150616Z [36;1mpython3 - "$KEYSTORE_TMP" <<'PY'[0m
+2026-12-25T14:13:34.4151091Z [36;1mimport base64, os, sys[0m
+2026-12-25T14:13:34.4151528Z [36;1m[0m
+2026-12-25T14:13:34.4151932Z [36;1mout_path = sys.argv[1***[0m
+2026-12-25T14:13:34.4152832Z [36;1mraw = os.environ.get("RELEASE_KEYSTORE_BASE64", "")[0m
+2026-12-25T14:13:34.4153380Z [36;1mcleaned = "".join(raw.split())[0m
+2026-12-25T14:13:34.4153844Z [36;1mtry:[0m
+2026-12-25T14:13:34.4154306Z [36;1m    data = base64.b64decode(cleaned, validate=True)[0m
+2026-12-25T14:13:34.4154820Z [36;1mexcept Exception:[0m
+2026-12-25T14:13:34.4155314Z [36;1m    data = base64.b64decode(cleaned, validate=False)[0m
+2026-12-25T14:13:34.4155825Z [36;1mif len(data) < 64:[0m
+2026-12-25T14:13:34.4156391Z [36;1m    raise SystemExit("::error::RELEASE_KEYSTORE_BASE64 terlalu pendek / tidak valid.")[0m
+2026-12-25T14:13:34.4156990Z [36;1mwith open(out_path, "wb") as f:[0m
+2026-12-25T14:13:34.4157456Z [36;1m    f.write(data)[0m
+2026-12-25T14:13:34.4157864Z [36;1mPY[0m
+2026-12-25T14:13:34.4158264Z [36;1mchmod 600 "$KEYSTORE_TMP"[0m
+2026-12-25T14:13:34.4158752Z [36;1mACTIVE_STORE_PASS="$STORE_PASSWORD"[0m
+2026-12-25T14:13:34.4159239Z [36;1mACTIVE_KEY_PASS="$KEY_PASSWORD"[0m
+2026-12-25T14:13:34.4159756Z [36;1mSOURCE_DESC="GitHub Secret RELEASE_KEYSTORE_BASE64"[0m
+2026-12-25T14:13:34.4160257Z [36;1m[0m
+2026-12-25T14:13:34.4160691Z [36;1mecho "Using keystore source: $SOURCE_DESC"[0m
+2026-12-25T14:13:34.4161157Z [36;1m[0m
+2026-12-25T14:13:34.4161752Z [36;1m# Normalisasi alias menjadi "upload" agar cocok dengan signingConfigs.release di app/build.gradle.kts[0m
+2026-12-25T14:13:34.4162736Z [36;1mif ! keytool -list -keystore "$KEYSTORE_TMP" -storepass "$ACTIVE_STORE_PASS" -alias "upload" >/dev/null 2>&1; then[0m
+2026-12-25T14:13:34.4163424Z [36;1m  SOURCE_ALIAS="$RELEASE_KEY_ALIAS"[0m
+2026-12-25T14:13:34.4163922Z [36;1m  if [ -z "$SOURCE_ALIAS" ***; then[0m
+2026-12-25T14:13:34.4164698Z [36;1m    SOURCE_ALIAS=$(keytool -list -keystore "$KEYSTORE_TMP" -storepass "$ACTIVE_STORE_PASS" | awk -F',' '/PrivateKeyEntry/***print $1; exit***' | xargs)[0m
+2026-12-25T14:13:34.4165418Z [36;1m  fi[0m
+2026-12-25T14:13:34.4165845Z [36;1m  if [ -z "$SOURCE_ALIAS" ***; then[0m
+2026-12-25T14:13:34.4166558Z [36;1m    echo "::error::Alias key tidak ditemukan di keystore atau STORE_PASSWORD salah. Cek secret RELEASE_KEY_ALIAS / STORE_PASSWORD."[0m
+2026-12-25T14:13:34.4167246Z [36;1m    exit 1[0m
+2026-12-25T14:13:34.4167645Z [36;1m  fi[0m
+2026-12-25T14:13:34.4168182Z [36;1m  echo "Menormalisasi alias '$SOURCE_ALIAS' -> 'upload' pada keystore sementara..."[0m
+2026-12-25T14:13:34.4168776Z [36;1m  keytool -changealias \[0m
+2026-12-25T14:13:34.4169249Z [36;1m    -keystore "$KEYSTORE_TMP" \[0m
+2026-12-25T14:13:34.4169747Z [36;1m    -storepass "$ACTIVE_STORE_PASS" \[0m
+2026-12-25T14:13:34.4170234Z [36;1m    -keypass "$ACTIVE_KEY_PASS" \[0m
+2026-12-25T14:13:34.4170865Z [36;1m    -alias "$SOURCE_ALIAS" \[0m
+2026-12-25T14:13:34.4171340Z [36;1m    -destalias "upload"[0m
+2026-12-25T14:13:34.4171778Z [36;1mfi[0m
+2026-12-25T14:13:34.4172157Z [36;1m[0m
+2026-12-25T14:13:34.4172833Z [36;1mCERT_INFO=$(keytool -list -v -keystore "$KEYSTORE_TMP" -storepass "$ACTIVE_STORE_PASS" -alias "upload")[0m
+2026-12-25T14:13:34.4173647Z [36;1mSHA1_COLON=$(printf '%s\n' "$CERT_INFO" | awk -F': ' '/SHA1:/***print $2; exit***' | tr -d '[:space:***')[0m
+2026-12-25T14:13:34.4174481Z [36;1mSHA1_HEX=$(printf '%s' "$SHA1_COLON" | tr -d ':' | tr '[:upper:***' '[:lower:***')[0m
+2026-12-25T14:13:34.4175202Z [36;1mSHA256_COLON=$(printf '%s\n' "$CERT_INFO" | awk -F': ' '/SHA256:/***print $2; exit***' | tr -d '[:space:***')[0m
+2026-12-25T14:13:34.4175925Z [36;1mSHA256_HEX=$(printf '%s' "$SHA256_COLON" | tr -d ':' | tr '[:upper:***' '[:lower:***')[0m
+2026-12-25T14:13:34.4176551Z [36;1mif [ -z "$SHA1_HEX" *** || [ -z "$SHA256_HEX" ***; then[0m
+2026-12-25T14:13:34.4177205Z [36;1m  echo "::error::Gagal membaca fingerprint SHA-1 / SHA-256 dari keystore release."[0m
+2026-12-25T14:13:34.4177778Z [36;1m  exit 1[0m
+2026-12-25T14:13:34.4178177Z [36;1mfi[0m
+2026-12-25T14:13:34.4178593Z [36;1mecho "Keystore SHA-1: $SHA1_COLON"[0m
+2026-12-25T14:13:34.4179119Z [36;1mecho "Keystore SHA-256 (colon): $SHA256_COLON"[0m
+2026-12-25T14:13:34.4179644Z [36;1mecho "Keystore SHA-256 (hex): $SHA256_HEX"[0m
+2026-12-25T14:13:34.4180104Z [36;1m[0m
+2026-12-25T14:13:34.4180702Z [36;1mEXPECTED_HEX=$(printf '%s' "$EXPECTED_RELEASE_CERT_SHA256" | tr -d ':[:space:***' | tr '[:upper:***' '[:lower:***')[0m
+2026-12-25T14:13:34.4181456Z [36;1mif [ -n "$EXPECTED_HEX" *** && [ "$SHA256_HEX" != "$EXPECTED_HEX" ***; then[0m
+2026-12-25T14:13:34.4182528Z [36;1m  echo "::error::SHA-256 sertifikat rilis ($SHA256_HEX) TIDAK cocok dengan EXPECTED_RELEASE_CERT_SHA256 ($EXPECTED_HEX)! Memutus build untuk menjaga kontinuitas tanda tangan upgrade APK."[0m
+2026-12-25T14:13:34.4183348Z [36;1m  exit 1[0m
+2026-12-25T14:13:34.4183760Z [36;1mfi[0m
+2026-12-25T14:13:34.4184145Z [36;1m[0m
+2026-12-25T14:13:34.4184533Z [36;1m***[0m
+2026-12-25T14:13:34.4184986Z [36;1m  echo "### Sertifikat Penandatanganan Rilis"[0m
+2026-12-25T14:13:34.4185508Z [36;1m  echo "- **SHA-1:** \`$***SHA1_COLON***\`"[0m
+2026-12-25T14:13:34.4186030Z [36;1m  echo "- **SHA-256:** \`$***SHA256_COLON***\`"[0m
+2026-12-25T14:13:34.4186544Z [36;1m  if [ -n "$EXPECTED_HEX" ***; then[0m
+2026-12-25T14:13:34.4187181Z [36;1m    echo "- **Verifikasi EXPECTED_RELEASE_CERT_SHA256:** Cocok (\`$***EXPECTED_HEX:0:12***...\`) ✅"[0m
+2026-12-25T14:13:34.4187791Z [36;1m  else[0m
+2026-12-25T14:13:34.4188493Z [36;1m    echo "- **Verifikasi EXPECTED_RELEASE_CERT_SHA256:** Variabel repo belum disetel (opsional, disarankan disetel untuk menjaga kontinuitas upgrade)"[0m
+2026-12-25T14:13:34.4189221Z [36;1m  fi[0m
+2026-12-25T14:13:34.4189638Z [36;1m*** >> "$GITHUB_STEP_SUMMARY"[0m
+2026-12-25T14:13:34.4190087Z [36;1m[0m
+2026-12-25T14:13:34.4190537Z [36;1mpython3 - "$SHA1_HEX" "$SKIP_SHA1_CHECK" <<'PY'[0m
+2026-12-25T14:13:34.4191044Z [36;1mimport json, sys[0m
+2026-12-25T14:13:34.4191461Z [36;1m[0m
+2026-12-25T14:13:34.4191865Z [36;1msha1_hex = sys.argv[1***.lower()[0m
+2026-12-25T14:13:34.4192483Z [36;1mskip_check = sys.argv[2***.lower() == "true"[0m
+2026-12-25T14:13:34.4193075Z [36;1mwith open("app/google-services.json", "r", encoding="utf-8") as f:[0m
+2026-12-25T14:13:34.4193636Z [36;1m    gs = json.load(f)[0m
+2026-12-25T14:13:34.4194069Z [36;1m[0m
+2026-12-25T14:13:34.4194475Z [36;1mregistered = set()[0m
+2026-12-25T14:13:34.4194938Z [36;1mfor client in gs.get("client", [***):[0m
+2026-12-25T14:13:34.4195580Z [36;1m    pkg = client.get("client_info", ***).get("android_client_info", ***).get("package_name", "")[0m
+2026-12-25T14:13:34.4196226Z [36;1m    if pkg == "com.aistudio.simlabtkj.wzqpfx":[0m
+2026-12-25T14:13:34.4196789Z [36;1m        for oauth in client.get("oauth_client", [***):[0m
+2026-12-25T14:13:34.4197581Z [36;1m            cert = oauth.get("android_info", ***).get("certificate_hash", "").strip().lower()[0m
+2026-12-25T14:13:34.4198171Z [36;1m            if cert:[0m
+2026-12-25T14:13:34.4198630Z [36;1m                registered.add(cert)[0m
+2026-12-25T14:13:34.4199083Z [36;1m[0m
+2026-12-25T14:13:34.4199606Z [36;1mprint("Registered SHA-1 hashes in google-services.json:", sorted(registered))[0m
+2026-12-25T14:13:34.4200203Z [36;1mif sha1_hex not in registered:[0m
+2026-12-25T14:13:34.4200657Z [36;1m    msg = ([0m
+2026-12-25T14:13:34.4201420Z [36;1m        f"SHA-1 keystore (***sha1_hex***) TIDAK terdaftar pada app/google-services.json untuk com.aistudio.simlabtkj.wzqpfx! "[0m
+2026-12-25T14:13:34.4202194Z [36;1m        "Google Sign-In & Firebase Auth akan gagal jika dilanjutkan."[0m
+2026-12-25T14:13:34.4202838Z [36;1m    )[0m
+2026-12-25T14:13:34.4203250Z [36;1m    if skip_check:[0m
+2026-12-25T14:13:34.4203716Z [36;1m        print(f"::warning::***msg***")[0m
+2026-12-25T14:13:34.4204184Z [36;1m    else:[0m
+2026-12-25T14:13:34.4204615Z [36;1m        print(f"::error::***msg***")[0m
+2026-12-25T14:13:34.4205087Z [36;1m        sys.exit(1)[0m
+2026-12-25T14:13:34.4205505Z [36;1mPY[0m
+2026-12-25T14:13:34.4205882Z [36;1m[0m
+2026-12-25T14:13:34.4206292Z [36;1mecho "::add-mask::$ACTIVE_STORE_PASS"[0m
+2026-12-25T14:13:34.4206786Z [36;1mecho "::add-mask::$ACTIVE_KEY_PASS"[0m
+2026-12-25T14:13:34.4207312Z [36;1mecho "KEYSTORE_PATH=$KEYSTORE_TMP" >> "$GITHUB_ENV"[0m
+2026-12-25T14:13:34.4207908Z [36;1mecho "ACTIVE_STORE_PASS=$ACTIVE_STORE_PASS" >> "$GITHUB_ENV"[0m
+2026-12-25T14:13:34.4208498Z [36;1mecho "ACTIVE_KEY_PASS=$ACTIVE_KEY_PASS" >> "$GITHUB_ENV"[0m
+2026-12-25T14:13:34.4209059Z [36;1mecho "CERT_SHA1_COLON=$SHA1_COLON" >> "$GITHUB_ENV"[0m
+2026-12-25T14:13:34.4209631Z [36;1mecho "CERT_SHA256_COLON=$SHA256_COLON" >> "$GITHUB_ENV"[0m
+2026-12-25T14:13:34.4210187Z [36;1mecho "RELEASE_CERT_SHA256=$SHA256_HEX" >> "$GITHUB_ENV"[0m
+2026-12-25T14:13:34.4244055Z shell: /usr/bin/bash -e ***0***
+2026-12-25T14:13:34.4244506Z env:
+2026-12-25T14:13:34.4245017Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-25T14:13:34.4245683Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-25T14:13:34.4246269Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-12-25T14:13:34.4246771Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-12-25T14:13:34.4247251Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-12-25T14:13:34.4247741Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-12-25T14:13:34.4248340Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-12-25T14:13:34.4248969Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-12-25T14:13:34.4249467Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-12-25T14:13:34.4260855Z   RELEASE_KEYSTORE_BASE64: ***
+2026-12-25T14:13:34.4261389Z   STORE_PASSWORD: ***
+2026-12-25T14:13:34.4261851Z   KEY_PASSWORD: ***
+2026-12-25T14:13:34.4262253Z   RELEASE_KEY_ALIAS: 
+2026-12-25T14:13:34.4262782Z   SKIP_SHA1_CHECK: false
+2026-12-25T14:13:34.4263230Z   EXPECTED_RELEASE_CERT_SHA256: 
+2026-12-25T14:13:34.4263672Z ##[endgroup***
+2026-12-25T14:13:34.4469952Z Using keystore source: GitHub Secret RELEASE_KEYSTORE_BASE64
+2026-12-25T14:13:35.3776379Z 
+2026-12-25T14:13:35.3777390Z Warning:
+2026-12-25T14:13:35.3779669Z The JKS keystore uses a proprietary format. It is recommended to migrate to PKCS12 which is an industry standard format using "keytool -importkeystore -srckeystore /home/runner/work/_temp/simlab-release-upload.jks -destkeystore /home/runner/work/_temp/simlab-release-upload.jks -deststoretype pkcs12".
+2026-12-25T14:13:35.4092940Z Keystore SHA-1: 52:72:DF:89:95:C9:9C:F6:54:0A:98:0F:42:C8:2D:57:A2:4A:EA:35
+2026-12-25T14:13:35.4094287Z Keystore SHA-256 (colon): C6:59:E4:49:8D:A9:BF:63:AC:76:D0:7F:48:EB:0C:98:B4:57:7B:4A:16:96:64:B7:46:A6:25:F0:EA:60:D4:FC
+2026-12-25T14:13:35.4095438Z Keystore SHA-256 (hex): c659e4498da9bf63ac76d07f48eb0c98b4577b4a169664b746a625f0ea60d4fc
+2026-12-25T14:13:35.4273218Z Registered SHA-1 hashes in google-services.json: ['17765efc699023b05b991aeaa66eaa35dc028171', '5272df8995c99cf6540a980f42c82d57a24aea35'***
+2026-12-25T14:13:35.4355473Z ##[group***Run M2_BASE="$HOME/.m2/repository/org/robolectric/android-all-instrumented"
+2026-12-25T14:13:35.4356630Z [36;1mM2_BASE="$HOME/.m2/repository/org/robolectric/android-all-instrumented"[0m
+2026-12-25T14:13:35.4357523Z [36;1mSDKS=([0m
+2026-12-25T14:13:35.4358240Z [36;1m  "14-robolectric-10818077-i7"[0m
+2026-12-25T14:13:35.4359008Z [36;1m  "16-robolectric-13921718-i7"[0m
+2026-12-25T14:13:35.4359968Z [36;1m)[0m
+2026-12-25T14:13:35.4360686Z [36;1mMIRRORS=([0m
+2026-12-25T14:13:35.4361721Z [36;1m  "https://maven-central.storage-download.googleapis.com/maven2/org/robolectric/android-all-instrumented"[0m
+2026-12-25T14:13:35.4363125Z [36;1m  "https://repo.maven.apache.org/maven2/org/robolectric/android-all-instrumented"[0m
+2026-12-25T14:13:35.4364136Z [36;1m  "https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented"[0m
+2026-12-25T14:13:35.4365001Z [36;1m)[0m
+2026-12-25T14:13:35.4365741Z [36;1mTMP_ROOT="$(mktemp -d)"[0m
+2026-12-25T14:13:35.4366616Z [36;1mtrap 'rm -rf "$TMP_ROOT"' EXIT[0m
+2026-12-25T14:13:35.4367374Z [36;1m[0m
+2026-12-25T14:13:35.4368103Z [36;1mverify_sha512() ***[0m
+2026-12-25T14:13:35.4368874Z [36;1m  local file="$1"[0m
+2026-12-25T14:13:35.4369646Z [36;1m  local sha_file="$2"[0m
+2026-12-25T14:13:35.4370358Z [36;1m  local expected[0m
+2026-12-25T14:13:35.4371247Z [36;1m  expected="$(tr -d '[:space:***' < "$sha_file" | tr '[:upper:***' '[:lower:***')"[0m
+2026-12-25T14:13:35.4372143Z [36;1m  local actual[0m
+2026-12-25T14:13:35.4373095Z [36;1m  actual="$(sha512sum "$file" | awk '***print tolower($1)***')"[0m
+2026-12-25T14:13:35.4374022Z [36;1m  [ -n "$expected" *** && [ "$expected" = "$actual" ***[0m
+2026-12-25T14:13:35.4374820Z [36;1m***[0m
+2026-12-25T14:13:35.4375538Z [36;1m[0m
+2026-12-25T14:13:35.4376270Z [36;1mfetch_from_mirrors() ***[0m
+2026-12-25T14:13:35.4377018Z [36;1m  local ver="$1"[0m
+2026-12-25T14:13:35.4377774Z [36;1m  local filename="$2"[0m
+2026-12-25T14:13:35.4378522Z [36;1m  local dest="$3"[0m
+2026-12-25T14:13:35.4379313Z [36;1m  for base in "$***MIRRORS[@***"; do[0m
+2026-12-25T14:13:35.4380454Z [36;1m    if curl -fsSL --connect-timeout 20 --max-time 300 --retry 5 --retry-delay 4 --retry-all-errors -A "SIMLAB-CI/3.6.9" "$***base***/$***ver***/$***filename***" -o "$dest"; then[0m
+2026-12-25T14:13:35.4381574Z [36;1m      return 0[0m
+2026-12-25T14:13:35.4382276Z [36;1m    fi[0m
+2026-12-25T14:13:35.4383082Z [36;1m  done[0m
+2026-12-25T14:13:35.4383753Z [36;1m  return 1[0m
+2026-12-25T14:13:35.4384455Z [36;1m***[0m
+2026-12-25T14:13:35.4384836Z [36;1m[0m
+2026-12-25T14:13:35.4385235Z [36;1mfor VER in "$***SDKS[@***"; do[0m
+2026-12-25T14:13:35.4385722Z [36;1m  TARGET_DIR="$***M2_BASE***/$***VER***"[0m
+2026-12-25T14:13:35.4386262Z [36;1m  JAR_NAME="android-all-instrumented-$***VER***.jar"[0m
+2026-12-25T14:13:35.4386817Z [36;1m  POM_NAME="android-all-instrumented-$***VER***.pom"[0m
+2026-12-25T14:13:35.4387654Z [36;1m  if [ -f "$***TARGET_DIR***/$***JAR_NAME***" *** && [ -f "$***TARGET_DIR***/$***JAR_NAME***.sha512" *** && verify_sha512 "$***TARGET_DIR***/$***JAR_NAME***" "$***TARGET_DIR***/$***JAR_NAME***.sha512"; then[0m
+2026-12-25T14:13:35.4388583Z [36;1m    echo "Robolectric SDK $***VER*** already cached and verified in $***TARGET_DIR***."[0m
+2026-12-25T14:13:35.4389201Z [36;1m    continue[0m
+2026-12-25T14:13:35.4389605Z [36;1m  fi[0m
+2026-12-25T14:13:35.4389999Z [36;1m[0m
+2026-12-25T14:13:35.4390403Z [36;1m  STAGE_DIR="$***TMP_ROOT***/$***VER***"[0m
+2026-12-25T14:13:35.4390911Z [36;1m  mkdir -p "$STAGE_DIR" "$TARGET_DIR"[0m
+2026-12-25T14:13:35.4391489Z [36;1m  echo "Fetching Robolectric SDK $***VER*** into $***TARGET_DIR***..."[0m
+2026-12-25T14:13:35.4392150Z [36;1m  fetch_from_mirrors "$VER" "$***POM_NAME***" "$***STAGE_DIR***/$***POM_NAME***"[0m
+2026-12-25T14:13:35.4393042Z [36;1m  fetch_from_mirrors "$VER" "$***POM_NAME***.sha512" "$***STAGE_DIR***/$***POM_NAME***.sha512"[0m
+2026-12-25T14:13:35.4393919Z [36;1m  verify_sha512 "$***STAGE_DIR***/$***POM_NAME***" "$***STAGE_DIR***/$***POM_NAME***.sha512"[0m
+2026-12-25T14:13:35.4394490Z [36;1m[0m
+2026-12-25T14:13:35.4394990Z [36;1m  fetch_from_mirrors "$VER" "$***JAR_NAME***" "$***STAGE_DIR***/$***JAR_NAME***"[0m
+2026-12-25T14:13:35.4395673Z [36;1m  fetch_from_mirrors "$VER" "$***JAR_NAME***.sha512" "$***STAGE_DIR***/$***JAR_NAME***.sha512"[0m
+2026-12-25T14:13:35.4396354Z [36;1m  verify_sha512 "$***STAGE_DIR***/$***JAR_NAME***" "$***STAGE_DIR***/$***JAR_NAME***.sha512"[0m
+2026-12-25T14:13:35.4397018Z [36;1m[0m
+2026-12-25T14:13:35.4397498Z [36;1m  mv -f "$***STAGE_DIR***/$***POM_NAME***" "$***TARGET_DIR***/$***POM_NAME***"[0m
+2026-12-25T14:13:35.4398134Z [36;1m  mv -f "$***STAGE_DIR***/$***POM_NAME***.sha512" "$***TARGET_DIR***/$***POM_NAME***.sha512"[0m
+2026-12-25T14:13:35.4398769Z [36;1m  mv -f "$***STAGE_DIR***/$***JAR_NAME***" "$***TARGET_DIR***/$***JAR_NAME***"[0m
+2026-12-25T14:13:35.4399380Z [36;1m  mv -f "$***STAGE_DIR***/$***JAR_NAME***.sha512" "$***TARGET_DIR***/$***JAR_NAME***.sha512"[0m
+2026-12-25T14:13:35.4400044Z [36;1m  echo "Verified and installed Robolectric SDK $***VER*** ($***JAR_NAME***)."[0m
+2026-12-25T14:13:35.4400595Z [36;1mdone[0m
+2026-12-25T14:13:35.4435244Z shell: /usr/bin/bash -e ***0***
+2026-12-25T14:13:35.4435808Z env:
+2026-12-25T14:13:35.4436454Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-25T14:13:35.4437574Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-25T14:13:35.4438347Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-12-25T14:13:35.4439022Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-12-25T14:13:35.4439766Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-12-25T14:13:35.4440520Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-12-25T14:13:35.4441372Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-12-25T14:13:35.4442557Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-12-25T14:13:35.4443251Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-12-25T14:13:35.4443982Z   KEYSTORE_PATH: /home/runner/work/_temp/simlab-release-upload.jks
+2026-12-25T14:13:35.4444837Z   ACTIVE_STORE_PASS: ***
+2026-12-25T14:13:35.4445511Z   ACTIVE_KEY_PASS: ***
+2026-12-25T14:13:35.4446099Z   CERT_SHA1_COLON: 52:72:DF:89:95:C9:9C:F6:54:0A:98:0F:42:C8:2D:57:A2:4A:EA:35
+2026-12-25T14:13:35.4446807Z   CERT_SHA256_COLON: C6:59:E4:49:8D:A9:BF:63:AC:76:D0:7F:48:EB:0C:98:B4:57:7B:4A:16:96:64:B7:46:A6:25:F0:EA:60:D4:FC
+2026-12-25T14:13:35.4447551Z   RELEASE_CERT_SHA256: c659e4498da9bf63ac76d07f48eb0c98b4577b4a169664b746a625f0ea60d4fc
+2026-12-25T14:13:35.4448137Z ##[endgroup***
+2026-12-25T14:13:35.4559031Z Fetching Robolectric SDK 14-robolectric-10818077-i7 into /home/runner/.m2/repository/org/robolectric/android-all-instrumented/14-robolectric-10818077-i7...
+2026-12-25T14:13:36.7137950Z Verified and installed Robolectric SDK 14-robolectric-10818077-i7 (android-all-instrumented-14-robolectric-10818077-i7.jar).
+2026-12-25T14:13:36.7165573Z Fetching Robolectric SDK 16-robolectric-13921718-i7 into /home/runner/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7...
+2026-12-25T14:13:38.3880070Z Verified and installed Robolectric SDK 16-robolectric-13921718-i7 (android-all-instrumented-16-robolectric-13921718-i7.jar).
+2026-12-25T14:13:38.3936948Z ##[group***Run npm ci --prefix vercel-push-backend
+2026-12-25T14:13:38.3956694Z [36;1mnpm ci --prefix vercel-push-backend[0m
+2026-12-25T14:13:38.3957423Z [36;1mnode -c vercel-push-backend/api/*.js vercel-push-backend/lib/*.js firebase-functions/index.js[0m
+2026-12-25T14:13:38.3958094Z [36;1mnpm test --prefix vercel-push-backend[0m
+2026-12-25T14:13:38.3958594Z [36;1mgradle :app:testDebugUnitTest --no-daemon \[0m
+2026-12-25T14:13:38.3959095Z [36;1m  --tests "com.example.ExampleUnitTest" \[0m
+2026-12-25T14:13:38.3959615Z [36;1m  --tests "com.example.ExampleRobolectricTest" \[0m
+2026-12-25T14:13:38.3960107Z [36;1m  --tests "com.example.domain.*" \[0m
+2026-12-25T14:13:38.3960551Z [36;1m  --tests "com.example.util.*" \[0m
+2026-12-25T14:13:38.3961010Z [36;1m  --tests "com.example.data.model.*" \[0m
+2026-12-25T14:13:38.3961572Z [36;1m  --tests "com.example.data.repository.AppPreferencesRepositoryTest" \[0m
+2026-12-25T14:13:38.3962234Z [36;1m  --tests "com.example.data.repository.InventoryCodeHelperTest" \[0m
+2026-12-25T14:13:38.3963353Z [36;1m  --tests "com.example.data.repository.SystemGeneralInfoTest" \[0m
+2026-12-25T14:13:38.3964230Z [36;1m  --tests "com.example.data.repository.SystemPoliciesModelTest" \[0m
+2026-12-25T14:13:38.3964919Z [36;1m  --tests "com.example.data.repository.UserInvitationErrorFormattingTest" \[0m
+2026-12-25T14:13:38.3965610Z [36;1m  --tests "com.example.data.repository.AuthProfileSyncResultTest" \[0m
+2026-12-25T14:13:38.3966259Z [36;1m  --tests "com.example.data.repository.ClientVersionPolicyTest" \[0m
+2026-12-25T14:13:38.3966926Z [36;1m  --tests "com.example.data.repository.CloudSyncMonitorAndSafeObserveTest" \[0m
+2026-12-25T14:13:38.3967596Z [36;1m  --tests "com.example.ui.NotificationSettingsCardTest" \[0m
+2026-12-25T14:13:38.3968191Z [36;1m  --tests "com.example.ui.PendingApprovalScreenTest" \[0m
+2026-12-25T14:13:38.3968766Z [36;1m  --tests "com.example.ui.DiagnosticGateScreensTest" \[0m
+2026-12-25T14:13:38.3969344Z [36;1m  --tests "com.example.ui.DocumentsScreenAndFilterTest" \[0m
+2026-12-25T14:13:38.3969965Z [36;1m  --tests "com.example.ui.components.UniversalDocumentViewerTest" \[0m
+2026-12-25T14:13:38.3970537Z [36;1m  --tests "com.example.worker.*"[0m
+2026-12-25T14:13:38.4004439Z shell: /usr/bin/bash -e ***0***
+2026-12-25T14:13:38.4004886Z env:
+2026-12-25T14:13:38.4005384Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-25T14:13:38.4006038Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-25T14:13:38.4006622Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-12-25T14:13:38.4007116Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-12-25T14:13:38.4007590Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-12-25T14:13:38.4008073Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-12-25T14:13:38.4008678Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-12-25T14:13:38.4009317Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-12-25T14:13:38.4009809Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-12-25T14:13:38.4010363Z   KEYSTORE_PATH: /home/runner/work/_temp/simlab-release-upload.jks
+2026-12-25T14:13:38.4010957Z   ACTIVE_STORE_PASS: ***
+2026-12-25T14:13:38.4011425Z   ACTIVE_KEY_PASS: ***
+2026-12-25T14:13:38.4011921Z   CERT_SHA1_COLON: 52:72:DF:89:95:C9:9C:F6:54:0A:98:0F:42:C8:2D:57:A2:4A:EA:35
+2026-12-25T14:13:38.4012753Z   CERT_SHA256_COLON: C6:59:E4:49:8D:A9:BF:63:AC:76:D0:7F:48:EB:0C:98:B4:57:7B:4A:16:96:64:B7:46:A6:25:F0:EA:60:D4:FC
+2026-12-25T14:13:38.4013477Z   RELEASE_CERT_SHA256: c659e4498da9bf63ac76d07f48eb0c98b4577b4a169664b746a625f0ea60d4fc
+2026-12-25T14:13:38.4014184Z   VERCEL_BACKEND_URL: ***
+2026-12-25T14:13:38.4014607Z ##[endgroup***
+2026-12-25T14:13:39.6138623Z npm warn deprecated node-domexception@1.0.0: Use your platform's native DOMException instead
+2026-12-25T14:13:40.2990894Z 
+2026-12-25T14:13:40.2991976Z added 134 packages, and audited 135 packages in 2s
+2026-12-25T14:13:40.2992694Z 
+2026-12-25T14:13:40.2993488Z 20 packages are looking for funding
+2026-12-25T14:13:40.2994268Z   run `npm fund` for details
+2026-12-25T14:13:40.3000640Z 
+2026-12-25T14:13:40.3001062Z found 0 vulnerabilities
+2026-12-25T14:13:40.3008339Z npm warn install-scripts 2 packages have install scripts not yet covered by allowScripts:
+2026-12-25T14:13:40.3009265Z npm warn install-scripts   @firebase/util@1.15.3 (postinstall: node ./postinstall.js)
+2026-12-25T14:13:40.3010076Z npm warn install-scripts   protobufjs@7.6.6 (postinstall: node scripts/postinstall)
+2026-12-25T14:13:40.3010705Z npm warn install-scripts
+2026-12-25T14:13:40.3011457Z npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+2026-12-25T14:13:40.4539236Z 
+2026-12-25T14:13:40.4540193Z > simlab-vercel-push-backend@1.1.0 test
+2026-12-25T14:13:40.4540824Z > node --test tests/*.test.js
+2026-12-25T14:13:40.4541095Z 
+2026-12-25T14:13:40.5744837Z [AppCheck:test*** Header X-Firebase-AppCheck tidak ada (mode monitor).
+2026-12-25T14:13:40.5754022Z [AppCheck:access-requests*** Header X-Firebase-AppCheck tidak ada (mode monitor).
+2026-12-25T14:13:40.5774225Z [AppCheck:access-requests*** Header X-Firebase-AppCheck tidak ada (mode monitor).
+2026-12-25T14:13:40.5824204Z ✔ getAppCheckMode defaults to monitor and supports enforce and off (0.897987ms)
+2026-12-25T14:13:40.5825391Z ✔ parseRecaptchaConfigFromEnv reads RECAPTCHA_SITE_KEY safely (1.004563ms)
+2026-12-25T14:13:40.5826453Z ✔ extractAppCheckToken reads X-Firebase-AppCheck header case-insensitively (0.239842ms)
+2026-12-25T14:13:40.5827524Z ✔ verifyAppCheckRequest handles enforce, monitor, off, and missing verifier (1.085863ms)
+2026-12-25T14:13:40.5828898Z ✔ endpoints default to monitor mode while still enforcing ID token auth, and block in explicit enforce mode with cron bypass (3.228675ms)
+2026-12-25T14:13:40.5830154Z ✔ health endpoint exposes recaptchaConfigured and appCheckMode without leaking RECAPTCHA_SITE_KEY (0.559741ms)
+2026-12-25T14:13:40.5831383Z ✔ invite-page integrates Firebase App Check 13.5.1 with ReCaptchaEnterpriseProvider and X-Firebase-AppCheck header (1.519058ms)
+2026-12-25T14:13:40.5929239Z ✔ complete-invite rejects email mismatch with 403 (1.436947ms)
+2026-12-25T14:13:40.5931135Z ✔ complete-invite activates user profile with Creator-locked scope and blocks client role spoofing (2.531252ms)
+2026-12-25T14:13:40.5933334Z ✔ access-requests blocks non-Creator from approving or rejecting (0.37516ms)
+2026-12-25T14:13:40.5934954Z ✔ access-requests Creator approve sets user ACTIVE and marks request APPROVED (0.541544ms)
+2026-12-25T14:13:40.5936718Z ✔ access-requests expire_self enforces 24h boundary and deletes Auth + Firestore when expired (0.861654ms)
+2026-12-25T14:13:40.5938515Z ✔ access-requests cron cleanup purges only requests past 24h and keeps valid pending requests (1.149576ms)
+2026-12-25T14:13:40.5940078Z ✔ access-requests send_invite_email blocks non-Creator caller with 403 (0.189358ms)
+2026-12-25T14:13:40.5942043Z ✔ access-requests send_invite_email invokes accounts:sendOobCode and maps OPERATION_NOT_ALLOWED cleanly (0.976932ms)
+2026-12-25T14:13:40.5945706Z ✔ delete_user permanently removes Auth, users, access_requests, and completed/active user_invitations so deleted user cannot reclaim access (0.92066ms)
+2026-12-25T14:13:40.5967807Z ✔ access-requests expire_self rejects banned user and missing expiresAtMs (S-07) (0.438223ms)
+2026-12-25T14:13:40.5969368Z ✔ complete-invite rejects unverified email tokens and downgrades creator_web invite role (S-09) (0.535546ms)
+2026-12-25T14:13:40.5971092Z ✔ access-requests cron cleanup auto-passes APPROVED procurements >=24h to SCREENED and records audit_logs when enabled (0.520253ms)
+2026-12-25T14:13:40.5973063Z ✔ access-requests cron cleanup does not auto-pass APPROVED procurements when autoPassProcurementAfter24h is false (0.287011ms)
+2026-12-25T14:13:40.5974241Z ✔ revoke_invite rejects non-Permanent Creator callers with 403 (0.173325ms)
+2026-12-25T14:13:40.5976452Z ✔ revoke_invite deletes Firebase Auth account created during email-link verification, user_invitations, access_requests, and pending users while blocking subsequent complete-invite (0.9342ms)
+2026-12-25T14:13:40.5978420Z ✔ revoke_invite cleans up expired invite idempotently when Auth user is absent, and aborts Firestore delete when Auth delete fails (0.663223ms)
+2026-12-25T14:13:40.5979708Z ✔ create_and_send_invite provisions Firebase Auth user immediately, binds claimedUid, rejects creator_web/untrusted host, and rolls back on send failure (1.871575ms)
+2026-12-25T14:13:40.5980789Z ✔ resend_invite recreates missing Auth user and refreshes claimedUid and expiry (0.540663ms)
+2026-12-25T14:13:40.5981690Z ✔ complete-invite enforces claimedUid binding and server-locked canonical position (0.393267ms)
+2026-12-25T14:13:40.5983503Z ✔ invite-page serves watchdog timeout, retry button, Firebase 13.5.1, security headers, and locked canonical Jabatan dropdown (2.451426ms)
+2026-12-25T14:13:40.5984859Z ✔ dispatch handler rejects non-POST with 405 (1.272496ms)
+2026-12-25T14:13:40.5986065Z ✔ dispatch handler returns 401 when Firebase ID token header is missing (0.302163ms)
+2026-12-25T14:13:40.5987859Z ✔ dispatch handler test_self sends FCM data payload to caller token and USER_<uid> topic (1.776555ms)
+2026-12-25T14:13:40.5989557Z ✔ dispatch handler ignores forged client targetKeys/targetUserIds/actorRole and recomputes server targets (T-02) (1.999843ms)
+2026-12-25T14:13:40.5991126Z ✔ dispatch handler rejects out-of-scope labId with 403 and releases claim lock (T-02) (0.356122ms)
+2026-12-25T14:13:40.5992840Z ✔ dispatch handler enforces rate limit on repeated test_self calls (T-02) (0.62099ms)
+2026-12-25T14:13:40.6352808Z ✔ DATABASE_ID matches Android firestore_database_id (0.818079ms)
+2026-12-25T14:13:40.6356685Z ✔ parseServiceAccountFromEnv fails clearly when unset (0.326278ms)
+2026-12-25T14:13:40.6358257Z ✔ parseServiceAccountFromEnv parses plain JSON and normalizes private_key newlines (0.239551ms)
+2026-12-25T14:13:40.6360146Z ✔ parseServiceAccountFromEnv repairs unescaped raw newlines from mobile clipboard (0.275294ms)
+2026-12-25T14:13:40.6361720Z ✔ parseServiceAccountFromEnv supports Base64 JSON and split env vars (0.271198ms)
+2026-12-25T14:13:40.6381158Z ✔ parseWebClientConfigFromEnv supports FIREBASE_WEB_CONFIG JSON and FIREBASE_WEB_API_KEY (0.227283ms)
+2026-12-25T14:13:40.6724491Z [holidayService*** Primary API Indonesia gagal (2027): HTTP 429
+2026-12-25T14:13:40.6770184Z [holidayService*** Primary API Indonesia gagal (2026): Network down
+2026-12-25T14:13:40.6771670Z [holidayService*** Fallback GlianaAI gagal (2026): Network down
+2026-12-25T14:13:40.6806265Z ✔ year validation locks past years and limits to current & next year (36.064265ms)
+2026-12-25T14:13:40.6833675Z ✔ cache-first returns fresh Firestore doc with 1 read and 0 external fetches (2.118057ms)
+2026-12-25T14:13:40.6842217Z ✔ expired cache calls primary API Indonesia with x-api-key and normalizes 1 doc write (0.928612ms)
+2026-12-25T14:13:40.6864011Z ✔ automatic fallback to GlianaAI succeeds when primary fails (2.737906ms)
+2026-12-25T14:13:40.6865669Z ✔ stale-if-error returns expired Firestore cache when both APIs fail (0.665436ms)
+2026-12-25T14:13:40.6867273Z ✔ monthly filter and date status helper reuse 1 Firestore read (0.99576ms)
+2026-12-25T14:13:40.6868713Z ✔ defensive GlianaAI parser handles object map format (0.19803ms)
+2026-12-25T14:13:40.6909171Z [SIMLAB /*** Pemeriksaan koneksi layanan database gagal: PERMISSION_DENIED: sensitive internal stack detail
+2026-12-25T14:13:40.6910886Z [SIMLAB /*** Pemeriksaan koneksi layanan database gagal: PERMISSION_DENIED: sensitive internal stack detail
+2026-12-25T14:13:40.6912828Z ✔ root handler shows clean normal status HTML without sensitive Firebase info (0.907952ms)
+2026-12-25T14:13:40.6914474Z ✔ root handler shows brief non-sensitive problem summary without leaking raw error details (1.066574ms)
+2026-12-25T14:13:40.6940580Z ✔ staff submit sends APPROVAL to Kepala Lab & Kaprog, and FILTER to Creator Web (4.247771ms)
+2026-12-25T14:13:40.6955692Z ✔ kepala lab submit sends APPROVAL_OPTIONAL to Kaprog, INFO to Staff, and FILTER to Creator Web (0.432234ms)
+2026-12-25T14:13:40.6957530Z ✔ kaprog revise sends APPROVAL_OPTIONAL to Kepala Lab, INFO to Staff, and FILTER to Creator Web (0.344445ms)
+2026-12-25T14:13:40.6959217Z ✔ full approval sends INFO to team & requester plus FILTER ready-to-screen to Creator Web (0.383533ms)
+2026-12-25T14:13:40.6960771Z ✔ bypass screen sends INFO with accepted/total summary to lab users and requester (0.299799ms)
+2026-12-25T14:13:40.6962139Z ✔ shared lab only targets users explicitly assigned to that lab (0.184891ms)
+2026-12-25T14:13:40.6963885Z ✔ large recipient lists chunk targetKeys to stay within Firestore 16-key limit (0.398284ms)
+2026-12-25T14:13:40.6965524Z ✔ dispatch-notification procurement_event writes bucket docs and sends tailored FCM topics (2.044018ms)
+2026-12-25T14:13:40.6967118Z ✔ dispatch-notification procurement_event rejects non-approver calling APPROVE (0.469678ms)
+2026-12-25T14:13:40.7014659Z ✔ generateAutoUsernameCandidate emits valid SLB-XXXXXX safe code (0.939728ms)
+2026-12-25T14:13:40.7016171Z ✔ generateUniqueUsername retries when Firestore reports collision (0.3136ms)
+2026-12-25T14:13:40.7018221Z ✔ validateAndSanitizeProfileInput enforces 4-digit minimum NIP and required 10-field structured address (1.809905ms)
+2026-12-25T14:13:40.7331050Z ✔ cron cleanup removes read notifications >24h, archives logs >30d, and purges logs >90d (2.326152ms)
+2026-12-25T14:13:40.7404948Z ℹ tests 61
+2026-12-25T14:13:40.7405516Z ℹ suites 0
+2026-12-25T14:13:40.7405918Z ℹ pass 61
+2026-12-25T14:13:40.7406307Z ℹ fail 0
+2026-12-25T14:13:40.7406701Z ℹ cancelled 0
+2026-12-25T14:13:40.7407125Z ℹ skipped 0
+2026-12-25T14:13:40.7407512Z ℹ todo 0
+2026-12-25T14:13:40.7407942Z ℹ duration_ms 254.222069
+2026-12-25T14:13:41.5575665Z To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.3.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+2026-12-25T14:13:42.9554809Z Daemon will be stopped at the end of the build 
+2026-12-25T14:13:44.3580348Z Calculating task graph as no cached configuration is available for tasks: :app:testDebugUnitTest --tests com.example.ExampleUnitTest --tests com.example.ExampleRobolectricTest --tests com.example.domain.* --tests com.example.util.* --tests com.example.data.model.* --tests com.example.data.repository.AppPreferencesRepositoryTest --tests com.example.data.repository.InventoryCodeHelperTest --tests com.example.data.repository.SystemGeneralInfoTest --tests com.example.data.repository.SystemPoliciesModelTest --tests com.example.data.repository.UserInvitationErrorFormattingTest --tests com.example.data.repository.AuthProfileSyncResultTest --tests com.example.data.repository.ClientVersionPolicyTest --tests com.example.data.repository.CloudSyncMonitorAndSafeObserveTest --tests com.example.ui.NotificationSettingsCardTest --tests com.example.ui.PendingApprovalScreenTest --tests com.example.ui.DiagnosticGateScreensTest --tests com.example.ui.DocumentsScreenAndFilterTest --tests com.example.ui.components.UniversalDocumentViewerTest --tests com.example.worker.*
+2026-12-25T14:13:53.0604135Z > Task :app:generateDebugAssets UP-TO-DATE
+2026-12-25T14:13:53.0633563Z > Task :app:preBuild UP-TO-DATE
+2026-12-25T14:13:53.0706320Z > Task :app:preDebugUnitTestBuild UP-TO-DATE
+2026-12-25T14:13:53.0763464Z > Task :app:preDebugBuild UP-TO-DATE
+2026-12-25T14:13:53.1570527Z > Task :app:processDebugGoogleServices FROM-CACHE
+2026-12-25T14:13:53.1591423Z > Task :app:generateDebugResources FROM-CACHE
+2026-12-25T14:13:53.1623597Z > Task :app:generateDebugBuildConfig FROM-CACHE
+2026-12-25T14:13:53.1651815Z > Task :app:javaPreCompileDebug FROM-CACHE
+2026-12-25T14:13:53.1652994Z > Task :app:packageDebugResources FROM-CACHE
+2026-12-25T14:13:53.1654092Z > Task :app:mapDebugSourceSetPaths
+2026-12-25T14:13:53.2557894Z > Task :app:createDebugCompatibleScreenManifests
+2026-12-25T14:13:53.2560171Z > Task :app:extractDeepLinksDebug FROM-CACHE
+2026-12-25T14:13:53.6585121Z > Task :app:processDebugNavigationResources FROM-CACHE
+2026-12-25T14:13:53.7589108Z > Task :app:mergeDebugResources FROM-CACHE
+2026-12-25T14:13:53.8554967Z > Task :app:compileDebugNavigationResources FROM-CACHE
+2026-12-25T14:13:53.8555865Z > Task :app:javaPreCompileDebugUnitTest FROM-CACHE
+2026-12-25T14:13:54.3578895Z > Task :app:parseDebugLocalResources FROM-CACHE
+2026-12-25T14:13:54.3579860Z > Task :app:generateDebugRFile FROM-CACHE
+2026-12-25T14:13:54.4558186Z > Task :app:checkDebugAarMetadata
+2026-12-25T14:13:54.5582506Z > Task :app:processDebugMainManifest FROM-CACHE
+2026-12-25T14:13:54.5606501Z > Task :app:processDebugManifest FROM-CACHE
+2026-12-25T14:13:54.5633638Z > Task :app:processDebugManifestForPackage FROM-CACHE
+2026-12-25T14:13:54.7594027Z > Task :app:processDebugResources FROM-CACHE
+2026-12-25T14:13:54.8583733Z > Task :app:mergeDebugAssets
+2026-12-25T14:13:55.1554707Z > Task :app:processDebugUnitTestManifest
+2026-12-25T14:13:55.2554128Z > Task :app:packageDebugUnitTestForUnitTest
+2026-12-25T14:13:55.2556545Z > Task :app:generateDebugUnitTestConfig
+2026-12-25T14:14:24.3556926Z > Task :app:compileDebugKotlin
+2026-12-25T14:15:33.5559413Z w: file:///home/runner/work/simlab/simlab/app/src/main/java/com/example/util/UnifiedLabelRenderer.kt:810:24 Condition is always 'true'.
+2026-12-25T14:15:35.7563180Z 
+2026-12-25T14:15:35.7593861Z > Task :app:processDebugJavaRes
+2026-12-25T14:15:38.7586281Z > Task :app:compileDebugJavaWithJavac
+2026-12-25T14:15:39.0553964Z > Task :app:bundleDebugClassesToCompileJar
+2026-12-25T14:15:39.0576946Z > Task :app:bundleDebugClassesToRuntimeJar
+2026-12-25T14:16:03.7557905Z > Task :app:compileDebugUnitTestKotlin
+2026-12-25T14:16:03.8564057Z > Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+2026-12-25T14:16:03.8590360Z > Task :app:processDebugUnitTestJavaRes
+2026-12-25T14:16:08.6558526Z 
+2026-12-25T14:16:08.6635416Z > Task :app:testDebugUnitTest
+2026-12-25T14:16:08.6636244Z 
+2026-12-25T14:16:08.6637035Z ExampleRobolectricTest > booking status mapping validation PASSED
+2026-12-25T14:16:08.7556134Z 
+2026-12-25T14:16:08.7557689Z ExampleRobolectricTest > creator web role permissions validation PASSED
+2026-12-25T14:16:08.8551934Z 
+2026-12-25T14:16:08.8560345Z ExampleRobolectricTest > excel export helper generates UTF-8 BOM and school header PASSED
+2026-12-25T14:16:08.9555269Z 
+2026-12-25T14:16:08.9564003Z ExampleRobolectricTest > asset condition and status mapping validation PASSED
+2026-12-25T14:16:08.9564926Z 
+2026-12-25T14:16:08.9566032Z ExampleRobolectricTest > recordSortUtils sorts inventory, bookings, and loans by Terbaru and Terlama PASSED
+2026-12-25T14:16:08.9566865Z 
+2026-12-25T14:16:08.9567875Z ExampleRobolectricTest > read string from context verifies app identity PASSED
+2026-12-25T14:16:09.0556473Z 
+2026-12-25T14:16:09.0594535Z ExampleRobolectricTest > v29 non permanent creator web scoping and category export metadata PASSED
+2026-12-25T14:16:09.0649758Z 
+2026-12-25T14:16:09.0667834Z ExampleRobolectricTest > asset with 1 damaged unit and zero loans reports zero borrowed PASSED
+2026-12-25T14:16:09.1552299Z 
+2026-12-25T14:16:09.1565918Z ExampleRobolectricTest > excel exports enforce real OOXML formulas across inventory opname loans and procurement PASSED
+2026-12-25T14:16:09.1567085Z 
+2026-12-25T14:16:09.1567705Z ExampleUnitTest > addition_isCorrect PASSED
+2026-12-25T14:16:09.1568335Z 
+2026-12-25T14:16:09.1569253Z UserAccessPolicyTest > pending approval stranger is isolated from all admin and lab scopes PASSED
+2026-12-25T14:16:09.1570125Z 
+2026-12-25T14:16:09.1571010Z UserAccessPolicyTest > permanent creator web is always active approved with global access PASSED
+2026-12-25T14:16:09.1571917Z 
+2026-12-25T14:16:09.1572928Z UserAccessPolicyTest > access request countdown and expiration helpers clamp cleanly PASSED
+2026-12-25T14:16:09.1573784Z 
+2026-12-25T14:16:09.1574574Z UserAccessPolicyTest > rejected or banned user loses all active privileges PASSED
+2026-12-25T14:16:09.1575369Z 
+2026-12-25T14:16:09.1576689Z UserAccessPolicyTest > legacy active staff without status field retains scoped lab access PASSED
+2026-12-25T14:16:09.1577629Z 
+2026-12-25T14:16:09.1578464Z AppPreferencesRepositoryTest > enumFromCode_fallsBackSafelyOnUnknownValues PASSED
+2026-12-25T14:16:09.7552145Z 
+2026-12-25T14:16:09.7553970Z AppPreferencesRepositoryTest > repository_validatesSixDigitPinPersistsPreferencesAndEnforcesLockout PASSED
+2026-12-25T14:16:09.9555924Z 
+2026-12-25T14:16:09.9557307Z AppPreferencesRepositoryTest > pinCryptoHelper_generatesSaltedPbkdf2HashAndVerifiesLegacySha256 PASSED
+2026-12-25T14:16:10.0552328Z 
+2026-12-25T14:16:10.0553453Z AuthProfileSyncResultTest > runSyncWithRetries_retriesTransientFailureThenSucceeds PASSED
+2026-12-25T14:16:10.1573752Z 
+2026-12-25T14:16:10.1582746Z AuthProfileSyncResultTest > runSyncWithRetries_returnsSuccessImmediately PASSED
+2026-12-25T14:16:10.1583614Z 
+2026-12-25T14:16:10.1584607Z AuthProfileSyncResultTest > runSyncWithRetries_recoversFromTerminatedFirestoreClientError PASSED
+2026-12-25T14:16:10.1585739Z 
+2026-12-25T14:16:10.1586892Z AuthProfileSyncResultTest > runSyncWithRetries_returnsTimeoutWhenOperationExceedsLimitWithoutNonCancellableBlock PASSED
+2026-12-25T14:16:10.2552302Z 
+2026-12-25T14:16:10.2559307Z AuthProfileSyncResultTest > localCrashRecorder_detectsSqliteReadonlyDbMovedReports PASSED
+2026-12-25T14:16:10.2560071Z 
+2026-12-25T14:16:10.2561147Z AuthProfileSyncResultTest > runSyncWithRetries_returnsFailureAfterExhaustingPermissionDeniedRetries PASSED
+2026-12-25T14:16:10.2562325Z 
+2026-12-25T14:16:10.2563515Z AuthProfileSyncResultTest > deferredFirestoreCacheWipe_marksCancelsAndDeletesOnlyFirestoreFiles PASSED
+2026-12-25T14:16:10.3552162Z 
+2026-12-25T14:16:10.3585000Z AuthProfileSyncResultTest > runBoundedSignOutCleanup_boundsHangingCallbacksAndContinuesOnFailures PASSED
+2026-12-25T14:16:10.3612937Z 
+2026-12-25T14:16:10.3628546Z ClientVersionPolicyTest > isValidHttpsUpdateUrl_enforcesHttpsAndBlocksLocalHosts PASSED
+2026-12-25T14:16:10.3629558Z 
+2026-12-25T14:16:10.3630432Z ClientVersionPolicyTest > isUpdateRequired_checksAgainstMinSupportedVersionCode PASSED
+2026-12-25T14:16:10.3631269Z 
+2026-12-25T14:16:10.3632478Z CloudSyncMonitorAndSafeObserveTest > safeObserve_retriesAuthPropagationPermissionDenied_thenSucceedsWithoutServerError PASSED
+2026-12-25T14:16:10.3633571Z 
+2026-12-25T14:16:10.3634689Z CloudSyncMonitorAndSafeObserveTest > safeObserve_emissionClearsStreamError_and_duplicateSessionStartDoesNotBumpResyncEpoch PASSED
+2026-12-25T14:16:10.4557902Z 
+2026-12-25T14:16:10.4574348Z CloudSyncMonitorAndSafeObserveTest > heartbeatAuthFailureAfterRefresh_haltsRetryLoops_preservesNonCache_and_capturesDiagnostics PASSED
+2026-12-25T14:16:10.4575385Z 
+2026-12-25T14:16:10.4576234Z CloudSyncMonitorAndSafeObserveTest > staleSessionErrorIsIgnored_and_backgroundResyncClearsServerError PASSED
+2026-12-25T14:16:10.4577001Z 
+2026-12-25T14:16:10.4577877Z CloudSyncMonitorAndSafeObserveTest > safeObserve_whenSignedOut_doesNotRetryAndDoesNotReportServerError PASSED
+2026-12-25T14:16:10.5567958Z 
+2026-12-25T14:16:10.5594446Z CloudSyncMonitorAndSafeObserveTest > signOutSuppressesPermissionDenied_and_reloginStartsCleanSession PASSED
+2026-12-25T14:16:10.5622684Z 
+2026-12-25T14:16:10.5623941Z CloudSyncMonitorAndSafeObserveTest > nonHeartbeatPermissionDenied_survivesHeartbeatAndWriteAck_whileTransientClears PASSED
+2026-12-25T14:16:10.5624819Z 
+2026-12-25T14:16:10.5625892Z CloudSyncMonitorAndSafeObserveTest > backgroundSyncSuccess_clearsWorkerAndTransientErrors_butPreservesNamedNonHeartbeatPermissionDenied PASSED
+2026-12-25T14:16:10.5626911Z 
+2026-12-25T14:16:10.5627879Z CloudSyncMonitorAndSafeObserveTest > safeFirestoreList_reportToSyncMonitorFalse_suppressesCloudSyncError_whileDefaultReports PASSED
+2026-12-25T14:16:10.6605914Z 
+2026-12-25T14:16:10.6618957Z CloudSyncMonitorAndSafeObserveTest > workerFailureDisposition_neverRetriesAuthOrPermission_and_retriesTransientWithinBound PASSED
+2026-12-25T14:16:10.6642704Z 
+2026-12-25T14:16:10.6643704Z InventoryCodeHelperTest > parseLabAssetSequence_matchesOnlyTargetLabStandardCodes PASSED
+2026-12-25T14:16:10.6644485Z 
+2026-12-25T14:16:10.6645918Z InventoryCodeHelperTest > computeNextAssetCode_reusesLowestEmptySlot_andIgnoresOtherFormats PASSED
+2026-12-25T14:16:10.6646755Z 
+2026-12-25T14:16:10.6647535Z SystemGeneralInfoTest > timeZoneDisplayAndShortZoneTag_matchAllSupportedIndonesianZones PASSED
+2026-12-25T14:16:10.6648290Z 
+2026-12-25T14:16:10.6648994Z SystemGeneralInfoTest > formatTimestampInZone_formatsCorrectHourOffsetPerTimeZone PASSED
+2026-12-25T14:16:10.6649724Z 
+2026-12-25T14:16:10.6693770Z SystemPoliciesModelTest > CloudSyncStatus computes accurate real-time and offline states PASSED
+2026-12-25T14:16:10.6702886Z 
+2026-12-25T14:16:10.6729707Z SystemPoliciesModelTest > SystemOperationalPolicy resolves per-major procurement approval modes with legacy fallback PASSED
+2026-12-25T14:16:10.6752760Z 
+2026-12-25T14:16:10.6783708Z SystemPoliciesModelTest > AppPreferences provides expected safe defaults PASSED
+2026-12-25T14:16:10.6792596Z 
+2026-12-25T14:16:10.6823635Z SystemPoliciesModelTest > QrLabelPreset resolves valid codes and defaults safely PASSED
+2026-12-25T14:16:10.6872714Z 
+2026-12-25T14:16:10.6904539Z SystemPoliciesModelTest > SystemPoliciesRepository sanitizePrefix cleans and bounds prefixes PASSED
+2026-12-25T14:16:10.6948713Z 
+2026-12-25T14:16:10.6998825Z UserInvitationErrorFormattingTest > formatFirebaseInviteSendError_unauthorizedDomain_includesInviteHostAndRawMessage PASSED
+2026-12-25T14:16:10.7024970Z 
+2026-12-25T14:16:10.7051842Z UserInvitationErrorFormattingTest > formatFirebaseInviteSendError_operationNotAllowed_givesActionableGuidanceAndPreservesFullRawMessage PASSED
+2026-12-25T14:16:10.7088495Z 
+2026-12-25T14:16:10.7112147Z UserInvitationErrorFormattingTest > formatFirebaseInviteSendError_appNotAuthorized_explainsShaAndVercelFallback_andPreservesRaw PASSED
+2026-12-25T14:16:10.7154694Z 
+2026-12-25T14:16:10.7193858Z AcademicSemesterCalendarTest > formatIsoDateIndonesian formats ID and EN month abbreviations PASSED
+2026-12-25T14:16:10.7222810Z 
+2026-12-25T14:16:10.7223930Z AcademicSemesterCalendarTest > resolveEffective respects MANUAL override and falls back to AUTO PASSED
+2026-12-25T14:16:10.7224678Z 
+2026-12-25T14:16:10.7225467Z AcademicSemesterCalendarTest > resolveForDate aligns with SMK Muhammadiyah 2 Cileungsi semester boundaries PASSED
+2026-12-25T14:16:10.7226244Z 
+2026-12-25T14:16:10.7227148Z AccessPolicyTest > staf lab has full operational CRUD and scoped analytics while document delete and lab audit stay restricted PASSED
+2026-12-25T14:16:10.7227926Z 
+2026-12-25T14:16:10.7228629Z AccessPolicyTest > sysadmin claim or permanent email grants full destinations and actions PASSED
+2026-12-25T14:16:10.7229283Z 
+2026-12-25T14:16:10.7230064Z AccessPolicyTest > creator web role without sysadmin claim or permanent email cannot access admin screens PASSED
+2026-12-25T14:16:10.7230769Z 
+2026-12-25T14:16:10.7231550Z AccessPolicyTest > kepala lab and kaprog can manage scoped lab operations and analytics but not global admin PASSED
+2026-12-25T14:16:10.7572980Z 
+2026-12-25T14:16:10.7594538Z AccessPolicyTest > unauthenticated banned or pending users are denied all destinations and actions PASSED
+2026-12-25T14:16:10.7612876Z 
+2026-12-25T14:16:10.7644004Z AccessPolicyTest > procurement access matrix enforces submit approve and screen separation across roles PASSED
+2026-12-25T14:16:10.7662881Z 
+2026-12-25T14:16:10.7674086Z AccessPolicyTest > canOperateLab enforces role status scope and blocks global or unassigned labs PASSED
+2026-12-25T14:16:10.7676074Z 
+2026-12-25T14:16:10.7677035Z AnalyticsCalculatorTest > stafLab_analyticsIsScopedStrictlyToAssignedLabsAndMajor PASSED
+2026-12-25T14:16:10.7710064Z 
+2026-12-25T14:16:10.7735725Z AnalyticsCalculatorTest > permanentCreator_canViewAllMajorsAndFilterPerMajor PASSED
+2026-12-25T14:16:10.7759331Z 
+2026-12-25T14:16:10.7760512Z AnalyticsCalculatorTest > nonPermanentUser_isStrictlyScopedToOwnMajorEvenIfSelectedMajorIsAll PASSED
+2026-12-25T14:16:10.7763295Z 
+2026-12-25T14:16:10.7764319Z AssetDamageSyncPolicyTest > applyLoanReturnBreakdown_updatesStockAndConditionCountsAccurately PASSED
+2026-12-25T14:16:10.7767540Z 
+2026-12-25T14:16:10.7768505Z AssetDamageSyncPolicyTest > applyAndRestoreHeavyDamage_scenario1And2_preservesStockAndRestoresCleanly PASSED
+2026-12-25T14:16:10.7771082Z 
+2026-12-25T14:16:10.7771832Z AssetDamageSyncPolicyTest > workstationEligibility_matchesConditionRules PASSED
+2026-12-25T14:16:10.7774683Z 
+2026-12-25T14:16:10.7780993Z AssetDamageSyncPolicyTest > applyMinorDamage_shiftsGoodToMinorWithoutReducingAvailableStock PASSED
+2026-12-25T14:16:10.7783691Z 
+2026-12-25T14:16:10.7784641Z AssetDamageSyncPolicyTest > restoreDamageAfterStockOpnameReduction_clampsAtCurrentCountWithoutNegative PASSED
+2026-12-25T14:16:10.7787127Z 
+2026-12-25T14:16:10.7788036Z AssetDamageSyncPolicyTest > disposedAssetRecoveringUsableUnits_unlocksStatusAndAvailableStock_fix5 PASSED
+2026-12-25T14:16:10.7790556Z 
+2026-12-25T14:16:10.7791571Z AssetDamageSyncPolicyTest > applyLostAcrossGoodAndMinor_rejectRestoresExactSplit_whileRepairedPutsIntoGood PASSED
+2026-12-25T14:16:10.7794503Z 
+2026-12-25T14:16:10.7795401Z AssetDamageSyncPolicyTest > applyAndRestoreMinorDamage_keepsTotalStockInvariant_t01 PASSED
+2026-12-25T14:16:10.7798012Z 
+2026-12-25T14:16:10.7799173Z AssetStockPolicyAndSortTest > sortOperationalMenus_prioritizeUrgentItemsCorrectly PASSED
+2026-12-25T14:16:10.7801890Z 
+2026-12-25T14:16:10.7802802Z AssetStockPolicyAndSortTest > sortAssets_supportsAllNineSortOptions PASSED
+2026-12-25T14:16:10.7805336Z 
+2026-12-25T14:16:10.7806169Z AssetStockPolicyAndSortTest > normalizeForSave_rejectsMismatchedBreakdownSum PASSED
+2026-12-25T14:16:10.7809012Z 
+2026-12-25T14:16:10.7809905Z AssetStockPolicyAndSortTest > allHeavyOrLostUnits_autoResolvesDisposedAndZeroAvailable PASSED
+2026-12-25T14:16:10.7812630Z 
+2026-12-25T14:16:10.7813550Z AssetStockPolicyAndSortTest > mixedConditionCounts_followSingleSourceOfTruthMathAndFilters PASSED
+2026-12-25T14:16:10.7816229Z 
+2026-12-25T14:16:10.7817107Z AssetStockPolicyAndSortTest > effectiveAvailableStock_capsByActiveLoansAndUsableUnits PASSED
+2026-12-25T14:16:11.2553721Z 
+2026-12-25T14:16:11.2555939Z BackupSerializerRoundTripTest > fromJson_rejectsInvalidAppTagUnsupportedSchemaOrMalformedJson PASSED
+2026-12-25T14:16:11.3573218Z 
+2026-12-25T14:16:11.3581956Z BackupSerializerRoundTripTest > buildToJsonAndFromJson_roundTripsAll16DtoCollections PASSED
+2026-12-25T14:16:11.3612833Z 
+2026-12-25T14:16:11.3654091Z BackupSerializerRoundTripTest > fromJson_acceptsLegacyV1BackupWithoutProcurementRequestsField PASSED
+2026-12-25T14:16:11.3662667Z 
+2026-12-25T14:16:11.3663449Z BulkImportParserTest > parseXlsxMatrix_rejectsXmlWithDoctype PASSED
+2026-12-25T14:16:11.3664087Z 
+2026-12-25T14:16:11.3664811Z BulkImportParserTest > validateAssetsMatrix_resolvesCategoryIdAndSkipsDuplicates PASSED
+2026-12-25T14:16:11.3665550Z 
+2026-12-25T14:16:11.3666184Z BulkImportParserTest > labTikBulkImportCsv_parsesAll26RowsStartingAt016 PASSED
+2026-12-25T14:16:11.4551807Z 
+2026-12-25T14:16:11.4575505Z BulkImportParserTest > xlsxTemplate_roundTripsCleanly PASSED
+2026-12-25T14:16:11.5573156Z 
+2026-12-25T14:16:11.5581481Z BulkImportParserTest > parseXlsxMatrix_rejectsExcessiveRowCount PASSED
+2026-12-25T14:16:11.6551977Z 
+2026-12-25T14:16:11.6556591Z BulkImportParserTest > parseXlsxMatrix_rejectsEntryLargerThan5Mb PASSED
+2026-12-25T14:16:11.6557559Z 
+2026-12-25T14:16:11.6558653Z DataHealthAnalyzerExtendedTest > analyze_flagsConsumableNegativeStockAndCategoryLinkWithSafeAutoFix PASSED
+2026-12-25T14:16:11.6559665Z 
+2026-12-25T14:16:11.6560591Z DataHealthAnalyzerExtendedTest > analyze_reportsOrphanedRefsAsReadOnlyAndBackfillsMissingMajorMetadata PASSED
+2026-12-25T14:16:11.6561500Z 
+2026-12-25T14:16:11.6562229Z DocumentCodecsRoundTripTest > pdfAnnotationUndoRedoAndClearWorkPerPage PASSED
+2026-12-25T14:16:11.6563206Z 
+2026-12-25T14:16:11.6563980Z DocumentCodecsRoundTripTest > csvAutoDetectsSemicolonAndEvaluatesFormulas PASSED
+2026-12-25T14:16:11.6564741Z 
+2026-12-25T14:16:11.6565723Z DocumentCodecsRoundTripTest > spreadsheetModelHandlesCurrencyFlag PASSED
+2026-12-25T14:16:12.6551775Z 
+2026-12-25T14:16:12.6554786Z DocumentCodecsRoundTripTest > docxRoundTripPreservesRunsJustifyShadingAndPaperSize PASSED
+2026-12-25T14:16:12.6580676Z 
+2026-12-25T14:16:12.6613332Z DocumentCodecsRoundTripTest > docxRoundTripPreservesHeadingsParagraphsAndTables PASSED
+2026-12-25T14:16:12.7551857Z 
+2026-12-25T14:16:12.7553273Z DocumentCodecsRoundTripTest > xlsxRoundTripPreservesFormulasAndRecalculates PASSED
+2026-12-25T14:16:12.7554041Z 
+2026-12-25T14:16:12.7554602Z ExcelFormulaEngineTest > evaluatesAggregateFunctionsOnRanges PASSED
+2026-12-25T14:16:12.7555164Z 
+2026-12-25T14:16:12.7555719Z ExcelFormulaEngineTest > detectsCircularReferenceAndStandardErrors PASSED
+2026-12-25T14:16:12.7556312Z 
+2026-12-25T14:16:12.7556904Z ExcelFormulaEngineTest > evaluatesCrossSheetReferenceAndAbsoluteRef PASSED
+2026-12-25T14:16:12.7557514Z 
+2026-12-25T14:16:12.7558024Z ExcelFormulaEngineTest > evaluatesArithmeticAndPrecedence PASSED
+2026-12-25T14:16:12.7558557Z 
+2026-12-25T14:16:12.7559173Z ExcelFormulaEngineTest > evaluatesIfSumifAndRoundWithCommaAndSemicolon PASSED
+2026-12-25T14:16:12.7559792Z 
+2026-12-25T14:16:12.7560407Z ExcelFormulaEngineTest > rowInsertionAndDeletionMaintainValidCoords PASSED
+2026-12-25T14:16:13.0583040Z 
+2026-12-25T14:16:13.0584631Z ExcelPoiHelperTest > writeAndReadXlsx_preservesValuesFormulasStylesDimensionsAndSheets PASSED
+2026-12-25T14:16:13.1552668Z 
+2026-12-25T14:16:13.1564264Z ExcelPoiHelperTest > readXlsx_opensXlsxExportWriterInventoryReportWithEmbeddedImage PASSED
+2026-12-25T14:16:13.1565072Z 
+2026-12-25T14:16:13.1565833Z ExcelPoiHelperTest > readXlsxWithFallback_usesSpreadsheetCodecWhenPoiThrowsLinkageError PASSED
+2026-12-25T14:16:13.1566583Z 
+2026-12-25T14:16:13.1567385Z HierarchyReferenceResolverTest > labIndex_resolvesByCodeOrIdCaseInsensitivelyAndIgnoresAll PASSED
+2026-12-25T14:16:13.1568164Z 
+2026-12-25T14:16:13.1568781Z HierarchyReferenceResolverTest > majorIndex_validatesDedicatedAndSharedRooms PASSED
+2026-12-25T14:16:13.1569423Z 
+2026-12-25T14:16:13.1570106Z HierarchyReferenceResolverTest > categoryIndex_prefersIdThenScopeAndNameThenAnyScope PASSED
+2026-12-25T14:16:13.1570836Z 
+2026-12-25T14:16:13.1571428Z HistoryDeduplicatorTest > deduplicateReportsAndDocuments_removeDuplicates PASSED
+2026-12-25T14:16:13.1572058Z 
+2026-12-25T14:16:13.1573114Z HistoryDeduplicatorTest > deduplicateAuditLogs_suppressesDoubleClicksWithinThreeSecondWindow_andKeepsDistinctEvents PASSED
+2026-12-25T14:16:13.1574022Z 
+2026-12-25T14:16:13.1574734Z HistoryDeduplicatorTest > deduplicateAndSortLoansAndAssets_collapseDuplicatesCorrectly PASSED
+2026-12-25T14:16:13.1575442Z 
+2026-12-25T14:16:13.1576316Z HistoryDeduplicatorTest > deduplicateAndSortBookings_removesDuplicateIdsAndCompositeKeys_andRespectsSortOrder PASSED
+2026-12-25T14:16:14.1553472Z 
+2026-12-25T14:16:14.1554956Z HolidayCacheAndBoundsTest > resolverMergesApiHolidayCacheAndPreservesManualOverridePriority PASSED
+2026-12-25T14:16:14.2551960Z 
+2026-12-25T14:16:14.2553507Z HolidayCacheAndBoundsTest > yearBoundsLockPastAndFarFutureYears PASSED
+2026-12-25T14:16:15.1552769Z 
+2026-12-25T14:16:15.1554595Z HolidayCacheAndBoundsTest > datePickerModalLocksPreviousYearAndShowsOnlyAllowedYears PASSED
+2026-12-25T14:16:15.2583849Z 
+2026-12-25T14:16:15.2607542Z LabReminderEvaluatorTest > evaluate_and_nextTriggerDelay_suppressKbmOnExclusionDate PASSED
+2026-12-25T14:16:15.2682818Z 
+2026-12-25T14:16:15.2744114Z LabReminderEvaluatorTest > evaluate_respectsDisabledPreferences PASSED
+2026-12-25T14:16:15.2758332Z 
+2026-12-25T14:16:15.2759051Z LabReminderEvaluatorTest > evaluate_detectsDueSoonOverdueAndUpcomingKbmWithinMajorScopeOnly PASSED
+2026-12-25T14:16:15.2759713Z 
+2026-12-25T14:16:15.2760319Z LabReminderEvaluatorTest > nextTriggerDelayMillis_computesNearestLoanLeadDueAndUpcomingKbmWindow PASSED
+2026-12-25T14:16:15.2760977Z 
+2026-12-25T14:16:15.2761527Z MaintenanceAndQrTest > maintenanceTask_handlesAllThreeScopesAndOverdueStatus PASSED
+2026-12-25T14:16:15.2762065Z 
+2026-12-25T14:16:15.2762956Z MaintenanceAndQrTest > qrCodeUtils_encodesParsesAndMatchesAssetsIncludingManualCodeFallback FAILED
+2026-12-25T14:16:15.2764365Z     org.junit.ComparisonFailure at MaintenanceAndQrTest.kt:158
+2026-12-25T14:16:15.3572801Z 
+2026-12-25T14:16:15.3594299Z MaintenanceAndQrTest > labReminderEvaluator_detectsOverdueAndDueSoonMaintenanceWithinThreeDaysInMajorScopeOnly PASSED
+2026-12-25T14:16:15.3595410Z 
+2026-12-25T14:16:15.3601865Z MultiMajorScopePolicyTest > kaprogWithoutAssignedLabs_hasNoLabScope_andDefaultLabHelperIsExclusiveToKaprog PASSED
+2026-12-25T14:16:15.3602966Z 
+2026-12-25T14:16:15.3603832Z MultiMajorScopePolicyTest > filterOutOfMajorLabCodes_stripsUnauthorizedMajorLabsButKeepsSharedRooms PASSED
+2026-12-25T14:16:15.3604668Z 
+2026-12-25T14:16:15.3605755Z MultiMajorScopePolicyTest > scopedRecordFilters_isolateMajorAllAndLabRecordsAcrossBookingsAssetsLoansReportsFoldersDocsAndClasses PASSED
+2026-12-25T14:16:15.3606805Z 
+2026-12-25T14:16:15.3607581Z MultiMajorScopePolicyTest > resolveRecordScopeMetadata_distinguishesMajorAllVsSharedGlobal PASSED
+2026-12-25T14:16:15.3608339Z 
+2026-12-25T14:16:15.3609306Z MultiMajorScopePolicyTest > permanentCreator_hasGlobalScope_whileKaprogAndNonPermAreIsolatedToOwnMajorPlusShared PASSED
+2026-12-25T14:16:15.3610185Z 
+2026-12-25T14:16:15.3611136Z ProcurementNotificationAudienceTest > audienceBadgeLabelFromCode maps all role audiences in Indonesian and English PASSED
+2026-12-25T14:16:15.3612586Z 
+2026-12-25T14:16:15.3613552Z ProcurementNotificationAudienceTest > LabNotification audienceBadgeLabelFor preserves legacy docs without audienceRole PASSED
+2026-12-25T14:16:15.3614456Z 
+2026-12-25T14:16:15.3615050Z ProcurementWorkflowTest > canEditAndDelete_andValidationRules PASSED
+2026-12-25T14:16:15.3615670Z 
+2026-12-25T14:16:15.3616311Z ProcurementWorkflowTest > expectedStatus_coversAllStageCombinations PASSED
+2026-12-25T14:16:15.3616940Z 
+2026-12-25T14:16:15.3617573Z ProcurementWorkflowTest > canApprove_enforcesRoleStageScopeAndPendingState PASSED
+2026-12-25T14:16:15.3618233Z 
+2026-12-25T14:16:15.3618977Z ProcurementWorkflowTest > initialApprovals_autoApprovesOwnStageForKepalaLabAndKaprogOnly PASSED
+2026-12-25T14:16:15.3619724Z 
+2026-12-25T14:16:15.3620463Z ProcurementWorkflowTest > eitherOneAndNoneModes_handleApprovalsAndRejectionPrecedence PASSED
+2026-12-25T14:16:15.3621216Z 
+2026-12-25T14:16:15.3621827Z ProcurementWorkflowTest > canCancel_isOwnerOnlyBeforeApprovedStatus PASSED
+2026-12-25T14:16:15.3642908Z 
+2026-12-25T14:16:15.3643637Z ProcurementWorkflowTest > stageForRole_mapsKepalaLabAndKaprogOnly PASSED
+2026-12-25T14:16:15.3644297Z 
+2026-12-25T14:16:15.3644929Z ProcurementWorkflowTest > canScreen_isCreatorOnlyOnApprovedStatus PASSED
+2026-12-25T14:16:15.3645561Z 
+2026-12-25T14:16:15.3646344Z ProfileValidationTest > validateProfile accepts 4-digit NIP and pads RT RW in canonical address PASSED
+2026-12-25T14:16:15.3647379Z 
+2026-12-25T14:16:15.3648287Z ProfileValidationTest > validateProfile normalizes 62 WhatsApp prefix and rejects invalid NIP and address fields PASSED
+2026-12-25T14:16:15.3649145Z 
+2026-12-25T14:16:15.3649851Z ProfileValidationTest > isValidAutoUsername enforces SLB prefix and safe alphabet PASSED
+2026-12-25T14:16:15.3650553Z 
+2026-12-25T14:16:15.3651268Z QuietHoursPolicyTest > isHolidayOrSunday detects Sunday and configured LabHoliday PASSED
+2026-12-25T14:16:15.3651971Z 
+2026-12-25T14:16:15.3652832Z QuietHoursPolicyTest > isWithinQuietTimeRange handles daytime and overnight windows PASSED
+2026-12-25T14:16:15.3653565Z 
+2026-12-25T14:16:15.3654403Z QuietHoursPolicyTest > shouldSuppressNotification respects quiet hours, holidays, and security bypass PASSED
+2026-12-25T14:16:15.3655227Z 
+2026-12-25T14:16:15.3655851Z QuietHoursPolicyTest > formatMinutes formats hours and minutes cleanly PASSED
+2026-12-25T14:16:15.3656513Z 
+2026-12-25T14:16:15.3657366Z ReportSignatoryLinkerTest > reconcileLabManager auto-links assigned staf_lab and clears invalid role UIDs PASSED
+2026-12-25T14:16:15.3658240Z 
+2026-12-25T14:16:15.3659123Z ReportSignatoryLinkerTest > staffCandidatesForLab only includes active approved staf_lab assigned to target lab PASSED
+2026-12-25T14:16:15.3659960Z 
+2026-12-25T14:16:15.3661304Z ReportSignatoryLinkerTest > reconcileSignatory auto-links blank slots, replaces mismatched-role UIDs, and preserves valid linked accounts PASSED
+2026-12-25T14:16:15.3662272Z 
+2026-12-25T14:16:15.3663107Z ReportSignatoryLinkerTest > reconcile functions are safe no-ops when user list is empty PASSED
+2026-12-25T14:16:15.3663820Z 
+2026-12-25T14:16:15.3664709Z ReportSignatoryLinkerTest > kepalaLabCandidates and kaprogCandidatesForMajor filter strictly by role and major PASSED
+2026-12-25T14:16:15.3665520Z 
+2026-12-25T14:16:15.3666265Z SchoolCalendarResolverTest > national holidays and Muhammadiyah Eid default to FULL_HOLIDAY PASSED
+2026-12-25T14:16:15.3667017Z 
+2026-12-25T14:16:15.3667868Z SchoolCalendarResolverTest > manual override switches holiday to OPEN_WITH_NOTICE and unsilences quiet hours PASSED
+2026-12-25T14:16:15.3668663Z 
+2026-12-25T14:16:15.3669428Z SchoolCalendarResolverTest > manual override NO_KBM_OPEN suppresses KBM while keeping booking allowed PASSED
+2026-12-25T14:16:15.3670175Z 
+2026-12-25T14:16:15.3670943Z SchoolCalendarResolverTest > active KBM exclusion yields NO_KBM_OPEN without blocking operations PASSED
+2026-12-25T14:16:15.3671699Z 
+2026-12-25T14:16:15.3672895Z SchoolCalendarResolverTest > disabling syncMuhammadiyahCalendar excludes Muhammadiyah-only events PASSED
+2026-12-25T14:16:15.3673388Z 
+2026-12-25T14:16:15.3673885Z SchoolCalendarResolverTest > fixed national observances and Milad Muhammadiyah default to OPEN_WITH_NOTICE PASSED
+2026-12-25T14:16:15.3674373Z 
+2026-12-25T14:16:15.3674863Z SchoolCalendarResolverTest > legacy holidays apply when unoverridden and manual override takes precedence PASSED
+2026-12-25T14:16:15.3675334Z 
+2026-12-25T14:16:15.3675794Z SimlabSuiteIntegrityAndLocalizationTest > backupSerializer_roundTripPreservesCollections PASSED
+2026-12-25T14:16:15.3676248Z 
+2026-12-25T14:16:15.3676746Z SimlabSuiteIntegrityAndLocalizationTest > bulkImportParser_rejectsDuplicateNameBrandModelWithinSameLab PASSED
+2026-12-25T14:16:15.3677235Z 
+2026-12-25T14:16:15.3677778Z SimlabSuiteIntegrityAndLocalizationTest > dataHealthAnalyzer_detectsStockWorkstationAndOverdueMaintenanceIssues PASSED
+2026-12-25T14:16:15.3678324Z 
+2026-12-25T14:16:15.3678880Z SimlabSuiteIntegrityAndLocalizationTest > localizeConditionString_and_localizeMessage_handleMixedReturnAndAuditMessages PASSED
+2026-12-25T14:16:15.3679424Z 
+2026-12-25T14:16:15.3680029Z SimlabSuiteIntegrityAndLocalizationTest > assetTimelineAggregator_includesReturnedLoansAndLocalizesConditionAndRoleInEnglish PASSED
+2026-12-25T14:16:15.5553484Z 
+2026-12-25T14:16:15.5554585Z 159 tests completed, 1 failed
+2026-12-25T14:16:15.7567256Z 
+2026-12-25T14:16:15.7572932Z 
+2026-12-25T14:16:15.7574162Z FAILURE: Build failed with an exception.
+2026-12-25T14:16:15.7574980Z > Task :app:testDebugUnitTest FAILED
+2026-12-25T14:16:15.7575629Z 
+2026-12-25T14:16:15.7576478Z gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798208025257.json
+2026-12-25T14:16:15.7577832Z * What went wrong:
+2026-12-25T14:16:15.7578609Z 31 actionable tasks: 15 executed, 16 from cache
+2026-12-25T14:16:15.7579838Z Execution failed for task ':app:testDebugUnitTest'.
+2026-12-25T14:16:15.7581500Z > There were failing tests. See the report at: file:///home/runner/work/simlab/simlab/app/build/reports/tests/testDebugUnitTest/index.html
+2026-12-25T14:16:15.7582798Z 
+2026-12-25T14:16:15.7583206Z * Try:
+2026-12-25T14:16:15.7584302Z > Run with --scan to get full insights from a Build Scan (powered by Develocity).
+2026-12-25T14:16:15.7585093Z 
+2026-12-25T14:16:15.7585547Z BUILD FAILED in 2m 34s
+2026-12-25T14:16:15.8554309Z Configuration cache entry stored.
+2026-12-25T14:16:16.2014404Z ##[error***Process completed with exit code 1.
+2026-12-25T14:16:16.2168884Z ##[group***Run actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+2026-12-25T14:16:16.2169454Z with:
+2026-12-25T14:16:16.2169870Z   name: simlab--smoke-failure-logs
+2026-12-25T14:16:16.2170328Z   if-no-files-found: ignore
+2026-12-25T14:16:16.2170817Z   path: dist-smoke/logcat.txt
+dist-smoke/crash.txt
+
+2026-12-25T14:16:16.2171315Z   compression-level: 6
+2026-12-25T14:16:16.2171737Z   overwrite: false
+2026-12-25T14:16:16.2172151Z   include-hidden-files: false
+2026-12-25T14:16:16.2172815Z env:
+2026-12-25T14:16:16.2173329Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-25T14:16:16.2173992Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-25T14:16:16.2174579Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-12-25T14:16:16.2175074Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-12-25T14:16:16.2175554Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-12-25T14:16:16.2176068Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-12-25T14:16:16.2176677Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-12-25T14:16:16.2177315Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-12-25T14:16:16.2177824Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-12-25T14:16:16.2178371Z   KEYSTORE_PATH: /home/runner/work/_temp/simlab-release-upload.jks
+2026-12-25T14:16:16.2178965Z   ACTIVE_STORE_PASS: ***
+2026-12-25T14:16:16.2179461Z   ACTIVE_KEY_PASS: ***
+2026-12-25T14:16:16.2180139Z   CERT_SHA1_COLON: 52:72:DF:89:95:C9:9C:F6:54:0A:98:0F:42:C8:2D:57:A2:4A:EA:35
+2026-12-25T14:16:16.2180810Z   CERT_SHA256_COLON: C6:59:E4:49:8D:A9:BF:63:AC:76:D0:7F:48:EB:0C:98:B4:57:7B:4A:16:96:64:B7:46:A6:25:F0:EA:60:D4:FC
+2026-12-25T14:16:16.2181543Z   RELEASE_CERT_SHA256: c659e4498da9bf63ac76d07f48eb0c98b4577b4a169664b746a625f0ea60d4fc
+2026-12-25T14:16:16.2182138Z ##[endgroup***
+2026-12-25T14:16:16.3494728Z Multiple search paths detected. Calculating the least common ancestor of all paths
+2026-12-25T14:16:16.3497534Z The least common ancestor is /home/runner/work/simlab/simlab/dist-smoke. This will be the root directory of the artifact
+2026-12-25T14:16:16.3498813Z No files were found with the provided path: dist-smoke/logcat.txt
+2026-12-25T14:16:16.3499719Z dist-smoke/crash.txt. No artifacts will be uploaded.
+2026-12-25T14:16:16.3635115Z ##[group***Run rm -f "$RUNNER_TEMP/simlab-release-upload.jks" app/google-services.json
+2026-12-25T14:16:16.3636293Z [36;1mrm -f "$RUNNER_TEMP/simlab-release-upload.jks" app/google-services.json[0m
+2026-12-25T14:16:16.3680177Z shell: /usr/bin/bash -e ***0***
+2026-12-25T14:16:16.3680831Z env:
+2026-12-25T14:16:16.3681577Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-25T14:16:16.3682814Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-25T14:16:16.3683754Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-12-25T14:16:16.3684514Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-12-25T14:16:16.3685235Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-12-25T14:16:16.3685966Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-12-25T14:16:16.3686919Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-12-25T14:16:16.3687923Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-12-25T14:16:16.3688750Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-12-25T14:16:16.3700748Z   KEYSTORE_PATH: /home/runner/work/_temp/simlab-release-upload.jks
+2026-12-25T14:16:16.3701693Z   ACTIVE_STORE_PASS: ***
+2026-12-25T14:16:16.3702533Z   ACTIVE_KEY_PASS: ***
+2026-12-25T14:16:16.3703286Z   CERT_SHA1_COLON: 52:72:DF:89:95:C9:9C:F6:54:0A:98:0F:42:C8:2D:57:A2:4A:EA:35
+2026-12-25T14:16:16.3704325Z   CERT_SHA256_COLON: C6:59:E4:49:8D:A9:BF:63:AC:76:D0:7F:48:EB:0C:98:B4:57:7B:4A:16:96:64:B7:46:A6:25:F0:EA:60:D4:FC
+2026-12-25T14:16:16.3705463Z   RELEASE_CERT_SHA256: c659e4498da9bf63ac76d07f48eb0c98b4577b4a169664b746a625f0ea60d4fc
+2026-12-25T14:16:16.3706357Z ##[endgroup***
+2026-12-25T14:16:16.3979456Z Post job cleanup.
+2026-12-25T14:16:16.5975169Z In post-action step
+2026-12-25T14:16:16.5983232Z ##[group***Stopping Gradle daemons
+2026-12-25T14:16:16.5984192Z Stopping Gradle daemons for /home/runner/work/_temp/.gradle-actions/gradle-installations/installs/gradle-9.3.1
+2026-12-25T14:16:16.5997390Z [command***/home/runner/work/_temp/.gradle-actions/gradle-installations/installs/gradle-9.3.1/bin/gradle --stop
+2026-12-25T14:16:17.1851884Z No Gradle daemons are running.
+2026-12-25T14:16:17.1962708Z ##[endgroup***
+2026-12-25T14:16:17.1963659Z Not performing cache-cleanup due to build failure
+2026-12-25T14:16:17.1964871Z ##[group***Caching Gradle state
+2026-12-25T14:16:17.2046756Z Not saving configuration-cache state, as no encryption key was provided
+2026-12-25T14:16:18.8244231Z [command***/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/simlab/simlab --files-from manifest.txt --use-compress-program zstdmt
+2026-12-25T14:16:21.5189443Z Sent 0 of 237472965 (0.0%), 0.0 MBs/sec
+2026-12-25T14:16:22.5199042Z Sent 36146373 of 237472965 (15.2%), 17.2 MBs/sec
+2026-12-25T14:16:22.9440504Z Sent 237472965 of 237472965 (100.0%), 93.4 MBs/sec
+2026-12-25T14:16:23.2563287Z Saved cache entry with key gradle-transforms-v1-e1db5bbbdefbca1694d7554b73d4ca40 from /home/runner/.gradle/caches/transforms-4/*/,/home/runner/.gradle/caches/*/transforms/*/ in 5041ms
+2026-12-25T14:16:25.0691941Z [command***/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/simlab/simlab --files-from manifest.txt --use-compress-program zstdmt
+2026-12-25T14:16:26.6414319Z Sent 0 of 147978764 (0.0%), 0.0 MBs/sec
+2026-12-25T14:16:27.6419356Z Sent 147978764 of 147978764 (100.0%), 70.5 MBs/sec
+2026-12-25T14:16:27.8953829Z Saved cache entry with key gradle-home-v1|Linux-X64|build-and-release[f1b15371ba9c8cd0e49e03b0b108b5de***-df060a23fc7f1d0ef4f8c7a18c63478aecd1bb71 from /home/runner/.gradle/caches,/home/runner/.gradle/notifications,/home/runner/.gradle/.setup-gradle in 2839ms
+2026-12-25T14:16:27.8956159Z ##[endgroup***
+2026-12-25T14:16:27.8959490Z Generating Job Summary
+2026-12-25T14:16:27.8972030Z Completed post-action step
+2026-12-25T14:16:27.9205280Z Post job cleanup.
+2026-12-25T14:16:28.0305770Z (node:2997) [DEP0040*** DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-25T14:16:28.0306787Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-25T14:16:28.0519515Z Post job cleanup.
+2026-12-25T14:16:28.1276713Z [command***/usr/bin/git version
+2026-12-25T14:16:28.1313563Z git version 2.56.1
+2026-12-25T14:16:28.1345173Z Temporarily overriding HOME='/home/runner/work/_temp/9ae4e5fa-7897-401f-8ae0-d74aaa7b2604' before making global git config changes
+2026-12-25T14:16:28.1346863Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-25T14:16:28.1350409Z [command***/usr/bin/git config --global --add safe.directory /home/runner/work/simlab/simlab
+2026-12-25T14:16:28.1380516Z Removing SSH command configuration
+2026-12-25T14:16:28.1386002Z [command***/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-25T14:16:28.1418343Z [command***/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-25T14:16:28.1713323Z Removing HTTP extra header
+2026-12-25T14:16:28.1718836Z [command***/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-25T14:16:28.1754757Z [command***/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-25T14:16:28.2031500Z Removing includeIf entries pointing to credentials config files
+2026-12-25T14:16:28.2039947Z [command***/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-25T14:16:28.2069762Z includeif.gitdir:/home/runner/work/simlab/simlab/.git.path
+2026-12-25T14:16:28.2077944Z includeif.gitdir:/home/runner/work/simlab/simlab/.git/worktrees/*.path
+2026-12-25T14:16:28.2078949Z includeif.gitdir:/github/workspace/.git.path
+2026-12-25T14:16:28.2079822Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-25T14:16:28.2081856Z [command***/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/simlab/simlab/.git.path
+2026-12-25T14:16:28.2101772Z /home/runner/work/_temp/git-credentials-9563a06f-6b5b-43b7-8c82-ad9743dc2ee1.config
+2026-12-25T14:16:28.2112189Z [command***/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/simlab/simlab/.git.path /home/runner/work/_temp/git-credentials-9563a06f-6b5b-43b7-8c82-ad9743dc2ee1.config
+2026-12-25T14:16:28.2145766Z [command***/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/simlab/simlab/.git/worktrees/*.path
+2026-12-25T14:16:28.2166656Z /home/runner/work/_temp/git-credentials-9563a06f-6b5b-43b7-8c82-ad9743dc2ee1.config
+2026-12-25T14:16:28.2175689Z [command***/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/simlab/simlab/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-9563a06f-6b5b-43b7-8c82-ad9743dc2ee1.config
+2026-12-25T14:16:28.2204743Z [command***/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-25T14:16:28.2224590Z /github/runner_temp/git-credentials-9563a06f-6b5b-43b7-8c82-ad9743dc2ee1.config
+2026-12-25T14:16:28.2231878Z [command***/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-9563a06f-6b5b-43b7-8c82-ad9743dc2ee1.config
+2026-12-25T14:16:28.2260349Z [command***/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-25T14:16:28.2279664Z /github/runner_temp/git-credentials-9563a06f-6b5b-43b7-8c82-ad9743dc2ee1.config
+2026-12-25T14:16:28.2286576Z [command***/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-9563a06f-6b5b-43b7-8c82-ad9743dc2ee1.config
+2026-12-25T14:16:28.2318793Z [command***/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-25T14:16:28.2556121Z Removing credentials config '/home/runner/work/_temp/git-credentials-9563a06f-6b5b-43b7-8c82-ad9743dc2ee1.config'
+2026-12-25T14:16:28.2699334Z Cleaning up orphan processes

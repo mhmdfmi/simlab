@@ -155,12 +155,23 @@ class MaintenanceAndQrTest {
         val assets = listOf(pc, sw)
 
         val payload = QrCodeUtils.encodeAssetQrPayload(pc)
-        assertEquals("SIMLAB:AST:doc-pc-1|AST-TKJ1-001|TKJ1", payload)
+        assertEquals("SIMLAB:AST:doc-pc-1|AST-TKJ1-001|TKJ1|1|1||AST-TKJ1-001-U01", payload)
 
         val parsed = QrCodeUtils.parseQrPayload(payload)
         assertEquals("doc-pc-1", parsed.assetId)
         assertEquals("AST-TKJ1-001", parsed.assetCode)
         assertEquals("TKJ1", parsed.labId)
+        assertEquals(1, parsed.unitIndex)
+        assertEquals(1, parsed.totalUnits)
+        assertEquals("AST-TKJ1-001-U01", parsed.uniqueUnitId)
+
+        // Legacy 3-part payload backward compatibility
+        val legacyPayload = "SIMLAB:AST:doc-pc-1|AST-TKJ1-001|TKJ1"
+        val parsedLegacy = QrCodeUtils.parseQrPayload(legacyPayload)
+        assertEquals("doc-pc-1", parsedLegacy.assetId)
+        assertEquals("AST-TKJ1-001", parsedLegacy.assetCode)
+        assertEquals("TKJ1", parsedLegacy.labId)
+        assertEquals(pc, QrCodeUtils.findMatchingAsset(legacyPayload, assets))
 
         assertEquals(pc, QrCodeUtils.findMatchingAsset(payload, assets))
         // Fallback manual code lookup (case-insensitive)
