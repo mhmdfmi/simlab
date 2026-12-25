@@ -104,6 +104,7 @@ import com.example.ui.components.shared.SimlabFocusTableButton
 import com.example.ui.components.shared.SimlabFocusTableDialog
 import com.example.ui.components.shared.SimlabMiniStatItem
 import com.example.ui.components.shared.SimlabOperationalListScaffold
+import com.example.ui.components.shared.rememberSimlabLookaheadLazyListState
 import com.example.ui.components.shared.SimlabSortMenuChip
 import com.example.ui.components.shared.SimlabSpeedDialAction
 import com.example.ui.components.shared.SimlabToolbarActionChip
@@ -686,7 +687,8 @@ fun LabBookingScreen(
                 else -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val isCompact = maxWidth < 380.dp
                     val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 3)
-                    LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val cardListState = rememberSimlabLookaheadLazyListState()
+                    LazyColumn(state = cardListState, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         simlabAdaptiveGridRows(
                             items = filteredBookings,
                             columns = columns,
@@ -934,7 +936,8 @@ fun LabBookingScreen(
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val isCompact = maxWidth < 380.dp
                     val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 3)
-                    LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val focusListState = rememberSimlabLookaheadLazyListState()
+                    LazyColumn(state = focusListState, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         simlabAdaptiveGridRows(
                             items = filteredBookings,
                             columns = columns,

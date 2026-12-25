@@ -82,6 +82,7 @@ import com.example.ui.components.shared.BadgeVariant
 import com.example.ui.components.shared.ConditionFilterChip
 import com.example.ui.components.shared.SimlabStatusBadge
 import com.example.ui.components.shared.TableHeaderCell
+import com.example.ui.components.shared.rememberSimlabLookaheadLazyListState
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -909,8 +910,13 @@ fun OpnameSessionItemsDataTable(
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
 
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
-                itemsIndexed(items, key = { _, it -> it.assetId.ifBlank { it.id } }) { idx, item ->
+            val tableListState = rememberSimlabLookaheadLazyListState()
+            LazyColumn(state = tableListState, modifier = Modifier.fillMaxSize()) {
+                itemsIndexed(
+                    items = items,
+                    key = { _, it -> it.assetId.ifBlank { it.id } },
+                    contentType = { _, _ -> "opname_item_table_row" }
+                ) { idx, item ->
                     val rowBg = if (idx % 2 == 1) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f) else Color.Transparent
                     Row(
                         modifier = Modifier
@@ -1019,12 +1025,18 @@ fun OpnameSessionsDataTable(
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
 
+            val sessionsTableListState = rememberSimlabLookaheadLazyListState()
             LazyColumn(
+                state = sessionsTableListState,
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("opname_sessions_data_table")
             ) {
-                itemsIndexed(sessions, key = { _, it -> it.id }) { idx, session ->
+                itemsIndexed(
+                    items = sessions,
+                    key = { _, it -> it.id },
+                    contentType = { _, _ -> "opname_session_table_row" }
+                ) { idx, session ->
                     val rowBg = if (idx % 2 == 1) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f) else Color.Transparent
                     val isDraft = session.sessionStatus == OpnameSessionStatus.DRAFT
                     val canDeleteDraft = isDraft && canOperate &&

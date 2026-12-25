@@ -63,6 +63,7 @@ import java.util.Locale
 import com.example.ui.components.shared.BadgeVariant
 import com.example.ui.components.shared.SimlabStatusBadge
 import com.example.ui.components.shared.TableHeaderCell
+import com.example.ui.components.shared.rememberSimlabLookaheadLazyListState
 
 @Composable
 fun ReportStatMiniCard(
@@ -154,8 +155,13 @@ fun ReportDataTable(
                 TableHeaderCell(text = SimlabStrings.pick(lang, "AKSI", "ACTIONS"), width = colActions)
             }
 
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
-                itemsIndexed(reports, key = { _, item -> item.id }) { index, report ->
+            val tableListState = rememberSimlabLookaheadLazyListState()
+            LazyColumn(state = tableListState, modifier = Modifier.fillMaxSize()) {
+                itemsIndexed(
+                    items = reports,
+                    key = { _, item -> item.id },
+                    contentType = { _, _ -> "damage_report_table_row" }
+                ) { index, report ->
                     val rowBg = if (index % 2 == 0) {
                         MaterialTheme.colorScheme.surface
                     } else {

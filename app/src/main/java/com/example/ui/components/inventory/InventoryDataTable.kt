@@ -56,6 +56,7 @@ import com.example.ui.theme.localizedText
 import com.example.ui.components.shared.BadgeVariant
 import com.example.ui.components.shared.SimlabStatusBadge
 import com.example.ui.components.shared.TableHeaderCell
+import com.example.ui.components.shared.rememberSimlabLookaheadLazyListState
 
 @Composable
 fun InventoryStatMiniCard(
@@ -149,8 +150,16 @@ fun InventoryDataTable(
                 TableHeaderCell(text = localizedText("AKSI", "ACTIONS"), width = colActions)
             }
 
-            LazyColumn(modifier = Modifier.fillMaxSize().testTag("inventory_data_table_list")) {
-                itemsIndexed(assets, key = { _, item -> item.id.ifBlank { item.code } }) { index, asset ->
+            val tableListState = rememberSimlabLookaheadLazyListState()
+            LazyColumn(
+                state = tableListState,
+                modifier = Modifier.fillMaxSize().testTag("inventory_data_table_list")
+            ) {
+                itemsIndexed(
+                    items = assets,
+                    key = { _, item -> item.id.ifBlank { item.code } },
+                    contentType = { _, _ -> "inventory_table_row" }
+                ) { index, asset ->
                     val rowBg = if (index % 2 == 0) {
                         MaterialTheme.colorScheme.surface
                     } else {

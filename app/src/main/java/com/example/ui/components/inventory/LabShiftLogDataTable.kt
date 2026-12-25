@@ -46,6 +46,7 @@ import com.example.ui.theme.localizedText
 import com.example.ui.components.shared.BadgeVariant
 import com.example.ui.components.shared.SimlabStatusBadge
 import com.example.ui.components.shared.TableHeaderCell
+import com.example.ui.components.shared.rememberSimlabLookaheadLazyListState
 
 @Composable
 fun LabShiftLogDataTable(
@@ -101,12 +102,18 @@ fun LabShiftLogDataTable(
                 }
             }
 
+            val tableListState = rememberSimlabLookaheadLazyListState()
             LazyColumn(
+                state = tableListState,
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("shift_log_data_table_list")
             ) {
-                itemsIndexed(logs, key = { _, it -> it.id }) { index, log ->
+                itemsIndexed(
+                    items = logs,
+                    key = { _, it -> it.id },
+                    contentType = { _, _ -> "shift_log_table_row" }
+                ) { index, log ->
                     val rowBg = if (index % 2 == 0) {
                         MaterialTheme.colorScheme.surface
                     } else {

@@ -88,6 +88,7 @@ import com.example.ui.components.shared.CalendarDateTimeRow
 import com.example.ui.components.shared.ConditionFilterChip
 import com.example.ui.components.shared.SimlabStatusBadge
 import com.example.ui.components.shared.TableHeaderCell
+import com.example.ui.components.shared.rememberSimlabLookaheadLazyListState
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -832,8 +833,13 @@ fun MaintenanceDataTable(
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
 
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
-                itemsIndexed(tasks, key = { _, t -> t.id }) { idx, task ->
+            val tableListState = rememberSimlabLookaheadLazyListState()
+            LazyColumn(state = tableListState, modifier = Modifier.fillMaxSize()) {
+                itemsIndexed(
+                    items = tasks,
+                    key = { _, t -> t.id },
+                    contentType = { _, _ -> "maintenance_table_row" }
+                ) { idx, task ->
                     val rowBg = if (idx % 2 == 1) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f) else Color.Transparent
                     val effStatus = task.effectiveStatus()
                     Row(

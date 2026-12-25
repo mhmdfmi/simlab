@@ -87,6 +87,7 @@ import com.example.ui.components.shared.SimlabFocusTableButton
 import com.example.ui.components.shared.SimlabFocusTableDialog
 import com.example.ui.components.shared.SimlabMiniStatItem
 import com.example.ui.components.shared.SimlabOperationalListScaffold
+import com.example.ui.components.shared.rememberSimlabLookaheadLazyListState
 import com.example.ui.components.shared.SimlabSortMenuChip
 import com.example.ui.components.shared.SimlabStatusBadge
 import com.example.ui.components.shared.SimlabToolbarActionChip
@@ -374,7 +375,9 @@ fun StockOpnameScreen(
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val isCompact = maxWidth < 380.dp
                     val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 2)
+                    val sessionsListState = rememberSimlabLookaheadLazyListState()
                     LazyColumn(
+                        state = sessionsListState,
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -611,7 +614,9 @@ fun StockOpnameScreen(
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val isCompact = maxWidth < 380.dp
                     val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 2)
+                    val itemsListState = rememberSimlabLookaheadLazyListState()
                     LazyColumn(
+                        state = itemsListState,
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -912,7 +917,9 @@ fun StockOpnameScreen(
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val isCompact = maxWidth < 380.dp
                     val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 2)
+                    val focusSessionsListState = rememberSimlabLookaheadLazyListState()
                     LazyColumn(
+                        state = focusSessionsListState,
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -999,7 +1006,9 @@ fun StockOpnameScreen(
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val isCompact = maxWidth < 380.dp
                     val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 2)
+                    val focusItemsListState = rememberSimlabLookaheadLazyListState()
                     LazyColumn(
+                        state = focusItemsListState,
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {

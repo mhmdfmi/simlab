@@ -60,6 +60,7 @@ import com.example.ui.components.shared.BadgeVariant
 import com.example.ui.components.shared.ProofPhotoBadge
 import com.example.ui.components.shared.SimlabStatusBadge
 import com.example.ui.components.shared.TableHeaderCell
+import com.example.ui.components.shared.rememberSimlabLookaheadLazyListState
 
 @Composable
 fun BookingStatMiniCard(
@@ -174,8 +175,13 @@ fun BookingDataTable(
                 TableHeaderCell(text = localizedText("AKSI", "ACTIONS"), width = colActions)
             }
 
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
-                itemsIndexed(bookings, key = { _, item -> item.id }) { index, booking ->
+            val tableListState = rememberSimlabLookaheadLazyListState()
+            LazyColumn(state = tableListState, modifier = Modifier.fillMaxSize()) {
+                itemsIndexed(
+                    items = bookings,
+                    key = { _, item -> item.id },
+                    contentType = { _, _ -> "booking_table_row" }
+                ) { index, booking ->
                     val rowBg = if (index % 2 == 0) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)
                     val canAct = canUserActOnBooking(userProfile, booking, labs)
                     val canAdmin = canUserAdminBooking(userProfile, booking, labs)

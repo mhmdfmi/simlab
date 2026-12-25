@@ -57,6 +57,7 @@ import com.example.ui.components.shared.BadgeVariant
 import com.example.ui.components.shared.ProofPhotoBadge
 import com.example.ui.components.shared.SimlabStatusBadge
 import com.example.ui.components.shared.TableHeaderCell
+import com.example.ui.components.shared.rememberSimlabLookaheadLazyListState
 
 @Composable
 fun LoanStatMiniCard(
@@ -165,8 +166,13 @@ fun LoanDataTable(
                 TableHeaderCell(text = localizedText("AKSI", "ACTIONS"), width = colActions)
             }
 
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
-                itemsIndexed(loans, key = { _, item -> item.id }) { index, loan ->
+            val tableListState = rememberSimlabLookaheadLazyListState()
+            LazyColumn(state = tableListState, modifier = Modifier.fillMaxSize()) {
+                itemsIndexed(
+                    items = loans,
+                    key = { _, item -> item.id },
+                    contentType = { _, _ -> "loan_table_row" }
+                ) { index, loan ->
                     val rowBg = if (index % 2 == 0) {
                         MaterialTheme.colorScheme.surface
                     } else {

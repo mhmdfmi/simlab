@@ -91,6 +91,7 @@ import com.example.ui.components.shared.SimlabFocusTableButton
 import com.example.ui.components.shared.SimlabFocusTableDialog
 import com.example.ui.components.shared.SimlabMiniStatItem
 import com.example.ui.components.shared.SimlabOperationalListScaffold
+import com.example.ui.components.shared.rememberSimlabLookaheadLazyListState
 import com.example.ui.components.shared.SimlabSortMenuChip
 import com.example.ui.components.shared.SimlabSortToggleChip
 import com.example.ui.components.shared.SimlabStatusBadge
@@ -422,7 +423,9 @@ fun ConsumablesScreen(
                     else -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                         val isCompact = maxWidth < 380.dp
                         val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 3)
+                        val cardListState = rememberSimlabLookaheadLazyListState()
                         LazyColumn(
+                            state = cardListState,
                             modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
@@ -461,11 +464,17 @@ fun ConsumablesScreen(
                     )
                 }
             } else {
+                val logsListState = rememberSimlabLookaheadLazyListState()
                 LazyColumn(
+                    state = logsListState,
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(filteredLogs, key = { it.id }) { log ->
+                    items(
+                        items = filteredLogs,
+                        key = { it.id },
+                        contentType = { "consumable_log_row" }
+                    ) { log ->
                         val isIn = log.typeEnum == ConsumableTxType.IN
                         Row(
                             modifier = Modifier
@@ -579,7 +588,9 @@ fun ConsumablesScreen(
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val isCompact = maxWidth < 380.dp
                     val columns = computeAdaptiveColumns(maxWidth, minCardWidth = 300.dp, maxColumns = 3)
+                    val focusListState = rememberSimlabLookaheadLazyListState()
                     LazyColumn(
+                        state = focusListState,
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {

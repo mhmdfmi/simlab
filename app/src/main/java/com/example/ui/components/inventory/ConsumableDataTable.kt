@@ -48,6 +48,7 @@ import com.example.ui.theme.localizedText
 import com.example.ui.components.shared.BadgeVariant
 import com.example.ui.components.shared.SimlabStatusBadge
 import com.example.ui.components.shared.TableHeaderCell
+import com.example.ui.components.shared.rememberSimlabLookaheadLazyListState
 
 @Composable
 fun ConsumableDataTable(
@@ -105,8 +106,16 @@ fun ConsumableDataTable(
                 }
             }
 
-            LazyColumn(modifier = Modifier.fillMaxSize().testTag("consumable_data_table_list")) {
-                itemsIndexed(items, key = { _, item -> item.id.ifBlank { item.code } }) { index, item ->
+            val tableListState = rememberSimlabLookaheadLazyListState()
+            LazyColumn(
+                state = tableListState,
+                modifier = Modifier.fillMaxSize().testTag("consumable_data_table_list")
+            ) {
+                itemsIndexed(
+                    items = items,
+                    key = { _, item -> item.id.ifBlank { item.code } },
+                    contentType = { _, _ -> "consumable_table_row" }
+                ) { index, item ->
                     val rowBg = if (index % 2 == 0) {
                         MaterialTheme.colorScheme.surface
                     } else {
