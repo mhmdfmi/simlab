@@ -3,9 +3,16 @@ package com.example.ui.screens.access
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +45,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -51,20 +59,28 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.shared.SchoolLogoImage
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.TealLight
 import com.example.ui.theme.localizedText
 import com.example.util.AppIntegrityStatus
 import kotlinx.coroutines.delay
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.sin
 
 private fun gateBackgroundBrush(): Brush = Brush.verticalGradient(
     colors = listOf(
@@ -85,8 +101,57 @@ fun formatCountdownHms(remainingMs: Long): String {
 @Composable
 fun AuthSyncLoadingScreen(
     email: String = "",
+    schoolLogoBase64: String = "",
+    schoolName: String = "",
+    reduceMotionEnabled: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val density = LocalDensity.current.density
+    val infiniteTransition = rememberInfiniteTransition(label = "logo_3d_loading")
+
+    val phase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "logo_3d_phase"
+    )
+    val tiltY by infiniteTransition.animateFloat(
+        initialValue = -18f,
+        targetValue = 18f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "logo_3d_tilt_y"
+    )
+    val pulse by infiniteTransition.animateFloat(
+        initialValue = 0.96f,
+        targetValue = 1.04f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "logo_3d_pulse"
+    )
+    val sheenProgress by infiniteTransition.animateFloat(
+        initialValue = -0.5f,
+        targetValue = 1.5f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "logo_3d_sheen"
+    )
+
+    val effTiltY = if (reduceMotionEnabled) 0f else tiltY
+    val effTiltX = if (reduceMotionEnabled) 0f else (sin(Math.toRadians(phase.toDouble())).toFloat() * 7f)
+    val effScale = if (reduceMotionEnabled) 1f else pulse
+    val effOrbit = if (reduceMotionEnabled) 0f else phase
+    val glowAlpha = if (reduceMotionEnabled) 0.25f else (0.18f + 0.14f * (1f - abs(tiltY) / 18f))
+
     Surface(
         modifier = modifier.fillMaxSize(),
         color = Color(0xFF0A1013)
@@ -101,43 +166,164 @@ fun AuthSyncLoadingScreen(
         ) {
             Column(
                 modifier = Modifier
-                    .widthIn(max = 400.dp)
+                    .widthIn(max = 380.dp)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Color(0xFF111D22))
-                    .border(1.dp, Color(0xFF1E333C), RoundedCornerShape(20.dp))
-                    .padding(24.dp),
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Color(0xFF101C21))
+                    .border(1.dp, Color(0xFF1E3740), RoundedCornerShape(24.dp))
+                    .padding(horizontal = 24.dp, vertical = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                CircularProgressIndicator(
-                    color = TealLight,
-                    strokeWidth = 3.dp,
-                    modifier = Modifier.size(40.dp)
-                )
-                Text(
-                    text = localizedText("Memeriksa Izin Akses", "Checking Access Permissions"),
-                    color = Color.White,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
-                )
+                // Lightweight GPU-accelerated 3D school logo emblem + rotating orbit ring
+                Box(
+                    modifier = Modifier.size(136.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val radius = size.minDimension / 2f
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    TealLight.copy(alpha = glowAlpha),
+                                    Color.Transparent
+                                ),
+                                center = center,
+                                radius = radius
+                            ),
+                            radius = radius
+                        )
+                        val strokeWidth = 2.5.dp.toPx()
+                        val ringInset = 6.dp.toPx()
+                        drawCircle(
+                            color = TealLight.copy(alpha = 0.16f),
+                            radius = radius - ringInset,
+                            style = Stroke(width = 1.dp.toPx())
+                        )
+                        drawArc(
+                            color = TealLight.copy(alpha = 0.85f),
+                            startAngle = effOrbit,
+                            sweepAngle = 72f,
+                            useCenter = false,
+                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+                            topLeft = Offset(ringInset, ringInset),
+                            size = androidx.compose.ui.geometry.Size(
+                                size.width - ringInset * 2f,
+                                size.height - ringInset * 2f
+                            )
+                        )
+                        drawArc(
+                            color = Color(0xFF38BDF8).copy(alpha = 0.55f),
+                            startAngle = effOrbit + 180f,
+                            sweepAngle = 44f,
+                            useCenter = false,
+                            style = Stroke(width = strokeWidth * 0.8f, cap = StrokeCap.Round),
+                            topLeft = Offset(ringInset, ringInset),
+                            size = androidx.compose.ui.geometry.Size(
+                                size.width - ringInset * 2f,
+                                size.height - ringInset * 2f
+                            )
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(96.dp)
+                            .graphicsLayer {
+                                rotationY = effTiltY
+                                rotationX = effTiltX
+                                scaleX = effScale
+                                scaleY = effScale
+                                cameraDistance = 12f * density
+                                shadowElevation = 18f * density
+                                shape = RoundedCornerShape(24.dp)
+                                clip = true
+                            }
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(Color(0xFF134E4A), Color(0xFF0C2E33))
+                                )
+                            )
+                            .border(1.5.dp, TealLight.copy(alpha = 0.45f), RoundedCornerShape(24.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        SchoolLogoImage(
+                            logoBase64 = schoolLogoBase64,
+                            contentDescription = if (schoolName.isNotBlank()) "Logo $schoolName" else "Logo SIMLAB",
+                            modifier = Modifier
+                                .size(82.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                        )
+                        if (!reduceMotionEnabled) {
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .background(
+                                        Brush.linearGradient(
+                                            colorStops = arrayOf(
+                                                (sheenProgress - 0.25f).coerceIn(0f, 1f) to Color.Transparent,
+                                                sheenProgress.coerceIn(0f, 1f) to Color.White.copy(alpha = 0.20f),
+                                                (sheenProgress + 0.25f).coerceIn(0f, 1f) to Color.Transparent
+                                            )
+                                        )
+                                    )
+                            )
+                        }
+                    }
+                }
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = localizedText("Memeriksa Izin Akses", "Checking Access Permissions"),
+                        color = Color.White,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                    if (schoolName.isNotBlank()) {
+                        Text(
+                            text = schoolName,
+                            color = TealLight.copy(alpha = 0.9f),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+
                 if (email.isNotBlank()) {
                     Text(
                         text = email,
-                        color = TealLight,
-                        fontSize = 12.5.sp,
+                        color = Color(0xFFCBD5E1),
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF0A1418))
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
                     )
                 }
+
+                LinearProgressIndicator(
+                    color = TealLight,
+                    trackColor = Color(0xFF1E333C),
+                    modifier = Modifier
+                        .fillMaxWidth(0.72f)
+                        .height(3.5.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                )
+
                 Text(
                     text = localizedText(
-                        "Memverifikasi status persetujuan akun Anda di server...",
-                        "Verifying your account approval status on server..."
+                        "Menyiapkan ruang kerja & memverifikasi izin akun Anda...",
+                        "Preparing workspace & verifying your account permissions..."
                     ),
                     color = Color(0xFF94A3B8),
-                    fontSize = 12.sp,
+                    fontSize = 11.5.sp,
                     textAlign = TextAlign.Center
                 )
             }

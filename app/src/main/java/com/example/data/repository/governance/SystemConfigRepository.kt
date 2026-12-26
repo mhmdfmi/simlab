@@ -555,6 +555,8 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    fun hasCachedGeneralInfo(context: Context): Boolean = hasCachedGeneralInfoStatic(context)
+
     fun getCachedGeneralInfo(context: Context): SystemGeneralInfo = getCachedGeneralInfoStatic(context)
 
     fun observeGeneralInfo(context: Context? = null): Flow<SystemGeneralInfo> {
@@ -849,6 +851,13 @@ class SystemConfigRepository(private val db: FirebaseFirestore) {
         private const val CLIENT_POLICY_TIMEOUT_MS = 5_000L
         private const val PUSH_CONFIG_TTL_MS = 5L * 60L * 1000L
         const val MAX_LOGO_BASE64_CHARS = 750_000
+
+        fun hasCachedGeneralInfoStatic(context: Context): Boolean {
+            return runCatching {
+                val prefs = context.getSharedPreferences(BRANDING_PREFS, Context.MODE_PRIVATE)
+                !prefs.getString(KEY_GEN_SCHOOL_NAME, "").isNullOrBlank()
+            }.getOrDefault(false)
+        }
 
         fun getCachedGeneralInfoStatic(context: Context): SystemGeneralInfo {
             return runCatching {

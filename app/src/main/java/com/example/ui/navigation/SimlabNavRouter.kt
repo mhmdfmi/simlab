@@ -25,6 +25,7 @@ import com.example.data.model.inventory.Asset
 import com.example.data.model.access.UserProfile
 import com.example.data.repository.shared.AppPreferences
 import com.example.data.repository.shared.SimlabRepositories
+import com.example.domain.legal.LegalInstitutionInfo
 import com.example.domain.shared.AccessPolicy
 import com.example.domain.reporting.ReportSignatoryLinker
 import kotlinx.coroutines.Dispatchers
@@ -52,6 +53,7 @@ import com.example.ui.screens.inventory.InventoryScreen
 import com.example.ui.screens.booking.LabBookingScreen
 import com.example.ui.screens.inventory.LabShiftLogScreen
 import com.example.ui.screens.inventory.MaintenanceScreen
+import com.example.ui.screens.legal.LegalAndPoliciesScreen
 import com.example.ui.screens.notification.NotificationCenterScreen
 import com.example.ui.screens.notification.NotificationDiagnosticsSubScreen
 import com.example.ui.screens.notification.NotificationQuietHoursScreen
@@ -539,6 +541,9 @@ fun SimlabNavRouter(
                     onOpenAboutGuides = {
                         onNavigateWithReturn(SimlabNavDestination.ABOUT_GUIDES, SimlabNavDestination.SETTINGS)
                     },
+                    onOpenLegalPolicies = {
+                        onNavigateWithReturn(SimlabNavDestination.LEGAL_POLICIES, SimlabNavDestination.SETTINGS)
+                    },
                     onOpenOperationalPolicy = {
                         onNavigateWithReturn(SimlabNavDestination.SYSTEM_OPERATIONAL_POLICY, SimlabNavDestination.SETTINGS)
                     },
@@ -559,6 +564,11 @@ fun SimlabNavRouter(
                 schoolName = uiState.generalInfo.schoolName,
                 schoolLogoBase64 = schoolLogoBase64,
                 onCheckAppUpdates = onCheckAppUpdates
+            )
+            SimlabNavDestination.LEGAL_POLICIES -> LegalAndPoliciesScreen(
+                userProfile = userProfile,
+                institution = LegalInstitutionInfo.fromGeneralInfo(uiState.generalInfo),
+                schoolLogoBase64 = schoolLogoBase64
             )
             SimlabNavDestination.NOTIFICATION_SETTINGS -> NotificationSettingsHubScreen(
                 userProfile = userProfile,

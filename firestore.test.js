@@ -3175,3 +3175,70 @@ test("holidays_cache: active authenticated users can read 4-digit year docs, all
   await assertFails(stafDb.collection("holidays_cache").doc("2027").set({ year: 2027, holidays: [] }));
   await assertFails(creatorDb.collection("holidays_cache").doc("2026").delete());
 });
+
+test("users legal consent: active user can update own valid consent fields without privilege escalation", async () => {
+  await seedLabAndUsers();
+  const stafDb = testEnv.authenticatedContext(STAF_UID, { email: STAF_EMAIL, email_verified: true }).firestore();
+  const nowMs = Date.now();
+
+  // Allowed: active user records own valid legal acceptance
+  await assertSucceeds(
+    stafDb.collection("users").doc(STAF_UID).update({
+      legalAcceptedVersion: 1,
+      acceptedTermsVersion: "1.0",
+      acceptedPrivacyVersion: "1.0",
+      legalAcceptedAtMs: nowMs,
+    })
+  );
+
+  // Denied: privilege escalation alongside legal consent
+  await assertFails(
+    stafDb.collection("users").doc(STAF_UID).update({
+      legalAcceptedVersion: 2,
+      role: "creator_web",
+    })
+  );
+  await assertFails(
+    stafDb.collection("users").doc(STAF_UID).update({
+      legalAcceptedVersion: 2,
+      assignedLabIds: ["LAB-TKJ-1", "LAB-TKR-1"],
+    })
+  );
+
+  // Denied: updating another user's legal consent
+  await assertFails(
+    stafDb.collection("users").doc(CREATOR_UID).update({
+      legalAcceptedVersion: 1,
+      acceptedTermsVersion: "1.0",
+      acceptedPrivacyVersion: "1.0",
+      legalAcceptedAtMs: nowMs,
+    })
+  );
+
+  // Denied: invalid types or out-of-range version/timestamp
+  await assertFails(
+    stafDb.collection("users").doc(STAF_UID).update({
+      legalAcceptedVersion: -1,
+    })
+  );
+  await assertFails(
+    stafDb.collection("users").doc(STAF_UID).update({
+      legalAcceptedVersion: 1001,
+    })
+  );
+  await assertFails(
+    stafDb.collection("users").doc(STAF_UID).update({
+      legalAcceptedVersion: "1",
+    })
+  );
+  await assertFails(
+    stafDb.collection("users").doc(STAF_UID).update({
+      legalAcceptedAtMs: -100,
+    })
+  );
+  await assertFails(
+    stafDb.collection("users").doc(STAF_UID).update({
+      acceptedTermsVersion: "x".repeat(33),
+    })
+  );
+});

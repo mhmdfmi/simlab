@@ -105,7 +105,9 @@ fun SimlabAppShell(
     onSignOutComplete: () -> Unit
 ) {
     val context = LocalContext.current
-    var syncedProfile by remember { mutableStateOf<UserProfile?>(null) }
+    var syncedProfile by remember(userId, repositories) {
+        mutableStateOf(repositories.authRepository.getCachedUserProfile(userId))
+    }
     val observedProfile by repositories.authRepository.observeUserProfile(userId)
         .collectAsStateWithLifecycle(initialValue = null)
     val userProfile = observedProfile ?: syncedProfile
@@ -451,6 +453,7 @@ fun SimlabAppShell(
                     SimlabNavDestination.SETTINGS
                 }
             SimlabNavDestination.ABOUT_GUIDES,
+            SimlabNavDestination.LEGAL_POLICIES,
             SimlabNavDestination.PROFILE,
             SimlabNavDestination.SECURITY_SETTINGS,
             SimlabNavDestination.PREFERENCES_SETTINGS,

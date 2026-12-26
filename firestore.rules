@@ -261,7 +261,8 @@ service cloud.firestore {
     function canSelfUpdateUserProfile(oldData, newData) {
       return isNotBanned() &&
         newData.diff(oldData).affectedKeys().hasOnly([
-          'name', 'phone', 'nipNim', 'username', 'address', 'addressDetail', 'avatarBase64', 'lastLoginAtMs', 'lastLoginDevice', 'updatedAt'
+          'name', 'phone', 'nipNim', 'username', 'address', 'addressDetail', 'avatarBase64', 'lastLoginAtMs', 'lastLoginDevice', 'updatedAt',
+          'legalAcceptedVersion', 'acceptedTermsVersion', 'acceptedPrivacyVersion', 'legalAcceptedAtMs'
         ]) &&
         (!('name' in newData) || (newData.name is string && newData.name.size() >= 1 && newData.name.size() <= 120)) &&
         (!('phone' in newData) || (newData.phone is string && newData.phone.size() <= 30)) &&
@@ -271,7 +272,11 @@ service cloud.firestore {
         (!('addressDetail' in newData) || isValidAddressDetail(newData.addressDetail)) &&
         (!('avatarBase64' in newData) || (newData.avatarBase64 is string && newData.avatarBase64.size() <= 60000)) &&
         (!('lastLoginAtMs' in newData) || newData.lastLoginAtMs is int) &&
-        (!('lastLoginDevice' in newData) || (newData.lastLoginDevice is string && newData.lastLoginDevice.size() <= 160));
+        (!('lastLoginDevice' in newData) || (newData.lastLoginDevice is string && newData.lastLoginDevice.size() <= 160)) &&
+        (!('legalAcceptedVersion' in newData) || (newData.legalAcceptedVersion is int && newData.legalAcceptedVersion >= 0 && newData.legalAcceptedVersion <= 1000)) &&
+        (!('acceptedTermsVersion' in newData) || (newData.acceptedTermsVersion is string && newData.acceptedTermsVersion.size() <= 32)) &&
+        (!('acceptedPrivacyVersion' in newData) || (newData.acceptedPrivacyVersion is string && newData.acceptedPrivacyVersion.size() <= 32)) &&
+        (!('legalAcceptedAtMs' in newData) || (newData.legalAcceptedAtMs is int && newData.legalAcceptedAtMs >= 0));
     }
 
     match /users/{userId} {

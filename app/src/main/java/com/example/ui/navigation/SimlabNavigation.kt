@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Engineering
 import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderShared
+import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.HealthAndSafety
@@ -119,6 +120,7 @@ enum class SimlabNavDestination(
     SETTINGS("settings", "Pengaturan", "Settings", "Pengaturan", "Settings", Icons.Default.Settings, false, false, true),
     STORAGE_SYNC("storage_sync", "Penyimpanan & Sinkronisasi", "Storage & Offline Sync", "Penyimpanan", "Storage", Icons.Default.CloudSync, false, false, false),
     ABOUT_GUIDES("about_guides", "Tentang, Changelog & Panduan", "About, Changelog & Guides", "Tentang", "About", Icons.Default.Info, false, false, false),
+    LEGAL_POLICIES("legal_policies", "Hak Cipta, Kebijakan & Legal", "Copyright, Policies & Legal", "Legal", "Legal", Icons.Default.Gavel, false, false, false),
     NOTIFICATION_SETTINGS("notification_settings", "Pengaturan Notifikasi", "Notification Settings", "Notifikasi", "Notifications", Icons.Default.Notifications, false, false, false),
     NOTIFICATION_SOUND("notification_sound", "Suara, Getar & Nada", "Sound, Vibration & Tone", "Suara", "Sound", Icons.AutoMirrored.Filled.VolumeUp, false, false, false),
     NOTIFICATION_REMINDERS("notification_reminders", "Jadwal & Filter Kategori", "Schedule & Category Filters", "Pengingat", "Reminders", Icons.Default.Schedule, false, false, false),

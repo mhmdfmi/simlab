@@ -58,6 +58,10 @@ import com.example.ui.screens.access.CrashReportScreen
 import com.example.ui.screens.access.PendingApprovalScreen
 import com.example.ui.screens.access.RejectedAccountScreen
 import com.example.ui.screens.access.TamperedAppScreen
+import com.example.data.repository.governance.SystemGeneralInfo
+import com.example.domain.legal.LegalInstitutionInfo
+import com.example.domain.legal.SimlabLegalPolicies
+import com.example.ui.screens.legal.MandatoryLegalConsentScreen
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.SimlabTheme
@@ -94,6 +98,7 @@ private sealed interface AppGateStage {
     data class Loading(val uid: String) : AppGateStage
     data class SyncDiagnostics(val uid: String) : AppGateStage
     data class Pending(val uid: String) : AppGateStage
+    data class LegalConsentRequired(val uid: String) : AppGateStage
     data class Rejected(val uid: String) : AppGateStage
     data class Banned(val uid: String) : AppGateStage
     data class Active(val uid: String) : AppGateStage
@@ -103,7 +108,11 @@ private data class MainActivityStartupState(
     val repositories: SimlabRepositories,
     val integrityStatus: AppIntegrityStatus,
     val initialCrashReport: CrashReportSummary?,
-    val initialClientPolicy: ClientVersionPolicy
+    val initialClientPolicy: ClientVersionPolicy,
+    val initialUid: String?,
+    val initialCachedProfile: UserProfile?,
+    val initialSchoolLogoBase64: String,
+    val initialGeneralInfo: SystemGeneralInfo?
 )
 
 class MainActivity : FragmentActivity() {
@@ -139,22 +148,36 @@ class MainActivity : FragmentActivity() {
                     val integrity = AppIntegrityGuard.verifyAppSigningIntegrity(appContext)
                     val crash = LocalCrashRecorder.readLastCrash(appContext)
                     val clientPolicy = repos.systemConfigRepository.getCachedClientPolicy(appContext)
+                    var cachedGeneralInfo: SystemGeneralInfo? = null
+                    var cachedLogoBase64 = ""
+                    var initialUid: String? = null
+                    var initialCachedProfile: UserProfile? = null
                     // Pre-warm SharedPreferences & FirebaseAuth caches off Main Thread
                     runCatching {
-                        repos.systemConfigRepository.getCachedGeneralInfo(appContext)
+                        if (repos.systemConfigRepository.hasCachedGeneralInfo(appContext)) {
+                            cachedGeneralInfo = repos.systemConfigRepository.getCachedGeneralInfo(appContext)
+                        }
                         repos.systemConfigRepository.getCachedPushDispatcherConfig(appContext)
-                        repos.systemConfigRepository.getCachedSchoolLogoBase64(appContext)
+                        cachedLogoBase64 = repos.systemConfigRepository.getCachedSchoolLogoBase64(appContext)
                         SystemPoliciesRepository.getCachedOperationalPolicyStatic(appContext)
                         SystemPoliciesRepository.getCachedNumberingQrPolicyStatic(appContext)
                         SystemPoliciesRepository.getCachedMaintenanceModeStatic(appContext)
                         SystemPoliciesRepository.getCachedReportSignatoryStatic(appContext)
-                        Firebase.auth.currentUser
+                        val authUser = Firebase.auth.currentUser
+                        initialUid = authUser?.uid
+                        if (!initialUid.isNullOrBlank()) {
+                            initialCachedProfile = repos.authRepository.getCachedUserProfile(initialUid!!)
+                        }
                     }
                     MainActivityStartupState(
                         repositories = repos,
                         integrityStatus = integrity,
                         initialCrashReport = crash,
-                        initialClientPolicy = clientPolicy
+                        initialClientPolicy = clientPolicy,
+                        initialUid = initialUid,
+                        initialCachedProfile = initialCachedProfile,
+                        initialSchoolLogoBase64 = cachedLogoBase64,
+                        initialGeneralInfo = cachedGeneralInfo
                     )
                 }
             }
@@ -169,7 +192,10 @@ class MainActivity : FragmentActivity() {
             ) {
                 val ready = startupState
                 if (ready == null) {
-                    AuthSyncLoadingScreen(email = "")
+                    AuthSyncLoadingScreen(
+                        email = "",
+                        reduceMotionEnabled = appPrefs.reduceMotionEnabled
+                    )
                 } else {
                     SimlabApp(
                         repositories = ready.repositories,
@@ -179,7 +205,11 @@ class MainActivity : FragmentActivity() {
                         onConsumedNotificationRoute = { notificationTapRoute = NotificationTapRoute() },
                         preloadedIntegrityStatus = ready.integrityStatus,
                         preloadedCrashReport = ready.initialCrashReport,
-                        preloadedClientPolicy = ready.initialClientPolicy
+                        preloadedClientPolicy = ready.initialClientPolicy,
+                        preloadedUid = ready.initialUid,
+                        preloadedCachedProfile = ready.initialCachedProfile,
+                        preloadedSchoolLogoBase64 = ready.initialSchoolLogoBase64,
+                        preloadedGeneralInfo = ready.initialGeneralInfo
                     )
                 }
             }
@@ -233,7 +263,11 @@ fun SimlabApp(
     onConsumedNotificationRoute: () -> Unit = {},
     preloadedIntegrityStatus: AppIntegrityStatus? = null,
     preloadedCrashReport: CrashReportSummary? = null,
-    preloadedClientPolicy: ClientVersionPolicy? = null
+    preloadedClientPolicy: ClientVersionPolicy? = null,
+    preloadedUid: String? = null,
+    preloadedCachedProfile: UserProfile? = null,
+    preloadedSchoolLogoBase64: String = "",
+    preloadedGeneralInfo: SystemGeneralInfo? = null
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
@@ -274,16 +308,45 @@ fun SimlabApp(
     }
 
     val activeUid = currentUser?.uid
-    var syncedProfile by remember(activeUid) { mutableStateOf<UserProfile?>(null) }
+    val initialCachedForUid = remember(activeUid, repositories, preloadedUid, preloadedCachedProfile) {
+        when {
+            activeUid == null -> null
+            preloadedUid == activeUid && preloadedCachedProfile != null -> preloadedCachedProfile
+            else -> repositories.authRepository.getCachedUserProfile(activeUid)
+        }
+    }
+    var syncedProfile by remember(activeUid) { mutableStateOf<UserProfile?>(initialCachedForUid) }
     var syncResult by remember(activeUid) { mutableStateOf<ProfileSyncResult?>(null) }
     var syncCompleted by remember(activeUid) { mutableStateOf(false) }
     var syncRetryKey by remember(activeUid) { mutableIntStateOf(0) }
-    var wasEverResolved by remember(activeUid) { mutableStateOf(false) }
+    var wasEverResolved by remember(activeUid) { mutableStateOf(initialCachedForUid != null) }
     var isRefreshingApproval by remember(activeUid) { mutableStateOf(false) }
     var isExpiringSelf by remember(activeUid) { mutableStateOf(false) }
     var pendingStatusMessage by remember(activeUid) { mutableStateOf<String?>(null) }
     var showBannedLogoutConfirm by remember(activeUid) { mutableStateOf(false) }
     var isSigningOut by remember(activeUid) { mutableStateOf(false) }
+    var isSubmittingLegal by remember(activeUid) { mutableStateOf(false) }
+    var legalErrorMessage by remember(activeUid) { mutableStateOf<String?>(null) }
+
+    val observedSchoolLogoBase64 by remember(repositories) {
+        repositories.systemConfigRepository.observeSchoolLogoBase64(context)
+    }.collectAsStateWithLifecycle(initialValue = preloadedSchoolLogoBase64)
+    val schoolLogoBase64 = observedSchoolLogoBase64.ifBlank { preloadedSchoolLogoBase64 }
+
+    val observedGeneralInfo by remember(activeUid, repositories, context) {
+        if (activeUid != null) {
+            repositories.systemConfigRepository.observeGeneralInfo(context)
+        } else {
+            flowOf<SystemGeneralInfo?>(preloadedGeneralInfo)
+        }
+    }.collectAsStateWithLifecycle(initialValue = preloadedGeneralInfo)
+    val effectiveGeneralInfo = observedGeneralInfo ?: preloadedGeneralInfo
+    val legalInstitution = remember(effectiveGeneralInfo) {
+        LegalInstitutionInfo.fromGeneralInfo(effectiveGeneralInfo)
+    }
+    val schoolName = remember(effectiveGeneralInfo) {
+        effectiveGeneralInfo?.schoolName.orEmpty().trim()
+    }
 
     val isNetworkOnline by NetworkConnectivityMonitor.isOnline.collectAsStateWithLifecycle()
 
@@ -297,7 +360,9 @@ fun SimlabApp(
 
     LaunchedEffect(activeUid, syncRetryKey, repositories) {
         if (activeUid != null) {
-            syncCompleted = false
+            if (!wasEverResolved) {
+                syncCompleted = false
+            }
             syncResult = null
             val result = repositories.authRepository.syncUserProfileWithResult()
             syncResult = result
@@ -309,15 +374,14 @@ fun SimlabApp(
     }
 
     LaunchedEffect(syncCompleted, observedProfile, syncedProfile) {
-        if (syncCompleted && (observedProfile != null || syncedProfile != null)) {
+        if (observedProfile != null || syncedProfile != null) {
             wasEverResolved = true
         }
     }
 
+    // Prefer live Firestore snapshot; retain cached/synced profile when offline so returning users stay unblocked.
     val resolvedProfile: UserProfile? = when {
         observedProfile != null -> observedProfile
-        !wasEverResolved -> syncedProfile
-        syncCompleted -> null
         else -> syncedProfile
     }
 
@@ -335,6 +399,7 @@ fun SimlabApp(
         resolvedProfile == null || resolvedProfile.isRejected -> AppGateStage.Rejected(activeUid)
         resolvedProfile.banned -> AppGateStage.Banned(activeUid)
         resolvedProfile.isPendingApproval -> AppGateStage.Pending(activeUid)
+        !resolvedProfile.hasAcceptedCurrentLegal() -> AppGateStage.LegalConsentRequired(activeUid)
         else -> AppGateStage.Active(activeUid)
     }
 
@@ -483,7 +548,12 @@ fun SimlabApp(
                 )
             }
             is AppGateStage.Loading -> {
-                AuthSyncLoadingScreen(email = currentUser?.email.orEmpty())
+                AuthSyncLoadingScreen(
+                    email = currentUser?.email.orEmpty(),
+                    schoolLogoBase64 = schoolLogoBase64,
+                    schoolName = schoolName,
+                    reduceMotionEnabled = appPreferences.reduceMotionEnabled
+                )
             }
             is AppGateStage.SyncDiagnostics -> {
                 AuthSyncDiagnosticsScreen(
@@ -590,6 +660,51 @@ fun SimlabApp(
                                 AccessBackendClient.expireSelfRequest(context, repositories.db)
                                 isExpiringSelf = false
                                 performSignOut()
+                            }
+                        }
+                    },
+                    onSignOut = performSignOut
+                )
+            }
+            is AppGateStage.LegalConsentRequired -> {
+                val profile = resolvedProfile
+                MandatoryLegalConsentScreen(
+                    userEmail = profile?.email?.ifBlank { null } ?: currentUser?.email.orEmpty(),
+                    schoolLogoBase64 = schoolLogoBase64,
+                    institution = legalInstitution,
+                    isExistingUser = (profile?.lastLoginAtMs ?: 0L) > 0L || (profile?.legalAcceptedVersion ?: 0) > 0,
+                    isSubmitting = isSubmittingLegal,
+                    isSigningOut = isSigningOut,
+                    errorMessage = legalErrorMessage,
+                    onAccept = {
+                        if (!isSubmittingLegal && !isSigningOut) {
+                            coroutineScope.launch {
+                                isSubmittingLegal = true
+                                legalErrorMessage = null
+                                val result = repositories.authRepository.acceptLegalPolicies(stage.uid)
+                                isSubmittingLegal = false
+                                result.onSuccess { acceptedAtMs ->
+                                    val base = resolvedProfile ?: UserProfile(
+                                        id = stage.uid,
+                                        email = currentUser?.email.orEmpty(),
+                                        status = UserProfile.STATUS_ACTIVE
+                                    )
+                                    syncedProfile = base.copy(
+                                        legalAcceptedVersion = maxOf(
+                                            base.legalAcceptedVersion,
+                                            SimlabLegalPolicies.CURRENT_LEGAL_VERSION
+                                        ),
+                                        acceptedTermsVersion = SimlabLegalPolicies.TERMS_VERSION,
+                                        acceptedPrivacyVersion = SimlabLegalPolicies.PRIVACY_VERSION,
+                                        legalAcceptedAtMs = acceptedAtMs
+                                    )
+                                }.onFailure { err ->
+                                    legalErrorMessage = err.message ?: SimlabStrings.pick(
+                                        lang,
+                                        "Gagal menyimpan persetujuan. Coba lagi.",
+                                        "Failed to save consent. Please try again."
+                                    )
+                                }
                             }
                         }
                     },

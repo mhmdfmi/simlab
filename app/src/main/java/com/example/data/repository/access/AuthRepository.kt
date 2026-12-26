@@ -93,6 +93,41 @@ class AuthRepository(
 
     private val verifiedTokenStateByUid = ConcurrentHashMap<String, VerifiedAuthTokenState>()
 
+    private val profileCache: UserProfileLocalCache? =
+        appContext?.let { UserProfileLocalCache(it) }
+
+    fun getCachedUserProfile(userId: String): UserProfile? {
+        if (userId.isBlank()) return null
+        val cached = profileCache?.loadProfile(userId) ?: return null
+        val currentAuthUser = runCatching { auth.currentUser }.getOrNull()
+        val tokenState = verifiedTokenStateByUid[userId] ?: if (currentAuthUser != null && currentAuthUser.uid == userId) {
+            val email = currentAuthUser.email.orEmpty().trim().lowercase()
+            VerifiedAuthTokenState(
+                email = email,
+                emailVerified = currentAuthUser.isEmailVerified,
+                hasSysadminClaim = false,
+                isTokenResolved = email.isNotBlank()
+            )
+        } else {
+            return null
+        }
+        return cached.withVerifiedAuthState(tokenState)
+    }
+
+    private fun mergeLocalLegalConsent(profile: UserProfile): UserProfile {
+        val localConsent = profileCache?.getLegalConsent(profile.id) ?: return profile
+        return if (localConsent.version > profile.legalAcceptedVersion) {
+            profile.copy(
+                legalAcceptedVersion = localConsent.version,
+                acceptedTermsVersion = localConsent.termsVersion,
+                acceptedPrivacyVersion = localConsent.privacyVersion,
+                legalAcceptedAtMs = localConsent.acceptedAtMs
+            )
+        } else {
+            profile
+        }
+    }
+
     private fun UserProfile.withVerifiedAuthState(tokenState: VerifiedAuthTokenState): UserProfile {
         return copy(
             hasSysadminClaim = tokenState.hasSysadminClaim,
@@ -135,13 +170,18 @@ class AuthRepository(
                     null
                 } else if (!snapshot.exists()) {
                     _currentUserProfile.value = null
+                    profileCache?.clearProfile(userId)
                     null
                 } else {
                     val tokenState = verifiedTokenStateByUid[userId]
                         ?: resolveAuthTokenState(currentAuthUser, forceRefresh = false)
                     snapshot.toObject(UserProfile::class.java)
+                        ?.let { mergeLocalLegalConsent(it) }
                         ?.withVerifiedAuthState(tokenState)
-                        ?.also { _currentUserProfile.value = it }
+                        ?.also {
+                            _currentUserProfile.value = it
+                            profileCache?.saveProfile(it)
+                        }
                 }
             }
             .catch { error ->
@@ -220,6 +260,7 @@ class AuthRepository(
                 val profile = executeSyncUserProfile(user)
                 withContext(NonCancellable) {
                     _currentUserProfile.value = profile
+                    profileCache?.saveProfile(profile)
                 }
                 profile
             }
@@ -597,8 +638,29 @@ class AuthRepository(
                     }
                 }
             }
-            val enrichedProfile = profile.withVerifiedAuthState(tokenState)
+            val localConsent = profileCache?.getLegalConsent(user.uid)
+            val profileWithConsent = mergeLocalLegalConsent(profile)
+            if (
+                localConsent != null &&
+                localConsent.version > profile.legalAcceptedVersion &&
+                profile.isActiveApproved &&
+                com.example.worker.NetworkConnectivityMonitor.isOnline.value
+            ) {
+                runCatching {
+                    docRef.update(
+                        mapOf(
+                            "legalAcceptedVersion" to localConsent.version,
+                            "acceptedTermsVersion" to localConsent.termsVersion,
+                            "acceptedPrivacyVersion" to localConsent.privacyVersion,
+                            "legalAcceptedAtMs" to localConsent.acceptedAtMs,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+            }
+            val enrichedProfile = profileWithConsent.withVerifiedAuthState(tokenState)
             _currentUserProfile.value = enrichedProfile
+            profileCache?.saveProfile(enrichedProfile)
             return enrichedProfile
     }
 
@@ -764,6 +826,75 @@ class AuthRepository(
         }
     }
 
+    suspend fun acceptLegalPolicies(
+        userId: String,
+        version: Int = com.example.domain.legal.SimlabLegalPolicies.CURRENT_LEGAL_VERSION,
+        termsVersion: String = com.example.domain.legal.SimlabLegalPolicies.TERMS_VERSION,
+        privacyVersion: String = com.example.domain.legal.SimlabLegalPolicies.PRIVACY_VERSION
+    ): Result<Long> = withContext(Dispatchers.IO) {
+        val cleanUid = userId.trim()
+        if (cleanUid.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("UID pengguna tidak valid."))
+        }
+        val acceptedAtMs = System.currentTimeMillis()
+        try {
+            val updates = mapOf<String, Any>(
+                "legalAcceptedVersion" to version,
+                "acceptedTermsVersion" to termsVersion,
+                "acceptedPrivacyVersion" to privacyVersion,
+                "legalAcceptedAtMs" to acceptedAtMs,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            // Always persist locally first so offline users aren't blocked; server sync retries on reconnect.
+            profileCache?.saveLegalConsent(
+                LocalLegalConsentRecord(
+                    uid = cleanUid,
+                    version = version,
+                    termsVersion = termsVersion,
+                    privacyVersion = privacyVersion,
+                    acceptedAtMs = acceptedAtMs
+                )
+            )
+            if (com.example.worker.NetworkConnectivityMonitor.isOnline.value) {
+                val acked = withTimeoutOrNull(4_000L) {
+                    usersCollection.document(cleanUid).update(updates).await()
+                    true
+                } ?: false
+                if (!acked) {
+                    Log.w("AuthRepo", "Persetujuan legal tersimpan lokal dan menunggu sinkronisasi server.")
+                }
+            }
+            val current = _currentUserProfile.value
+            if (current != null && current.id == cleanUid) {
+                val updated = current.copy(
+                    legalAcceptedVersion = maxOf(current.legalAcceptedVersion, version),
+                    acceptedTermsVersion = termsVersion,
+                    acceptedPrivacyVersion = privacyVersion,
+                    legalAcceptedAtMs = acceptedAtMs
+                )
+                _currentUserProfile.value = updated
+                profileCache?.saveProfile(updated)
+            }
+            Result.success(acceptedAtMs)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("AuthRepo", "Gagal sinkronisasi persetujuan legal ke server: ${e.message}")
+            val current = _currentUserProfile.value
+            if (current != null && current.id == cleanUid) {
+                val updated = current.copy(
+                    legalAcceptedVersion = maxOf(current.legalAcceptedVersion, version),
+                    acceptedTermsVersion = termsVersion,
+                    acceptedPrivacyVersion = privacyVersion,
+                    legalAcceptedAtMs = acceptedAtMs
+                )
+                _currentUserProfile.value = updated
+                profileCache?.saveProfile(updated)
+            }
+            Result.failure(e)
+        }
+    }
+
     fun signInWithGoogle(
         activity: Activity,
         credentialManager: CredentialManager,
@@ -857,6 +988,7 @@ class AuthRepository(
                                 )
                                 withContext(Dispatchers.IO) {
                                     runCatching { CacheStorageManager.clearSessionTemporaryCaches(appCtx) }
+                                    runCatching { profileCache?.clearAllProfilesPreserveLegal() }
                                 }
                             }
                         }

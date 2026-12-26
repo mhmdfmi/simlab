@@ -138,6 +138,10 @@ data class UserProfile(
     @get:PropertyName("isSystemOwner") @field:PropertyName("isSystemOwner") val isSystemOwner: Boolean = false,
     val lastLoginAtMs: Long = 0L,
     val lastLoginDevice: String = "",
+    val legalAcceptedVersion: Int = 0,
+    val acceptedTermsVersion: String = "",
+    val acceptedPrivacyVersion: String = "",
+    val legalAcceptedAtMs: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
     @get:Exclude val hasSysadminClaim: Boolean = false,
@@ -147,6 +151,12 @@ data class UserProfile(
 ) {
     val userRole: UserRole
         get() = UserRole.fromCode(role)
+
+    fun hasAcceptedCurrentLegal(
+        requiredVersion: Int = com.example.domain.legal.SimlabLegalPolicies.CURRENT_LEGAL_VERSION
+    ): Boolean = legalAcceptedVersion >= requiredVersion &&
+        acceptedTermsVersion.isNotBlank() &&
+        acceptedPrivacyVersion.isNotBlank()
 
     /**
      * Selaras dengan `isPermanentCreatorEmail()` pada firestore.rules:

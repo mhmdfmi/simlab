@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.EventBusy
+import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
@@ -58,6 +59,7 @@ import androidx.credentials.CredentialManager
 import com.example.BuildConfig
 import com.example.data.model.access.UserProfile
 import com.example.data.model.access.UserRole
+import com.example.domain.legal.SimlabLegalPolicies
 import com.example.data.repository.shared.AppLanguage
 import com.example.data.repository.shared.AppPreferences
 import com.example.data.repository.governance.AuditRepository
@@ -87,6 +89,7 @@ fun SettingsScreen(
     onOpenPreferencesSettings: () -> Unit = {},
     onOpenStorageSync: () -> Unit = {},
     onOpenAboutGuides: () -> Unit = {},
+    onOpenLegalPolicies: () -> Unit = {},
     onOpenOperationalPolicy: () -> Unit = {},
     onOpenSystemSettings: () -> Unit,
     onSignOutComplete: () -> Unit,
@@ -252,6 +255,19 @@ fun SettingsScreen(
             )
 
             SettingsMenuCard(
+                title = localizedText("Hak Cipta, Kebijakan & Legal", "Copyright, Policies & Legal"),
+                subtitle = localizedText(
+                    "Syarat & Ketentuan, Kebijakan Privasi (UU PDP) & © ${SimlabLegalPolicies.DEVELOPER_NAME}",
+                    "Terms & Conditions, Privacy Policy (PDP Law) & © ${SimlabLegalPolicies.DEVELOPER_NAME}"
+                ),
+                badgeText = "v${SimlabLegalPolicies.TERMS_VERSION}",
+                icon = Icons.Default.Gavel,
+                accentColor = Color(0xFF0F766E),
+                testTag = "btn_settings_legal_policies",
+                onClick = onOpenLegalPolicies
+            )
+
+            SettingsMenuCard(
                 title = localizedText("Pembaruan Aplikasi", "App Updates"),
                 subtitle = localizedText(
                     "Cek rilis terbaru SIMLAB dari GitHub Releases",
@@ -326,7 +342,7 @@ fun SettingsScreen(
             Text(localizedText("Keluar dari Akun", "Sign Out"), fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }
         Text(
-            text = "SIMLAB v${BuildConfig.VERSION_NAME}",
+            text = "SIMLAB v${BuildConfig.VERSION_NAME} • © ${SimlabLegalPolicies.COPYRIGHT_YEAR} ${SimlabLegalPolicies.DEVELOPER_NAME}",
             fontSize = 11.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.align(Alignment.CenterHorizontally)

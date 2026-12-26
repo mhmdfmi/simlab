@@ -59,13 +59,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.repository.access.AuthRepository
 import com.example.data.repository.governance.SystemConfigRepository
 import com.example.data.repository.governance.SystemGeneralInfo
+import com.example.domain.legal.LegalDocumentTab
+import com.example.domain.legal.LegalInstitutionInfo
+import com.example.domain.legal.SimlabLegalPolicies
 import com.example.ui.components.shared.SchoolLogoImage
+import com.example.ui.screens.legal.LegalDocumentPreviewDialog
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.TealLight
 import com.example.ui.theme.localizedText
 import kotlinx.coroutines.flow.flowOf
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.heightIn
 
 @Composable
 fun AuthScreen(
@@ -80,6 +86,7 @@ fun AuthScreen(
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var contentVisible by remember { mutableStateOf(false) }
+    var legalDialogTab by remember { mutableStateOf<LegalDocumentTab?>(null) }
 
     LaunchedEffect(Unit) { contentVisible = true }
 
@@ -92,6 +99,13 @@ fun AuthScreen(
 
     val generalInfo = remember(systemConfigRepository) {
         systemConfigRepository?.getCachedGeneralInfo(context) ?: SystemGeneralInfo()
+    }
+    val hasSavedGeneralInfo = remember(systemConfigRepository) {
+        systemConfigRepository?.hasCachedGeneralInfo(context) == true
+    }
+    val legalInstitution = remember(hasSavedGeneralInfo, generalInfo) {
+        if (hasSavedGeneralInfo) LegalInstitutionInfo.fromGeneralInfo(generalInfo)
+        else LegalInstitutionInfo(appTitle = generalInfo.appTitle)
     }
 
     val backgroundGradient = remember {
@@ -318,10 +332,88 @@ fun AuthScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = if (legalInstitution.hasInstitutionName) {
+                                localizedText(
+                                    "Dengan masuk, Anda menyetujui ketentuan operasional ${legalInstitution.institutionName}.",
+                                    "By signing in, you agree to the operational policies of ${legalInstitution.institutionName}."
+                                )
+                            } else {
+                                localizedText(
+                                    "Dengan masuk, Anda menyetujui Syarat & Ketentuan serta Kebijakan Privasi aplikasi ini.",
+                                    "By signing in, you agree to the Terms & Conditions and Privacy Policy of this application."
+                                )
+                            },
+                            color = Color(0xFF64748B),
+                            fontSize = 11.sp,
+                            textAlign = TextAlign.Center
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextButton(
+                                onClick = { legalDialogTab = LegalDocumentTab.TERMS },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text(
+                                    text = localizedText("Syarat & Ketentuan", "Terms"),
+                                    color = TealLight,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            Text("•", color = Color(0xFF475569), fontSize = 11.sp)
+                            TextButton(
+                                onClick = { legalDialogTab = LegalDocumentTab.PRIVACY },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text(
+                                    text = localizedText("Kebijakan Privasi", "Privacy"),
+                                    color = TealLight,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            Text("•", color = Color(0xFF475569), fontSize = 11.sp)
+                            TextButton(
+                                onClick = { legalDialogTab = LegalDocumentTab.COPYRIGHT },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text(
+                                    text = localizedText("Hak Cipta", "Copyright"),
+                                    color = TealLight,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                        Text(
+                            text = "© ${SimlabLegalPolicies.COPYRIGHT_YEAR} ${SimlabLegalPolicies.DEVELOPER_NAME}",
+                            color = Color(0xFF475569),
+                            fontSize = 10.5.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
                 }
             }
         }
+    }
+
+    legalDialogTab?.let { tab ->
+        LegalDocumentPreviewDialog(
+            initialTab = tab,
+            institution = legalInstitution,
+            onDismiss = { legalDialogTab = null }
+        )
     }
 }
 

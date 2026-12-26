@@ -20,6 +20,10 @@
         "isSystemOwner": { "type": "boolean" },
         "lastLoginAtMs": { "type": "integer" },
         "lastLoginDevice": { "type": "string" },
+        "legalAcceptedVersion": { "type": "integer" },
+        "acceptedTermsVersion": { "type": "string" },
+        "acceptedPrivacyVersion": { "type": "string" },
+        "legalAcceptedAtMs": { "type": "integer" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
