@@ -100,7 +100,7 @@ fun SimlabConfirmDialog(
                     isLoading = isProcessing,
                     loadingText = resolvedProcessing,
                     indicatorColor = Color.White,
-                    modifier = if (isProcessing) Modifier.testTag("logout_loading_indicator") else Modifier
+                    loadingIndicatorTag = "logout_loading_indicator"
                 ) {
                     Text(resolvedConfirm, fontWeight = FontWeight.Bold)
                 }

@@ -54,6 +54,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -149,7 +152,9 @@ fun SimlabWaveDots(
     }
 
     Row(
-        modifier = modifier,
+        modifier = modifier.semantics(mergeDescendants = true) {
+            progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+        },
         horizontalArrangement = Arrangement.spacedBy(spacing),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -186,6 +191,7 @@ fun SimlabButtonContent(
     loadingText: String? = null,
     successText: String? = null,
     indicatorColor: Color = LocalContentColor.current,
+    loadingIndicatorTag: String? = null,
     idleContent: @Composable () -> Unit
 ) {
     val reduceMotion = LocalReduceMotion.current
@@ -230,7 +236,12 @@ fun SimlabButtonContent(
                         color = indicatorColor,
                         dotSize = 6.dp,
                         spacing = 5.dp,
-                        maxBounce = 3.5.dp
+                        maxBounce = 3.5.dp,
+                        modifier = if (!loadingIndicatorTag.isNullOrBlank()) {
+                            Modifier.testTag(loadingIndicatorTag)
+                        } else {
+                            Modifier
+                        }
                     )
                     if (!loadingText.isNullOrBlank()) {
                         Spacer(modifier = Modifier.width(10.dp))
@@ -281,6 +292,7 @@ fun SimlabButtonContent(
     loadingText: String? = null,
     successText: String? = null,
     indicatorColor: Color = LocalContentColor.current,
+    loadingIndicatorTag: String? = null,
     idleContent: @Composable () -> Unit
 ) {
     val state = when {
@@ -294,6 +306,7 @@ fun SimlabButtonContent(
         loadingText = loadingText,
         successText = successText,
         indicatorColor = indicatorColor,
+        loadingIndicatorTag = loadingIndicatorTag,
         idleContent = idleContent
     )
 }
