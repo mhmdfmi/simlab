@@ -67,7 +67,9 @@ import com.example.ui.components.shared.BadgeVariant
 import com.example.ui.components.shared.DetailRow
 import com.example.ui.components.shared.SchoolLogoImage
 import com.example.ui.components.shared.SimlabPageHeader
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.example.ui.components.shared.SimlabStatusBadge
+import com.example.ui.components.shared.simlabPressScale
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.localizedText
@@ -209,13 +211,16 @@ fun LegalAndPoliciesScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
 
+                    val githubInteraction = remember { MutableInteractionSource() }
                     Button(
                         onClick = openGitHub,
+                        interactionSource = githubInteraction,
                         colors = ButtonDefaults.buttonColors(containerColor = primary, contentColor = onPrimary),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
+                            .simlabPressScale(githubInteraction, pressedScale = 0.96f)
                             .testTag("btn_legal_open_github")
                     ) {
                         Icon(

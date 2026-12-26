@@ -300,9 +300,11 @@ fun BackupRestoreScreen(
                         .heightIn(min = 48.dp)
                         .testTag("btn_export_global_excel")
                 ) {
-                    if (isBusy) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-                    } else {
+                    com.example.ui.components.shared.SimlabButtonContent(
+                        isLoading = isBusy,
+                        loadingText = localizedText("Mengekspor...", "Exporting..."),
+                        indicatorColor = Color.White
+                    ) {
                         Icon(Icons.Default.TableView, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(localizedText("Ekspor Workbook Excel Global", "Export Global Excel Workbook"), fontWeight = FontWeight.Bold, fontSize = 13.sp)
@@ -490,8 +492,13 @@ fun BackupRestoreScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706), contentColor = Color.White),
                     modifier = Modifier.testTag("btn_confirm_backup_restore")
                 ) {
-                    if (isBusy) CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
-                    else Text(localizedText("Jalankan Restore", "Run Restore"))
+                    com.example.ui.components.shared.SimlabButtonContent(
+                        isLoading = isBusy,
+                        loadingText = localizedText("Memulihkan...", "Restoring..."),
+                        indicatorColor = Color.White
+                    ) {
+                        Text(localizedText("Jalankan Restore", "Run Restore"))
+                    }
                 }
             },
             dismissButton = {

@@ -2,9 +2,12 @@ package com.example.ui.navigation
 
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -236,7 +239,20 @@ fun SimlabNavRouter(
             if (reduceMotion) {
                 fadeIn(tween(0)) togetherWith fadeOut(tween(0))
             } else {
-                fadeIn(tween(durationMillis = 150)) togetherWith fadeOut(tween(durationMillis = 90))
+                val switchingTopTabs = initialState.inBottomNav && targetState.inBottomNav
+                if (switchingTopTabs) {
+                    (fadeIn(tween(durationMillis = 190, easing = FastOutSlowInEasing)) +
+                        scaleIn(initialScale = 0.982f, animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing))) togetherWith
+                        fadeOut(tween(durationMillis = 110))
+                } else {
+                    (fadeIn(tween(durationMillis = 210, easing = FastOutSlowInEasing)) +
+                        slideInVertically(
+                            initialOffsetY = { fullHeight -> (fullHeight / 28).coerceIn(14, 48) },
+                            animationSpec = tween(durationMillis = 230, easing = FastOutSlowInEasing)
+                        ) +
+                        scaleIn(initialScale = 0.988f, animationSpec = tween(durationMillis = 210, easing = FastOutSlowInEasing))) togetherWith
+                        fadeOut(tween(durationMillis = 115))
+                }
             }
         },
         label = "simlab_screen_transition"

@@ -534,23 +534,15 @@ fun PendingApprovalScreen(
                             .heightIn(min = 48.dp)
                             .testTag("btn_refresh_approval_status")
                     ) {
-                        if (isRefreshing || isExpiring) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                color = Color.White,
-                                strokeWidth = 2.dp
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = if (isExpiring) {
-                                    localizedText("Memproses Pembatalan...", "Processing Cancellation...")
-                                } else {
-                                    localizedText("Memeriksa Status...", "Checking Status...")
-                                },
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
-                            )
-                        } else {
+                        com.example.ui.components.shared.SimlabButtonContent(
+                            isLoading = isRefreshing || isExpiring,
+                            loadingText = if (isExpiring) {
+                                localizedText("Memproses Pembatalan...", "Processing Cancellation...")
+                            } else {
+                                localizedText("Memeriksa Status...", "Checking Status...")
+                            },
+                            indicatorColor = Color.White
+                        ) {
                             Icon(
                                 imageVector = Icons.Default.Refresh,
                                 contentDescription = null,
@@ -574,20 +566,11 @@ fun PendingApprovalScreen(
                             .heightIn(min = 48.dp)
                             .testTag("btn_pending_sign_out")
                     ) {
-                        if (isSigningOut) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                color = Color(0xFFCBD5E1),
-                                strokeWidth = 2.dp
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = localizedText("Sedang keluar...", "Signing out..."),
-                                color = Color(0xFFE2E8F0),
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.sp
-                            )
-                        } else {
+                        com.example.ui.components.shared.SimlabButtonContent(
+                            isLoading = isSigningOut,
+                            loadingText = localizedText("Sedang keluar...", "Signing out..."),
+                            indicatorColor = Color(0xFFCBD5E1)
+                        ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.Logout,
                                 contentDescription = null,

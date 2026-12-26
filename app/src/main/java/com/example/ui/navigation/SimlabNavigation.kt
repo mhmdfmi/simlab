@@ -5,8 +5,10 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -87,6 +89,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.access.UserProfile
 import com.example.data.repository.shared.AppLanguage
 import com.example.domain.shared.AccessPolicy
+import com.example.ui.components.shared.simlabPressScale
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalReduceMotion
 
@@ -181,9 +184,12 @@ fun SimlabNavigationRail(
         railItems.forEach { destination ->
             val isSelected = destination == currentDestination
             val labelText = destination.localizedShortTitle(lang)
+            val interactionSource = remember { MutableInteractionSource() }
             NavigationRailItem(
                 selected = isSelected,
                 onClick = { onNavigate(destination) },
+                interactionSource = interactionSource,
+                modifier = Modifier.simlabPressScale(interactionSource, pressedScale = 0.92f),
                 icon = {
                     Icon(
                         imageVector = destination.icon,
@@ -260,12 +266,18 @@ fun SimlabBottomNavBar(
                     label = "nav_item_color"
                 )
 
+                val interactionSource = remember { MutableInteractionSource() }
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
+                        .simlabPressScale(interactionSource, pressedScale = 0.92f)
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable { onNavigate(destination) }
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = LocalIndication.current,
+                            onClick = { onNavigate(destination) }
+                        )
                         .padding(horizontal = 2.dp, vertical = 4.dp)
                         .testTag("nav_item_${destination.route}"),
                     horizontalAlignment = Alignment.CenterHorizontally,

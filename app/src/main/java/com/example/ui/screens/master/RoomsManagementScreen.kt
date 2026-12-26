@@ -589,7 +589,11 @@ private fun LabRoomQrDialog(
                             modifier = Modifier.fillMaxWidth()
                         )
                     } else {
-                        CircularProgressIndicator(modifier = Modifier.size(26.dp), strokeWidth = 2.5.dp, color = Color(0xFF0284C7))
+                        com.example.ui.components.shared.SimlabShimmerBlock(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            height = 120.dp,
+                            cornerRadius = 10.dp
+                        )
                     }
                 }
                 Text(

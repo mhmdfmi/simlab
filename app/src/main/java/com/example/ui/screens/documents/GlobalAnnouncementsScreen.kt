@@ -509,8 +509,12 @@ private fun AnnouncementFormDialog(
                     (targetScope == AnnouncementScope.ALL || targetId.isNotBlank()),
                 colors = ButtonDefaults.buttonColors(containerColor = TealDark)
             ) {
-                if (isSubmitting) CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
-                else Text(SimlabStrings.save(lang))
+                com.example.ui.components.shared.SimlabButtonContent(
+                    isLoading = isSubmitting,
+                    indicatorColor = Color.White
+                ) {
+                    Text(SimlabStrings.save(lang))
+                }
             }
         },
         dismissButton = {

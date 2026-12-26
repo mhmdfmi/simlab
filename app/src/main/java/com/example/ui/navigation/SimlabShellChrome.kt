@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,6 +58,8 @@ import com.example.ui.components.shared.BadgeVariant
 import com.example.ui.components.shared.LogoutConfirmDialog
 import com.example.ui.components.shared.SchoolLogoImage
 import com.example.ui.components.shared.SimlabStatusBadge
+import com.example.ui.components.shared.simlabPressScale
+import com.example.ui.components.shared.simlabStaggeredReveal
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
 import com.example.ui.theme.effectiveMajorLabelFor
@@ -292,7 +295,7 @@ fun SimlabDrawerContent(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                items(items = drawerItems, key = { it.route }) { dest ->
+                itemsIndexed(items = drawerItems, key = { _, dest -> dest.route }) { index, dest ->
                     val isSelected = dest == currentDestination || (
                         dest == SimlabNavDestination.SETTINGS &&
                             !currentDestination.inDrawer &&
@@ -310,13 +313,20 @@ fun SimlabDrawerContent(
                             dest.localizedTitle(lang)
                         }
 
+                        val itemInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
+                                .simlabStaggeredReveal(index = index, stepMs = 26, durationMs = 200, offsetY = 8.dp)
+                                .simlabPressScale(itemInteraction, pressedScale = 0.97f)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(rowBg)
-                                .clickable { onSelectDestination(dest) }
+                                .clickable(
+                                    interactionSource = itemInteraction,
+                                    indication = androidx.compose.foundation.LocalIndication.current,
+                                    onClick = { onSelectDestination(dest) }
+                                )
                                 .padding(horizontal = 12.dp, vertical = 10.dp)
                                 .testTag("drawer_item_${dest.route}"),
                             verticalAlignment = Alignment.CenterVertically

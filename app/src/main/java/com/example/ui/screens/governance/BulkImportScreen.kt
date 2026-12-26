@@ -307,9 +307,11 @@ fun BulkImportScreen(
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("btn_pick_import_file")
                 ) {
-                    if (isProcessing) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-                    } else {
+                    com.example.ui.components.shared.SimlabButtonContent(
+                        isLoading = isProcessing,
+                        loadingText = localizedText("Memproses...", "Processing..."),
+                        indicatorColor = Color.White
+                    ) {
                         Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(

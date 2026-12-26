@@ -208,9 +208,11 @@ fun DataHealthScreen(
                         .heightIn(min = 48.dp)
                         .testTag("btn_fix_all_data_health")
                 ) {
-                    if (isFixing) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-                    } else {
+                    com.example.ui.components.shared.SimlabButtonContent(
+                        isLoading = isFixing,
+                        loadingText = localizedText("Memperbaiki...", "Fixing..."),
+                        indicatorColor = Color.White
+                    ) {
                         Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(

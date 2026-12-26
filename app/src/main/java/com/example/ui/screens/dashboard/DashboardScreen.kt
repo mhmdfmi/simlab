@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -112,6 +113,8 @@ import com.example.ui.components.shared.SimlabSpeedDialFabColumn
 import com.example.ui.components.shared.SimlabSpeedDialScrim
 import com.example.ui.components.shared.SimlabStatChip
 import com.example.ui.components.shared.SimlabStatusBadge
+import com.example.ui.components.shared.simlabPressScale
+import com.example.ui.components.shared.simlabStaggeredReveal
 import com.example.ui.navigation.SimlabNavDestination
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
@@ -441,15 +444,19 @@ fun DashboardScreen(
                 onExpandedChange = { isQuickMenuOpen = it },
                 toggleTestTag = "fab_speed_dial_dashboard",
                 mainFab = {
+                    val qrFabInteraction = remember { MutableInteractionSource() }
                     FloatingActionButton(
                         onClick = {
                             isQuickMenuOpen = false
                             onOpenQrScanner()
                         },
+                        interactionSource = qrFabInteraction,
                         shape = CircleShape,
                         containerColor = TealDark,
                         contentColor = Color.White,
-                        modifier = Modifier.testTag("btn_dashboard_scan_qr")
+                        modifier = Modifier
+                            .simlabPressScale(qrFabInteraction, pressedScale = 0.92f)
+                            .testTag("btn_dashboard_scan_qr")
                     ) {
                         Icon(
                             imageVector = Icons.Default.QrCodeScanner,
@@ -481,7 +488,8 @@ fun DashboardScreen(
                 onLabSelected = onLabSelected,
                 schoolLogoBase64 = schoolLogoBase64,
                 schoolName = effectiveGeneralInfo.schoolName,
-                appTitle = effectiveGeneralInfo.appTitle
+                appTitle = effectiveGeneralInfo.appTitle,
+                modifier = Modifier.simlabStaggeredReveal(index = 0)
             )
         }
 
@@ -519,20 +527,25 @@ fun DashboardScreen(
         }
 
         item(key = "infra_monitor") {
-            DashboardInfrastructureMonitorSection(
-                deviceModel = deviceModel,
-                androidVersion = androidVersion,
-                memoryInfo = memoryInfo,
-                storageInfo = storageInfo,
-                cloudSyncStatus = sharedCloudSyncStatus,
-                pushConfig = sharedPushConfig,
-                timeZoneTag = effectiveGeneralInfo.shortZoneTag,
-                onOpenStorageSync = { onNavigate(SimlabNavDestination.STORAGE_SYNC) }
-            )
+            Box(modifier = Modifier.simlabStaggeredReveal(index = 1)) {
+                DashboardInfrastructureMonitorSection(
+                    deviceModel = deviceModel,
+                    androidVersion = androidVersion,
+                    memoryInfo = memoryInfo,
+                    storageInfo = storageInfo,
+                    cloudSyncStatus = sharedCloudSyncStatus,
+                    pushConfig = sharedPushConfig,
+                    timeZoneTag = effectiveGeneralInfo.shortZoneTag,
+                    onOpenStorageSync = { onNavigate(SimlabNavDestination.STORAGE_SYNC) }
+                )
+            }
         }
 
         item(key = "kpi_grid") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.simlabStaggeredReveal(index = 2),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 SimlabEqualHeightRow(horizontalSpacing = 10.dp) {
                     SimlabStatChip(
                         title = localizedText("Total Aset", "Total Assets"),
@@ -541,6 +554,8 @@ fun DashboardScreen(
                         icon = Icons.Default.Inventory2,
                         iconTint = Color(0xFF0F766E),
                         iconBgColor = Color(0x2614B8A6),
+                        animatedNumericValue = totalAssetsCount,
+                        valueFormatter = { count -> SimlabStrings.unitCount(count, lang) },
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                     SimlabStatChip(
@@ -550,6 +565,8 @@ fun DashboardScreen(
                         icon = Icons.Default.MeetingRoom,
                         iconTint = Color(0xFF0284C7),
                         iconBgColor = Color(0x260284C7),
+                        animatedNumericValue = scopedLabs.size,
+                        valueFormatter = { count -> "$count Lab" },
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                 }
@@ -562,6 +579,8 @@ fun DashboardScreen(
                         icon = Icons.Default.CalendarToday,
                         iconTint = Color(0xFFF59E0B),
                         iconBgColor = Color(0x26F59E0B),
+                        animatedNumericValue = activeBookings.size,
+                        valueFormatter = { count -> "$count ${SimlabStrings.pick(lang, "Jadwal", "Bookings")}" },
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                     SimlabStatChip(
@@ -571,6 +590,8 @@ fun DashboardScreen(
                         icon = Icons.Default.Handyman,
                         iconTint = Color(0xFF10B981),
                         iconBgColor = Color(0x2610B981),
+                        animatedNumericValue = loanedItemsCount,
+                        valueFormatter = { count -> SimlabStrings.unitCount(count, lang) },
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                 }
@@ -578,7 +599,10 @@ fun DashboardScreen(
         }
 
         item(key = "quick_actions") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.simlabStaggeredReveal(index = 3),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 if (canSeeAnalytics) {
                     DashboardAnalyticsShortcutCard(onClick = { onNavigate(SimlabNavDestination.ANALYTICS) })
                 }

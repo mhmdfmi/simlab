@@ -788,36 +788,11 @@ fun DocumentsScreen(
 
 @Composable
 private fun DocumentsLoadingSkeletonList(reduceMotion: Boolean) {
-    val pulseAlpha = if (reduceMotion) {
-        0.45f
-    } else {
-        val transition = rememberInfiniteTransition(label = "docs_skeleton_pulse")
-        val animated by transition.animateFloat(
-            initialValue = 0.28f,
-            targetValue = 0.6f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 800),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "docs_skeleton_alpha"
-        )
-        animated
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("docs_loading_skeleton"),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        repeat(4) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(72.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = pulseAlpha))
-                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
-            )
-        }
-    }
+    val _unused = reduceMotion
+    com.example.ui.components.shared.SimlabShimmerList(
+        itemCount = 4,
+        itemHeight = 72.dp,
+        spacing = 8.dp,
+        testTag = "docs_loading_skeleton"
+    )
 }

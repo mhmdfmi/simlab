@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -113,6 +114,8 @@ fun SimlabSpeedDialFabColumn(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     actions.forEach { action ->
+                        val labelInteraction = remember { MutableInteractionSource() }
+                        val actionFabInteraction = remember { MutableInteractionSource() }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -122,10 +125,16 @@ fun SimlabSpeedDialFabColumn(
                                 color = MaterialTheme.colorScheme.surface,
                                 shadowElevation = 4.dp,
                                 border = BorderStroke(1.dp, action.accentColor.copy(alpha = 0.4f)),
-                                modifier = Modifier.clickable {
-                                    onExpandedChange(false)
-                                    action.onClick()
-                                }
+                                modifier = Modifier
+                                    .simlabPressScale(labelInteraction, pressedScale = 0.96f)
+                                    .clickable(
+                                        interactionSource = labelInteraction,
+                                        indication = LocalIndication.current,
+                                        onClick = {
+                                            onExpandedChange(false)
+                                            action.onClick()
+                                        }
+                                    )
                             ) {
                                 Text(
                                     text = action.label,
@@ -142,11 +151,13 @@ fun SimlabSpeedDialFabColumn(
                                     onExpandedChange(false)
                                     action.onClick()
                                 },
+                                interactionSource = actionFabInteraction,
                                 containerColor = action.accentColor,
                                 contentColor = Color.White,
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .size(40.dp)
+                                    .simlabPressScale(actionFabInteraction, pressedScale = 0.92f)
                                     .testTag(action.testTag)
                             ) {
                                 Icon(
@@ -160,14 +171,17 @@ fun SimlabSpeedDialFabColumn(
                 }
             }
 
+            val toggleInteraction = remember { MutableInteractionSource() }
             SmallFloatingActionButton(
                 onClick = { onExpandedChange(!expanded) },
+                interactionSource = toggleInteraction,
                 containerColor = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = if (expanded) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .padding(end = alignEndPadding)
                     .size(40.dp)
+                    .simlabPressScale(toggleInteraction, pressedScale = 0.92f)
                     .testTag(toggleTestTag)
             ) {
                 Icon(

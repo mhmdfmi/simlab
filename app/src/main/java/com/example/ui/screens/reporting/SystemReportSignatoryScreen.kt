@@ -396,9 +396,11 @@ fun SystemReportSignatoryScreen(
                 .heightIn(min = 48.dp)
                 .testTag("btn_save_report_signatory")
         ) {
-            if (isSaving) {
-                CircularProgressIndicator(modifier = Modifier.size(18.dp), color = onPrimary, strokeWidth = 2.dp)
-            } else {
+            com.example.ui.components.shared.SimlabButtonContent(
+                isLoading = isSaving,
+                loadingText = localizedText("Menyimpan...", "Saving..."),
+                indicatorColor = onPrimary
+            ) {
                 Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(SimlabStrings.save(lang), fontSize = 13.sp, fontWeight = FontWeight.Bold)

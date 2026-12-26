@@ -16,7 +16,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -84,32 +86,35 @@ fun SimlabConfirmDialog(
             )
         },
         confirmButton = {
+            val confirmInteraction = remember { MutableInteractionSource() }
             Button(
                 onClick = { if (!isProcessing) onConfirm() },
                 enabled = !isProcessing,
+                interactionSource = confirmInteraction,
                 colors = ButtonDefaults.buttonColors(containerColor = accentColor),
-                modifier = Modifier.testTag(confirmButtonTag)
+                modifier = Modifier
+                    .simlabPressScale(confirmInteraction, pressedScale = 0.96f, enabled = !isProcessing)
+                    .testTag(confirmButtonTag)
             ) {
-                if (isProcessing) {
-                    CircularProgressIndicator(
-                        modifier = Modifier
-                            .size(16.dp)
-                            .testTag("logout_loading_indicator"),
-                        color = Color.White,
-                        strokeWidth = 2.dp
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(resolvedProcessing, fontWeight = FontWeight.Bold)
-                } else {
+                SimlabButtonContent(
+                    isLoading = isProcessing,
+                    loadingText = resolvedProcessing,
+                    indicatorColor = Color.White,
+                    modifier = if (isProcessing) Modifier.testTag("logout_loading_indicator") else Modifier
+                ) {
                     Text(resolvedConfirm, fontWeight = FontWeight.Bold)
                 }
             }
         },
         dismissButton = {
+            val dismissInteraction = remember { MutableInteractionSource() }
             TextButton(
                 onClick = { if (!isProcessing) onDismiss() },
                 enabled = !isProcessing,
-                modifier = Modifier.testTag("btn_dismiss_confirm_action")
+                interactionSource = dismissInteraction,
+                modifier = Modifier
+                    .simlabPressScale(dismissInteraction, pressedScale = 0.95f, enabled = !isProcessing)
+                    .testTag("btn_dismiss_confirm_action")
             ) {
                 Text(resolvedDismiss)
             }

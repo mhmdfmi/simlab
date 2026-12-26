@@ -65,7 +65,10 @@ import androidx.compose.ui.unit.sp
 import com.example.domain.legal.LegalDocumentTab
 import com.example.domain.legal.LegalInstitutionInfo
 import com.example.domain.legal.SimlabLegalPolicies
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.example.ui.components.shared.SchoolLogoImage
+import com.example.ui.components.shared.SimlabButtonContent
+import com.example.ui.components.shared.simlabPressScale
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.TealDark
 import com.example.ui.theme.TealLight
@@ -300,6 +303,7 @@ fun MandatoryLegalConsentScreen(
 
                     if (selectedTab == LegalDocumentTab.COPYRIGHT) {
                         Spacer(modifier = Modifier.height(4.dp))
+                        val githubInteraction = remember { MutableInteractionSource() }
                         OutlinedButton(
                             onClick = {
                                 runCatching {
@@ -308,10 +312,12 @@ fun MandatoryLegalConsentScreen(
                                     )
                                 }
                             },
+                            interactionSource = githubInteraction,
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
+                                .simlabPressScale(githubInteraction, pressedScale = 0.96f)
                                 .testTag("consent_open_github_button")
                         ) {
                             Icon(
@@ -418,9 +424,11 @@ fun MandatoryLegalConsentScreen(
                 }
 
                 val canAccept = termsChecked && privacyChecked && !isSubmitting && !isSigningOut
+                val acceptInteraction = remember { MutableInteractionSource() }
                 Button(
                     onClick = onAccept,
                     enabled = canAccept,
+                    interactionSource = acceptInteraction,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = TealLight,
                         contentColor = Color(0xFF052024),
@@ -431,15 +439,14 @@ fun MandatoryLegalConsentScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
+                        .simlabPressScale(acceptInteraction, pressedScale = 0.96f, enabled = canAccept)
                         .testTag("consent_accept_button")
                 ) {
-                    if (isSubmitting) {
-                        CircularProgressIndicator(
-                            color = Color(0xFF052024),
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    } else {
+                    SimlabButtonContent(
+                        isLoading = isSubmitting,
+                        loadingText = localizedText("Menyimpan...", "Saving..."),
+                        indicatorColor = if (isSubmitting) TealLight else Color(0xFF052024)
+                    ) {
                         Icon(
                             imageVector = Icons.Default.CheckCircle,
                             contentDescription = null,
@@ -454,23 +461,24 @@ fun MandatoryLegalConsentScreen(
                     }
                 }
 
+                val signOutInteraction = remember { MutableInteractionSource() }
                 OutlinedButton(
                     onClick = onSignOut,
                     enabled = !isSubmitting && !isSigningOut,
+                    interactionSource = signOutInteraction,
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFF87171)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
+                        .simlabPressScale(signOutInteraction, pressedScale = 0.96f, enabled = !isSubmitting && !isSigningOut)
                         .testTag("consent_sign_out_button")
                 ) {
-                    if (isSigningOut) {
-                        CircularProgressIndicator(
-                            color = Color(0xFFF87171),
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    } else {
+                    SimlabButtonContent(
+                        isLoading = isSigningOut,
+                        loadingText = localizedText("Keluar...", "Signing out..."),
+                        indicatorColor = Color(0xFFF87171)
+                    ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ExitToApp,
                             contentDescription = null,

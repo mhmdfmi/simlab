@@ -353,9 +353,10 @@ fun SystemSettingsScreen(
                             .height(48.dp)
                             .testTag("btn_test_vercel_push")
                     ) {
-                        if (isTestingPushHealth) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = primary, strokeWidth = 2.dp)
-                        } else {
+                        com.example.ui.components.shared.SimlabButtonContent(
+                            isLoading = isTestingPushHealth,
+                            indicatorColor = primary
+                        ) {
                             Text(localizedText("Uji Koneksi", "Test Connection"), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = primary)
                         }
                     }
@@ -387,9 +388,10 @@ fun SystemSettingsScreen(
                         .height(48.dp)
                         .testTag("btn_test_self_fcm_push")
                 ) {
-                    if (isTestingSelfFcm) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = primary, strokeWidth = 2.dp)
-                    } else {
+                    com.example.ui.components.shared.SimlabButtonContent(
+                        isLoading = isTestingSelfFcm,
+                        indicatorColor = primary
+                    ) {
                         Text(localizedText("Uji Push FCM", "Test FCM Push"), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = primary)
                     }
                 }

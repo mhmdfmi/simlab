@@ -327,7 +327,7 @@ fun ProfileScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         if (isUploadingAvatar) {
-                            CircularProgressIndicator(modifier = Modifier.size(26.dp), strokeWidth = 2.dp, color = accentColor)
+                            com.example.ui.components.shared.SimlabWaveDots(color = accentColor, dotSize = 6.dp, spacing = 4.dp)
                         } else if (avatarBitmap != null) {
                             Image(
                                 bitmap = avatarBitmap,

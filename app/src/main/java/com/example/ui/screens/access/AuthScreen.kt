@@ -62,7 +62,6 @@ import com.example.data.repository.governance.SystemGeneralInfo
 import com.example.domain.legal.LegalDocumentTab
 import com.example.domain.legal.LegalInstitutionInfo
 import com.example.domain.legal.SimlabLegalPolicies
-import com.example.ui.components.shared.SchoolLogoImage
 import com.example.ui.screens.legal.LegalDocumentPreviewDialog
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.SimlabStrings
@@ -71,7 +70,13 @@ import com.example.ui.theme.TealLight
 import com.example.ui.theme.localizedText
 import kotlinx.coroutines.flow.flowOf
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.heightIn
+import com.example.ui.components.shared.Interactive3DLogoStage
+import com.example.ui.components.shared.SimlabButtonContent
+import com.example.ui.components.shared.simlabPressScale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun AuthScreen(
@@ -84,6 +89,7 @@ fun AuthScreen(
     val coroutineScope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
     var isLoading by remember { mutableStateOf(false) }
+    var isSuccess by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var contentVisible by remember { mutableStateOf(false) }
     var legalDialogTab by remember { mutableStateOf<LegalDocumentTab?>(null) }
@@ -145,26 +151,17 @@ fun AuthScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    // App Logo Card
-                    Box(
-                        modifier = Modifier
-                            .size(92.dp)
-                            .shadow(16.dp, RoundedCornerShape(24.dp), ambientColor = TealLight)
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(TealDark)
-                            .border(2.dp, Color(0x332DD4BF), RoundedCornerShape(24.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        SchoolLogoImage(
-                            logoBase64 = schoolLogoBase64,
-                            contentDescription = "SIMLAB Logo",
-                            modifier = Modifier
-                                .size(80.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                        )
-                    }
+                    // Interactive 3D App Logo Stage
+                    Interactive3DLogoStage(
+                        logoBase64 = schoolLogoBase64,
+                        contentDescription = if (generalInfo.appTitle.isNotBlank()) {
+                            "Logo ${generalInfo.appTitle}"
+                        } else {
+                            "SIMLAB Logo"
+                        }
+                    )
 
-                    Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
                     Text(
                         text = generalInfo.appTitle.ifBlank { "SIMLAB" },
@@ -247,6 +244,7 @@ fun AuthScreen(
                                 }
                             }
 
+                            val signInInteraction = remember { MutableInteractionSource() }
                             Button(
                                 onClick = {
                                     val activity = context.findActivity()
@@ -266,10 +264,15 @@ fun AuthScreen(
                                         credentialManager = credentialManager,
                                         onSuccess = {
                                             isLoading = false
-                                            onAuthSuccess()
+                                            isSuccess = true
+                                            coroutineScope.launch {
+                                                delay(380L)
+                                                onAuthSuccess()
+                                            }
                                         },
                                         onError = { err ->
                                             isLoading = false
+                                            isSuccess = false
                                             val localizedErr = SimlabStrings.localizeMessage(err, lang)
                                             errorMessage = localizedErr
                                             android.widget.Toast.makeText(
@@ -280,6 +283,7 @@ fun AuthScreen(
                                         },
                                         onCancelled = { detail ->
                                             isLoading = false
+                                            isSuccess = false
                                             if (!detail.isNullOrBlank()) {
                                                 errorMessage = "${SimlabStrings.pick(lang, "Login Google dibatalkan sistem", "Google Sign-In cancelled by system")}: $detail"
                                             }
@@ -296,37 +300,39 @@ fun AuthScreen(
                                         scope = coroutineScope
                                     )
                                 },
-                                enabled = !isLoading,
+                                enabled = !isLoading && !isSuccess,
+                                interactionSource = signInInteraction,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = TealDark,
-                                    contentColor = Color.White
+                                    contentColor = Color.White,
+                                    disabledContainerColor = if (isSuccess) Color(0xFF0F766E) else TealDark.copy(alpha = 0.72f),
+                                    disabledContentColor = Color.White
                                 ),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(48.dp)
+                                    .simlabPressScale(signInInteraction, pressedScale = 0.96f, enabled = !isLoading && !isSuccess)
                                     .testTag("btn_google_signin")
                             ) {
-                                if (isLoading) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(22.dp),
-                                        color = Color.White,
-                                        strokeWidth = 2.dp
+                                SimlabButtonContent(
+                                    isLoading = isLoading,
+                                    isSuccess = isSuccess,
+                                    loadingText = localizedText("Memverifikasi...", "Verifying..."),
+                                    successText = localizedText("Berhasil Masuk", "Signed In"),
+                                    indicatorColor = Color.White
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Lock,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
                                     )
-                                } else {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            imageVector = Icons.Default.Lock,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = localizedText("Masuk dengan Google", "Sign in with Google"),
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 14.sp
-                                        )
-                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = localizedText("Masuk dengan Google", "Sign in with Google"),
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp
+                                    )
                                 }
                             }
                         }
@@ -358,9 +364,13 @@ fun AuthScreen(
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            val termsInteraction = remember { MutableInteractionSource() }
                             TextButton(
                                 onClick = { legalDialogTab = LegalDocumentTab.TERMS },
-                                modifier = Modifier.heightIn(min = 48.dp)
+                                interactionSource = termsInteraction,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .simlabPressScale(termsInteraction, pressedScale = 0.94f)
                             ) {
                                 Text(
                                     text = localizedText("Syarat & Ketentuan", "Terms"),
@@ -370,9 +380,13 @@ fun AuthScreen(
                                 )
                             }
                             Text("•", color = Color(0xFF475569), fontSize = 11.sp)
+                            val privacyInteraction = remember { MutableInteractionSource() }
                             TextButton(
                                 onClick = { legalDialogTab = LegalDocumentTab.PRIVACY },
-                                modifier = Modifier.heightIn(min = 48.dp)
+                                interactionSource = privacyInteraction,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .simlabPressScale(privacyInteraction, pressedScale = 0.94f)
                             ) {
                                 Text(
                                     text = localizedText("Kebijakan Privasi", "Privacy"),
@@ -382,9 +396,13 @@ fun AuthScreen(
                                 )
                             }
                             Text("•", color = Color(0xFF475569), fontSize = 11.sp)
+                            val copyrightInteraction = remember { MutableInteractionSource() }
                             TextButton(
                                 onClick = { legalDialogTab = LegalDocumentTab.COPYRIGHT },
-                                modifier = Modifier.heightIn(min = 48.dp)
+                                interactionSource = copyrightInteraction,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .simlabPressScale(copyrightInteraction, pressedScale = 0.94f)
                             ) {
                                 Text(
                                     text = localizedText("Hak Cipta", "Copyright"),

@@ -72,6 +72,8 @@ import com.example.ui.components.shared.LogoutConfirmDialog
 import com.example.ui.components.shared.SimlabPageHeader
 import com.example.ui.components.shared.SimlabStatusBadge
 import com.example.ui.components.shared.rememberAsyncBase64ImageBitmap
+import com.example.ui.components.shared.simlabPressScale
+import com.example.ui.components.shared.simlabStaggeredReveal
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.localizedText
 import com.example.ui.theme.shortLabelFor
@@ -167,6 +169,7 @@ fun SettingsScreen(
                 }
             },
             testTag = "btn_settings_profile",
+            revealIndex = 0,
             onClick = onOpenProfile
         )
 
@@ -193,6 +196,7 @@ fun SettingsScreen(
                 icon = Icons.Default.Notifications,
                 accentColor = accentColor,
                 testTag = "btn_settings_notifications",
+                revealIndex = 1,
                 onClick = onOpenNotificationSettings
             )
 
@@ -206,6 +210,7 @@ fun SettingsScreen(
                 icon = Icons.Default.Security,
                 accentColor = Color(0xFF0284C7),
                 testTag = "btn_settings_security",
+                revealIndex = 2,
                 onClick = onOpenSecuritySettings
             )
 
@@ -219,6 +224,7 @@ fun SettingsScreen(
                 icon = Icons.Default.Palette,
                 accentColor = Color(0xFF059669),
                 testTag = "btn_settings_preferences",
+                revealIndex = 3,
                 onClick = onOpenPreferencesSettings
             )
 
@@ -238,6 +244,7 @@ fun SettingsScreen(
                 icon = Icons.Default.CloudSync,
                 accentColor = Color(0xFF0E7490),
                 testTag = "btn_settings_storage_sync",
+                revealIndex = 4,
                 onClick = onOpenStorageSync
             )
 
@@ -251,6 +258,7 @@ fun SettingsScreen(
                 icon = Icons.Default.Info,
                 accentColor = Color(0xFF4F46E5),
                 testTag = "btn_settings_about_guides",
+                revealIndex = 5,
                 onClick = onOpenAboutGuides
             )
 
@@ -264,6 +272,7 @@ fun SettingsScreen(
                 icon = Icons.Default.Gavel,
                 accentColor = Color(0xFF0F766E),
                 testTag = "btn_settings_legal_policies",
+                revealIndex = 6,
                 onClick = onOpenLegalPolicies
             )
 
@@ -277,6 +286,7 @@ fun SettingsScreen(
                 icon = Icons.Default.SystemUpdate,
                 accentColor = Color(0xFF2563EB),
                 testTag = "btn_settings_check_updates",
+                revealIndex = 7,
                 onClick = onCheckAppUpdates
             )
         }
@@ -328,13 +338,16 @@ fun SettingsScreen(
         }
 
         Spacer(modifier = Modifier.height(4.dp))
+        val signOutInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
         Button(
             onClick = { showLogoutConfirm = true },
+            interactionSource = signOutInteraction,
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
+                .simlabPressScale(signOutInteraction, pressedScale = 0.96f)
                 .testTag("btn_settings_sign_out")
         ) {
             Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -402,16 +415,24 @@ internal fun SettingsMenuCard(
     testTag: String,
     badgeText: String? = null,
     leadingContent: (@Composable () -> Unit)? = null,
+    revealIndex: Int = -1,
     onClick: () -> Unit
 ) {
+    val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
+            .then(if (revealIndex >= 0) Modifier.simlabStaggeredReveal(revealIndex) else Modifier)
+            .simlabPressScale(interactionSource, pressedScale = 0.975f)
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surface)
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.foundation.LocalIndication.current,
+                onClick = onClick
+            )
             .padding(14.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,

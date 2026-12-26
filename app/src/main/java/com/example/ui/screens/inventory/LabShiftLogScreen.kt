@@ -838,8 +838,12 @@ private fun ShiftLogFormDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = TealDark),
                 modifier = Modifier.testTag("btn_save_shift_log")
             ) {
-                if (isSubmitting) CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
-                else Text(SimlabStrings.save(lang))
+                com.example.ui.components.shared.SimlabButtonContent(
+                    isLoading = isSubmitting,
+                    indicatorColor = Color.White
+                ) {
+                    Text(SimlabStrings.save(lang))
+                }
             }
         },
         dismissButton = {

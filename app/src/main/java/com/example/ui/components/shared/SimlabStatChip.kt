@@ -33,7 +33,9 @@ fun SimlabStatChip(
     icon: ImageVector,
     iconTint: Color,
     iconBgColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    animatedNumericValue: Int? = null,
+    valueFormatter: ((Int) -> String)? = null
 ) {
     Box(
         modifier = modifier
@@ -61,12 +63,24 @@ fun SimlabStatChip(
                     fontWeight = FontWeight.Medium
                 )
                 Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = value,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                if (animatedNumericValue != null) {
+                    SimlabAnimatedCounter(
+                        targetValue = animatedNumericValue,
+                        style = androidx.compose.ui.text.TextStyle(
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        formatter = valueFormatter ?: { it.toString() }
+                    )
+                } else {
+                    Text(
+                        text = value,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,

@@ -11,9 +11,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -208,12 +210,18 @@ private fun ViewTogglePill(
         label = "toggle_scale"
     )
 
+    val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
             .heightIn(min = 32.dp)
+            .simlabPressScale(interactionSource, pressedScale = 0.94f)
             .clip(RoundedCornerShape(9.dp))
             .background(bg)
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
             .padding(horizontal = if (compact) 7.dp else 9.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 4.dp)
@@ -344,11 +352,15 @@ fun SimlabEmptyState(
             }
             if (!actionLabel.isNullOrBlank() && onActionClick != null) {
                 Spacer(modifier = Modifier.height(4.dp))
+                val actionInteraction = remember { MutableInteractionSource() }
                 Button(
                     onClick = onActionClick,
+                    interactionSource = actionInteraction,
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                    modifier = Modifier.heightIn(min = 44.dp)
+                    modifier = Modifier
+                        .heightIn(min = 44.dp)
+                        .simlabPressScale(actionInteraction, pressedScale = 0.96f)
                 ) {
                     Text(actionLabel, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }

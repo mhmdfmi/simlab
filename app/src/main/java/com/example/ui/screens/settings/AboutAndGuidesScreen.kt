@@ -270,7 +270,7 @@ fun AboutAndGuidesScreen(
                     )
                 }
                 if (isLoadingReleases) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    com.example.ui.components.shared.SimlabWaveDots(color = primary, dotSize = 5.dp, spacing = 4.dp)
                 } else {
                     TextButton(
                         onClick = { loadChangelog() },
@@ -283,7 +283,14 @@ fun AboutAndGuidesScreen(
                 }
             }
 
-            if (releases.isEmpty() && !isLoadingReleases) {
+            if (isLoadingReleases && releases.isEmpty()) {
+                com.example.ui.components.shared.SimlabShimmerList(
+                    itemCount = 3,
+                    itemHeight = 62.dp,
+                    spacing = 8.dp,
+                    testTag = "changelog_loading_skeleton"
+                )
+            } else if (releases.isEmpty()) {
                 Text(
                     text = releaseLoadError ?: localizedText(
                         "Belum ada catatan rilis yang tersedia secara lokal maupun dari GitHub.",
